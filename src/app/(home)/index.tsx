@@ -19,7 +19,7 @@ export default function Home() {
   const { lang } = useLang();
   const needs = useNeeds();
   const bigText = PixelRatio.getFontScale() >= 1.35;
-  const ask = (q?: string) => router.push({ pathname: '/guide/search', params: q ? { q } : {} });
+  const ask = (q?: string) => router.push({ pathname: '/tools/chat', params: q ? { q } : {} });
 
   return (
     <Screen>

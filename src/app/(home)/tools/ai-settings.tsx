@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 
@@ -5,7 +6,7 @@ import { openLink } from '@/components/rich-text';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiDownloaded, aiSupported, chooseEngine, loadEngine, MODEL, removeAI, useAI } from '@/lib/ai';
+import { aiDownloaded, aiSupported, chooseDeviceModel, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
 import { clearKey, getKey, KEY_URL, listModels, setKey, type CloudModel } from '@/lib/cloud-ai';
 
 /** Choose where AI answers come from: Gemma on the phone (private, free) or Google's cloud with the person's own key. */
@@ -33,8 +34,15 @@ export default function AISettings() {
 
   useEffect(() => {
     getKey().then(refresh);
-    aiDownloaded().then(setDownloaded);
   }, []);
+  useEffect(() => {
+    aiDownloaded().then(setDownloaded);
+  }, [ai.deviceModel]);
+
+  const pickDevice = async (id: DeviceModel['id']) => {
+    await chooseDeviceModel(id);
+    await chooseEngine('device');
+  };
 
   const save = async () => {
     const k = key.trim();
@@ -77,7 +85,17 @@ export default function AISettings() {
     <Screen noTopInset>
       <Card>
         <H level={3}>Where answers come from</H>
-        <Chip label={`On this phone: ${MODEL.name} (private, free)`} selected={ai.engine === 'device'} onPress={() => chooseEngine('device')} />
+        <Muted style={{ fontSize: 13.5 }}>On this phone (private and free). Pick a size:</Muted>
+        {DEVICE_MODELS.map((m) => (
+          <View key={m.id} style={{ gap: 2 }}>
+            <Chip
+              label={`${m.name} · ${m.sizeGB} GB`}
+              selected={ai.engine === 'device' && ai.deviceModel === m.id}
+              onPress={() => pickDevice(m.id)}
+            />
+            <Muted style={{ fontSize: 12.5, marginLeft: 4 }}>{m.blurb}</Muted>
+          </View>
+        ))}
         <Muted style={{ fontSize: 13.5 }}>
           {aiSupported()
             ? downloaded
@@ -87,7 +105,7 @@ export default function AISettings() {
         </Muted>
         {downloaded ? (
           <Button
-            title="Remove the on-phone AI (frees space)"
+            title={`Remove ${MODEL.name} (frees ${MODEL.sizeGB} GB)`}
             variant="ghost"
             onPress={async () => {
               await removeAI();
@@ -96,6 +114,8 @@ export default function AISettings() {
           />
         ) : null}
       </Card>
+
+      <Button testID="open-chat" title="Chat with the AI helper" onPress={() => router.push('/tools/chat')} />
 
       <Card>
         <H level={3}>Use your own Google AI key (optional)</H>

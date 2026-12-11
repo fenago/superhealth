@@ -8,16 +8,33 @@ import { inExpoGo, isIOS } from '@/lib/native';
 import { loadForm, toProfile } from '@/lib/profile';
 
 /**
- * Gemma 4 E2B running on the phone through LiteRT-LM. Nothing is sent to a server: the model file
- * is downloaded once (about 2.6 GB) and every answer is computed on the device.
+ * Gemma 4 running on the phone through LiteRT-LM. Nothing is sent to a server: the model file
+ * is downloaded once and every answer is computed on the device. Two sizes to choose from.
  */
-export const MODEL = {
-  name: 'Gemma 4 E2B',
-  url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
-  sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
-  sizeGB: 2.6,
-};
-const READY_KEY = 'hsl-ai-ready';
+export type DeviceModel = { id: 'e2b' | 'e4b'; name: string; blurb: string; url: string; sha256: string; sizeGB: number };
+export const DEVICE_MODELS: DeviceModel[] = [
+  {
+    id: 'e2b',
+    name: 'Gemma 4 E2B',
+    blurb: 'Smaller and faster. Works on most iPhones.',
+    url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
+    sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
+    sizeGB: 2.6,
+  },
+  {
+    id: 'e4b',
+    name: 'Gemma 4 E4B',
+    blurb: 'Larger and smarter. Best on newer Pro and Pro Max iPhones.',
+    url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
+    sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
+    sizeGB: 3.7,
+  },
+];
+/** The on-phone model in use. Its fields change when the person picks the other size. */
+export const MODEL: DeviceModel = { ...DEVICE_MODELS[0] };
+const MODEL_KEY = 'hsl-ai-device-model';
+// E2B keeps the original key so people who already downloaded it are not asked again.
+const readyKey = (id: string) => (id === 'e2b' ? 'hsl-ai-ready' : `hsl-ai-ready-${id}`);
 
 function lib(): any | null {
   if (inExpoGo || !isIOS) return null;
@@ -38,6 +55,13 @@ Rules:
 - If you are not sure, say so.
 - Answer in the same language the person writes in.`;
 
+/** For open-ended chat: a friendly general assistant that still keeps people safe. */
+export const CHAT_SYSTEM = `You are a friendly, helpful assistant inside Super Health. You can talk about anything: everyday questions, writing, ideas, cooking, money, school, work or just conversation.
+When health comes up, give general education only, never diagnose or tell anyone to change a prescription, and suggest a clinician or pharmacist when it matters.
+If something sounds like an emergency or thoughts of self-harm, say to call 911 or 988 now.
+Be warm and clear. Use plain words. Keep answers short unless the person asks for more.
+Answer in the same language the person writes in.`;
+
 type State = {
   status: 'off' | 'downloading' | 'loading' | 'ready' | 'error';
   progress: number;
@@ -45,8 +69,9 @@ type State = {
   busy: boolean;
   engine: string; // 'device' or a Google model id (bring-your-own key)
   hasKey: boolean;
+  deviceModel: DeviceModel['id'];
 };
-let state: State = { status: 'off', progress: 0, error: '', busy: false, engine: 'device', hasKey: false };
+let state: State = { status: 'off', progress: 0, error: '', busy: false, engine: 'device', hasKey: false, deviceModel: 'e2b' };
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => {
   state = { ...state, ...p };
@@ -66,8 +91,24 @@ let llm: any = null;
 
 /** Read the saved engine choice once at startup. */
 export async function loadEngine() {
-  const [engine, key] = await Promise.all([getEngine(), getKey().catch(() => null)]);
-  set({ engine: key ? engine : 'device', hasKey: !!key });
+  const [engine, key, dm] = await Promise.all([getEngine(), getKey().catch(() => null), AsyncStorage.getItem(MODEL_KEY).catch(() => null)]);
+  const m = DEVICE_MODELS.find((x) => x.id === dm) ?? DEVICE_MODELS[0];
+  if (m.id !== MODEL.id && !llm) Object.assign(MODEL, m);
+  set({ engine: key ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
+}
+
+/** Switch between the two on-phone sizes. The other file stays on the phone unless removed. */
+export async function chooseDeviceModel(id: DeviceModel['id']) {
+  if (id === MODEL.id) return;
+  const m = DEVICE_MODELS.find((x) => x.id === id);
+  if (!m) return;
+  try {
+    await llm?.unload();
+  } catch {}
+  llm = null;
+  Object.assign(MODEL, m);
+  await AsyncStorage.setItem(MODEL_KEY, id);
+  set({ status: 'off', progress: 0, error: '', deviceModel: id });
 }
 loadEngine();
 
@@ -85,7 +126,7 @@ export async function startAI() {
   const L = lib();
   if (!L || state.status === 'ready' || state.status === 'downloading' || state.status === 'loading') return;
   try {
-    const cached = (await AsyncStorage.getItem(READY_KEY)) === '1';
+    const cached = (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
     set({ status: cached ? 'loading' : 'downloading', progress: 0, error: '' });
     llm = llm ?? L.createLLM();
     await llm.loadModel(
@@ -99,7 +140,7 @@ export async function startAI() {
         },
       },
     );
-    await AsyncStorage.setItem(READY_KEY, '1');
+    await AsyncStorage.setItem(readyKey(MODEL.id), '1');
     set({ status: 'ready', progress: 1 });
   } catch (e: any) {
     set({ status: 'error', error: e?.message ?? 'Could not load the model.' });
@@ -108,7 +149,7 @@ export async function startAI() {
 
 /** Was the model downloaded before? (Then it can load without a big download.) */
 export async function aiDownloaded() {
-  return (await AsyncStorage.getItem(READY_KEY)) === '1';
+  return (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
 }
 
 export async function removeAI() {
@@ -118,14 +159,14 @@ export async function removeAI() {
     llm = null;
     L?.ModelRegistry?.deleteFile(MODEL.url);
   } catch {}
-  await AsyncStorage.removeItem(READY_KEY);
+  await AsyncStorage.removeItem(readyKey(MODEL.id));
   set({ status: 'off', progress: 0 });
 }
 
 export type Part = { type: 'text'; text: string } | { type: 'image'; path: string; base64?: string };
 
 /** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. */
-export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string): Promise<string> {
+export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM): Promise<string> {
   if (usingCloud(state)) {
     set({ busy: true });
     try {
@@ -133,7 +174,7 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
       const out = await askCloud(
         state.engine,
         [...prior, ...parts.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
-        SYSTEM,
+        system,
       );
       onToken?.(out);
       return out;
@@ -141,15 +182,15 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
       set({ busy: false });
     }
   }
-  return ask(parts, onToken);
+  return ask(parts, onToken, system);
 }
 
 /** Ask Gemma on the phone one fresh question, streaming tokens to onToken. */
-export async function ask(parts: Part[], onToken?: (soFar: string) => void): Promise<string> {
+export async function ask(parts: Part[], onToken?: (soFar: string) => void, system: string = SYSTEM): Promise<string> {
   if (!llm || state.status !== 'ready') throw new Error('The AI model is not ready yet.');
   set({ busy: true });
   try {
-    llm.resetConversation(undefined, SYSTEM);
+    llm.resetConversation(undefined, system);
     let out = '';
     await llm.execute(
       parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),

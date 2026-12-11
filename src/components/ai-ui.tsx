@@ -28,6 +28,9 @@ export function AIGate({ children }: { children: ReactNode }) {
       <Card>
         <H level={3}>On-device AI</H>
         <Muted>{inExpoGo ? fullAppNote : 'The on-device AI needs an iPhone.'}</Muted>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
+          <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>Use your own Google AI key ›</Text>
+        </Pressable>
       </Card>
     );
   }
@@ -56,7 +59,7 @@ export function AIGate({ children }: { children: ReactNode }) {
       )}
       <Muted style={{ fontSize: 12.5 }}>Needs an iPhone 15 Pro or newer for best speed. You can remove it in More to free up space.</Muted>
       <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
-        <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>Or use your own Google AI key ›</Text>
+        <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>Pick a different size, or use your own Google AI key ›</Text>
       </Pressable>
     </Card>
   );

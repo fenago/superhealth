@@ -82,7 +82,7 @@ export const NEEDS: Need[] = [
     intro:
       'Lab results, letters and doctor notes can be hard to read. Take a photo and we’ll explain it in plain words, in your language. Your photos stay on your phone.',
     start: 'labphoto',
-    also: ['explain', 'ask', 'report', 'visit', 'plate', 'meter'],
+    also: ['explain', 'ask', 'chat', 'report', 'visit', 'plate', 'meter'],
     learn: ['visit', 'systems'],
     tint: 'primary',
   },
