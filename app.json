@@ -12,7 +12,11 @@
       "bundleIdentifier": "com.drlee.superhealth",
       "supportsTablet": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Super Health uses the microphone only when you tap the mic button, so you can speak instead of typing. Nothing is recorded or saved.",
+        "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label or meter reading so it can be read on your phone. Photos are not saved or shared.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Super Health uses your location only to find pharmacies and clinics near you in your maps app. It is not saved or sent to us.",
+        "NSLocationAlwaysUsageDescription": "Super Health uses your location only to find pharmacies and clinics near you in your maps app. It is not saved or sent to us."
       },
       "deploymentTarget": "16.4"
     },
@@ -47,7 +51,7 @@
         "expo-camera",
         {
           "cameraPermission": "Super Health uses the camera to scan the barcode on a medicine box and look it up. Pictures stay on your phone.",
-          "microphonePermission": false,
+          "microphonePermission": "Super Health uses the microphone only when you tap the mic button, so you can speak instead of typing. Nothing is recorded or saved.",
           "recordAudioAndroid": false
         }
       ],
@@ -80,8 +84,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Super Health uses the microphone so you can say your medicines instead of typing them. Nothing is recorded or saved.",
-          "speechRecognitionPermission": "Super Health turns what you say into text, on your phone when possible, so you can say your medicines instead of typing.",
+          "microphonePermission": "Super Health uses the microphone only when you tap the mic button, so you can speak instead of typing. Nothing is recorded or saved.",
+          "speechRecognitionPermission": "Super Health turns what you say into text, on your phone when possible, so you can speak instead of typing.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]
