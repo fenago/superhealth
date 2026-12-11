@@ -29,7 +29,9 @@ export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: bo
   const { done, accept } = useAck(ACK.firstRun);
   const { lang, setLang } = useLang();
   const saved = useNeeds();
-  const [step, setStep] = useState(forceOpen ? startStep : 0);
+  const [rawStep, setStep] = useState(forceOpen ? startStep : 0);
+  // Always land on a real step, even if an older value slipped in.
+  const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 3 ? rawStep : 0;
   const [picked, setPicked] = useState<NeedId[]>(saved);
 
   // Pre-select the phone's language once, if we support it.
@@ -75,6 +77,18 @@ export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: bo
             paddingBottom: insets.bottom + Spacing.four,
             gap: Spacing.three,
           }}>
+          {forceOpen ? (
+            <PressableScale
+              testID="ob-close"
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              haptic="selection"
+              hitSlop={12}
+              onPress={() => onClose?.()}
+              style={{ position: 'absolute', top: insets.top + 8, right: Spacing.three, zIndex: 2, paddingVertical: 6, paddingHorizontal: 12 }}>
+              <Text style={[Type.headline, { color: c.link }]}>Close</Text>
+            </PressableScale>
+          ) : null}
           {dots}
 
           {step === 0 ? (
