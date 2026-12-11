@@ -1,6 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
-import { Brand } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
 
@@ -11,8 +10,8 @@ export default function AppTabs() {
     <NativeTabs
       backgroundColor={c.surface}
       indicatorColor={c.primarySoft}
-      tintColor={Brand.indigo}
-      labelStyle={{ selected: { color: Brand.indigo } }}>
+      tintColor={c.accent}
+      labelStyle={{ selected: { color: c.accent } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t('home', lang)}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />

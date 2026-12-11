@@ -1,18 +1,19 @@
 import { Stack } from 'expo-router';
 
-import { Brand, Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
 
-export const unstable_settings = { initialRouteName: 'index' };
+export const unstable_settings = { anchor: 'index' };
 
 export default function GuideLayout() {
   const { lang } = useLang();
+  const c = useTheme();
   return (
     <Stack
       screenOptions={{
-        headerTintColor: Brand.indigo,
-        headerStyle: { backgroundColor: Colors.light.background },
-        headerTitleStyle: { color: Colors.light.text },
+        headerTintColor: c.accent,
+        headerStyle: { backgroundColor: c.background },
+        headerTitleStyle: { color: c.text },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
       }}>

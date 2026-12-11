@@ -115,7 +115,7 @@ export function Button({
   const bg =
     variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : variant === 'human' ? c.human : 'transparent';
   const fg =
-    variant === 'primary' ? c.onPrimary : variant === 'danger' ? '#fff' : variant === 'human' ? '#2A0A1C' : c.accent;
+    variant === 'primary' ? c.onPrimary : variant === 'danger' ? c.onDanger : variant === 'human' ? '#2A0A1C' : c.accent;
   return (
     <Pressable
       testID={testID}

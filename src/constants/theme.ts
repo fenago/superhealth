@@ -58,6 +58,7 @@ const light = {
   onHero: '#FFFFFF',
   danger: '#B42318',
   dangerSoft: '#FDECEA',
+  onDanger: '#FFFFFF',
   // Evidence ratings (kept semantic, tuned to sit beside the brand colours)
   strong: '#1A7F4B',
   strongBg: '#DDF4E7',
@@ -93,6 +94,7 @@ const dark: Record<keyof typeof light, string> = {
   onHero: '#FFFFFF',
   danger: '#FF7B72',
   dangerSoft: '#3D1A1A',
+  onDanger: '#1A0B0A',
   strong: '#7EE2A8',
   strongBg: '#173A25',
   good: Brand.indigo2,
