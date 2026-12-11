@@ -28,7 +28,11 @@ export const KIND_INFO: Record<InsightKind, { title: string; blurb: string; sf: 
 export const KIND_ORDER: InsightKind[] = ['ask', 'consider', 'careful', 'save', 'explore'];
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const because = (why: string) => (why ? `Because of ${why.split('; ').slice(0, 2).join(' and ')}.` : '');
+const because = (why: string) => {
+  if (!why) return '';
+  const parts = why.split('; ').slice(0, 2).join(' and ');
+  return /^(your|you)\b/i.test(parts) ? `Because of ${parts}.` : `${cap(parts)}.`;
+};
 
 /** True when the person has entered enough for picks to mean something. */
 export function hasProfile(f: FormState | null): f is FormState {
