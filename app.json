@@ -67,6 +67,30 @@
         {
           "color": "#544AE9"
         }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Super Health reads steps, heart rate, sleep, blood pressure, weight and blood sugar to show them to you and, if you choose, add your blood pressure to your list. Health data stays on your phone and is never used for advertising.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Super Health uses the microphone so you can say your medicines instead of typing them. Nothing is recorded or saved.",
+          "speechRecognitionPermission": "Super Health turns what you say into text, on your phone when possible, so you can say your medicines instead of typing.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Super Health uses Face ID to keep your health info private when the app lock is on."
+        }
       ]
     ],
     "experiments": {

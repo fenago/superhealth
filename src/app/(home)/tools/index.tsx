@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { FEATURES } from '@/lib/features';
+import { inExpoGo } from '@/lib/native';
 
 function Row({ label, text }: { label: string; text: string }) {
   const c = useTheme();
@@ -30,7 +31,10 @@ export default function Tools() {
             <Text style={{ fontSize: 28 }}>{f.icon}</Text>
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{f.title}</Text>
-              <Muted style={{ fontSize: 13.5 }}>{f.tagline}</Muted>
+              <Muted style={{ fontSize: 13.5 }}>
+                {f.tagline}
+                {f.fullAppOnly && inExpoGo ? ' · in the full app' : ''}
+              </Muted>
             </View>
           </View>
           <Row label="What it does:" text={f.what} />

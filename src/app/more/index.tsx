@@ -6,6 +6,7 @@ import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
+import { useLock } from '@/lib/lock';
 import { clearForm } from '@/lib/profile';
 import { useThemePref, type ThemePref } from '@/lib/theme-pref';
 
@@ -36,6 +37,7 @@ export default function More() {
   const c = useTheme();
   const { lang } = useLang();
   const { pref, setPref } = useThemePref();
+  const lock = useLock();
   const group = { borderWidth: 1, borderColor: c.line, borderRadius: Radius.md, overflow: 'hidden' as const };
   const sep = <View style={{ height: 1, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
@@ -73,6 +75,13 @@ export default function More() {
         <Muted>
           Everything you enter in My list stays on this phone. There is no account, and nothing is sent to us or anyone else.
         </Muted>
+        {lock.supported ? (
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', marginRight: 4 }}>Face ID lock</Text>
+            <Chip label="Off" selected={!lock.enabled} onPress={() => lock.enabled && lock.setEnabled(false)} />
+            <Chip label="On" selected={lock.enabled} onPress={() => !lock.enabled && lock.setEnabled(true)} />
+          </View>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={() =>

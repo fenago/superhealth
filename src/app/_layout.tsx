@@ -7,7 +7,11 @@ import AppTabs from '@/components/app-tabs';
 import { FirstRun } from '@/components/first-run';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
+import { LockProvider } from '@/lib/lock';
+import { initNotifications } from '@/lib/reminders';
 import { ThemePrefProvider, useThemePref } from '@/lib/theme-pref';
+
+initNotifications();
 
 SplashScreen.preventAutoHideAsync();
 
@@ -36,8 +40,10 @@ function Themed() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <AppTabs />
-      <FirstRun />
+      <LockProvider>
+        <AppTabs />
+        <FirstRun />
+      </LockProvider>
     </ThemeProvider>
   );
 }

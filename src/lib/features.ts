@@ -13,6 +13,7 @@ export type Feature = {
   source: string;
   privacy: string;
   needs: string;
+  fullAppOnly?: boolean; // needs the full app, not Expo Go
 };
 
 export const FEATURES: Feature[] = [
@@ -59,6 +60,41 @@ export const FEATURES: Feature[] = [
     source: 'Searches open in your phone’s maps app. The health center finder is from HRSA, the U.S. agency that funds community health centers.',
     privacy: 'Your location is only passed to your maps app for the search you tap. It isn’t saved or sent to us.',
     needs: 'Location (optional). Without it, your maps app asks where you are.',
+  },
+  {
+    id: 'health',
+    route: '/tools/health',
+    title: 'Apple Health',
+    tagline: 'Your steps, heart, sleep and blood pressure',
+    icon: '❤️',
+    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from the Health app, including readings from an Apple Watch or a connected blood pressure cuff. With one tap you can copy your latest blood pressure into My list so your list accounts for it.',
+    source: 'Apple Health on your iPhone, which collects data from your phone, watch and connected devices.',
+    privacy: 'Super Health only reads, never writes. Health data stays on your phone, is never used for ads and is never sent to us. You choose which types to share and can change it any time in the Health app.',
+    needs: 'iPhone with the Health app. Full app only.',
+    fullAppOnly: true,
+  },
+  {
+    id: 'voice',
+    route: '/build',
+    title: 'Voice input',
+    tagline: 'Say your medicines instead of typing',
+    icon: '🎙️',
+    what: 'Tap the microphone next to the medicines box in My list, or in the medicine scanner, and say the names. Super Health types them for you, typos and all handled.',
+    source: 'Apple’s speech recognition, done on the phone when your language supports it.',
+    privacy: 'When on-device recognition is available, your voice never leaves the phone. Nothing is recorded or saved.',
+    needs: 'Microphone and Speech Recognition permission. Full app only.',
+    fullAppOnly: true,
+  },
+  {
+    id: 'lock',
+    route: '/more',
+    title: 'Face ID lock',
+    tagline: 'Keep your health info private',
+    icon: '🔒',
+    what: 'Turn on the lock in More and Super Health asks for Face ID, Touch ID or your passcode when you open it, so someone holding your phone can’t read your list, medicines or health numbers.',
+    source: 'Your iPhone’s Face ID or Touch ID.',
+    privacy: 'Your face or fingerprint never leaves the phone’s secure chip. Super Health only learns whether the unlock worked.',
+    needs: 'Face ID, Touch ID or a passcode set up on your phone.',
   },
 ];
 

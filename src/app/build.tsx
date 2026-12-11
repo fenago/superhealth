@@ -7,6 +7,7 @@ import { RichText } from '@/components/rich-text';
 import { Button, Card, Chip, Disclosure, H, Hero, Muted, Pill, Screen } from '@/components/ui';
 import { ACK, useAck } from '@/lib/consent';
 import { tick } from '@/lib/haptics';
+import { MicButton } from '@/components/mic-button';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
@@ -359,14 +360,18 @@ export default function Build() {
             </View>
           ))}
           {g.id === 'g-meds' ? (
-            <Field
-              testID="meds"
-              value={f.meds}
-              onChangeText={(v) => update({ meds: v })}
-              placeholder={ph('e.g. rosuvastatin, Ozempic, lisinopril', lang)}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <Field
+                testID="meds"
+                value={f.meds}
+                onChangeText={(v) => update({ meds: v })}
+                placeholder={ph('e.g. rosuvastatin, Ozempic, lisinopril', lang)}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <MicButton lang={lang} onText={(t) => update({ meds: f.meds ? `${f.meds}, ${t}` : t })} />
+            </View>
           ) : null}
           {g.labs ? (
             <View style={{ gap: 12 }}>

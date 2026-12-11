@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Text, TextInput, View } from 'react-native';
 
+import { MicButton } from '@/components/mic-button';
 import { Button, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -121,6 +122,7 @@ export default function Scan() {
             autoCorrect={false}
             style={{ flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.line, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 10, color: c.text, backgroundColor: c.surface, fontSize: 15 }}
           />
+          <MicButton onText={(t) => setTyped(t)} />
           <Button title="Look up" variant="ghost" onPress={lookupTyped} />
         </View>
       </Card>

@@ -22,6 +22,7 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/steps" options={{ title: 'Steps' }} />
       <Stack.Screen name="tools/scan" options={{ title: 'Scan a medicine' }} />
       <Stack.Screen name="tools/reminders" options={{ title: 'Reminders' }} />
+      <Stack.Screen name="tools/health" options={{ title: 'Apple Health' }} />
       <Stack.Screen name="tools/nearby" options={{ title: 'Care near me' }} />
     </Stack>
   );
