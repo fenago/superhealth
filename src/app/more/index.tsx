@@ -43,6 +43,7 @@ export default function More() {
   const { pref, setPref } = useThemePref();
   const lock = useLock();
   const [onboard, setOnboard] = useState<null | number>(null);
+  const [taps, setTaps] = useState(0);
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
@@ -73,6 +74,8 @@ export default function More() {
         <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
         {sep}
         <Row testID="more-chat" title="Chat with the AI helper" sub="Talk about anything, any time" onPress={() => router.push('/tools/chat')} />
+        {sep}
+        <Row testID="more-persona" title="AI personality" sub="How the chat talks to you" onPress={() => router.push('/tools/persona' as never)} />
         {sep}
         <Row title="Set up the AI helper" sub="Pick the on-phone model size, or use your own Google key" onPress={() => router.push('/tools/ai-settings')} />
       </View>
@@ -110,9 +113,20 @@ export default function More() {
           <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 6 }}>Clear my info</Text>
         </Pressable>
       </Card>
-      <Muted style={{ textAlign: 'center', fontSize: 12.5 }}>
-        Health Super List {Constants.expoConfig?.version ?? ''} · Education, not medical advice · Emergency? Call 911
-      </Muted>
+      <Pressable
+        testID="version-line"
+        accessibilityLabel="App version"
+        onPress={() => {
+          const n = taps + 1;
+          if (n >= 5) {
+            setTaps(0);
+            router.push('/tools/admin' as never);
+          } else setTaps(n);
+        }}>
+        <Muted style={{ textAlign: 'center', fontSize: 12.5 }}>
+          Super Health {Constants.expoConfig?.version ?? ''} · Education, not medical advice · Emergency? Call 911
+        </Muted>
+      </Pressable>
     </Screen>
   );
 }

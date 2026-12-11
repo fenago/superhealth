@@ -116,6 +116,7 @@ export default function AISettings() {
       </Card>
 
       <Button testID="open-chat" title="Chat with the AI helper" onPress={() => router.push('/tools/chat')} />
+      <Button testID="open-persona" title="AI personality" variant="ghost" onPress={() => router.push('/tools/persona' as never)} />
 
       <Card>
         <H level={3}>Use your own Google AI key (optional)</H>

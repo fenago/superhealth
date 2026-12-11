@@ -55,13 +55,6 @@ Rules:
 - If you are not sure, say so.
 - Answer in the same language the person writes in.`;
 
-/** For open-ended chat: a friendly general assistant that still keeps people safe. */
-export const CHAT_SYSTEM = `You are a friendly, helpful assistant inside Super Health. You can talk about anything: everyday questions, writing, ideas, cooking, money, school, work or just conversation.
-When health comes up, give general education only, never diagnose or tell anyone to change a prescription, and suggest a clinician or pharmacist when it matters.
-If something sounds like an emergency or thoughts of self-harm, say to call 911 or 988 now.
-Be warm and clear. Use plain words. Keep answers short unless the person asks for more.
-Answer in the same language the person writes in.`;
-
 type State = {
   status: 'off' | 'downloading' | 'loading' | 'ready' | 'error';
   progress: number;

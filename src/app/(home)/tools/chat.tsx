@@ -9,7 +9,8 @@ import { MicButton } from '@/components/mic-button';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { CHAT_SYSTEM, DEVICE_MODELS, listContext, runAI, useAI, usingCloud } from '@/lib/ai';
+import { DEVICE_MODELS, listContext, runAI, useAI, usingCloud } from '@/lib/ai';
+import { chatSystem, currentPersona, usePersona } from '@/lib/persona';
 import { usePeople } from '@/lib/people';
 import { useLang } from '@/lib/i18n';
 
@@ -25,6 +26,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const params = useLocalSearchParams<{ q?: string; profile?: string }>();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
+  const persona = currentPersona(usePersona());
   const [useProfile, setUseProfile] = useState(params.profile === '1');
   const [q, setQ] = useState(params.q ?? '');
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -49,7 +51,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         ? `Private health profile${person.id === 'me' ? ' of the person chatting' : ` of ${person.name} (the person chatting is asking about them)`}, from their Super Health list. Use it when it helps; it is education, not a diagnosis: ${await listContext()}\n\n`
         : '';
       const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
-      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, CHAT_SYSTEM);
+      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, chatSystem());
       setMsgs((m) => [...m, { role: 'ai', text: out }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
@@ -134,6 +136,11 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           )}
           <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
             <Text style={{ color: c.textSecondary, fontSize: 13 }}>Using {engineName} · Change ›</Text>
+          </Pressable>
+        </View>
+        <View style={{ alignItems: 'center' }}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/tools/persona' as never)} hitSlop={8}>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>Personality: {persona.name} · Change ›</Text>
           </Pressable>
         </View>
         <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>AI can make mistakes. In an emergency, call 911. Crisis line: 988.</Muted>
