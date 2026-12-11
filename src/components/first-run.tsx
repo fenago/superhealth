@@ -1,5 +1,5 @@
 import { Modal, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, H } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -18,11 +18,19 @@ const POINTS: [string, string][] = [
 export function FirstRun() {
   const c = useTheme();
   const { done, accept } = useAck(ACK.firstRun);
+  // A Modal sits outside the app's safe-area view, so pad for the notch / Dynamic Island ourselves.
+  const insets = useSafeAreaInsets();
   if (done !== false) return null;
   return (
     <Modal animationType="fade" presentationStyle="fullScreen" visible onRequestClose={() => {}}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
-        <ScrollView contentContainerStyle={{ padding: Spacing.four, gap: Spacing.three }}>
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        <ScrollView
+          contentContainerStyle={{
+            paddingHorizontal: Spacing.four,
+            paddingTop: insets.top + Spacing.four,
+            paddingBottom: insets.bottom + Spacing.four,
+            gap: Spacing.three,
+          }}>
           <H level={1} style={{ fontSize: 26 }}>Before you start</H>
           {POINTS.map(([b, rest]) => (
             <View key={b} style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 12, padding: 14, gap: 4 }}>
@@ -35,7 +43,7 @@ export function FirstRun() {
           </Text>
           <Button testID="first-run-ok" title="I understand" onPress={accept} />
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
