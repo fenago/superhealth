@@ -24,6 +24,11 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/reminders" options={{ title: 'Reminders' }} />
       <Stack.Screen name="tools/health" options={{ title: 'Apple Health' }} />
       <Stack.Screen name="tools/nearby" options={{ title: 'Care near me' }} />
+      <Stack.Screen name="tools/ask" options={{ title: 'Ask about my list' }} />
+      <Stack.Screen name="tools/label" options={{ title: 'Medicine label reader' }} />
+      <Stack.Screen name="tools/plate" options={{ title: 'What’s on my plate' }} />
+      <Stack.Screen name="tools/lab-photo" options={{ title: 'Lab report reader' }} />
+      <Stack.Screen name="tools/ai-settings" options={{ title: 'AI settings' }} />
     </Stack>
   );
 }

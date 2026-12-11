@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
@@ -43,8 +43,9 @@ export default function Reminders() {
   const c = useTheme();
   const [list, setList] = useState<Reminder[]>([]);
   const [ideas, setIdeas] = useState<string[]>([]);
-  const [title, setTitle] = useState('Take my medicines');
-  const [repeat, setRepeat] = useState<Repeat>('daily');
+  const params = useLocalSearchParams<{ title?: string; repeat?: Repeat }>();
+  const [title, setTitle] = useState(params.title ?? 'Take my medicines');
+  const [repeat, setRepeat] = useState<Repeat>(params.repeat ?? 'daily');
   const [mins, setMins] = useState(9 * 60); // time of day in minutes
   const [weekday, setWeekday] = useState(2);
   const [days, setDays] = useState(30);

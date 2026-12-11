@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Share, TextInput } from 'react-native';
 
@@ -7,8 +8,9 @@ import { useTheme } from '@/hooks/use-theme';
 
 export default function Report() {
   const c = useTheme();
-  const [where, setWhere] = useState('');
-  const [what, setWhat] = useState('');
+  const params = useLocalSearchParams<{ where?: string; what?: string }>();
+  const [where, setWhere] = useState(params.where ?? '');
+  const [what, setWhat] = useState(params.what ? `This answer seemed wrong or unsafe:\n\n${params.what}\n\nWhy: ` : '');
   const input = { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.sm, padding: 12, fontSize: 15.5, color: c.text } as const;
   const text = `Health Super List mistake report\nWhere: ${where}\nWhat: ${what}\nPage date: November 12, 2026`;
   return (

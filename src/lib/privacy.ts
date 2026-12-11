@@ -4,7 +4,7 @@ export const PRIVACY_UPDATED = 'December 11, 2026';
 export const PRIVACY: { h: string; p: string }[] = [
   {
     h: 'The short version',
-    p: 'Super Health does not collect, store, sell or share your personal information. There is no account and no sign-in. Nothing you type is sent to us or anyone else.',
+    p: 'Super Health does not collect, store, sell or share your personal information. There is no account and no sign-in. Nothing you type is sent to us. Nothing is sent to anyone else either, unless you choose to add your own Google AI key (see “Your own Google AI key” below).',
   },
   {
     h: 'What stays on your phone',
@@ -16,11 +16,23 @@ export const PRIVACY: { h: string; p: string }[] = [
   },
   {
     h: 'Camera, motion, location and reminders',
-    p: 'These are used only when you open the feature that needs them, and only after you allow it. The camera reads medicine barcodes; pictures are never saved or sent. Step counts are read from your phone’s motion sensor and stay on it. Your location is only passed to your maps app when you search for care near you. Reminders are scheduled on your phone like an alarm.',
+    p: 'These are used only when you open the feature that needs them, and only after you allow it. The camera reads medicine barcodes and takes photos for the AI readers (medicine labels, meals and lab reports). Pictures are never saved by Super Health and are only sent anywhere if you use your own Google AI key. Step counts are read from your phone’s motion sensor and stay on it. Your location is only passed to your maps app when you search for care near you. Reminders are scheduled on your phone like an alarm.',
   },
   {
     h: 'Medicine lookups',
     p: 'When you scan a medicine barcode, only the barcode number is sent to the U.S. Food and Drug Administration’s free public drug database (openFDA) to find the product. Nothing that identifies you is sent with it.',
+  },
+  {
+    h: 'Apple Health, Face ID and voice',
+    p: 'If you connect Apple Health, Super Health only reads the numbers you allow (such as steps, heart rate, blood pressure, weight, glucose and sleep) and shows them on your phone. It never writes to Apple Health and never sends that data anywhere. Health data is never used for advertising or shared with anyone. Face ID or Touch ID is handled by your iPhone; Super Health only learns whether the unlock worked. Voice typing uses your phone’s speech recognition to turn your words into text.',
+  },
+  {
+    h: 'On-phone AI',
+    p: 'The AI features (Ask about my list, the medicine label reader, What’s on my plate and the lab report reader) use Gemma 4, an open AI model from Google that Super Health downloads once to your phone from Hugging Face (about 2.6 GB). After that it runs entirely on your phone. Your questions, photos and list never leave the phone. Downloading the model sends a normal file request to Hugging Face with no information about you.',
+  },
+  {
+    h: 'Your own Google AI key (optional)',
+    p: 'If you choose to paste your own Google AI Studio key in AI settings, your questions, photos and the parts of My list needed to answer are sent to Google’s Gemini API to get an answer. Google handles that data under its own terms for your key. Free keys may let Google use what you send to improve its products; paid keys do not. Your key is stored in your phone’s secure keychain and is only sent to Google. You can remove the key at any time in AI settings. Super Health never sees your key or your data.',
   },
   {
     h: 'Sharing is up to you',

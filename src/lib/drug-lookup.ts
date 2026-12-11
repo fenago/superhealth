@@ -1,3 +1,6 @@
+import Engine from '@/lib/engine';
+import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
+
 /**
  * Look up a medicine from the barcode on its box, using the FDA's free public drug database (openFDA).
  * Only the barcode number is sent; nothing about the person.
@@ -45,3 +48,17 @@ export async function lookupBarcode(code: string): Promise<Drug | null> {
 
 const cap = (s: string) => s.toLowerCase().replace(/\b\w/g, (m) => m.toUpperCase());
 export const niceName = (s: string) => cap(s.replace(/\s+/g, ' ').trim());
+
+/** Rows of the full list whose name mentions one of the medicine's ingredients. */
+export function listRows(name: string) {
+  const words = name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 4);
+  return Engine.D.filter((r) => words.some((w) => r[1].toLowerCase().includes(w))).slice(0, 5);
+}
+
+/** Add a medicine name to My list's medicines box (no duplicates). */
+export async function addToMyMeds(name: string) {
+  const f = (await loadForm()) ?? EMPTY_FORM;
+  const list = f.meds.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
+  if (!list.some((m) => m.toLowerCase() === name.toLowerCase())) list.push(name);
+  await saveForm({ ...f, meds: list.join(', ') });
+}

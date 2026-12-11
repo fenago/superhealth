@@ -7,18 +7,13 @@ import { MicButton } from '@/components/mic-button';
 import { Button, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { lookupBarcode, niceName, type Drug } from '@/lib/drug-lookup';
+import { listRows, lookupBarcode, niceName, type Drug } from '@/lib/drug-lookup';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 
 type Found = { name: string; drug?: Drug; code?: string };
 
-/** Rows of the full list whose name mentions one of the medicine's ingredients. */
-function listRows(name: string) {
-  const words = name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 4);
-  return Engine.D.filter((r) => words.some((w) => r[1].toLowerCase().includes(w))).slice(0, 5);
-}
 
 export default function Scan() {
   const c = useTheme();

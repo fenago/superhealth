@@ -62,7 +62,8 @@ export default function More() {
         {sep}
         <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
         {sep}
-        <Row title="Features and how they work" sub="Scanner, steps, reminders, care near me" onPress={() => router.push('/tools')} />
+        <Row title="Features and how they work" sub="Scanner, AI photo readers, steps, reminders, care near me" onPress={() => router.push('/tools')} />
+        <Row title="AI settings" sub="On-phone Gemma, or your own Google AI key" onPress={() => router.push('/tools/ai-settings')} />
         {sep}
         <Row title="Privacy policy" sub="No account, no tracking, nothing collected" onPress={() => router.push('/more/privacy')} />
         {sep}

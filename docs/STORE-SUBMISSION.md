@@ -75,3 +75,12 @@ Copy and paste these answers into App Store Connect and Google Play Console. The
 - **Google Health Connect:** fill in the Health Connect declaration with each data type and why it is needed.
 - **Gemma (on-device AI):** label output as AI-generated and for education only. Add a "Report this answer" button (Apple 1.2 and Google's AI-generated content policy). Keep the model on the device. Download the model after install, with a size warning (about 2.6 GB for E2B), not inside the app bundle.
 - Re-check the age rating once AI chat is added. Apple may ask about user-generated or unrestricted content.
+
+## Phase 4: AI (Gemma on the phone, optional Google key)
+
+- **Model download.** Gemma 4 E2B (2.6 GB, Apache 2.0) is downloaded by the app on first use from Hugging Face (`litert-community/gemma-4-E2B-it-litert-lm`) and checked against its SHA-256. It is not bundled in the binary. Say so in App Review notes: "AI features download a 2.6 GB open model on first use after the user taps Download."
+- **Entitlements.** `react-native-litert-lm` is set to add Extended Virtual Addressing and Increased Memory Limit. Both need the paid Apple Developer account (already needed for HealthKit). Enable both capabilities on the App ID before the first EAS build.
+- **iOS floor.** `ios.deploymentTarget` is 16.4 (required by the AI engine).
+- **Privacy label.** The on-phone AI collects nothing. The optional Google key sends the user's question, photo and needed list details straight from the phone to Google, under the user's own Google account. We never receive it. Open item: confirm with counsel whether this changes "Data Not Collected". The conservative choice is to declare Health & Fitness and Photos as "Data Linked to You: No, Used for: App Functionality", with a note that it applies only when the user adds their own key.
+- **Medical guardrails.** Every AI answer is labeled "AI-generated · education, not medical advice", has a Report button, and the system prompt forbids telling anyone to stop a prescription and points to 911/988 for emergencies.
+- **Review notes.** Reviewers can test the AI without downloading by pasting a Google AI Studio key in More > AI settings. Provide a test key in App Store Connect review notes, not in the repo.

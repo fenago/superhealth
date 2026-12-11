@@ -13,7 +13,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "deploymentTarget": "16.4"
     },
     "android": {
       "adaptiveIcon": {
@@ -90,6 +91,15 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Super Health uses Face ID to keep your health info private when the app lock is on."
+        }
+      ],
+      [
+        "react-native-litert-lm",
+        {
+          "ios": {
+            "extendedVirtualAddressing": true,
+            "increasedMemoryLimit": true
+          }
         }
       ]
     ],
