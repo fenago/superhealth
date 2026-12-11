@@ -11,6 +11,8 @@ import Engine from '@/lib/engine';
 import { healthAvailable, readHealth } from '@/lib/health';
 import { escapeHTML as e, PDF_CSS, savePDF } from '@/lib/pdf';
 import { loadForm, toProfile } from '@/lib/profile';
+import { PersonSwitcher } from '@/components/person-switcher';
+import { usePeople } from '@/lib/people';
 import { bpBand, loadReadings } from '@/lib/readings';
 
 const PARTS: [string, string][] = [
@@ -30,6 +32,9 @@ export default function DoctorReport() {
   const [questions, setQuestions] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const { people, active } = usePeople();
+  const person = people.find((p) => p.id === active)!;
+  const shownName = name || (person.id === 'me' ? '' : person.name);
 
   const make = async () => {
     setBusy(true);
@@ -80,7 +85,7 @@ export default function DoctorReport() {
       if (questions.trim()) sec.push(`<h2>My questions</h2><ul>${questions.split('\n').filter((q) => q.trim()).map((q) => `<li>${e(q)}</li>`).join('')}</ul>`);
 
       const html = `<html><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
-<h1>Health summary${name ? ' — ' + e(name) : ''}</h1><small>${new Date().toLocaleDateString()} · prepared by the patient with the Super Health app. Information entered by the patient; please confirm.</small>
+<h1>Health summary${shownName ? ' — ' + e(shownName) : ''}</h1><small>${new Date().toLocaleDateString()} · prepared by the patient with the Super Health app. Information entered by the patient; please confirm.</small>
 ${sec.join('\n') || '<p>No information yet. Fill in My list first.</p>'}
 </body></html>`;
       await savePDF(html, 'Health summary');
@@ -92,6 +97,7 @@ ${sec.join('\n') || '<p>No information yet. Fill in My list first.</p>'}
   return (
     <Screen noTopInset>
       <Muted>Make a one-page summary for your doctor: your medicines, lab results, home readings and questions. Bring it printed, show it on your phone or email it. It’s made on your phone.</Muted>
+      <PersonSwitcher compact />
       <Card>
         <Label>Include</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -100,7 +106,7 @@ ${sec.join('\n') || '<p>No information yet. Fill in My list first.</p>'}
           ))}
         </View>
         <Label>Your name (optional, shown at the top)</Label>
-        <Field value={name} onChangeText={setName} placeholder="e.g. Maria Lopez" />
+        <Field value={name} onChangeText={setName} placeholder={person.id === 'me' ? 'e.g. Maria Lopez' : person.name} />
         <Label>Questions for the doctor (one per line)</Label>
         <Field value={questions} onChangeText={setQuestions} multiline placeholder={'e.g. Is my blood pressure medicine working?\nShould I get an ApoB test?'} />
         <Button title={busy ? 'Making the PDF…' : 'Make my report (PDF)'} onPress={make} testID="report-go" />

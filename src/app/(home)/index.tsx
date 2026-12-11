@@ -60,9 +60,7 @@ export default function Home() {
         </View>
       </FadeIn>
 
-      <FadeIn index={3}>
-        <ForYou needs={needs} />
-      </FadeIn>
+      <ForYou needs={needs} />
 
       <FadeIn index={4} style={{ gap: 10 }}>
         <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>

@@ -70,6 +70,8 @@ export default function More() {
         {sep}
         <Row title="See everything Super Health can do" sub="Bills, coverage, medicines, AI helpers and how each one works" onPress={() => router.push('/tools')} />
         {sep}
+        <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
+        {sep}
         <Row testID="more-chat" title="Chat with the AI helper" sub="Talk about anything, any time" onPress={() => router.push('/tools/chat')} />
         {sep}
         <Row title="Set up the AI helper" sub="Pick the on-phone model size, or use your own Google key" onPress={() => router.push('/tools/ai-settings')} />

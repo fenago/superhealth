@@ -1,7 +1,7 @@
 import type React from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { GlassButton } from '@/components/glass';
@@ -9,19 +9,23 @@ import { MicButton } from '@/components/mic-button';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { CHAT_SYSTEM, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { CHAT_SYSTEM, DEVICE_MODELS, listContext, runAI, useAI, usingCloud } from '@/lib/ai';
+import { usePeople } from '@/lib/people';
 import { useLang } from '@/lib/i18n';
 
 const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner idea', 'Explain how a deductible works', 'Tell me something interesting'];
 
 type Msg = { role: 'me' | 'ai'; text: string };
 
-/** Open-ended chat with the AI helper, about anything. Nothing from My list is added. */
+/** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat() {
   const c = useTheme();
   const ai = useAI();
   const { lang } = useLang();
-  const params = useLocalSearchParams<{ q?: string }>();
+  const params = useLocalSearchParams<{ q?: string; profile?: string }>();
+  const { people, active } = usePeople();
+  const person = people.find((p) => p.id === active)!;
+  const [useProfile, setUseProfile] = useState(params.profile === '1');
   const [q, setQ] = useState(params.q ?? '');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [live, setLive] = useState('');
@@ -41,7 +45,10 @@ export default function Chat() {
     setMsgs((m) => [...m, { role: 'me', text: t }]);
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
-      const prompt = history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t;
+      const ctx = useProfile
+        ? `Private health profile${person.id === 'me' ? ' of the person chatting' : ` of ${person.name} (the person chatting is asking about them)`}, from their Super Health list. Use it when it helps; it is education, not a diagnosis: ${await listContext()}\n\n`
+        : '';
+      const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
       const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, CHAT_SYSTEM);
       setMsgs((m) => [...m, { role: 'ai', text: out }]);
     } catch (e: any) {
@@ -66,6 +73,21 @@ export default function Chat() {
             </View>
           </View>
         ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>
+              Use {person.id === 'me' ? 'my' : `${person.name}’s`} health profile
+            </Text>
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>
+              {useProfile
+                ? usingCloud(ai)
+                  ? 'On. A short summary of the profile is sent to Google with each message.'
+                  : 'On. The AI sees a short summary of the profile. It stays on this phone.'
+                : 'Off. Turn on to ask things like “What should I focus on first?”'}
+            </Text>
+          </View>
+          <Switch testID="chat-profile" value={useProfile} onValueChange={setUseProfile} trackColor={{ true: c.primary }} />
+        </View>
         {msgs.map((m, i) =>
           m.role === 'me' ? (
             <View key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>

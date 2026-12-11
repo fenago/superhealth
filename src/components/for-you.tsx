@@ -7,7 +7,9 @@ import { GlassCard, PressableScale } from '@/components/glass';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getFeature } from '@/lib/features';
+import { buildInsights, hasProfile, topThree } from '@/lib/insights';
 import { getNeed, type NeedId } from '@/lib/needs';
+import { usePeople } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { describe, loadReminders, upcoming } from '@/lib/reminders';
 
@@ -17,17 +19,33 @@ type Item = { key: string; title: string; sub: string; sf: string; emoji: string
 export function ForYou({ needs }: { needs: NeedId[] }) {
   const c = useTheme();
   const [items, setItems] = useState<Item[]>([]);
+  const { people, active } = usePeople();
+  const person = people.find((p) => p.id === active)!;
 
   useFocusEffect(
     useCallback(() => {
       let live = true;
-      Promise.all([loadForm(), loadReminders().catch(() => [])]).then(([form, rems]) => {
+      Promise.all([loadForm(active), loadReminders().catch(() => [])]).then(([form, rems]) => {
         const out: Item[] = [];
         const next = upcoming(rems)[0];
         if (next) {
           out.push({ key: 'rem', title: `Next reminder: ${next.title}`, sub: describe(next), sf: 'bell', emoji: '⏰', route: '/tools/reminders', tint: 'accent' });
         }
-        const empty = !form || (!form.age && form.on.length === 0 && Object.keys(form.labs).length === 0);
+        const empty = !hasProfile(form);
+        if (!empty) {
+          // Personal picks from the profile come first.
+          for (const it of topThree(buildInsights(form).items)) {
+            out.push({
+              key: `ins-${it.id}`,
+              title: it.title,
+              sub: it.why,
+              sf: it.kind === 'ask' ? 'stethoscope' : it.kind === 'save' ? 'dollarsign.circle' : 'lightbulb',
+              emoji: it.kind === 'ask' ? '🩺' : it.kind === 'save' ? '💵' : '💡',
+              route: '/tools/insights',
+              tint: it.kind === 'ask' ? 'danger' : it.kind === 'save' ? 'accent' : 'primary',
+            });
+          }
+        }
         if (empty) {
           out.push({
             key: 'list',
@@ -49,15 +67,20 @@ export function ForYou({ needs }: { needs: NeedId[] }) {
       return () => {
         live = false;
       };
-    }, [needs]),
+    }, [needs, active]),
   );
 
   if (!items.length) return null;
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-        For you
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+          {person.id === 'me' ? 'For you' : `For ${person.name}`}
+        </Text>
+        <Text accessibilityRole="link" onPress={() => router.push('/tools/insights' as never)} style={[Type.subheadline, { color: c.link, fontWeight: '600' }]}>
+          All picks ›
+        </Text>
+      </View>
       {items.map((it) => (
         <PressableScale
           key={it.key}

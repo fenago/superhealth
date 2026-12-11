@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import Engine from '@/lib/engine';
+import { activeId, formKey, peopleReady } from '@/lib/people';
 
 /** What the "Build my list" form holds. Mirrors the artifact's saved profile (localStorage "hsl-profile"). */
 export type FormState = {
@@ -15,11 +16,11 @@ export type FormState = {
 
 export const EMPTY_FORM: FormState = { age: '', sex: '', allergy: '', meds: '', on: [], labs: {}, lpaU: 'nmol' };
 
-const KEY = 'hsl-profile';
-
-export async function loadForm(): Promise<FormState | null> {
+/** Load the active person's form (or a given person's). */
+export async function loadForm(id?: string): Promise<FormState | null> {
   try {
-    const s = await AsyncStorage.getItem(KEY);
+    await peopleReady;
+    const s = await AsyncStorage.getItem(formKey(id ?? activeId()));
     if (!s) return null;
     return { ...EMPTY_FORM, ...JSON.parse(s) };
   } catch {
@@ -27,15 +28,17 @@ export async function loadForm(): Promise<FormState | null> {
   }
 }
 
-export async function saveForm(f: FormState) {
+export async function saveForm(f: FormState, id?: string) {
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(f));
+    await peopleReady;
+    await AsyncStorage.setItem(formKey(id ?? activeId()), JSON.stringify(f));
   } catch {}
 }
 
 export async function clearForm() {
   try {
-    await AsyncStorage.removeItem(KEY);
+    await peopleReady;
+    await AsyncStorage.removeItem(formKey(activeId()));
   } catch {}
 }
 

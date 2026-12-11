@@ -8,6 +8,9 @@ import { Button, Card, Chip, Disclosure, H, Hero, Muted, Pill, Screen } from '@/
 import { ACK, useAck } from '@/lib/consent';
 import { tick } from '@/lib/haptics';
 import { MicButton } from '@/components/mic-button';
+import { GlassButton } from '@/components/glass';
+import { PersonSwitcher } from '@/components/person-switcher';
+import { usePeople } from '@/lib/people';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
@@ -261,11 +264,21 @@ export default function Build() {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const resultsY = useRef(0);
 
-  // Reload when the tab comes back into view, so medicines added from the scanner show up.
+  const { active } = usePeople();
+  // Reload when the tab comes back into view (medicines added from the scanner show up)
+  // and whenever a different family member is picked.
   useFocusEffect(
     useCallback(() => {
-      loadForm().then((s) => s && setF(s));
-    }, []),
+      let live = true;
+      loadForm(active).then((s) => {
+        if (!live) return;
+        setF(s ?? EMPTY_FORM);
+        setBuilt((b) => (b ? (s ?? null) : null));
+      });
+      return () => {
+        live = false;
+      };
+    }, [active]),
   );
 
   const update = (patch: Partial<FormState>) => {
@@ -333,6 +346,8 @@ export default function Build() {
   return (
     <Screen scrollRef={scroll}>
       <Hero title={t('buildMyList', lang)} subtitle={form.intro} />
+      <PersonSwitcher />
+      <GlassButton testID="open-insights" title="See personal picks" variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
       {lang !== 'en' ? <Muted style={{ fontStyle: 'italic' }}>{(content.ui as any)[lang]?.build}</Muted> : null}
 
       {form.groups.map((g) => (
@@ -418,7 +433,8 @@ export default function Build() {
       <View onLayout={(e) => (resultsY.current = e.nativeEvent.layout.y)} style={{ gap: 12 }} testID="results">
         {result && o?.minor ? (
           <Card>
-            <Text style={{ color: c.text }}>This builder is for adults 18 and older. For children and teens, open Kids and family.</Text>
+            <Text style={{ color: c.text }}>The full list is for adults 18 and older. For children and teens, see their personal picks and Kids and family.</Text>
+            <Button title="See personal picks" onPress={() => router.push('/tools/insights' as never)} />
             <Button title="Kids and family" variant="ghost" onPress={() => router.push('/guide/kids')} />
           </Card>
         ) : null}
@@ -430,6 +446,7 @@ export default function Build() {
                 guidelines and what you entered. Only a clinician who examines you can tell you what is right for you. Emergency? Call 911.
               </Text>
             </View>
+            <GlassButton title="See personal picks: what to consider, ask and explore" icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
             <H level={3}>
               Your list: {n} items{o.careful.length ? `, plus ${o.careful.length} to be careful with` : ''}
             </H>
