@@ -11,13 +11,16 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "channel": "main"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "main"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "production"
     }
   },
   "submit": {

@@ -45,6 +45,13 @@
       "eas": {
         "projectId": "8e4f3e18-2d23-44da-82e1-18d2d2b096a1"
       }
-    }
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8e4f3e18-2d23-44da-82e1-18d2d2b096a1"
+    },
+    "owner": "fenago"
   }
 }
