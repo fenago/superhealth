@@ -108,7 +108,7 @@ export default function FullList() {
         testID="list-search"
         value={q}
         onChangeText={setQ}
-        placeholder="Search: sore throat, LDL, sleep, peptide..."
+        placeholder="Search: sore throat, LDL, sleep, zinc..."
         placeholderTextColor={c.textSecondary}
         clearButtonMode="while-editing"
         style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, color: c.text }}
@@ -164,8 +164,7 @@ export default function FullList() {
           <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm }}>
             <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 21 }}>
               <Text style={{ fontWeight: '700' }}>Read first: {item.cat}.</Text> Most of these have not been shown to help healthy
-              people live longer or better. Some are sold through gray-market websites with no quality control, and injected
-              peptides add infection risk. Ask a clinician before spending money here.
+              people live longer or better. Ask a clinician before spending money here.
             </Text>
           </View>
         ) : (

@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'reac
 
 import { RichText } from '@/components/rich-text';
 import { Button, Card, Chip, Disclosure, H, Hero, Muted, Pill, Screen } from '@/components/ui';
+import { ACK, useAck } from '@/lib/consent';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
@@ -128,16 +129,29 @@ function Labs({ R }: { R: LabResult[] }) {
 
 function Meds({ mm }: { mm: MedMatch }) {
   const c = useTheme();
+  const ack = useAck(ACK.meds);
   if (!mm.found.length && !mm.unknown.length) return null;
+  const warning = (
+    <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 12, borderRadius: Radius.sm, gap: 6 }}>
+      <Text style={{ color: c.danger, fontSize: 16, fontWeight: '800' }}>Never stop, skip or cut a prescription because of anything here.</Text>
+      <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 21 }}>
+        Some of these medicines prevent heart attacks, strokes or seizures, and stopping suddenly can be dangerous. The ideas below are
+        add-ons that may work alongside your prescription, not replacements. Bring them to your prescriber or pharmacist before you
+        change anything, because some interact with medicines.
+      </Text>
+    </View>
+  );
+  if (!ack.done) {
+    return (
+      <Disclosure tone="accent" initiallyOpen count={mm.found.length} title="Add-ons to discuss with your prescriber">
+        {warning}
+        <Button testID="meds-ack" title="I understand. Show the add-ons" variant="ghost" onPress={ack.accept} />
+      </Disclosure>
+    );
+  }
   return (
-    <Disclosure tone="accent" initiallyOpen count={mm.found.length} title="Options to discuss about your medications">
-      <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm }}>
-        <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 21 }}>
-          <Text style={{ fontWeight: '700' }}>Do not stop, skip or cut a prescription because of anything here.</Text> Some of these medicines
-          prevent heart attacks, strokes or seizures, and stopping suddenly can be dangerous. Use these as add-ons, and talk to the
-          prescriber or a pharmacist before changing anything.
-        </Text>
-      </View>
+    <Disclosure tone="accent" initiallyOpen count={mm.found.length} title="Add-ons to discuss with your prescriber">
+      {warning}
       {mm.found.map((x, i) => {
         const M = Engine.MEDS[x.k];
         return (
@@ -173,7 +187,7 @@ function Meds({ mm }: { mm: MedMatch }) {
         );
       })}
       {mm.unknown.length ? (
-        <Muted>Not in this list yet: {mm.unknown.join(', ')}. Ask a pharmacist about natural options and interactions for these.</Muted>
+        <Muted>Not in this list yet: {mm.unknown.join(', ')}. Ask a pharmacist about add-ons and interactions for these.</Muted>
       ) : null}
     </Disclosure>
   );

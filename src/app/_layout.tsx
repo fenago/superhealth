@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import AppTabs from '@/components/app-tabs';
+import { FirstRun } from '@/components/first-run';
 import { Brand, Colors } from '@/constants/theme';
 import { LanguageProvider } from '@/lib/i18n';
 
@@ -30,6 +31,7 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <StatusBar style="dark" />
         <AppTabs />
+        <FirstRun />
       </ThemeProvider>
     </LanguageProvider>
   );

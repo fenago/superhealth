@@ -292,6 +292,7 @@ var D=[
 ["Peptides (mostly unproven)","Research-use-only peptide websites","Any peptide without a prescription","Skip","not made for people; nobody checks what is in the vial","N/A","Skip"]
 ];
 
+D=D.filter(function(r){return !/\(mostly unproven\)/.test(r[0]);});
 function esc(s){return String(s);}
 var T={
 "Electrolytes":{t:["keto","fast"],n:{keto:"low-carb eating flushes sodium, potassium and magnesium; pick a sugar-free mix",fast:"fine during a fast if it is sugar-free"},c:{bpCond:"many mixes are mostly sodium; pick a low-sodium one",kidney:"extra potassium and magnesium build up with kidney disease"}},
@@ -757,7 +758,7 @@ function tierText(title,items,careful){
   return "\n"+title.toUpperCase()+"\n"+items.map(function(it,i){return (i+1)+". "+it.r[1]+" ("+it.r[3]+") - "+(careful?"careful: ":"why: ")+it.why+(careful?"":" | get it: "+it.r[6]);}).join("\n")+"\n";
 }
 function medsText(mm){
-  var t="";mm.found.forEach(function(x){var M=MEDS[x.k];t+="\nNATURAL OPTIONS FOR "+x.typed.toUpperCase()+" ("+M.label+")\n"+M.does+"\n"+M.alts.map(function(a,i){return (i+1)+". "+a[0]+" - "+a[1];}).join("\n")+(M.bottom?"\n"+M.bottom:"")+(M.cash?"\nPaying cash: "+M.cash:"")+"\n";});return t;
+  var t="";mm.found.forEach(function(x){var M=MEDS[x.k];t+="\nADD-ONS TO DISCUSS WITH YOUR PRESCRIBER: "+x.typed.toUpperCase()+" ("+M.label+")\n"+M.does+"\n"+M.alts.map(function(a,i){return (i+1)+". "+a[0]+" - "+a[1];}).join("\n")+(M.bottom?"\n"+M.bottom:"")+(M.cash?"\nPaying cash: "+M.cash:"")+"\n";});return t;
 }
 var SYS=[
 {id:"heart",name:"Heart and arteries",what:"Whether plaque is building in your arteries, and how likely a heart attack or stroke is.",

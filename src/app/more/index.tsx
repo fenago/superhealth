@@ -43,6 +43,8 @@ export default function More() {
         {sep}
         <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
         {sep}
+        <Row title="Privacy policy" sub="No account, no tracking, nothing collected" onPress={() => router.push('/more/privacy')} />
+        {sep}
         <Row title="Main sources" sub="The studies and articles behind the list" onPress={() => router.push('/more/sources')} />
         {sep}
         <Row title="Report a mistake" sub="A wrong price, a broken link or something that doesn't sound right" onPress={() => router.push('/more/report')} />
