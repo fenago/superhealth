@@ -1,0 +1,71 @@
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
+import { Alert, Pressable, Text, View } from 'react-native';
+
+import { Card, H, Hero, LanguagePicker, Muted, Screen } from '@/components/ui';
+import { Radius } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { t, useLang } from '@/lib/i18n';
+import { clearForm } from '@/lib/profile';
+
+function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
+  const c = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+        {sub ? <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{sub}</Text> : null}
+      </View>
+      <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+    </Pressable>
+  );
+}
+
+export default function More() {
+  const c = useTheme();
+  const { lang } = useLang();
+  const group = { borderWidth: 1, borderColor: c.line, borderRadius: Radius.md, overflow: 'hidden' as const };
+  const sep = <View style={{ height: 1, backgroundColor: c.line, marginLeft: 14 }} />;
+  return (
+    <Screen>
+      <Hero title={t('more', lang)} subtitle="About Health Super List, terms, sources and your settings." />
+      <Card>
+        <H level={3}>{t('language', lang)}</H>
+        <LanguagePicker />
+        <Muted style={{ fontSize: 13 }}>Most guide sections are translated. Your list’s results are in English for now.</Muted>
+      </Card>
+      <View style={group}>
+        <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />
+        {sep}
+        <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
+        {sep}
+        <Row title="Main sources" sub="The studies and articles behind the list" onPress={() => router.push('/more/sources')} />
+        {sep}
+        <Row title="Report a mistake" sub="A wrong price, a broken link or something that doesn't sound right" onPress={() => router.push('/more/report')} />
+      </View>
+      <Card>
+        <H level={3}>Your privacy</H>
+        <Muted>
+          Everything you enter in My list stays on this phone. There is no account, and nothing is sent to us or anyone else.
+        </Muted>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() =>
+            Alert.alert('Clear my info?', 'This removes everything you entered from this phone.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Clear', style: 'destructive', onPress: () => clearForm() },
+            ])
+          }>
+          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 6 }}>Clear my info</Text>
+        </Pressable>
+      </Card>
+      <Muted style={{ textAlign: 'center', fontSize: 12.5 }}>
+        Health Super List {Constants.expoConfig?.version ?? ''} · Education, not medical advice · Emergency? Call 911
+      </Muted>
+    </Screen>
+  );
+}
