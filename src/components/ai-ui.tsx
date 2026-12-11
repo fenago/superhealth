@@ -1,3 +1,4 @@
+import { Markdown } from '@/components/markdown';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, type ReactNode } from 'react';
@@ -75,9 +76,7 @@ export function AIAnswer({ text, busy, title }: { text: string; busy?: boolean; 
   return (
     <Card testID="ai-answer" style={{ borderColor: c.accent }}>
       {title ? <H level={3}>{title}</H> : null}
-      <Text selectable style={{ color: c.text, fontSize: 15.5, lineHeight: 23 }}>
-        {text || 'Thinking…'}
-      </Text>
+      {text ? <Markdown text={text} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>Thinking…</Text>}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>
           ✨ AI-generated {cloud ? 'by Google with your key' : 'on your phone'} · education, not medical advice

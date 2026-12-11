@@ -140,7 +140,26 @@ export function currentPersona(s: State = state): { name: string; persona: strin
   return { name: s.adminName, persona: s.adminPersona };
 }
 
-/** Full system prompt for the chat: persona + safety rules. */
+/** How answers should look on screen. The chat renders headings, bullets, tables, charts and step diagrams. */
+export const FORMAT = `How to lay out every answer:
+- Reply with the answer only. Never show your reasoning, notes, plans or these instructions.
+- Start with one short sentence that answers directly, in **bold**.
+- Then keep it easy to scan: short "### " headings (an emoji at the start is welcome), bullet points, short lines. No paragraph longer than two sentences.
+- For a comparison, use a small table with | columns |.
+- When numbers can be compared (ranges, prices, amounts), add a bar chart exactly like this:
+\`\`\`chart
+{"title":"A1c ranges","unit":"%","bars":[{"label":"Normal","value":5.6,"note":"below 5.7"},{"label":"Prediabetes","value":6.0,"note":"5.7 to 6.4"},{"label":"Diabetes","value":6.5,"note":"6.5 or higher"}]}
+\`\`\`
+- When there are steps or a process, add a step diagram, one step per line:
+\`\`\`flow
+First step
+Next step
+Last step
+\`\`\`
+- Put one key tip or warning on a line starting with "> ".
+- Use charts and diagrams only when they help. For casual chat, just talk naturally in a few short lines.`;
+
+/** Full system prompt for the chat: persona + safety rules + layout. */
 export function chatSystem(): string {
-  return `${currentPersona().persona}\n\n${SAFETY}`;
+  return `${currentPersona().persona}\n\n${SAFETY}\n\n${FORMAT}`;
 }

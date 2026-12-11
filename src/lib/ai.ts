@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { askCloud, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
+import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
 import { loadForm, toProfile } from '@/lib/profile';
@@ -189,10 +189,10 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
       parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),
       (tok: string) => {
         out += tok;
-        onToken?.(out);
+        onToken?.(cleanAnswer(out));
       },
     );
-    return out.trim();
+    return cleanAnswer(out);
   } finally {
     set({ busy: false });
   }
