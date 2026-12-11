@@ -25,7 +25,7 @@ export default function Home() {
     <Screen>
       <FadeIn index={0} style={{ gap: 6, marginTop: 8 }}>
         <Text style={[Type.caption1, { color: c.accent, textTransform: 'uppercase', letterSpacing: 1.2, fontWeight: '800' }]}>
-          Super Health · by Dr. Lee
+          Super Health
         </Text>
         <Text accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
           Health care help, in your pocket.
