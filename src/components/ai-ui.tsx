@@ -7,7 +7,7 @@ import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiDownloaded, aiReady, aiSupported, MODEL, startAI, useAI, usingCloud } from '@/lib/ai';
-import { fullAppNote, inExpoGo } from '@/lib/native';
+import { inExpoGo } from '@/lib/native';
 
 /** Shows the setup card until Gemma is ready, then renders children. */
 export function AIGate({ children }: { children: ReactNode }) {
@@ -26,11 +26,13 @@ export function AIGate({ children }: { children: ReactNode }) {
   if (!supported) {
     return (
       <Card>
-        <H level={3}>On-device AI</H>
-        <Muted>{inExpoGo ? fullAppNote : 'The on-device AI needs an iPhone.'}</Muted>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
-          <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>Use your own Google AI key ›</Text>
-        </Pressable>
+        <H level={3}>Turn on the AI helper</H>
+        <Muted>
+          {inExpoGo
+            ? 'This test version can’t run the on-phone AI (the TestFlight app can). To talk to the AI here, add a free Google AI key. It takes about a minute.'
+            : 'The on-phone AI needs an iPhone. You can still use the AI helper with a free Google AI key.'}
+        </Muted>
+        <Button testID="ai-add-key" title="Add a Google AI key" onPress={() => router.push('/tools/ai-settings')} />
       </Card>
     );
   }

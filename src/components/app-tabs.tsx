@@ -26,9 +26,9 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>{t('learn', lang)}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="list">
-        <NativeTabs.Trigger.Label>{t('fullList', lang)}</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'list.bullet.rectangle', selected: 'list.bullet.rectangle.fill' }} md="list" />
+      <NativeTabs.Trigger name="chat">
+        <NativeTabs.Trigger.Label>{t('chat', lang)}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} md="chat" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="more">
         <NativeTabs.Trigger.Label>{t('more', lang)}</NativeTabs.Trigger.Label>

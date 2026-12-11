@@ -77,7 +77,7 @@ sections.forEach((s) => {
 export function routeForAnchor(href: string): string | null {
   const id = href.replace(/^#/, '');
   if (id === 'build') return '/build';
-  if (id === 'list') return '/list';
+  if (id === 'list') return '/guide/full-list';
   if (id === 'help') return '/';
   if (id.startsWith('sys-')) return '/guide/systems';
   const sec = anchorIndex[id];

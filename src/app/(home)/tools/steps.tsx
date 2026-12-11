@@ -154,7 +154,7 @@ export default function Steps() {
         </Muted>
       </Card>
 
-      <Button title="See exercise in my list" variant="ghost" onPress={() => router.push({ pathname: '/list', params: { q: 'walk' } })} />
+      <Button title="See exercise in my list" variant="ghost" onPress={() => router.push({ pathname: '/guide/full-list', params: { q: 'walk' } })} />
       <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>Step counts come from your phone’s motion sensor and stay on this phone.</Muted>
       <NextSteps id="steps" />
     </Screen>

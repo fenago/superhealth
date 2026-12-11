@@ -57,7 +57,7 @@ export default function Search() {
       {secHits.map(({ s, snip }) => (
         <Pressable
           key={s.id}
-          onPress={() => router.push(s.id === 'list' ? '/list' : s.id === 'about' || s.id === 'sources' ? `/more/${s.id}` : `/guide/${s.id}`)}
+          onPress={() => router.push(s.id === 'list' ? '/guide/full-list' : s.id === 'about' || s.id === 'sources' ? `/more/${s.id}` : `/guide/${s.id}`)}
           style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 14, gap: 4, opacity: pressed ? 0.75 : 1 })}>
           <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>{s.title}</Text>
           {snip ? <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20 }}>{snip}</Text> : null}
@@ -69,7 +69,7 @@ export default function Search() {
           {rowHits.map((r) => (
             <Pressable
               key={r[0] + r[1]}
-              onPress={() => router.push({ pathname: '/list', params: { q: r[1] } })}
+              onPress={() => router.push({ pathname: '/guide/full-list', params: { q: r[1] } })}
               style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 12, gap: 4, opacity: pressed ? 0.75 : 1 })}>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{r[1]}</Text>

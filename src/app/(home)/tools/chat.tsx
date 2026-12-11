@@ -18,7 +18,7 @@ const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner
 type Msg = { role: 'me' | 'ai'; text: string };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
-export default function Chat() {
+export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const c = useTheme();
   const ai = useAI();
   const { lang } = useLang();
@@ -60,7 +60,7 @@ export default function Chat() {
   };
 
   return (
-    <Screen noTopInset scrollRef={scroll}>
+    <Screen noTopInset={!asTab} scrollRef={scroll}>
       <AIGate>
         {msgs.length === 0 ? (
           <View style={{ gap: 10 }}>

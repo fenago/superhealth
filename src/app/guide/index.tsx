@@ -4,6 +4,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { Hero, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
+import { GlassButton } from '@/components/glass';
 import { useTheme } from '@/hooks/use-theme';
 import { GUIDE_IDS, getSection, plain } from '@/lib/content';
 import { pickRuns, t, useLang } from '@/lib/i18n';
@@ -25,6 +26,7 @@ export default function GuideIndex() {
               : 'Where to go, how to pay, checkups and every topic on the list.'
         }
       />
+      <GlassButton testID="open-full-list" title="The full list: every item with its evidence" variant="glass" icon="list.bullet.rectangle" onPress={() => router.push('/guide/full-list' as never)} />
       <TextInput
         testID="guide-search"
         value={q}

@@ -22,6 +22,7 @@ export default function GuideLayout() {
       }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: t('guide', lang) }} />
       <Stack.Screen name="[id]" options={{ title: '' }} />
+      <Stack.Screen name="full-list" options={{ headerShown: false, title: t('fullList', lang) }} />
       <Stack.Screen name="search" options={{ title: t('search', lang) }} />
     </Stack>
   );

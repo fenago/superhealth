@@ -44,6 +44,7 @@ const UI = {
   guide: { en: 'Guide', es: 'Guía', ht: 'Gid' },
   myHealth: { en: 'My health', es: 'Mi salud', ht: 'Sante mwen' },
   learn: { en: 'Learn', es: 'Aprender', ht: 'Aprann' },
+  chat: { en: 'Chat', es: 'Chat', ht: 'Chat' },
   fullList: { en: 'Full list', es: 'Lista completa', ht: 'Lis konplè' },
   more: { en: 'More', es: 'Más', ht: 'Plis' },
   search: { en: 'Search', es: 'Buscar', ht: 'Chèche' },

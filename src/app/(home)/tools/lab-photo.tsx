@@ -99,7 +99,7 @@ export default function LabPhoto() {
             ))}
             <Muted>Compare these with your paper. AI can misread numbers.</Muted>
             <Button title={saved ? 'Saved to My list ✓' : 'These are right. Save to My list'} onPress={save} />
-            {saved ? <Button title="See my updated list" variant="ghost" onPress={() => router.push('/list')} /> : null}
+            {saved ? <Button title="See my updated list" variant="ghost" onPress={() => router.push('/guide/full-list')} /> : null}
           </Card>
         ) : null}
       </AIGate>
