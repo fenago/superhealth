@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -155,6 +156,7 @@ export default function Steps() {
 
       <Button title="See exercise in my list" variant="ghost" onPress={() => router.push({ pathname: '/list', params: { q: 'walk' } })} />
       <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>Step counts come from your phone’s motion sensor and stay on this phone.</Muted>
+      <NextSteps id="steps" />
     </Screen>
   );
 }

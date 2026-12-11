@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -102,6 +103,7 @@ export default function LabPhoto() {
           </Card>
         ) : null}
       </AIGate>
+      <NextSteps id="labphoto" />
     </Screen>
   );
 }

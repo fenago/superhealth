@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer } from '@/components/ai-ui';
 import { openLink } from '@/components/rich-text';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
@@ -98,6 +99,7 @@ export default function Cheaper() {
           ['Source: openFDA NDC directory', 'https://open.fda.gov/apis/drug/ndc/'],
         ]}
       />
+      <NextSteps id="cheaper" />
     </Screen>
   );
 }

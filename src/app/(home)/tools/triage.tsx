@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Bullets, Links } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -105,6 +106,7 @@ export default function Triage() {
         </Card>
       ) : null}
       <Links links={[['988 Suicide & Crisis Lifeline', 'https://988lifeline.org'], ['Poison Control: 1-800-222-1222', 'tel:18002221222']]} />
+      <NextSteps id="triage" />
     </Screen>
   );
 }

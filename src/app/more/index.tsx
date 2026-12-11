@@ -1,7 +1,10 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
+import { FirstRun } from '@/components/first-run';
+import { PressableScale } from '@/components/glass';
 import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -19,17 +22,18 @@ const THEMES: { id: ThemePref; label: string }[] = [
 function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
   const c = useTheme();
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
       accessibilityRole="button"
+      haptic="selection"
       onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14, minHeight: 52 }}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
         {sub ? <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{sub}</Text> : null}
       </View>
       <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -38,11 +42,12 @@ export default function More() {
   const { lang } = useLang();
   const { pref, setPref } = useThemePref();
   const lock = useLock();
-  const group = { borderWidth: 1, borderColor: c.line, borderRadius: Radius.md, overflow: 'hidden' as const };
-  const sep = <View style={{ height: 1, backgroundColor: c.line, marginLeft: 14 }} />;
+  const [onboard, setOnboard] = useState(false);
+  const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
+  const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
     <Screen>
-      <Hero title={t('more', lang)} subtitle="About Health Super List, terms, sources and your settings." />
+      <Hero title={t('more', lang)} subtitle="Your settings, privacy, and how Super Health works." />
       <Card>
         <H level={3}>{t('language', lang)}</H>
         <LanguagePicker />
@@ -57,13 +62,18 @@ export default function More() {
         </View>
         <Muted style={{ fontSize: 13 }}>System follows your phone’s Light or Dark setting.</Muted>
       </Card>
+      {onboard ? <FirstRun forceOpen onClose={() => setOnboard(false)} /> : null}
+      <View style={group}>
+        <Row testID="more-needs" title="Change what I need help with" sub="Puts your picks first on Home" onPress={() => setOnboard(true)} />
+        {sep}
+        <Row title="See everything Super Health can do" sub="Bills, coverage, medicines, AI helpers and how each one works" onPress={() => router.push('/tools')} />
+        {sep}
+        <Row title="Set up the AI helper" sub="Free on-phone AI, or your own Google AI key" onPress={() => router.push('/tools/ai-settings')} />
+      </View>
       <View style={group}>
         <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />
         {sep}
         <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
-        {sep}
-        <Row title="Features and how they work" sub="Bills, coverage, medicines, AI helpers and how each one works" onPress={() => router.push('/tools')} />
-        <Row title="AI settings" sub="On-phone Gemma, or your own Google AI key" onPress={() => router.push('/tools/ai-settings')} />
         {sep}
         <Row title="Privacy policy" sub="No account, no tracking, nothing collected" onPress={() => router.push('/more/privacy')} />
         {sep}

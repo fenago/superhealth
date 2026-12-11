@@ -2,6 +2,7 @@ import * as Speech from 'expo-speech';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -91,6 +92,7 @@ Start with one sentence saying what kind of paper it is. Then "What it says" in 
         {out ? <Button title={speaking ? '⏹ Stop reading' : '🔊 Read it to me'} variant="ghost" onPress={speak} /> : null}
         {ai.err ? <Muted style={{ color: c.danger }}>{ai.err}</Muted> : null}
       </AIGate>
+      <NextSteps id="explain" />
     </Screen>
   );
 }

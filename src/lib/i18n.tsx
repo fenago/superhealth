@@ -42,6 +42,8 @@ const UI = {
   home: { en: 'Home', es: 'Inicio', ht: 'Akèy' },
   myList: { en: 'My list', es: 'Mi lista', ht: 'Lis mwen' },
   guide: { en: 'Guide', es: 'Guía', ht: 'Gid' },
+  myHealth: { en: 'My health', es: 'Mi salud', ht: 'Sante mwen' },
+  learn: { en: 'Learn', es: 'Aprender', ht: 'Aprann' },
   fullList: { en: 'Full list', es: 'Lista completa', ht: 'Lis konplè' },
   more: { en: 'More', es: 'Más', ht: 'Plis' },
   search: { en: 'Search', es: 'Buscar', ht: 'Chèche' },

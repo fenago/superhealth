@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -113,6 +114,7 @@ export default function Refills() {
         <Button title="Add" onPress={add} testID="refill-add" />
         <Muted>Ask your pharmacy about a 90-day supply and automatic refills. Many insurance plans let you refill a few days early.</Muted>
       </Card>
+      <NextSteps id="refills" />
     </Screen>
   );
 }

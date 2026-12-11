@@ -13,23 +13,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassBackdrop, GlassButton, GlassCard, PressableScale, useGlassMode } from '@/components/glass';
+
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { press, tick } from '@/lib/haptics';
 import { LANGS, useLang } from '@/lib/i18n';
 
 export function Screen({
   children,
   noTopInset,
   scrollRef,
+  backdrop = true,
   ...rest
-}: PropsWithChildren & ScrollViewProps & { noTopInset?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
+}: PropsWithChildren &
+  ScrollViewProps & { noTopInset?: boolean; backdrop?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   return (
+    <View style={{ flex: 1, backgroundColor: c.meshBase }}>
+    {backdrop ? <GlassBackdrop /> : null}
     <ScrollView
       ref={scrollRef}
-      style={{ flex: 1, backgroundColor: c.background }}
+      style={{ flex: 1, backgroundColor: 'transparent' }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
@@ -44,6 +49,7 @@ export function Screen({
       {...rest}>
       {children}
     </ScrollView>
+    </View>
   );
 }
 
@@ -67,12 +73,17 @@ export function Hero({ title, subtitle, children }: PropsWithChildren<{ title: s
   );
 }
 
-export function Card({ children, style, testID }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; testID?: string }>) {
-  const c = useTheme();
+/** Content card: Liquid Glass on iOS 26, translucent glass elsewhere, solid with Reduce Transparency. */
+export function Card({
+  children,
+  style,
+  testID,
+  tint,
+}: PropsWithChildren<{ style?: StyleProp<ViewStyle>; testID?: string; tint?: 'none' | 'primary' | 'accent' | 'human' | 'danger' }>) {
   return (
-    <View testID={testID} style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }, style]}>
+    <GlassCard testID={testID} tint={tint} style={style}>
       {children}
-    </View>
+    </GlassCard>
   );
 }
 
@@ -105,7 +116,6 @@ export function Button({
   title,
   onPress,
   variant = 'primary',
-  icon,
   style,
   testID,
 }: {
@@ -116,50 +126,31 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const c = useTheme();
-  const bg =
-    variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : variant === 'human' ? c.human : 'transparent';
-  const fg =
-    variant === 'primary' ? c.onPrimary : variant === 'danger' ? c.onDanger : variant === 'human' ? '#2A0A1C' : c.accent;
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={() => {
-        press();
-        onPress();
-      }}
-      style={({ pressed }) => [
-        styles.btn,
-        { backgroundColor: bg, borderColor: variant === 'ghost' ? c.line : bg, opacity: pressed ? 0.75 : 1 },
-        style,
-      ]}>
-      {icon}
-      <Text style={[styles.btnText, { color: fg }]}>{title}</Text>
-    </Pressable>
-  );
+  return <GlassButton title={title} onPress={onPress} variant={variant === 'ghost' ? 'glass' : variant} style={style} testID={testID} />;
 }
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   const c = useTheme();
+  const mode = useGlassMode();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={() => {
-        tick();
-        onPress();
-      }}
-      style={({ pressed }) => [
+      haptic="selection"
+      hitSlop={6}
+      onPress={onPress}
+      style={[
         styles.chip,
         {
-          backgroundColor: selected ? c.primary : c.surface,
-          borderColor: selected ? c.primary : c.line,
-          opacity: pressed ? 0.8 : 1,
+          backgroundColor: selected ? c.primary : mode === 'opaque' ? c.glassFillOpaque : c.glassFill,
+          borderColor: selected ? c.primary : mode === 'opaque' ? c.line : c.glassStroke,
         },
       ]}>
-      <Text style={{ color: selected ? c.onPrimary : c.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+      <Text style={{ color: selected ? c.onPrimary : c.text, fontSize: 14, fontWeight: '600' }}>
+        {selected ? '✓ ' : ''}
+        {label}
+      </Text>
+    </PressableScale>
   );
 }
 
@@ -212,7 +203,7 @@ export function Disclosure({
     <View
       style={[
         styles.disc,
-        { borderColor: c.line, backgroundColor: tone === 'plain' ? c.backgroundElement : c.surface },
+        { borderColor: c.glassStroke, backgroundColor: c.glassFill },
         edge && { borderLeftWidth: 4, borderLeftColor: edge },
       ]}>
       <Pressable
@@ -253,7 +244,7 @@ export function LanguagePicker() {
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: Radius.lg, padding: Spacing.four, gap: Spacing.two, overflow: 'hidden' },
+  hero: { borderRadius: Radius.card, padding: Spacing.four, gap: Spacing.two, overflow: 'hidden' },
   heroGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -80, bottom: -110, opacity: 0.35 },
   heroTitle: { fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -0.5 },
   heroSub: { fontSize: 15, lineHeight: 21 },
@@ -270,9 +261,9 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   btnText: { fontSize: 15, fontWeight: '700' },
-  chip: { borderWidth: 1, borderRadius: Radius.pill, paddingVertical: 7, paddingHorizontal: 12 },
+  chip: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.pill, paddingVertical: 8, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   pill: { borderRadius: Radius.pill, paddingVertical: 2, paddingHorizontal: 9, alignSelf: 'flex-start' },
-  disc: { borderWidth: 1, borderRadius: Radius.md, overflow: 'hidden' },
+  disc: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.tile, overflow: 'hidden' },
   discHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, minHeight: 52 },
   discBody: { paddingHorizontal: 14, paddingBottom: 14, gap: 10 },
   count: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 8, paddingVertical: 1 },

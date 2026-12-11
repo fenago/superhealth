@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Bullets, Links } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -130,6 +131,7 @@ export default function Alerts() {
         ]}
       />
       <Muted>Alerts from the US National Weather Service. Heat and air from Open-Meteo. Only your approximate location is sent to look them up.</Muted>
+      <NextSteps id="alerts" />
     </Screen>
   );
 }

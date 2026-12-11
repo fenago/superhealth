@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
@@ -12,13 +13,16 @@ export default function HomeLayout() {
     <Stack
       screenOptions={{
         headerTintColor: c.accent,
-        headerStyle: { backgroundColor: c.background },
+        ...(Platform.OS === 'ios'
+          ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterial' as const }
+          : { headerStyle: { backgroundColor: c.meshBase } }),
         headerTitleStyle: { color: c.text },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
       }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: t('home', lang) }} />
-      <Stack.Screen name="tools/index" options={{ title: 'Features' }} />
+      <Stack.Screen name="need/[id]" options={{ title: '' }} />
+      <Stack.Screen name="tools/index" options={{ title: 'Everything it can do' }} />
       <Stack.Screen name="tools/steps" options={{ title: 'Steps' }} />
       <Stack.Screen name="tools/scan" options={{ title: 'Scan a medicine' }} />
       <Stack.Screen name="tools/reminders" options={{ title: 'Reminders' }} />

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Text, TextInput, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { MicButton } from '@/components/mic-button';
 import { Button, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -165,6 +166,7 @@ export default function Scan() {
           <Muted style={{ fontSize: 12.5 }}>Always check the label and ask a pharmacist before mixing medicines or supplements.</Muted>
         </Card>
       ) : null}
+      <NextSteps id="scan" />
     </Screen>
   );
 }

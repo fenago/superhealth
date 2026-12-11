@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Bullets, Field, Label, LetterCard } from '@/components/tool-ui';
 import { Card, Chip, Muted, Screen } from '@/components/ui';
 
@@ -117,6 +118,7 @@ export default function CallScript() {
       <Card>
         <Bullets title="Tips" items={s.tips} />
       </Card>
+      <NextSteps id="call" />
     </Screen>
   );
 }

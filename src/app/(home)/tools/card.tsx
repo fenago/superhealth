@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { openLink } from '@/components/rich-text';
 import { Bullets, langLine, useAIJson } from '@/components/tool-ui';
@@ -101,6 +102,7 @@ Do NOT include the member ID number or the person's name. ${langLine(lang)}`,
           </Text>
         ))}
       </Card>
+      <NextSteps id="card" />
     </Screen>
   );
 }

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -105,6 +106,7 @@ export default function Health() {
         <Muted>No numbers yet. Tap Connect, then allow the types you want to share. If something is missing, Health may have no data for it yet.</Muted>
       )}
       <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>You can change what Super Health can read any time in the Health app: Sharing › Apps › Super Health.</Muted>
+      <NextSteps id="health" />
     </Screen>
   );
 }

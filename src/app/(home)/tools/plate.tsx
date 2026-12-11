@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -84,6 +85,7 @@ Do not count exact calories. Be kind, never shaming.`;
           </Card>
         ) : null}
       </AIGate>
+      <NextSteps id="plate" />
     </Screen>
   );
 }

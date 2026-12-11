@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -142,6 +143,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
         <Text style={{ color: c.text, fontWeight: '800' }}>For an accurate blood pressure</Text>
         <Muted>Sit for 5 minutes, back supported, feet flat, arm resting at heart level. No coffee, exercise or smoking for 30 minutes. Take 2 readings a minute apart.</Muted>
       </Card>
+      <NextSteps id="meter" />
     </Screen>
   );
 }

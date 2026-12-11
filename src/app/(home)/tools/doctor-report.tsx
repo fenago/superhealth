@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -105,6 +106,7 @@ ${sec.join('\n') || '<p>No information yet. Fill in My list first.</p>'}
         <Button title={busy ? 'Making the PDF…' : 'Make my report (PDF)'} onPress={make} testID="report-go" />
       </Card>
       <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>Tip: make one each month and before every visit. Doctors have only a few minutes; a clear page helps them help you.</Text>
+      <NextSteps id="report" />
     </Screen>
   );
 }

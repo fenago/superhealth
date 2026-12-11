@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { MicButton } from '@/components/mic-button';
 import { Button, Chip, Muted, Screen } from '@/components/ui';
@@ -104,6 +105,7 @@ export default function Ask() {
         </Pressable>
         <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>In an emergency, call 911. For a mental health crisis, call or text 988.</Muted>
       </AIGate>
+      <NextSteps id="ask" />
     </Screen>
   );
 }

@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
@@ -12,7 +13,9 @@ export default function GuideLayout() {
     <Stack
       screenOptions={{
         headerTintColor: c.accent,
-        headerStyle: { backgroundColor: c.background },
+        ...(Platform.OS === 'ios'
+          ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterial' as const }
+          : { headerStyle: { backgroundColor: c.meshBase } }),
         headerTitleStyle: { color: c.text },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',

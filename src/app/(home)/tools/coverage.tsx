@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { Field, Label, Links } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -109,6 +110,7 @@ export default function Coverage() {
           ['Florida: apply for Medicaid (ACCESS Florida)', 'https://www.myflorida.com/accessflorida/'],
         ]}
       />
+      <NextSteps id="coverage" />
     </Screen>
   );
 }

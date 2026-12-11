@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -185,6 +186,7 @@ export default function Reminders() {
         <Stepper label="Time" value={time} onChange={(d) => setMins((m) => (m + d * 15 + 24 * 60) % (24 * 60))} />
         <Button testID="rem-save" title="Save reminder" onPress={save} />
       </Card>
+      <NextSteps id="reminders" />
     </Screen>
   );
 }

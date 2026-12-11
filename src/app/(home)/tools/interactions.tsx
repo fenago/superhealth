@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer } from '@/components/ai-ui';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
@@ -100,6 +101,7 @@ export default function Interactions() {
       ) : null}
       {plain ? <AIAnswer text={plain === '…' ? '' : plain} busy={ai.busy} /> : null}
       <Links links={[['Source: openFDA drug labels', 'https://open.fda.gov/apis/drug/label/'], ['DailyMed (full labels, NIH)', 'https://dailymed.nlm.nih.gov']]} />
+      <NextSteps id="interactions" />
     </Screen>
   );
 }

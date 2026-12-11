@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Bullets, Field, Label, LetterCard, Links, langLine, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -108,6 +109,7 @@ Reply with only the letter. ${langLine(lang)}`,
           ]}
         />
       </AIGate>
+      <NextSteps id="appeal" />
     </Screen>
   );
 }

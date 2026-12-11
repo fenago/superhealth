@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { Bullets, Field, LetterCard, langLine, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
@@ -144,6 +145,7 @@ ${tr.text}`,
           </Card>
         ) : null}
       </AIGate>
+      <NextSteps id="visit" />
     </Screen>
   );
 }

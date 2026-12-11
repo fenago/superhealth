@@ -70,6 +70,25 @@ const light = {
   weakBg: '#EEE8F3',
   skip: '#B42318',
   skipBg: '#FDECEA',
+  // Glass (fallback surfaces and tints; native Liquid Glass draws its own material)
+  glassFill: 'rgba(255,255,255,0.72)',
+  glassFillOpaque: '#FFFFFF',
+  glassStroke: 'rgba(13,17,23,0.08)',
+  glassHighlight: 'rgba(255,255,255,0.85)',
+  glassTintPrimary: 'rgba(97,216,254,0.22)',
+  glassTintAccent: 'rgba(84,74,233,0.14)',
+  glassTintHuman: 'rgba(255,92,173,0.14)',
+  glassTintDanger: 'rgba(180,35,24,0.12)',
+  textOnGlass: Brand.void,
+  textOnGlassSecondary: '#4B535C',
+  // Background mesh (kept pale so text on clear glass stays above 4.5:1)
+  meshBase: '#F4F6FB',
+  meshA: '#C9F1FF',
+  meshB: '#D9D6FB',
+  meshC: '#FFD3E9',
+  shadow: 'rgba(26,24,76,0.10)',
+  skeleton: '#E6EAF0',
+  skeletonHi: '#F3F5F8',
 };
 
 const dark: Record<keyof typeof light, string> = {
@@ -105,6 +124,23 @@ const dark: Record<keyof typeof light, string> = {
   weakBg: '#332A3F',
   skip: '#FF7B72',
   skipBg: '#47201C',
+  glassFill: 'rgba(22,27,34,0.62)',
+  glassFillOpaque: Brand.night,
+  glassStroke: 'rgba(255,255,255,0.10)',
+  glassHighlight: 'rgba(255,255,255,0.14)',
+  glassTintPrimary: 'rgba(97,216,254,0.20)',
+  glassTintAccent: 'rgba(125,117,242,0.22)',
+  glassTintHuman: 'rgba(255,92,173,0.18)',
+  glassTintDanger: 'rgba(255,123,114,0.18)',
+  textOnGlass: Brand.text,
+  textOnGlassSecondary: '#AEB6BF',
+  meshBase: Brand.void,
+  meshA: '#10303D',
+  meshB: Brand.plum2,
+  meshC: '#3A1428',
+  shadow: 'rgba(0,0,0,0.45)',
+  skeleton: Brand.night2,
+  skeletonHi: '#262F3D',
 };
 
 export const Colors = { light, dark } as const;
@@ -132,7 +168,40 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const Radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
+export const Radius = { sm: 8, md: 12, lg: 16, control: 14, tile: 20, card: 22, sheet: 28, pill: 999 } as const;
+
+/** Typography mapped to iOS text styles (Large size). Pair with <Text dynamicTypeRamp="..."> so Dynamic Type scales each on Apple's curve. */
+export const Type = {
+  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
+  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 22, fontWeight: '400' },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
+  subheadline: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  caption1: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  caption2: { fontSize: 11, lineHeight: 13, fontWeight: '600' },
+} as const satisfies Record<string, { fontSize: number; lineHeight: number; fontWeight: '400' | '500' | '600' | '700' }>;
+export type TypeRamp = keyof typeof Type;
+
+/** Motion: one press spring, one settle spring, one entrance. Everything else derives from these. */
+export const Motion = {
+  pressScale: 0.97,
+  pressSpring: { damping: 18, stiffness: 420, mass: 0.6 },
+  settleSpring: { damping: 20, stiffness: 220, mass: 1 },
+  enter: { duration: 320, stagger: 40, maxItems: 6, offsetY: 12 },
+  fast: 160,
+  base: 240,
+  slow: 420,
+} as const;
+
+/** Fallback card elevation; native Liquid Glass draws its own depth, so this is only used off-glass. */
+export const Elevation = {
+  card: (shadow: string) => `0px 8px 24px ${shadow}`,
+  raised: (shadow: string) => `0px 14px 36px ${shadow}`,
+} as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

@@ -45,3 +45,5 @@ example
 # Expo state kept inside the project on the Mac
 .expo-home/
 .expo-start.log
+.secrets/
+*.p8

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { Bullets, Field, Label, LetterCard, Links } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
@@ -98,6 +99,7 @@ Thank you,
           ['Nonprofit hospital rules (IRS 501(r))', 'https://www.irs.gov/charities-non-profits/financial-assistance-policy-and-emergency-medical-care-policy-section-501r4'],
         ]}
       />
+      <NextSteps id="aid" />
     </Screen>
   );
 }

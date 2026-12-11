@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
+import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -93,6 +94,7 @@ export default function Nearby() {
         <Button title="Where to go: ER, urgent care or doctor?" variant="ghost" onPress={() => router.push('/guide/where')} />
         {/florida/i.test(state) ? <Button title="Florida: hurricanes, heat and mosquitoes" variant="ghost" onPress={() => router.push('/guide/florida')} /> : null}
       </Card>
+      <NextSteps id="nearby" />
     </Screen>
   );
 }
