@@ -42,7 +42,7 @@ export default function More() {
   const { lang } = useLang();
   const { pref, setPref } = useThemePref();
   const lock = useLock();
-  const [onboard, setOnboard] = useState(false);
+  const [onboard, setOnboard] = useState<null | number>(null);
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
@@ -62,9 +62,11 @@ export default function More() {
         </View>
         <Muted style={{ fontSize: 13 }}>System follows your phone’s Light or Dark setting.</Muted>
       </Card>
-      {onboard ? <FirstRun forceOpen onClose={() => setOnboard(false)} /> : null}
+      {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>
-        <Row testID="more-needs" title="Change what I need help with" sub="Puts your picks first on Home" onPress={() => setOnboard(true)} />
+        <Row testID="more-needs" title="Change what I need help with" sub="Puts your picks first on Home" onPress={() => setOnboard(2)} />
+        {sep}
+        <Row testID="more-welcome" title="See the welcome screens again" sub="Language, safety and what brings you here" onPress={() => setOnboard(0)} />
         {sep}
         <Row title="See everything Super Health can do" sub="Bills, coverage, medicines, AI helpers and how each one works" onPress={() => router.push('/tools')} />
         {sep}

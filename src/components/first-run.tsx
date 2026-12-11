@@ -23,13 +23,13 @@ const SAFETY: [string, string, string][] = [
  * First launch: 4 short steps. Language, safety (required), what brings you here, you're set.
  * Re-run from More with `?onboarding`; the safety step writes ACK.firstRun as before.
  */
-export function FirstRun({ forceOpen, onClose }: { forceOpen?: boolean; onClose?: () => void } = {}) {
+export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: boolean; startStep?: number; onClose?: () => void } = {}) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { done, accept } = useAck(ACK.firstRun);
   const { lang, setLang } = useLang();
   const saved = useNeeds();
-  const [step, setStep] = useState(forceOpen ? 2 : 0);
+  const [step, setStep] = useState(forceOpen ? startStep : 0);
   const [picked, setPicked] = useState<NeedId[]>(saved);
 
   // Pre-select the phone's language once, if we support it.
