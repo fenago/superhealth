@@ -29,6 +29,21 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/plate" options={{ title: 'What’s on my plate' }} />
       <Stack.Screen name="tools/lab-photo" options={{ title: 'Lab report reader' }} />
       <Stack.Screen name="tools/ai-settings" options={{ title: 'AI settings' }} />
+      <Stack.Screen name="tools/coverage" options={{ title: 'Coverage checker' }} />
+      <Stack.Screen name="tools/aid" options={{ title: 'Hospital financial help' }} />
+      <Stack.Screen name="tools/bill" options={{ title: 'Bill decoder' }} />
+      <Stack.Screen name="tools/appeal" options={{ title: 'Insurance appeal' }} />
+      <Stack.Screen name="tools/card" options={{ title: 'Insurance card' }} />
+      <Stack.Screen name="tools/call" options={{ title: 'Call scripts' }} />
+      <Stack.Screen name="tools/triage" options={{ title: 'Where should I go?' }} />
+      <Stack.Screen name="tools/visit" options={{ title: 'Doctor visit notes' }} />
+      <Stack.Screen name="tools/doctor-report" options={{ title: 'Doctor report' }} />
+      <Stack.Screen name="tools/alerts" options={{ title: 'Heat, storm and air' }} />
+      <Stack.Screen name="tools/interactions" options={{ title: 'Interaction checker' }} />
+      <Stack.Screen name="tools/cheaper" options={{ title: 'Cheaper medicine' }} />
+      <Stack.Screen name="tools/refills" options={{ title: 'Smart refills' }} />
+      <Stack.Screen name="tools/explain" options={{ title: 'Explain a paper' }} />
+      <Stack.Screen name="tools/meter" options={{ title: 'Meter reader' }} />
     </Stack>
   );
 }

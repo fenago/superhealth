@@ -8,7 +8,7 @@ import { Button, Card, Disclosure, H, Hero, LanguagePicker, Muted, Screen } from
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, GUIDE_IDS, getSection, plain, type Block } from '@/lib/content';
-import { FEATURES } from '@/lib/features';
+import { FEATURES, GROUPS } from '@/lib/features';
 import { pickRuns, t, useLang } from '@/lib/i18n';
 
 const PLACEHOLDER = 'Search everything: diabetes, cheap MRI, Plan B...';
@@ -65,30 +65,35 @@ export default function Home() {
             <Text style={{ color: c.link, fontWeight: '700', fontSize: 14.5 }}>How they work ›</Text>
           </Pressable>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {FEATURES.map((f) => (
-            <Pressable
-              key={f.id}
-              testID={`tool-${f.id}`}
-              accessibilityRole="button"
-              onPress={() => router.push(f.route as never)}
-              style={({ pressed }) => ({
-                flexBasis: '47%',
-                flexGrow: 1,
-                backgroundColor: c.surface,
-                borderColor: c.line,
-                borderWidth: 1,
-                borderRadius: Radius.md,
-                padding: 14,
-                gap: 4,
-                opacity: pressed ? 0.75 : 1,
-              })}>
-              <Text style={{ fontSize: 26 }}>{f.icon}</Text>
-              <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>{f.title}</Text>
-              <Text style={{ color: c.textSecondary, fontSize: 13 }}>{f.tagline}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {GROUPS.filter((g) => g.id !== 'app').map((g) => (
+          <View key={g.id} style={{ gap: 8 }}>
+            <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 6 }}>{g.title}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {FEATURES.filter((f) => (f.group ?? 'app') === g.id).map((f) => (
+                <Pressable
+                  key={f.id}
+                  testID={`tool-${f.id}`}
+                  accessibilityRole="button"
+                  onPress={() => router.push(f.route as never)}
+                  style={({ pressed }) => ({
+                    flexBasis: '47%',
+                    flexGrow: 1,
+                    backgroundColor: c.surface,
+                    borderColor: c.line,
+                    borderWidth: 1,
+                    borderRadius: Radius.md,
+                    padding: 14,
+                    gap: 4,
+                    opacity: pressed ? 0.75 : 1,
+                  })}>
+                  <Text style={{ fontSize: 26 }}>{f.icon}</Text>
+                  <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>{f.title}</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 13 }}>{f.tagline}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>

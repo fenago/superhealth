@@ -88,3 +88,29 @@ export async function readHealth(): Promise<HealthSummary> {
 
   return out;
 }
+
+/** Save a blood pressure reading to Apple Health (asks for write permission first). */
+export async function saveBloodPressure(sys: number, dia: number, when = new Date()): Promise<boolean> {
+  const m = hk();
+  if (!m) return false;
+  await m.requestAuthorization({ toShare: [Q.sys, Q.dia, Q.glucose], toRead: [] });
+  const base = { startDate: when, endDate: when, unit: 'mmHg' };
+  const r = await m.saveCorrelationSample(
+    'HKCorrelationTypeIdentifierBloodPressure',
+    [
+      { ...base, quantityType: Q.sys, quantity: sys },
+      { ...base, quantityType: Q.dia, quantity: dia },
+    ],
+    when,
+    when,
+  );
+  return !!r;
+}
+
+/** Save a blood sugar reading (mg/dL) to Apple Health. */
+export async function saveGlucose(mgdl: number, when = new Date()): Promise<boolean> {
+  const m = hk();
+  if (!m) return false;
+  await m.requestAuthorization({ toShare: [Q.sys, Q.dia, Q.glucose], toRead: [] });
+  return !!(await m.saveQuantitySample(Q.glucose, 'mg/dL', mgdl, when, when));
+}

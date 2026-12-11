@@ -1,0 +1,96 @@
+import * as Speech from 'expo-speech';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+
+import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
+import { Field, Label, useAIJson } from '@/components/tool-ui';
+import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
+import { useTheme } from '@/hooks/use-theme';
+import { useLang } from '@/lib/i18n';
+
+const LANGS: [string, string, string][] = [
+  ['English', 'en', 'en-US'],
+  ['Spanish', 'es', 'es-US'],
+  ['Haitian Creole', 'ht', 'fr-FR'],
+  ['Portuguese', 'pt', 'pt-BR'],
+  ['Vietnamese', 'vi', 'vi-VN'],
+  ['Chinese', 'zh', 'zh-CN'],
+  ['Arabic', 'ar', 'ar-SA'],
+  ['Russian', 'ru', 'ru-RU'],
+  ['French', 'fr', 'fr-FR'],
+  ['Korean', 'ko', 'ko-KR'],
+  ['Tagalog', 'tl', 'fil-PH'],
+];
+const LEVELS = ['Very simple (5th grade)', 'Simple', 'Detailed'];
+
+/** Any medical paper (discharge papers, test results, a letter, an article) → plain words in your language, read aloud. */
+export default function Explain() {
+  const c = useTheme();
+  const { lang } = useLang();
+  const ai = useAIJson<unknown>();
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [text, setText] = useState('');
+  const [to, setTo] = useState(lang === 'es' ? 'Spanish' : lang === 'ht' ? 'Haitian Creole' : 'English');
+  const [level, setLevel] = useState(LEVELS[0]);
+  const [out, setOut] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => () => void Speech.stop(), []);
+
+  const go = async (p?: Photo) => {
+    const ph = p ?? photo;
+    if (!ph && !text.trim()) return;
+    setOut('');
+    const instr = `Explain this medical document for a patient. Language: ${to}. Reading level: ${level}.
+Start with one sentence saying what kind of paper it is. Then "What it says" in short bullet points, "Words to know" for any medical terms, and "Questions to ask your doctor" (2-4). Never add advice that isn't in the paper. If it mentions an emergency warning sign, put it first.`;
+    const res = await ai.runText([...(ph ? [{ type: 'image' as const, path: ph.uri, base64: ph.base64 }] : []), { type: 'text', text: instr + (text.trim() ? `\n\nText:\n${text}` : '') }]);
+    setOut(res);
+  };
+
+  const speak = () => {
+    if (speaking) {
+      Speech.stop();
+      return setSpeaking(false);
+    }
+    const code = LANGS.find((l) => l[0] === to)?.[2] ?? 'en-US';
+    setSpeaking(true);
+    Speech.speak(out.replace(/[*#_`]/g, ''), { language: code, rate: 0.95, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+  };
+
+  return (
+    <Screen noTopInset>
+      <AIGate>
+        <Muted>Photograph any medical paper (hospital discharge papers, test results, a doctor’s letter, a consent form) or paste text. Super Health explains it in plain words, in your language, and can read it out loud.</Muted>
+        <Card>
+          <Label>Explain it in</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {LANGS.map(([l]) => (
+              <Chip key={l} label={l} selected={to === l} onPress={() => setTo(l)} />
+            ))}
+          </View>
+          <Label>How simple?</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {LEVELS.map((l) => (
+              <Chip key={l} label={l} selected={level === l} onPress={() => setLevel(l)} />
+            ))}
+          </View>
+        </Card>
+        <PhotoButtons
+          onPhoto={(p) => {
+            setPhoto(p);
+            go(p);
+          }}
+          label="Photograph a paper"
+        />
+        {photo ? <PhotoPreview uri={photo.uri} /> : null}
+        <Card>
+          <Label>Or paste the text</Label>
+          <Field value={text} onChangeText={setText} multiline placeholder="Paste from a patient portal, email or website" />
+          <Button title={ai.busy ? 'Working…' : 'Explain'} onPress={() => go()} />
+        </Card>
+        {ai.busy || out ? <AIAnswer text={out || ai.raw} busy={ai.busy} title="In plain words" /> : null}
+        {out ? <Button title={speaking ? '⏹ Stop reading' : '🔊 Read it to me'} variant="ghost" onPress={speak} /> : null}
+        {ai.err ? <Muted style={{ color: c.danger }}>{ai.err}</Muted> : null}
+      </AIGate>
+    </Screen>
+  );
+}

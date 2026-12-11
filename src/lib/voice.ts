@@ -57,3 +57,53 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
 
   return { available: !!m, listening, error, start, stop };
 }
+
+/** Long, continuous transcription (doctor visit recorder). Keeps everything said until stopped. */
+export function useTranscriber(lang = 'en') {
+  const [listening, setListening] = useState(false);
+  const [text, setText] = useState('');
+  const [partial, setPartial] = useState('');
+  const [error, setError] = useState('');
+  const m = mod();
+
+  useEffect(() => {
+    if (!m) return;
+    const subs = [
+      m.addListener('result', (e: any) => {
+        const t = e.results?.[0]?.transcript ?? '';
+        if (e.isFinal) {
+          setText((x) => (x ? x + ' ' : '') + t);
+          setPartial('');
+        } else setPartial(t);
+      }),
+      m.addListener('end', () => setListening(false)),
+      m.addListener('error', (e: any) => {
+        if (e.error === 'no-speech') return;
+        setListening(false);
+        setError(e.message || 'Recording stopped.');
+      }),
+    ];
+    return () => subs.forEach((s: any) => s.remove());
+  }, [m]);
+
+  const start = async () => {
+    if (!m) return;
+    setError('');
+    const p = await m.requestPermissionsAsync();
+    if (!p.granted) return setError('Microphone or speech access is off. You can allow it in Settings.');
+    m.start({
+      lang: LOCALES[lang] ?? 'en-US',
+      interimResults: true,
+      continuous: true,
+      addsPunctuation: true,
+      requiresOnDeviceRecognition: m.supportsOnDeviceRecognition?.() ?? false,
+      iosTaskHint: 'dictation',
+    });
+    setListening(true);
+  };
+  const stop = () => {
+    m?.stop();
+    setListening(false);
+  };
+  return { available: !!m, listening, text, partial, error, start, stop, setText };
+}

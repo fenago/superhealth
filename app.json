@@ -73,7 +73,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Super Health reads steps, heart rate, sleep, blood pressure, weight and blood sugar to show them to you and, if you choose, add your blood pressure to your list. Health data stays on your phone and is never used for advertising.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "Super Health saves blood pressure and blood sugar readings you photograph from your meter to Apple Health, only when you tap Save.",
           "background": false
         }
       ],

@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { FEATURES } from '@/lib/features';
+import { FEATURES, GROUPS } from '@/lib/features';
 import { inExpoGo } from '@/lib/native';
 
 function Row({ label, text }: { label: string; text: string }) {
@@ -22,27 +22,33 @@ export default function Tools() {
   return (
     <Screen noTopInset>
       <Muted style={{ fontSize: 15.5 }}>
-        Super Health uses your phone’s camera, motion sensor, alarms and maps, plus trusted public data like the FDA drug database, to make the list easier to act on. Here is how each feature
-        works, where its information comes from and what stays private.
+        Super Health uses your phone’s camera, microphone, motion sensor, alarms and maps, an AI that can run right on your phone, and trusted public data like the FDA drug database, to help you
+        get care, understand it and pay less for it. Here is how each feature works, where its information comes from and what stays private.
       </Muted>
-      {FEATURES.map((f) => (
-        <Card key={f.id} testID={`feature-${f.id}`}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text style={{ fontSize: 28 }}>{f.icon}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{f.title}</Text>
-              <Muted style={{ fontSize: 13.5 }}>
-                {f.tagline}
-                {f.fullAppOnly && inExpoGo ? ' · in the full app' : ''}
-              </Muted>
-            </View>
-          </View>
-          <Row label="What it does:" text={f.what} />
-          <Row label="Where it comes from:" text={f.source} />
-          <Row label="Your privacy:" text={f.privacy} />
-          <Row label="Needs:" text={f.needs} />
-          <Button title={`Open ${f.title.toLowerCase()}`} onPress={() => router.push(f.route as never)} />
-        </Card>
+      {GROUPS.map((g) => (
+        <View key={g.id} style={{ gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 21, fontWeight: '800', marginTop: 8 }}>{g.title}</Text>
+          <Muted style={{ marginTop: -8 }}>{g.blurb}</Muted>
+          {FEATURES.filter((f) => (f.group ?? 'app') === g.id).map((f) => (
+            <Card key={f.id} testID={`feature-${f.id}`}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={{ fontSize: 28 }}>{f.icon}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{f.title}</Text>
+                  <Muted style={{ fontSize: 13.5 }}>
+                    {f.tagline}
+                    {f.fullAppOnly && inExpoGo ? ' · in the full app' : ''}
+                  </Muted>
+                </View>
+              </View>
+              <Row label="What it does:" text={f.what} />
+              <Row label="Where it comes from:" text={f.source} />
+              <Row label="Your privacy:" text={f.privacy} />
+              <Row label="Needs:" text={f.needs} />
+              <Button title={`Open ${f.title.toLowerCase()}`} onPress={() => router.push(f.route as never)} />
+            </Card>
+          ))}
+        </View>
       ))}
       <Muted style={{ fontSize: 13, textAlign: 'center' }}>These features are for education and convenience, not medical advice.</Muted>
     </Screen>

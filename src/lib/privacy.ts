@@ -24,7 +24,7 @@ export const PRIVACY: { h: string; p: string }[] = [
   },
   {
     h: 'Apple Health, Face ID and voice',
-    p: 'If you connect Apple Health, Super Health only reads the numbers you allow (such as steps, heart rate, blood pressure, weight, glucose and sleep) and shows them on your phone. It never writes to Apple Health and never sends that data anywhere. Health data is never used for advertising or shared with anyone. Face ID or Touch ID is handled by your iPhone; Super Health only learns whether the unlock worked. Voice typing uses your phone’s speech recognition to turn your words into text.',
+    p: 'If you connect Apple Health, Super Health only reads the numbers you allow (such as steps, heart rate, blood pressure, weight, glucose and sleep) and shows them on your phone. It only writes to Apple Health when you tap Save on a blood pressure or blood sugar reading, and never sends that data anywhere. Health data is never used for advertising or shared with anyone. Face ID or Touch ID is handled by your iPhone; Super Health only learns whether the unlock worked. Voice typing uses your phone’s speech recognition to turn your words into text.',
   },
   {
     h: 'On-phone AI',
@@ -33,6 +33,14 @@ export const PRIVACY: { h: string; p: string }[] = [
   {
     h: 'Your own Google AI key (optional)',
     p: 'If you choose to paste your own Google AI Studio key in AI settings, your questions, photos and the parts of My list needed to answer are sent to Google’s Gemini API to get an answer. Google handles that data under its own terms for your key. Free keys may let Google use what you send to improve its products; paid keys do not. Your key is stored in your phone’s secure keychain and is only sent to Google. You can remove the key at any time in AI settings. Super Health never sees your key or your data.',
+  },
+  {
+    h: 'Other public lookups',
+    p: 'Some features look things up in free public databases. Only what is needed is sent, never your name or health details: medicine names to the FDA’s drug label and drug directory databases (interaction checker, cheaper medicine finder), and your approximate location to the US National Weather Service and Open-Meteo (heat, storm and air alerts). Each service sees a normal internet request from your phone.',
+  },
+  {
+    h: 'Microphone and doctor visit notes',
+    p: 'Doctor visit notes uses your phone’s speech recognition to turn what’s said into text. No audio is saved. Your iPhone does this on the phone when it can; otherwise Apple’s speech service processes it under Apple’s privacy policy. The notes and summaries are saved only on your phone. Always ask everyone’s permission before taking notes; some states require it.',
   },
   {
     h: 'Sharing is up to you',

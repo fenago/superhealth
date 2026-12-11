@@ -84,3 +84,11 @@ Copy and paste these answers into App Store Connect and Google Play Console. The
 - **Privacy label.** The on-phone AI collects nothing. The optional Google key sends the user's question, photo and needed list details straight from the phone to Google, under the user's own Google account. We never receive it. Open item: confirm with counsel whether this changes "Data Not Collected". The conservative choice is to declare Health & Fitness and Photos as "Data Linked to You: No, Used for: App Functionality", with a note that it applies only when the user adds their own key.
 - **Medical guardrails.** Every AI answer is labeled "AI-generated · education, not medical advice", has a Report button, and the system prompt forbids telling anyone to stop a prescription and points to 911/988 for emergencies.
 - **Review notes.** Reviewers can test the AI without downloading by pasting a Google AI Studio key in More > AI settings. Provide a test key in App Store Connect review notes, not in the repo.
+
+## Phase 5: the 15 additions
+
+- **New network calls** (all in the privacy policy): api.fda.gov drug/label and drug/ndc (medicine names only), api.weather.gov (rounded location), api.open-meteo.com and air-quality-api.open-meteo.com (rounded location). Open item: Open-Meteo's free API is for non-commercial use. Fine while the app is free; buy their API plan if that changes.
+- **Apple Health write.** The meter reader can now save blood pressure and blood sugar to Apple Health (NSHealthUpdateUsageDescription set). Declare "writes health data" in the review notes.
+- **Microphone.** Doctor visit notes uses speech recognition (no audio saved). The screen tells people to get everyone's consent first (Florida and California are all-party consent states).
+- **Age rating / medical claims.** Triage shows typical self-pay price ranges and sends any red-flag symptom to 911/988 first. All AI letters say "drafted by AI; read before sending".
+- **Review notes.** The coverage checker, hospital financial help, call scripts, triage, refills, interaction checker and doctor report all work without the AI, so reviewers can test them right away.

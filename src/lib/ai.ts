@@ -175,7 +175,7 @@ export function parseJSON<T>(text: string): T | null {
   }
 }
 
-const COND: Record<string, string> = {
+export const COND: Record<string, string> = {
   c_chol: 'high cholesterol',
   c_bp: 'high blood pressure',
   c_sugar: 'prediabetes or diabetes',
