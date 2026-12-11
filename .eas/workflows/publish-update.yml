@@ -1,0 +1,9 @@
+name: Publish update
+
+jobs:
+  publish:
+    name: Publish to Expo Go channel
+    type: update
+    params:
+      channel: main
+      message: 'Super Health'
