@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 
 import { RichText } from '@/components/rich-text';
 import { Button, Card, Chip, Disclosure, H, Hero, Muted, Pill, Screen } from '@/components/ui';
 import { ACK, useAck } from '@/lib/consent';
+import { tick } from '@/lib/haptics';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
@@ -27,7 +28,10 @@ function Check({ label, on, onPress }: { label: string; on: boolean; onPress: ()
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
-      onPress={onPress}
+      onPress={() => {
+        tick();
+        onPress();
+      }}
       style={({ pressed }) => ({ flexDirection: 'row', gap: 10, alignItems: 'flex-start', paddingVertical: 7, opacity: pressed ? 0.7 : 1 })}>
       <View
         style={{
@@ -256,9 +260,12 @@ export default function Build() {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const resultsY = useRef(0);
 
-  useEffect(() => {
-    loadForm().then((s) => s && setF(s));
-  }, []);
+  // Reload when the tab comes back into view, so medicines added from the scanner show up.
+  useFocusEffect(
+    useCallback(() => {
+      loadForm().then((s) => s && setF(s));
+    }, []),
+  );
 
   const update = (patch: Partial<FormState>) => {
     setF((prev) => {

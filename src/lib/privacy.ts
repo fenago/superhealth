@@ -15,6 +15,14 @@ export const PRIVACY: { h: string; p: string }[] = [
     p: 'We do not use analytics, advertising, tracking or third-party SDKs that collect data. We do not use your information for advertising, data mining or any purpose other than showing you your own list.',
   },
   {
+    h: 'Camera, motion, location and reminders',
+    p: 'These are used only when you open the feature that needs them, and only after you allow it. The camera reads medicine barcodes; pictures are never saved or sent. Step counts are read from your phone’s motion sensor and stay on it. Your location is only passed to your maps app when you search for care near you. Reminders are scheduled on your phone like an alarm.',
+  },
+  {
+    h: 'Medicine lookups',
+    p: 'When you scan a medicine barcode, only the barcode number is sent to the U.S. Food and Drug Administration’s free public drug database (openFDA) to find the product. Nothing that identifies you is sent with it.',
+  },
+  {
     h: 'Sharing is up to you',
     p: 'If you tap Share or Copy, your phone’s share sheet or clipboard is used, and you choose where it goes. We never see it.',
   },

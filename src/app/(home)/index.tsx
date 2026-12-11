@@ -8,6 +8,7 @@ import { Button, Card, Disclosure, H, Hero, LanguagePicker, Muted, Screen } from
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, GUIDE_IDS, getSection, plain, type Block } from '@/lib/content';
+import { FEATURES } from '@/lib/features';
 import { pickRuns, t, useLang } from '@/lib/i18n';
 
 const PLACEHOLDER = 'Search everything: diabetes, cheap MRI, Plan B...';
@@ -56,6 +57,39 @@ export default function Home() {
         </Muted>
         <Button testID="cta-build" title={t('buildMyList', lang)} onPress={() => router.push('/build')} />
       </Card>
+
+      <View style={{ gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <H>Features</H>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/tools')} hitSlop={8}>
+            <Text style={{ color: c.link, fontWeight: '700', fontSize: 14.5 }}>How they work ›</Text>
+          </Pressable>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {FEATURES.map((f) => (
+            <Pressable
+              key={f.id}
+              testID={`tool-${f.id}`}
+              accessibilityRole="button"
+              onPress={() => router.push(f.route as never)}
+              style={({ pressed }) => ({
+                flexBasis: '47%',
+                flexGrow: 1,
+                backgroundColor: c.surface,
+                borderColor: c.line,
+                borderWidth: 1,
+                borderRadius: Radius.md,
+                padding: 14,
+                gap: 4,
+                opacity: pressed ? 0.75 : 1,
+              })}>
+              <Text style={{ fontSize: 26 }}>{f.icon}</Text>
+              <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>{f.title}</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13 }}>{f.tagline}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <TextInput

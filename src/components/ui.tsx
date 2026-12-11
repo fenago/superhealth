@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { press, tick } from '@/lib/haptics';
 import { LANGS, useLang } from '@/lib/i18n';
 
 export function Screen({
@@ -66,9 +67,13 @@ export function Hero({ title, subtitle, children }: PropsWithChildren<{ title: s
   );
 }
 
-export function Card({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+export function Card({ children, style, testID }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; testID?: string }>) {
   const c = useTheme();
-  return <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }, style]}>{children}</View>;
+  return (
+    <View testID={testID} style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }, style]}>
+      {children}
+    </View>
+  );
 }
 
 export function H({ children, level = 2, style }: PropsWithChildren<{ level?: number; style?: StyleProp<TextStyle> }>) {
@@ -120,7 +125,10 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      onPress={onPress}
+      onPress={() => {
+        press();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.btn,
         { backgroundColor: bg, borderColor: variant === 'ghost' ? c.line : bg, opacity: pressed ? 0.75 : 1 },
@@ -138,7 +146,10 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => {
+        tick();
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.chip,
         {

@@ -1,0 +1,88 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+
+/** Reminders are local notifications scheduled on this phone. Nothing goes through a server. */
+export type Repeat = 'daily' | 'weekly' | 'once';
+export type Reminder = {
+  id: string;
+  title: string;
+  repeat: Repeat;
+  hour: number;
+  minute: number;
+  weekday?: number; // 1 = Sunday ... 7 = Saturday (Apple's numbering)
+  date?: number; // for 'once', a timestamp
+  notifId?: string;
+};
+
+const KEY = 'hsl-reminders';
+export const supported = Platform.OS !== 'web';
+
+export function initNotifications() {
+  if (!supported) return;
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+  });
+}
+
+export async function loadReminders(): Promise<Reminder[]> {
+  try {
+    const s = await AsyncStorage.getItem(KEY);
+    return s ? JSON.parse(s) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function store(list: Reminder[]) {
+  await AsyncStorage.setItem(KEY, JSON.stringify(list)).catch(() => {});
+}
+
+export async function askPermission(): Promise<boolean> {
+  if (!supported) return false;
+  const cur = await Notifications.getPermissionsAsync();
+  if (cur.granted) return true;
+  const r = await Notifications.requestPermissionsAsync();
+  return r.granted;
+}
+
+function trigger(r: Reminder): Notifications.NotificationTriggerInput {
+  const T = Notifications.SchedulableTriggerInputTypes;
+  if (r.repeat === 'daily') return { type: T.DAILY, hour: r.hour, minute: r.minute };
+  if (r.repeat === 'weekly') return { type: T.WEEKLY, weekday: r.weekday ?? 2, hour: r.hour, minute: r.minute };
+  return { type: T.DATE, date: r.date ?? Date.now() + 60_000 };
+}
+
+export async function addReminder(r: Omit<Reminder, 'id' | 'notifId'>): Promise<Reminder[]> {
+  const rem: Reminder = { ...r, id: String(Date.now()) };
+  rem.notifId = await Notifications.scheduleNotificationAsync({
+    content: { title: rem.title, body: 'Super Health reminder', sound: true },
+    trigger: trigger(rem),
+  });
+  const list = [...(await loadReminders()), rem];
+  await store(list);
+  return list;
+}
+
+export async function removeReminder(id: string): Promise<Reminder[]> {
+  const list = await loadReminders();
+  const r = list.find((x) => x.id === id);
+  if (r?.notifId) await Notifications.cancelScheduledNotificationAsync(r.notifId).catch(() => {});
+  const next = list.filter((x) => x.id !== id);
+  await store(next);
+  return next;
+}
+
+/** Drop one-time reminders that already went off. */
+export function upcoming(list: Reminder[]) {
+  return list.filter((r) => r.repeat !== 'once' || (r.date ?? 0) > Date.now());
+}
+
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function describe(r: Reminder) {
+  const t = new Date(2000, 0, 1, r.hour, r.minute).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (r.repeat === 'daily') return `Every day at ${t}`;
+  if (r.repeat === 'weekly') return `Every ${WEEKDAYS[(r.weekday ?? 2) - 1]} at ${t}`;
+  return new Date(r.date ?? 0).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ` at ${t}`;
+}

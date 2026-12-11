@@ -12,7 +12,7 @@ export default function AppTabs() {
       indicatorColor={c.primarySoft}
       tintColor={c.accent}
       labelStyle={{ selected: { color: c.accent } }}>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Label>{t('home', lang)}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>

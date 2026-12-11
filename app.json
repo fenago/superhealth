@@ -41,6 +41,32 @@
             "backgroundColor": "#0D1117"
           }
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Super Health uses the camera to scan the barcode on a medicine box and look it up. Pictures stay on your phone.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Super Health uses your location only to find pharmacies and clinics near you in your maps app. It is not saved or sent to us."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Super Health reads your step count to show your daily steps and goal. Steps stay on your phone."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#544AE9"
+        }
       ]
     ],
     "experiments": {
