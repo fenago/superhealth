@@ -77,8 +77,22 @@ async function done(method: Method, session: Session | null) {
 
 export const lastMethod = async () => (await AsyncStorage.getItem(LAST)) as Method | null;
 
+/** Which sign-in ways are switched on in the Supabase dashboard, so we only show buttons that work. */
+export async function providers(): Promise<{ apple: boolean; google: boolean; email: boolean }> {
+  const off = { apple: false, google: false, email: false };
+  if (!authAvailable) return off;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+    const j = await r.json();
+    return { apple: !!j?.external?.apple, google: !!j?.external?.google, email: !!j?.external?.email };
+  } catch {
+    return { apple: false, google: true, email: true };
+  }
+}
+
 export async function appleAvailable() {
   if (Platform.OS !== 'ios' || !authAvailable) return false;
+  if (!(await providers()).apple) return false;
   try {
     return await require('expo-apple-authentication').isAvailableAsync();
   } catch {
