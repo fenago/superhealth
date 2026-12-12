@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, View } from 'react-native';
 
 import { FirstRun } from '@/components/first-run';
 import { PressableScale } from '@/components/glass';
@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
 import { useLock } from '@/lib/lock';
 import { clearForm } from '@/lib/profile';
+import { setSimple, useSimple } from '@/lib/simple-mode';
 import { useThemePref, type ThemePref } from '@/lib/theme-pref';
 
 const THEMES: { id: ThemePref; label: string }[] = [
@@ -42,6 +43,7 @@ export default function More() {
   const { lang } = useLang();
   const { pref, setPref } = useThemePref();
   const lock = useLock();
+  const simple = useSimple();
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
@@ -62,6 +64,13 @@ export default function More() {
           ))}
         </View>
         <Muted style={{ fontSize: 13 }}>System follows your phone’s Light or Dark setting.</Muted>
+      </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <H level={3}>Simple mode</H>
+          <Switch testID="more-simple" value={simple} onValueChange={setSimple} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>Four big buttons with extra-large words, read out loud: Talk to me, I took my pills, Call family and Emergency. Great for grandparents. Set their emergency card first so “Call family” rings the right person.</Muted>
       </Card>
       {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>

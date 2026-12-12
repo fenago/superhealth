@@ -56,7 +56,7 @@ export const NEEDS: Need[] = [
     intro:
       'If someone can’t breathe, has chest pain or signs of a stroke, call 911 now. Otherwise, answer a few questions and we’ll show the right place to go and about what it costs.',
     start: 'triage',
-    also: ['translate', 'nearby', 'journal', 'visit', 'report', 'call'],
+    also: ['translate', 'visitprep', 'nearby', 'journal', 'visit', 'pulse', 'report', 'call'],
     learn: ['where', 'telehealth'],
     tint: 'danger',
   },
@@ -69,7 +69,7 @@ export const NEEDS: Need[] = [
     intro:
       'The same medicine can cost much more at one pharmacy than another. Scan your box or say the name, and we’ll find cheaper ways to get it.',
     start: 'cheaper',
-    also: ['scan', 'label', 'interactions', 'refills', 'reminders', 'call'],
+    also: ['pillscan', 'scan', 'label', 'interactions', 'refills', 'reminders', 'lookups', 'call'],
     learn: ['paying'],
     tint: 'human',
   },
@@ -82,7 +82,7 @@ export const NEEDS: Need[] = [
     intro:
       'Lab results, letters and doctor notes can be hard to read. Take a photo and we’ll explain it in plain words, in your language. Your photos stay on your phone.',
     start: 'labphoto',
-    also: ['snap', 'sensors', 'headsup', 'graph', 'brief', 'memory', 'interview', 'week', 'walktest', 'progress', 'wrapped', 'insights', 'explain', 'ask', 'chat', 'persona', 'report', 'family', 'visit', 'plate', 'meter'],
+    also: ['snap', 'sensors', 'headsup', 'graph', 'brief', 'memory', 'interview', 'week', 'walktest', 'progress', 'wrapped', 'insights', 'explain', 'ask', 'chat', 'persona', 'report', 'family', 'visit', 'plate', 'meter', 'checkin', 'widgets', 'simple'],
     learn: ['visit', 'systems'],
     tint: 'primary',
   },
@@ -95,7 +95,7 @@ export const NEEDS: Need[] = [
     intro:
       'Heat, storms and bad air can hurt your health, especially with medicines or a long-term condition. Turn on alerts and get your medicines and papers ready now.',
     start: 'alerts',
-    also: ['refills', 'report', 'reminders'],
+    also: ['emergency', 'fall', 'refills', 'report', 'reminders'],
     learn: ['florida'],
     tint: 'accent',
   },

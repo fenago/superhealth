@@ -6,7 +6,9 @@ import { loadGraph } from '@/lib/graph';
 import { healthAvailable, healthTrends } from '@/lib/health';
 import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
 import { activeId } from '@/lib/people';
+import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
+import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
 
 /**
  * The proactive helper: looks across everything on the phone and speaks up first.
@@ -36,6 +38,69 @@ async function json<T>(key: string, empty: T): Promise<T> {
   }
 }
 
+// ---------- Heat and air, personal ----------
+const HEAT_MEDS: [RegExp, string][] = [
+  [/furosemide|lasix|hydrochlorothiazide|hctz|chlorthalidone|torsemide|bumetanide|spironolactone/i, 'water pills make you lose fluid faster'],
+  [/metoprolol|atenolol|propranolol|carvedilol|bisoprolol|nebivolol/i, 'beta blockers make it harder for your body to cool down'],
+  [/lisinopril|enalapril|ramipril|losartan|valsartan|olmesartan|irbesartan/i, 'blood pressure pills plus heat can make you dizzy'],
+  [/empagliflozin|jardiance|dapagliflozin|farxiga|canagliflozin|invokana/i, 'your diabetes pill makes dehydration more likely'],
+  [/insulin|ozempic|semaglutide|mounjaro|tirzepatide|trulicity/i, 'keep your injectable out of the heat and the sun'],
+  [/lithium/i, 'lithium levels can rise when you sweat a lot'],
+  [/oxybutynin|diphenhydramine|benadryl|amitriptyline|quetiapine|olanzapine/i, 'this medicine can stop you sweating normally'],
+];
+let wxCache: { at: number; v: Conditions | null } | null = null;
+
+/** Only if location is already allowed: never asks from the background. */
+async function heatAirNudges(person: string): Promise<Nudge[]> {
+  if (Platform.OS === 'web') return [];
+  const Location = await import('expo-location');
+  const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
+  if (!perm?.granted) return [];
+  if (!wxCache || Date.now() - wxCache.at > 60 * 60_000) {
+    const pos = (await Location.getLastKnownPositionAsync().catch(() => null)) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }).catch(() => null));
+    wxCache = { at: Date.now(), v: pos ? await conditions(pos.coords.latitude, pos.coords.longitude).catch(() => null) : null };
+  }
+  const w = wxCache.v;
+  if (!w) return [];
+  const f = await loadForm(person).catch(() => null);
+  const facts = await loadFacts(person).catch(() => []);
+  const meds = [f?.meds ?? '', ...facts.filter((x) => x.kind === 'med').map((x) => x.text)].join(' ');
+  const conds = f?.on ?? [];
+  const lungs = facts.some((x) => /asthma|copd|emphysema|bronchitis|lung/i.test(x.text));
+  const heartish = conds.some((c) => ['c_heart', 'c_bp', 'c_sugar', 'c_kidney', 's_preg'].includes(c)) || parseInt(f?.age ?? '0', 10) >= 65;
+  const day = Math.floor(Date.now() / DAY);
+  const out: Nudge[] = [];
+  const feels = w.maxFeelsF ?? w.feelsF ?? 0;
+  const hb = heatBand(feels);
+  const medWhy = HEAT_MEDS.filter(([re]) => re.test(meds)).map(([, why]) => why);
+  if (hb.level >= 2 || (hb.level >= 1 && (medWhy.length || heartish)))
+    out.push({
+      id: `heat-${day}`,
+      emoji: '🌡️',
+      title: `Feels like ${Math.round(feels)}° today: ${hb.label.toLowerCase()}`,
+      body: [medWhy.length ? `Extra care for you: ${medWhy.slice(0, 2).join('; ')}.` : heartish ? 'Your health makes heat harder on the body.' : '', 'Drink water before you feel thirsty, stay in the shade or AC from noon to 5, and check on older family.']
+        .filter(Boolean)
+        .join(' '),
+      label: 'What should I do?',
+      route: '/tools/alerts',
+      urgent: hb.level >= 3 && (medWhy.length > 0 || heartish),
+    });
+  if (w.aqi != null) {
+    const ab = aqiBand(w.aqi);
+    if (ab.level >= 3 || (ab.level >= 2 && (lungs || heartish)))
+      out.push({
+        id: `air-${day}`,
+        emoji: '😷',
+        title: `Air quality is ${ab.label.toLowerCase()} (${Math.round(w.aqi)})`,
+        body: `${lungs ? 'With your lungs, keep your inhaler close. ' : heartish ? 'Dirty air is harder on the heart. ' : ''}Keep windows closed, skip hard exercise outside today, and wear an N95 if you must be out.`,
+        label: 'See today’s air',
+        route: '/tools/alerts',
+        urgent: ab.level >= 4,
+      });
+  }
+  return out;
+}
+
 export async function snooze(id: string, days = 3) {
   const s = await json<Record<string, number>>(SNOOZE_KEY, {});
   s[id] = Date.now() + days * DAY;
@@ -47,6 +112,9 @@ export async function findNudges(): Promise<Nudge[]> {
   const now = Date.now();
   const out: Nudge[] = [];
   const person = activeId();
+
+  // Heat and air, personal to their medicines and conditions.
+  out.push(...(await heatAirNudges(person).catch(() => [])));
 
   // Refills running out.
   type Refill = { id: string; name: string; count: number; perDay: number; filled: number };

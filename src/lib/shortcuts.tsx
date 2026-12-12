@@ -1,6 +1,8 @@
 import * as AppIntents from 'expo-app-intents';
 import { router } from 'expo-router';
-import { useRef } from 'react';
+import * as Notifications from 'expo-notifications';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
 /**
  * "Hey Siri, ask Super Health…", Spotlight, the Shortcuts app and the Action Button (iPhone, through
@@ -35,5 +37,31 @@ export function ShortcutHandler() {
       await AppIntents.removePendingInvocationAsync(inv.id).catch(() => {});
     }
   });
+
+  // Tapping a notification that carries a screen (visit prep, refills…) opens that screen.
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = last?.notification.request.content.data?.url;
+    const id = last?.notification.request.identifier;
+    if (typeof url === 'string' && url.startsWith('/') && id && !handled.current.has('n-' + id)) {
+      handled.current.add('n-' + id);
+      setTimeout(() => router.push(url as never), 250);
+    }
+  }, [last]);
+
+  // Keep widgets and visit reminders fresh whenever the app comes to the front.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const refresh = () => {
+      import('@/lib/widget-sync').then((m) => m.syncWidgets()).catch(() => {});
+      import('@/lib/visit-prep').then((m) => m.scheduleVisitPrep()).catch(() => {});
+    };
+    const t = setTimeout(refresh, 1500);
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && refresh());
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, []);
   return null;
 }

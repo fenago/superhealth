@@ -5,11 +5,13 @@ import { useEffect } from 'react';
 
 import AppTabs from '@/components/app-tabs';
 import { Celebrations } from '@/components/celebrate';
+import { FallWatcher } from '@/components/fall-watcher';
 import { FirstRun } from '@/components/first-run';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
 import { LockProvider } from '@/lib/lock';
 import { initNotifications } from '@/lib/reminders';
+import { ShortcutHandler } from '@/lib/shortcuts';
 import { ThemePrefProvider, useThemePref } from '@/lib/theme-pref';
 
 initNotifications();
@@ -45,6 +47,8 @@ function Themed() {
         <AppTabs />
         <FirstRun />
         <Celebrations />
+        <FallWatcher />
+        <ShortcutHandler />
       </LockProvider>
     </ThemeProvider>
   );

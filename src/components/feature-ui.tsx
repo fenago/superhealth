@@ -10,8 +10,10 @@ import { GlassCard, PressableScale } from '@/components/glass';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getFeature, type Feature } from '@/lib/features';
+import { MATERIAL } from '@/lib/icons';
 import type { Need } from '@/lib/needs';
 
+type SFName = Extract<SymbolViewProps['name'], string>;
 type Tint = 'primary' | 'accent' | 'human' | 'danger';
 
 /** A round, softly tinted badge holding an SF Symbol (iOS) or the emoji (elsewhere). */
@@ -24,9 +26,9 @@ export function IconBadge({ sf, emoji, tint = 'primary', size = 40 }: { sf?: str
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, borderRadius: size / 2.6, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      {Platform.OS === 'ios' && sf ? (
+      {sf && (Platform.OS === 'ios' || MATERIAL[sf]) ? (
         <SymbolView
-          name={sf as SymbolViewProps['name']}
+          name={{ ios: sf as SFName, android: MATERIAL[sf] as never }}
           size={size * 0.5}
           weight="semibold"
           tintColor={fg}

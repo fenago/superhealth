@@ -5,56 +5,47 @@ import { NeedCard } from '@/components/feature-ui';
 import { ForYou } from '@/components/for-you';
 import { HeadsUp } from '@/components/heads-up';
 import { ProgressStrip } from '@/components/progress-strip';
+import { SimpleHome } from '@/components/simple-home';
+import { NowCard, QuickTiles } from '@/components/now-card';
 import { SetupChecklist, TalkCard, TodayBrief } from '@/components/today';
 import { FadeIn, GlassButton } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
-import { Chip, Muted, Screen } from '@/components/ui';
+import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content } from '@/lib/content';
 import { t, useLang } from '@/lib/i18n';
 import { sortedNeeds, useNeeds } from '@/lib/needs';
-
-const WOW: [string, string][] = [
-  ['🗣️ Talk with my doctor', '/tools/translate'],
-  ['📝 Visit notes', '/tools/visit'],
-  ['🌟 My week', '/tools/week'],
-  ['💰 Money saved', '/tools/wins'],
-  ['🚶 Walk test', '/tools/walk-test'],
-  ['📸 Skin journal', '/tools/journal'],
-];
-const EXAMPLES = ['Should I go for a walk today?', 'I can’t pay my bill', 'Clinic with no insurance', 'Cheaper insulin', 'What does A1c mean?'];
+import { useSimple } from '@/lib/simple-mode';
 
 export default function Home() {
   const c = useTheme();
   const { lang } = useLang();
   const needs = useNeeds();
   const bigText = PixelRatio.getFontScale() >= 1.35;
-  const ask = (q?: string) => router.push({ pathname: '/tools/chat', params: q ? { q } : {} });
+  const simple = useSimple();
+
+  if (simple) return <SimpleHome />;
 
   return (
     <Screen>
-      <FadeIn index={0} style={{ gap: 10, marginTop: 8 }}>
-        <Text style={[Type.caption1, { color: c.accent, textTransform: 'uppercase', letterSpacing: 1.2, fontWeight: '800' }]}>
-          Super Health
-        </Text>
+      <FadeIn index={0} style={{ gap: 14, marginTop: 8 }}>
+        <View style={{ gap: 2 }}>
+          <Text style={[Type.footnote, { color: c.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8, fontWeight: '600' }]}>
+            {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          </Text>
+          <Text accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
+            Today
+          </Text>
+        </View>
         <TalkCard />
-        <GlassButton testID="home-snap" title="✨ Magic Snap: point your camera at anything" size="lg" onPress={() => router.push('/tools/snap' as never)} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {WOW.map(([label, route]) => (
-            <Chip key={label} label={label} onPress={() => router.push(route as never)} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {EXAMPLES.map((e) => (
-            <Chip key={e} label={e} onPress={() => ask(e)} />
-          ))}
-        </View>
+        <NowCard />
+        <QuickTiles />
       </FadeIn>
 
-      <ProgressStrip />
       <HeadsUp />
       <TodayBrief />
+      <ProgressStrip />
       <SetupChecklist />
 
       <ForYou needs={needs} />

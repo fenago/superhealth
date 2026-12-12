@@ -63,6 +63,12 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/graph" options={{ title: 'Deep memory' }} />
       <Stack.Screen name="tools/progress" options={{ title: 'My progress' }} />
       <Stack.Screen name="tools/wrapped" options={{ title: 'Health Wrapped' }} />
+      <Stack.Screen name="tools/pulse" options={{ title: 'Pulse check' }} />
+      <Stack.Screen name="tools/emergency" options={{ title: 'Emergency card' }} />
+      <Stack.Screen name="tools/pill-scan" options={{ title: 'Pill bottle scanner' }} />
+      <Stack.Screen name="tools/checkin" options={{ title: 'Evening check-in' }} />
+      <Stack.Screen name="tools/visit-prep" options={{ title: 'Visit prep' }} />
+      <Stack.Screen name="tools/fall" options={{ title: 'Fall check-in' }} />
     </Stack>
   );
 }
