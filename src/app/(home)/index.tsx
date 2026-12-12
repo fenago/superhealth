@@ -129,9 +129,9 @@ export default function Home() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
             {TILES.map((t) => (
               <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
-                <Frost radius={18} style={{ width: 104, height: 92, padding: 14, justifyContent: 'space-between' }}>
+                <Frost radius={18} style={{ width: 116, height: 96, padding: 14, justifyContent: 'space-between' }}>
                   <Icon sf={t.sf} size={20} color={OnScene.text} />
-                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '500' }} numberOfLines={1}>
+                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '500' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                     {t.title}
                   </Text>
                 </Frost>
