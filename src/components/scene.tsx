@@ -70,9 +70,9 @@ function SceneView({ playing, dim }: { playing: boolean; dim: boolean }) {
         />
       )}
       {/* soft vignette so white text always reads */}
-      <LinearGradient colors={['rgba(0,0,0,0.30)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.45)']} locations={[0, 0.3, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(8,10,18,0.55)', 'rgba(8,10,18,0.12)', 'rgba(8,10,18,0.18)', 'rgba(8,10,18,0.62)']} locations={[0, 0.32, 0.5, 1]} style={StyleSheet.absoluteFill} />
       {/* screens full of text: darker, so every line reads */}
-      {dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(16,14,22,0.42)' }]} /> : null}
+      {dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,20,0.5)' }]} /> : null}
     </View>
   );
 }
@@ -89,7 +89,10 @@ export function FreeScene({ dim = false }: { dim?: boolean }) {
 }
 
 /** Text and icon colors on the scene. */
-export const OnScene = { text: '#FFFFFF', soft: 'rgba(255,255,255,0.78)', faint: 'rgba(255,255,255,0.5)' } as const;
+export const OnScene = { text: '#FFFFFF', soft: 'rgba(255,255,255,0.92)', faint: 'rgba(255,255,255,0.72)' } as const;
+
+/** A soft shadow under white text on the scene, so it reads even over the sun. */
+export const sceneShadow = { textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
 
 /**
  * Frosted glass over the scene: real Liquid Glass on iOS 26, a see-through white elsewhere.
@@ -99,7 +102,7 @@ export function Frost({ children, style, radius = 20 }: PropsWithChildren<{ styl
   const solid = useReduceTransparency();
   if (NATIVE_GLASS && !solid)
     return (
-      <GlassView glassEffectStyle="clear" colorScheme="dark" style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+      <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(10,12,20,0.35)" style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
         {children}
       </GlassView>
     );
@@ -109,9 +112,9 @@ export function Frost({ children, style, radius = 20 }: PropsWithChildren<{ styl
         {
           borderRadius: radius,
           overflow: 'hidden',
-          backgroundColor: solid ? 'rgba(30,32,40,0.92)' : 'rgba(255,255,255,0.16)',
+          backgroundColor: solid ? 'rgba(30,32,40,0.92)' : 'rgba(14,16,26,0.46)',
           borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.26)',
+          borderColor: 'rgba(255,255,255,0.18)',
         },
         style,
       ]}>
