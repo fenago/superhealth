@@ -90,7 +90,7 @@ function SceneView({ playing, dim, kind }: { playing: boolean; dim: boolean; kin
         />
       )}
       {/* soft vignette so white text always reads */}
-      <LinearGradient colors={['rgba(8,10,18,0.55)', 'rgba(8,10,18,0.12)', 'rgba(8,10,18,0.18)', 'rgba(8,10,18,0.62)']} locations={[0, 0.32, 0.5, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(8,10,18,0.6)', 'rgba(8,10,18,0.42)', 'rgba(8,10,18,0.12)', 'rgba(8,10,18,0.18)', 'rgba(8,10,18,0.62)']} locations={[0, 0.17, 0.36, 0.5, 1]} style={StyleSheet.absoluteFill} />
       {/* screens full of text: darker, so every line reads */}
       {dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,20,0.5)' }]} /> : null}
     </View>
@@ -118,11 +118,13 @@ export const sceneShadow = { textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffs
  * Frosted glass over the scene: real Liquid Glass on iOS 26, a see-through white elsewhere.
  * Reduce Transparency: a solid dark fill.
  */
-export function Frost({ children, style, radius = 20 }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; radius?: number }>) {
+/** `dark` adds a deeper backing for small text sitting on bright scenery (Home tiles). */
+export function Frost({ children, style, radius = 20, dark }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; radius?: number; dark?: boolean }>) {
   const solid = useReduceTransparency();
   if (NATIVE_GLASS && !solid)
     return (
       <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(10,12,20,0.35)" style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
+        {dark ? <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', backgroundColor: 'rgba(10,12,20,0.42)' }]} /> : null}
         {children}
       </GlassView>
     );
@@ -132,7 +134,7 @@ export function Frost({ children, style, radius = 20 }: PropsWithChildren<{ styl
         {
           borderRadius: radius,
           overflow: 'hidden',
-          backgroundColor: solid ? 'rgba(30,32,40,0.92)' : 'rgba(14,16,26,0.46)',
+          backgroundColor: solid ? 'rgba(30,32,40,0.92)' : dark ? 'rgba(14,16,26,0.62)' : 'rgba(14,16,26,0.46)',
           borderWidth: 1,
           borderColor: 'rgba(255,255,255,0.18)',
         },

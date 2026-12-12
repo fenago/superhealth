@@ -96,12 +96,12 @@ export default function Home() {
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 16 }} accessible accessibilityLabel={`Checked in ${week.filter(Boolean).length} days this week`}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 26, alignSelf: 'flex-start', paddingHorizontal: 12, marginLeft: -12, borderRadius: 999, backgroundColor: 'rgba(8,10,18,0.38)' }} accessible accessibilityLabel={`Checked in ${week.filter(Boolean).length} days this week`}>
             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) =>
               week[i] ? (
                 <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: OnScene.text }} />
               ) : (
-                <Text key={i} style={{ width: 8, textAlign: 'center', color: i === today ? OnScene.text : OnScene.faint, fontSize: 11, fontWeight: i === today ? '700' : '500', ...sceneShadow }}>
+                <Text key={i} style={{ width: 10, textAlign: 'center', color: i === today ? OnScene.text : OnScene.soft, fontSize: 12, fontWeight: i === today ? '800' : '700', ...sceneShadow }}>
                   {d}
                 </Text>
               ),
@@ -140,9 +140,9 @@ export default function Home() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
             {nowTiles(pins).map((t) => (
               <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
-                <Frost radius={18} style={{ width: 116, height: 96, padding: 14, justifyContent: 'space-between' }}>
+                <Frost dark radius={18} style={{ width: 116, height: 96, padding: 14, justifyContent: 'space-between' }}>
                   <Icon sf={t.sf} size={20} color={OnScene.text} />
-                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '500' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '600', ...sceneShadow }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                     {t.title}
                   </Text>
                 </Frost>
