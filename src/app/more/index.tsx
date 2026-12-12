@@ -101,7 +101,7 @@ export default function More() {
         {sep}
         <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
         {sep}
-        <Row title="Privacy policy" sub="No account, no tracking, nothing collected" onPress={() => router.push('/more/privacy')} />
+        <Row title="Privacy policy" sub="Account optional, no tracking, nothing sold" onPress={() => router.push('/more/privacy')} />
         {sep}
         <Row title="Main sources" sub="The studies and articles behind the list" onPress={() => router.push('/more/sources')} />
         {sep}
@@ -110,7 +110,7 @@ export default function More() {
       <Card>
         <H level={3}>Your privacy</H>
         <Muted>
-          Everything you enter in My list stays on this phone. There is no account, and nothing is sent to us or anyone else.
+          Everything you enter in My list stays on this phone. No account is needed, and nothing you enter there is sent to us or anyone else.
         </Muted>
         {lock.supported ? (
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>

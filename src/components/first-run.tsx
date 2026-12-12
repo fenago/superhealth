@@ -19,7 +19,7 @@ import { LANGS, useLang, type Lang } from '@/lib/i18n';
 const SAFETY: [string, string, string][] = [
   ['stethoscope', '🩺', 'We teach, we don’t diagnose. Ask a doctor or pharmacist before you start, stop or change anything.'],
   ['phone.fill', '📞', 'Emergency: call 911. Mental health crisis: call or text 988.'],
-  ['lock.fill', '🔒', 'Your info stays on your phone. No account, no tracking.'],
+  ['lock.fill', '🔒', 'Your info stays on your phone. No account needed, no tracking.'],
 ];
 
 /**

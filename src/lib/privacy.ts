@@ -1,10 +1,14 @@
 /** Privacy policy shown in the app (More > Privacy policy) and published at docs/privacy.html. Keep both in sync. */
-export const PRIVACY_UPDATED = 'December 11, 2026';
+export const PRIVACY_UPDATED = 'December 12, 2026';
 
 export const PRIVACY: { h: string; p: string }[] = [
   {
     h: 'The short version',
-    p: 'Super Health does not collect, store, sell or share your personal information. There is no account and no sign-in. Nothing you type is sent to us. Nothing is sent to anyone else either, unless you choose to add your own Google AI key (see “Your own Google AI key” below).',
+    p: 'Super Health does not sell or share your personal information, and it works fully without an account. Signing in is optional. If you sign in, we keep only what your account needs (see “Optional sign-in” below). Nothing else you type is sent to us. Nothing is sent to anyone else either, unless you choose to add your own Google AI key (see “Your own Google AI key” below).',
+  },
+  {
+    h: 'Optional sign-in',
+    p: 'You can use Super Health without an account. If you choose to sign in with Apple, Google or email, our sign-in service (Supabase) stores your email address, your name if Apple or Google shares it, an account ID and when you last signed in. We use this only to sign you in and to let your plan follow you to a new phone. Your health information, My list and everything else you enter stay on your phone and are not sent with your account. You can delete your account at any time in More → Account, which removes it from our servers.',
   },
   {
     h: 'What stays on your phone',
