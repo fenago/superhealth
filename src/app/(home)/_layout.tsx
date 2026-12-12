@@ -37,6 +37,13 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/ask" options={{ title: 'Ask about my list' }} />
       <Stack.Screen name="tools/label" options={{ title: 'Medicine label reader' }} />
       <Stack.Screen name="tools/plate" options={{ title: 'What’s on my plate' }} />
+      <Stack.Screen name="tools/menu" options={{ title: 'Restaurant menu helper' }} />
+      <Stack.Screen name="tools/took" options={{ title: 'Did I take it?' }} />
+      <Stack.Screen name="tools/night" options={{ title: 'Overnight cough and snore check' }} />
+      <Stack.Screen name="tools/hearing" options={{ title: 'Hearing screen' }} />
+      <Stack.Screen name="tools/vision" options={{ title: 'Vision check' }} />
+      <Stack.Screen name="tools/mood" options={{ title: 'Voice mood journal' }} />
+      <Stack.Screen name="tools/pharmacy" options={{ title: 'Pharmacy arrival tip' }} />
       <Stack.Screen name="tools/lab-photo" options={{ title: 'Lab report reader' }} />
       <Stack.Screen name="tools/ai-settings" options={{ title: 'AI settings' }} />
       <Stack.Screen name="tools/coverage" options={{ title: 'Coverage checker' }} />

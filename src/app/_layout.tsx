@@ -10,11 +10,13 @@ import { FirstRun } from '@/components/first-run';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
 import { LockProvider } from '@/lib/lock';
+import { definePharmacyTask } from '@/lib/pharmacy';
 import { initNotifications } from '@/lib/reminders';
 import { ShortcutHandler } from '@/lib/shortcuts';
 import { ThemePrefProvider, useThemePref } from '@/lib/theme-pref';
 
 initNotifications();
+definePharmacyTask();
 
 SplashScreen.preventAutoHideAsync();
 
