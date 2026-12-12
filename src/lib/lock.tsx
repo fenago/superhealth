@@ -52,7 +52,7 @@ export function LockProvider({ children }: PropsWithChildren) {
     (async () => {
       const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
       setSupported(ok);
-      const types = await LocalAuthentication.supportedAuthenticationTypesAsync().catch(() => []);
+      const types = await LocalAuthentication.supportedAuthenticationTypesAsync().catch(() => [] as LocalAuthentication.AuthenticationType[]);
       const T = LocalAuthentication.AuthenticationType;
       if (types.includes(T.FACIAL_RECOGNITION)) setMethod(Platform.OS === 'ios' ? 'Face ID' : 'face unlock');
       else if (types.includes(T.FINGERPRINT)) setMethod(Platform.OS === 'ios' ? 'Touch ID' : 'fingerprint');
