@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { IconBadge } from '@/components/feature-ui';
+import { CalmCard, CalmTile, Icon, useCalm } from '@/components/calm';
 import { PressableScale } from '@/components/glass';
 import { useTheme } from '@/hooks/use-theme';
 import Engine from '@/lib/engine';
@@ -33,11 +33,8 @@ const NUDGE_SF: Record<string, string> = {
   '🧾': 'doc.text.magnifyingglass',
 };
 
-/** A plain card: white (or night) surface, soft hairline, generous padding. */
-export function Panel({ children, gap = 12, padding = 18 }: { children: React.ReactNode; gap?: number; padding?: number }) {
-  const c = useTheme();
-  return <View style={{ backgroundColor: c.surface, borderRadius: 22, padding, gap, borderWidth: 0.5, borderColor: c.glassStroke }}>{children}</View>;
-}
+/** Kept for other screens: now the frosted calm card. */
+export const Panel = CalmCard;
 
 /**
  * The one thing that matters right now. By time of day: a visit coming up, morning pills, the evening
@@ -45,6 +42,7 @@ export function Panel({ children, gap = 12, padding = 18 }: { children: React.Re
  */
 export function NowCard() {
   const c = useTheme();
+  const k = useCalm();
   const [now, setNow] = useState<Now | null>(null);
   const [n, setN] = useState(0);
 
@@ -121,58 +119,49 @@ export function NowCard() {
   );
 
   if (!now) return null;
+  const important = now.kicker === 'Important';
   return (
-    <Panel>
-      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        <IconBadge sf={now.sf} emoji={now.emoji} tint={now.kicker === 'Important' ? 'danger' : 'accent'} size={40} />
+    <CalmCard>
+      <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: k.dark ? 'rgba(255,255,255,0.12)' : '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon sf={now.sf} size={22} color={important ? c.danger : c.accent} />
+        </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: now.kicker === 'Important' ? c.danger : c.accent, fontSize: 13, fontWeight: '600' }}>{now.kicker}</Text>
-          <Text style={{ color: c.text, fontSize: 17, fontWeight: '600', lineHeight: 22 }}>{now.title}</Text>
+          <Text style={{ color: important ? c.danger : k.soft, fontSize: 13, fontWeight: '500', letterSpacing: 0.3 }}>{now.kicker}</Text>
+          <Text style={{ color: k.ink, fontSize: 18, fontWeight: '600', lineHeight: 23 }}>{now.title}</Text>
         </View>
       </View>
       {now.body ? (
-        <Text style={{ color: c.textSecondary, fontSize: 15, lineHeight: 21 }} numberOfLines={3}>
+        <Text style={{ color: k.soft, fontSize: 15, lineHeight: 21 }} numberOfLines={3}>
           {now.body}
         </Text>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <PressableScale accessibilityRole="button" haptic="selection" onPress={now.onPress} style={{ backgroundColor: c.primary, borderRadius: 999, paddingVertical: 11, paddingHorizontal: 20 }}>
-          <Text style={{ color: c.onPrimary, fontSize: 15, fontWeight: '600' }}>{now.action}</Text>
+        <PressableScale accessibilityRole="button" haptic="selection" onPress={now.onPress} style={{ backgroundColor: k.dark ? c.primary : k.ink, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 22 }}>
+          <Text style={{ color: k.dark ? c.onPrimary : '#FFFFFF', fontSize: 15, fontWeight: '600' }}>{now.action}</Text>
         </PressableScale>
         {now.more ? (
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/tools/updates' as never)}>
-            <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>
-              {now.more} more
-            </Text>
+            <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>{now.more} more</Text>
           </Pressable>
         ) : null}
       </View>
-    </Panel>
+    </CalmCard>
   );
 }
 
-/** Four everyday tools as quiet tiles. */
+/** Four everyday tools as tall pastel tiles in the brand colors. */
 export function QuickTiles() {
-  const c = useTheme();
-  const tiles: { sf: string; emoji: string; label: string; route: string; tint: 'primary' | 'accent' | 'human' | 'danger' }[] = [
-    { sf: 'sparkles', emoji: '✨', label: 'Magic Snap', route: '/tools/snap', tint: 'accent' },
-    { sf: 'pills', emoji: '💊', label: 'Pill bottle', route: '/tools/pill-scan', tint: 'primary' },
-    { sf: 'waveform.path.ecg', emoji: '❤️', label: 'Pulse', route: '/tools/pulse', tint: 'human' },
-    { sf: 'cross.case', emoji: '🆘', label: 'Emergency card', route: '/tools/emergency', tint: 'danger' },
+  const tiles: { sf: string; title: string; sub: string; route: string; colors: readonly [string, string] }[] = [
+    { sf: 'sparkles', title: 'Magic Snap', sub: 'Point at anything', route: '/tools/snap', colors: ['#F1EFFF', '#DDD9FF'] },
+    { sf: 'pills', title: 'Pill bottle', sub: 'Reminders in one photo', route: '/tools/pill-scan', colors: ['#EAF9FF', '#CDF1FF'] },
+    { sf: 'waveform.path.ecg', title: 'Pulse', sub: '30-second check', route: '/tools/pulse', colors: ['#FFF0F7', '#FFD9EC'] },
+    { sf: 'cross.case', title: 'Emergency card', sub: 'For paramedics', route: '/tools/emergency', colors: ['#FFF3EF', '#FFDDD5'] },
   ];
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
       {tiles.map((t) => (
-        <PressableScale
-          key={t.route}
-          accessibilityRole="button"
-          accessibilityLabel={t.label}
-          haptic="selection"
-          onPress={() => router.push(t.route as never)}
-          style={{ flexGrow: 1, flexBasis: '45%', backgroundColor: c.surface, borderRadius: 22, padding: 16, gap: 14, borderWidth: 0.5, borderColor: c.glassStroke }}>
-          <IconBadge sf={t.sf} emoji={t.emoji} tint={t.tint} size={36} />
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{t.label}</Text>
-        </PressableScale>
+        <CalmTile key={t.route} title={t.title} sub={t.sub} sf={t.sf} colors={t.colors} onPress={() => router.push(t.route as never)} />
       ))}
     </View>
   );

@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { Icon, useCalm } from '@/components/calm';
 import { IconBadge } from '@/components/feature-ui';
 import { GlassButton, GlassCard, PressableScale } from '@/components/glass';
 import { Markdown } from '@/components/markdown';
@@ -137,6 +138,7 @@ type Step = { id: string; title: string; sub: string; sf: string; emoji: string;
 /** "Get the most out of Super Health": the setup steps, with a progress ring of sorts. Hides when all done. */
 export function SetupChecklist() {
   const c = useTheme();
+  const k = useCalm();
   const ai = useAI();
   const mem = useMemory();
   const { people } = usePeople();
@@ -168,15 +170,17 @@ export function SetupChecklist() {
       accessibilityLabel={`Next step: ${s.title}, ${s.sub}`}
       haptic="selection"
       onPress={s.go}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 22, padding: 16, borderWidth: 0.5, borderColor: c.glassStroke }}>
-      <IconBadge sf={s.sf} emoji={s.emoji} size={36} />
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: k.card, borderRadius: 28, padding: 18, borderWidth: 1, borderColor: k.edge }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: k.dark ? 'rgba(255,255,255,0.12)' : '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+        <Icon sf={s.sf} size={20} color={c.accent} />
+      </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>
+        <Text style={{ color: k.soft, fontSize: 13, fontWeight: '500' }}>
           Set up · {done} of {steps.length} done
         </Text>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{s.title}</Text>
+        <Text style={{ color: k.ink, fontSize: 16, fontWeight: '600' }}>{s.title}</Text>
       </View>
-      <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+      <Text style={{ color: k.soft, fontSize: 20 }}>›</Text>
     </PressableScale>
   );
 }
