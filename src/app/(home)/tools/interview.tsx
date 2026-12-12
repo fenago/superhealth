@@ -1,13 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconBadge } from '@/components/feature-ui';
-import { GlassButton, GlassCard, PressableScale } from '@/components/glass';
+import { Icon } from '@/components/calm';
+import { FadeIn, GlassButton, PressableScale } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
-import { Chip, Muted, Screen } from '@/components/ui';
-import { Radius, Type } from '@/constants/theme';
+import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
+import { Muted } from '@/components/ui';
+import { BottomTabInset, Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getFeature, type Feature } from '@/lib/features';
 import { loadHousehold, saveHousehold } from '@/lib/household';
@@ -55,17 +59,24 @@ type A = {
 };
 const EMPTY: A = { name: '', age: '', sex: '', ticks: [], coverage: '', doctor: '', state: 'FL', size: 1, income: '', worries: [], conditionsMore: '', meds: '', noMeds: false, allergy: '', goals: [], ownWords: '' };
 
-const STEPS = ['name', 'about', 'coverage', 'money', 'conditions', 'meds', 'family', 'goals', 'done'] as const;
+/** One question per screen. The 'me'-only screens (name and household money) are skipped for family members. */
+const SCREENS = ['name', 'age', 'sex', 'about', 'coverage', 'doctor', 'size', 'income', 'state', 'worries', 'conditions', 'meds', 'allergy', 'family', 'habits', 'goals', 'words', 'done'] as const;
+type ScreenId = (typeof SCREENS)[number];
+const ME_ONLY: ScreenId[] = ['name', 'size', 'income', 'state'];
+const COVERAGE_SF = ['heart', 'dollarsign.circle', 'building.columns', 'checkmark.shield', 'person.3', 'storefront', 'sparkles'];
+const DOCTOR_SF = ['stethoscope', 'magnifyingglass', 'cross.case'];
 
 /** The get-to-know-you interview: a few friendly questions, talk or tap, that fill the health memory. */
 export default function Interview() {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   const { lang } = useLang();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
   const isMe = person.id === 'me';
   const savedNeeds = useNeeds();
-  const [step, setStep] = useState(isMe ? 0 : 1);
+  const screens = SCREENS.filter((x) => isMe || !ME_ONLY.includes(x));
+  const [step, setStep] = useState(0);
   const [a, setA] = useState<A>(EMPTY);
   const [needs] = useState<NeedId[]>(savedNeeds);
   const set = (p: Partial<A>) => setA((x) => ({ ...x, ...p }));
@@ -122,8 +133,17 @@ export default function Interview() {
   }
 
   const next = async () => {
-    if (STEPS[step + 1] === 'done') await save();
-    setStep((s) => s + 1);
+    if (screens[step + 1] === 'done') await save();
+    setStep((x) => Math.min(x + 1, screens.length - 1));
+  };
+  /** Skip clears a single-choice answer on this screen, then moves on. */
+  const skip = async () => {
+    const id = screens[step];
+    if (id === 'sex') set({ sex: '' });
+    if (id === 'coverage') set({ coverage: '' });
+    if (id === 'doctor') set({ doctor: '' });
+    if (id === 'income') set({ income: '' });
+    await next();
   };
 
   /** What to do first, from the answers. Plain rules, so it works before the AI is ready. */
@@ -141,194 +161,307 @@ export default function Interview() {
     return [...new Set(ids)].map((id) => getFeature(id)).filter((f): f is Feature => !!f).slice(0, 5);
   }
 
-  const total = STEPS.length - 1;
-  const s = STEPS[step];
-  const header = (title: string, why?: string) => (
-    <View style={{ gap: 6 }}>
-      <Text style={[Type.footnote, { color: c.textSecondary }]}>
-        {Math.min(step + 1, total)} of {total}
-      </Text>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: c.backgroundSelected, overflow: 'hidden' }}>
-        <View style={{ width: `${(Math.min(step + 1, total) / total) * 100}%`, height: '100%', backgroundColor: c.primary }} />
-      </View>
-      <Text accessibilityRole="header" style={[Type.title1, { color: c.text, marginTop: 6 }]}>
-        {title}
-      </Text>
-      {why ? <Muted>{why}</Muted> : null}
-    </View>
-  );
-  const chips = (ids: string[], k: 'ticks' = 'ticks') => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {ids.map((id) => (
-        <Chip key={id} label={CHECKS[id] ?? id} selected={a[k].includes(id)} onPress={() => toggle(k, id)} />
+  const s: ScreenId = screens[Math.min(step, screens.length - 1)];
+  const total = screens.length - 1;
+  const required = (s === 'sex' && !a.sex) || (s === 'coverage' && !a.coverage) || (s === 'doctor' && !a.doctor) || (s === 'income' && !a.income);
+
+  const tiles = (opts: { id: string; label: string; sub?: string; sf?: string }[], selected: (id: string) => boolean, onPick: (id: string) => void) => (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
+      {opts.map((o) => (
+        <OptionTile key={o.id} label={o.label} sub={o.sub} sf={o.sf} selected={selected(o.id)} onPress={() => onPick(o.id)} testID={`iv-opt-${o.id}`} />
       ))}
     </View>
   );
-  const nav = (
-    <View style={{ gap: 8, marginTop: 4 }}>
-      <GlassButton testID="iv-next" title="Next" size="lg" onPress={next} />
-      <GlassButton testID="iv-skip" title="Skip this question" variant="glass" onPress={() => setStep((x) => x + 1)} />
+  const checkTiles = (ids: string[]) =>
+    tiles(
+      ids.map((id) => ({ id, label: CHECKS[id] ?? id })),
+      (id) => a.ticks.includes(id),
+      (id) => toggle('ticks', id),
+    );
+  const words = (k: 'name' | 'conditionsMore' | 'meds' | 'allergy' | 'ownWords', placeholder: string, opts: { multiline?: boolean; testID?: string } = {}) => (
+    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+      <TextInput
+        testID={opts.testID}
+        value={a[k]}
+        onChangeText={(t) => set(k === 'meds' ? { meds: t, noMeds: false } : { [k]: t })}
+        placeholder={placeholder}
+        placeholderTextColor={c.textSecondary}
+        multiline={opts.multiline}
+        style={[field, { flex: 1 }, opts.multiline ? { minHeight: 72, textAlignVertical: 'top' } : null]}
+      />
+      {say(k)}
     </View>
   );
 
+  const Q: Record<Exclude<ScreenId, 'done'>, { title: string; why?: string; body: React.ReactNode }> = {
+    name: {
+      title: 'Hi! What should I call you?',
+      why: 'I’m your Super Health helper. A few quick questions so I can help with what matters to you. Tap or talk, and skip anything.',
+      body: words('name', 'Your first name', { testID: 'iv-name' }),
+    },
+    age: {
+      title: isMe ? `Nice to meet you${a.name ? `, ${a.name}` : ''}. How old are you?` : `How old is ${person.name}?`,
+      why: 'Age decides which checkups and tests are recommended.',
+      body: <Stepper testID="iv-age" value={a.age ? parseInt(a.age, 10) : null} start={45} min={1} max={110} onChange={(n) => set({ age: String(n) })} unit="years old" />,
+    },
+    sex: {
+      title: isMe ? 'Which applies to you?' : `Which applies to ${person.name}?`,
+      why: 'Some screenings are different for women and men.',
+      body: tiles(
+        [
+          { id: 'F', label: 'Female' },
+          { id: 'M', label: 'Male' },
+        ],
+        (id) => a.sex === id,
+        (id) => set({ sex: id as 'F' | 'M' }),
+      ),
+    },
+    about: {
+      title: 'Any of these?',
+      why: 'Optional. Pick any that fit.',
+      body: checkTiles(a.sex === 'F' ? ['s_preg', ...ABOUT] : ABOUT),
+    },
+    coverage: {
+      title: `How ${isMe ? 'do you' : `does ${person.name}`} pay for health care?`,
+      why: 'No insurance is OK. Super Health was made for exactly that. This helps me find free and low-cost options.',
+      body: tiles(
+        COVERAGE.map((o, i) => ({ id: o, label: o, sf: COVERAGE_SF[i] })),
+        (id) => a.coverage === id,
+        (id) => set({ coverage: id }),
+      ),
+    },
+    doctor: {
+      title: 'Is there a regular doctor or clinic?',
+      body: tiles(
+        DOCTOR.map((o, i) => ({ id: o, label: o, sf: DOCTOR_SF[i] })),
+        (id) => a.doctor === id,
+        (id) => set({ doctor: id }),
+      ),
+    },
+    size: {
+      title: 'How many people live in your household?',
+      why: 'With income, this decides if you may qualify for free coverage, hospital discounts or cheaper medicine. It stays on this phone.',
+      body: <Stepper testID="iv-size" value={a.size} start={1} min={1} max={8} onChange={(n) => set({ size: n })} unit={a.size === 1 ? 'person' : 'people'} plusAtMax />,
+    },
+    income: {
+      title: 'Household income, before taxes, per year',
+      why: 'A rough range is enough. It stays on this phone.',
+      body: tiles(
+        INCOME.map(([l]) => ({ id: l, label: l, sf: l === 'Prefer not to say' ? undefined : 'dollarsign.circle' })),
+        (id) => a.income === id,
+        (id) => set({ income: id }),
+      ),
+    },
+    state: {
+      title: 'Which state do you live in?',
+      why: 'Programs and Medicaid rules are different in each state.',
+      body: (
+        <TextInput
+          testID="iv-state"
+          value={a.state}
+          onChangeText={(t) => set({ state: t.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })}
+          autoCapitalize="characters"
+          placeholder="FL"
+          placeholderTextColor={c.textSecondary}
+          style={[field, { width: 120, textAlign: 'center', fontSize: 28, fontWeight: '600', alignSelf: 'center' }]}
+        />
+      ),
+    },
+    worries: {
+      title: 'Any of these worries?',
+      why: 'Pick any. Money gets in the way of care for a lot of families.',
+      body: tiles(
+        WORRIES.map((w) => ({ id: w, label: w })),
+        (id) => a.worries.includes(id),
+        (id) => toggle('worries', id),
+      ),
+    },
+    conditions: {
+      title: `Any health conditions ${isMe ? 'you' : person.name} know${isMe ? '' : 's'} about?`,
+      why: 'Tap what fits. Not sure, or haven’t been checked in a while? That’s common, and I can help with that too.',
+      body: (
+        <View style={{ gap: 14 }}>
+          {checkTiles(CONDS)}
+          <Text style={[Type.headline, { color: c.text }, sceneShadow]}>Anything else? Say it in your own words</Text>
+          {words('conditionsMore', 'e.g. asthma, back surgery last year', { multiline: true })}
+        </View>
+      ),
+    },
+    meds: {
+      title: `What medicines or supplements ${isMe ? 'do you' : `does ${person.name}`} take?`,
+      why: 'Just say them, like “metformin and a baby aspirin”. Names are enough; I’ll check for risky mixes and cheaper options.',
+      body: (
+        <View style={{ gap: 12 }}>
+          {words('meds', 'Medicines, separated by commas', { multiline: true, testID: 'iv-meds' })}
+          {tiles([{ id: 'none', label: 'None' }], () => a.noMeds, () => set({ noMeds: !a.noMeds, meds: '' }))}
+        </View>
+      ),
+    },
+    allergy: {
+      title: 'Allergies to medicines or foods?',
+      why: 'Leave it blank if none.',
+      body: words('allergy', 'e.g. penicillin, peanuts'),
+    },
+    family: {
+      title: 'Any of these in the family?',
+      why: 'Parents, brothers or sisters with any of these? It can mean starting some checkups earlier.',
+      body: checkTiles(FAMILY),
+    },
+    habits: {
+      title: 'Habits',
+      why: 'No judgment. This only changes which checkups are suggested.',
+      body: checkTiles(HABITS),
+    },
+    goals: {
+      title: 'What would you like help with?',
+      why: 'Pick any. This shapes what I show you first.',
+      body: tiles(
+        GOALS.map((g) => ({ id: g, label: g })),
+        (id) => a.goals.includes(id),
+        (id) => toggle('goals', id),
+      ),
+    },
+    words: {
+      title: `In your own words: what would make the biggest difference for ${your} health right now?`,
+      why: 'Tap the mic and just talk. Or skip it.',
+      body: words('ownWords', 'Tap the mic and just talk', { multiline: true }),
+    },
+  };
+
+  const footerPad = insets.bottom + BottomTabInset + 12;
+  const last = screens[step + 1] === 'done';
+
   return (
-    <Screen noTopInset>
-      {s === 'name' ? (
-        <>
-          {header('Hi! What should I call you?', 'I’m your Super Health helper. A few quick questions so I can help with what matters to you. Tap or talk, and skip anything.')}
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput testID="iv-name" value={a.name} onChangeText={(t) => set({ name: t })} placeholder="Your first name" placeholderTextColor={c.textSecondary} style={[field, { flex: 1 }]} />
-            {say('name')}
-          </View>
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'about' ? (
-        <>
-          {header(isMe ? `Nice to meet you${a.name ? `, ${a.name}` : ''}. A little about you?` : `A little about ${person.name}`, 'Age and sex decide which checkups and tests are recommended.')}
-          <TextInput testID="iv-age" value={a.age} onChangeText={(t) => set({ age: t.replace(/\D/g, '').slice(0, 3) })} keyboardType="number-pad" placeholder="Age" placeholderTextColor={c.textSecondary} style={field} />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Chip label="Female" selected={a.sex === 'F'} onPress={() => set({ sex: 'F' })} />
-            <Chip label="Male" selected={a.sex === 'M'} onPress={() => set({ sex: 'M' })} />
-          </View>
-          <Text style={[Type.headline, { color: c.text }]}>Any of these? (optional)</Text>
-          {chips(a.sex === 'F' ? ['s_preg', ...ABOUT] : ABOUT)}
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'coverage' ? (
-        <>
-          {header(`How ${isMe ? 'do you' : `does ${person.name}`} pay for health care?`, 'No insurance is OK. Super Health was made for exactly that. This helps me find free and low-cost options.')}
-          <View style={{ gap: 8 }}>
-            {COVERAGE.map((o) => (
-              <Chip key={o} label={o} selected={a.coverage === o} onPress={() => set({ coverage: o })} />
-            ))}
-          </View>
-          <Text style={[Type.headline, { color: c.text }]}>Is there a regular doctor or clinic?</Text>
-          <View style={{ gap: 8 }}>
-            {DOCTOR.map((o) => (
-              <Chip key={o} label={o} selected={a.doctor === o} onPress={() => set({ doctor: o })} />
-            ))}
-          </View>
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'money' ? (
-        <>
-          {header('Money can get in the way of care', 'This decides if you may qualify for free coverage, hospital discounts or cheaper medicine. It stays on this phone.')}
-          {isMe ? (
-            <>
-              <Text style={[Type.headline, { color: c.text }]}>People in your household</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                  <Chip key={n} label={n === 8 ? '8+' : String(n)} selected={a.size === n} onPress={() => set({ size: n })} />
-                ))}
+    <View style={{ flex: 1, backgroundColor: c.meshBase }}>
+      <Scene dim />
+      <ScrollView
+        key={s}
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: s === 'done' ? footerPad + Spacing.four : footerPad + 150, gap: 18 }}>
+        {s !== 'done' ? (
+          <FadeIn style={{ gap: 18 }}>
+            <View style={{ gap: 10 }}>
+              <View style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }} accessibilityLabel={`Question ${step + 1} of ${total}`}>
+                <View style={{ width: `${((step + 1) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
               </View>
-              <Text style={[Type.headline, { color: c.text }]}>Household income, before taxes, per year</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {INCOME.map(([l]) => (
-                  <Chip key={l} label={l} selected={a.income === l} onPress={() => set({ income: l })} />
-                ))}
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={[Type.headline, { color: c.text }]}>State</Text>
-                <TextInput value={a.state} onChangeText={(t) => set({ state: t.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })} autoCapitalize="characters" style={[field, { width: 70, textAlign: 'center' }]} />
-              </View>
-            </>
-          ) : null}
-          <Text style={[Type.headline, { color: c.text }]}>Any of these worries?</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {WORRIES.map((w) => (
-              <Chip key={w} label={w} selected={a.worries.includes(w)} onPress={() => toggle('worries', w)} />
+              <Text style={[Type.footnote, { color: OnScene.soft }, sceneShadow]}>
+                {step + 1} of {total}
+              </Text>
+              <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
+                {Q[s].title}
+              </Text>
+              {Q[s].why ? <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>{Q[s].why}</Text> : null}
+            </View>
+            {Q[s].body}
+          </FadeIn>
+        ) : (
+          <FadeIn style={{ gap: 14 }}>
+            <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', ...sceneShadow }}>
+              Thanks{isMe && a.name ? `, ${a.name}` : ''}! Here’s where I’d start
+            </Text>
+            <Muted style={{ color: OnScene.soft }}>Based on what {you} told me. It’s all saved on this phone, and the AI helper will use it from now on.</Muted>
+            {firstSteps().map((f) => (
+              <PressableScale key={f.id} accessibilityRole="button" accessibilityLabel={`${f.title}, ${f.tagline}`} haptic="selection" onPress={() => router.push(f.route as never)}>
+                <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+                  <IconBadge sf={f.sf} emoji={f.icon} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Type.headline, { color: OnScene.text }]}>{f.title}</Text>
+                    <Text style={[Type.footnote, { color: OnScene.soft }]}>{f.tagline}</Text>
+                  </View>
+                  <Text style={{ color: OnScene.soft, fontSize: 22 }}>›</Text>
+                </Frost>
+              </PressableScale>
             ))}
-          </View>
-          {nav}
-        </>
-      ) : null}
+            <GlassButton testID="iv-talk" title="Talk to my AI helper" icon="mic.fill" size="lg" onPress={() => router.replace({ pathname: '/tools/chat', params: { q: 'Based on what you know about me, what are the 3 most important things I should do for my health and my wallet this month?' } })} />
+            <GlassButton testID="iv-home" title="Go to Today" variant="glass" onPress={() => router.replace('/')} />
+            <GlassButton title="See everything I know" variant="glass" onPress={() => router.replace('/tools/memory' as never)} />
+          </FadeIn>
+        )}
+      </ScrollView>
 
-      {s === 'conditions' ? (
-        <>
-          {header(`Any health conditions ${isMe ? 'you' : person.name} know${isMe ? '' : 's'} about?`, 'Tap what fits. Not sure, or haven’t been checked in a while? That’s common, and I can help with that too.')}
-          {chips(CONDS)}
-          <Text style={[Type.headline, { color: c.text }]}>Anything else? Say it in your own words</Text>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput value={a.conditionsMore} onChangeText={(t) => set({ conditionsMore: t })} placeholder="e.g. asthma, back surgery last year" placeholderTextColor={c.textSecondary} multiline style={[field, { flex: 1, minHeight: 56 }]} />
-            {say('conditionsMore')}
-          </View>
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'meds' ? (
-        <>
-          {header(`What medicines or supplements ${isMe ? 'do you' : `does ${person.name}`} take?`, 'Just say them, like “metformin and a baby aspirin”. Names are enough; I’ll check for risky mixes and cheaper options.')}
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput testID="iv-meds" value={a.meds} onChangeText={(t) => set({ meds: t, noMeds: false })} placeholder="Medicines, separated by commas" placeholderTextColor={c.textSecondary} multiline style={[field, { flex: 1, minHeight: 56 }]} />
-            {say('meds')}
-          </View>
-          <Chip label="None" selected={a.noMeds} onPress={() => set({ noMeds: !a.noMeds, meds: '' })} />
-          <Text style={[Type.headline, { color: c.text }]}>Allergies to medicines or foods?</Text>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput value={a.allergy} onChangeText={(t) => set({ allergy: t })} placeholder="e.g. penicillin, peanuts" placeholderTextColor={c.textSecondary} style={[field, { flex: 1 }]} />
-            {say('allergy')}
-          </View>
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'family' ? (
-        <>
-          {header('Family and habits', 'Parents, brothers or sisters with any of these? It can mean starting some checkups earlier.')}
-          {chips(FAMILY)}
-          <Text style={[Type.headline, { color: c.text }]}>Habits (no judgment)</Text>
-          {chips(HABITS)}
-          {nav}
-        </>
-      ) : null}
-
-      {s === 'goals' ? (
-        <>
-          {header('What would you like help with?', 'Pick any. This shapes what I show you first.')}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {GOALS.map((g) => (
-              <Chip key={g} label={g} selected={a.goals.includes(g)} onPress={() => toggle('goals', g)} />
-            ))}
-          </View>
-          <Text style={[Type.headline, { color: c.text }]}>In your own words: what would make the biggest difference for {your} health right now?</Text>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <TextInput value={a.ownWords} onChangeText={(t) => set({ ownWords: t })} placeholder="Tap the mic and just talk" placeholderTextColor={c.textSecondary} multiline style={[field, { flex: 1, minHeight: 72 }]} />
-            {say('ownWords')}
-          </View>
-          <GlassButton testID="iv-finish" title="Finish" size="lg" onPress={next} />
-        </>
-      ) : null}
-
-      {s === 'done' ? (
-        <>
-          <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-            Thanks{isMe && a.name ? `, ${a.name}` : ''}! Here’s where I’d start
-          </Text>
-          <Muted>Based on what {you} told me. It’s all saved on this phone, and the AI helper will use it from now on.</Muted>
-          {firstSteps().map((f) => (
-            <PressableScale key={f.id} accessibilityRole="button" accessibilityLabel={`${f.title}, ${f.tagline}`} haptic="selection" onPress={() => router.push(f.route as never)}>
-              <GlassCard interactive padding={14} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <IconBadge sf={f.sf} emoji={f.icon} size={40} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[Type.headline, { color: c.text }]}>{f.title}</Text>
-                  <Text style={[Type.footnote, { color: c.textSecondary }]}>{f.tagline}</Text>
-                </View>
-                <Text style={{ color: c.textSecondary, fontSize: 22 }}>›</Text>
-              </GlassCard>
+      {s !== 'done' ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: 12, paddingBottom: footerPad, gap: 6 }}>
+          <LinearGradient colors={['rgba(8,10,18,0)', 'rgba(8,10,18,0.72)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <GlassButton testID={last ? 'iv-finish' : 'iv-next'} title={last ? 'Finish' : 'Next'} size="lg" disabled={required} onPress={next} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            {step > 0 ? (
+              <PressableScale testID="iv-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setStep((x) => Math.max(0, x - 1))} style={{ paddingVertical: 8 }}>
+                <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>Back</Text>
+              </PressableScale>
+            ) : (
+              <View />
+            )}
+            <PressableScale testID="iv-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={skip} style={{ paddingVertical: 8 }}>
+              <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>Skip this question</Text>
             </PressableScale>
-          ))}
-          <GlassButton testID="iv-talk" title="Talk to my AI helper" icon="mic.fill" size="lg" onPress={() => router.replace({ pathname: '/tools/chat', params: { q: 'Based on what you know about me, what are the 3 most important things I should do for my health and my wallet this month?' } })} />
-          <GlassButton testID="iv-home" title="Go to Today" variant="glass" onPress={() => router.replace('/')} />
-          <GlassButton title="See everything I know" variant="glass" onPress={() => router.replace('/tools/memory' as never)} />
-        </>
+          </View>
+        </View>
       ) : null}
-    </Screen>
+    </View>
+  );
+}
+
+/** A frosted option tile, two to a row. Selected turns solid white with dark text, like Tide. */
+function OptionTile({ label, sub, sf, selected, onPress, testID }: { label: string; sub?: string; sf?: string; selected: boolean; onPress: () => void; testID?: string }) {
+  const fg = selected ? '#14161F' : OnScene.text;
+  const inner = (
+    <View style={{ minHeight: 84, padding: 14, gap: 8, justifyContent: 'space-between' }}>
+      {sf ? <Icon sf={sf} size={20} color={fg} /> : null}
+      <View style={{ gap: 2 }}>
+        <Text style={{ color: fg, fontSize: 15.5, fontWeight: '600', lineHeight: 20 }} numberOfLines={3}>
+          {label}
+        </Text>
+        {sub ? <Text style={{ color: selected ? 'rgba(20,22,31,0.7)' : OnScene.soft, fontSize: 13 }}>{sub}</Text> : null}
+      </View>
+    </View>
+  );
+  return (
+    <PressableScale
+      testID={testID}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      haptic="selection"
+      onPress={onPress}
+      style={{ width: '48.5%' }}>
+      {selected ? <View style={{ borderRadius: 20, backgroundColor: '#FFFFFF' }}>{inner}</View> : <Frost radius={20}>{inner}</Frost>}
+    </PressableScale>
+  );
+}
+
+/** A big number with round − and + buttons, for age and household size. Tap the number to type it. */
+function Stepper({ value, start, min, max, onChange, unit, plusAtMax, testID }: { value: number | null; start: number; min: number; max: number; onChange: (n: number) => void; unit: string; plusAtMax?: boolean; testID?: string }) {
+  const v = value ?? start;
+  const clamp = (n: number) => Math.max(min, Math.min(max, n));
+  const btn = (label: string, d: number) => (
+    <PressableScale accessibilityRole="button" accessibilityLabel={d < 0 ? 'Less' : 'More'} haptic="selection" onPress={() => onChange(clamp(v + d))}>
+      <Frost radius={36} style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: OnScene.text, fontSize: 32, fontWeight: '300' }}>{label}</Text>
+      </Frost>
+    </PressableScale>
+  );
+  return (
+    <Frost radius={28} style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center', gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+        {btn('−', -1)}
+        <TextInput
+          testID={testID}
+          value={value === null ? '' : plusAtMax && v >= max ? `${max}+` : String(v)}
+          placeholder={String(start)}
+          placeholderTextColor={OnScene.faint}
+          onChangeText={(t) => {
+            const n = parseInt(t.replace(/\D/g, ''), 10);
+            if (!Number.isNaN(n)) onChange(clamp(n));
+          }}
+          keyboardType="number-pad"
+          maxLength={3}
+          style={{ color: OnScene.text, fontSize: 56, fontWeight: '300', minWidth: 110, textAlign: 'center', fontVariant: ['tabular-nums'] }}
+        />
+        {btn('+', 1)}
+      </View>
+      <Text style={{ color: OnScene.soft, fontSize: 15 }}>{unit}</Text>
+    </Frost>
   );
 }

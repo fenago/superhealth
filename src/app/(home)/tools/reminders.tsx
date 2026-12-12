@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
+import { EmptyState } from '@/components/empty-state';
 import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -119,7 +120,7 @@ export default function Reminders() {
           ))}
         </Card>
       ) : (
-        <Muted>No reminders yet. Add one below. They stay on this phone.</Muted>
+        <EmptyState sf="bell" emoji="🔔" title="No reminders yet" body="Add one below. They stay on this phone." />
       )}
 
       <Card style={{ gap: 12 }}>

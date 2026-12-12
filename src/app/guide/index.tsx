@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
+import { DailyTip } from '@/components/daily-tip';
 import { Hero, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { GlassButton } from '@/components/glass';
@@ -16,6 +17,7 @@ export default function GuideIndex() {
   const go = () => q.trim() && router.push({ pathname: '/guide/search', params: { q: q.trim() } });
   return (
     <Screen>
+      <DailyTip />
       <Hero
         title={t('guide', lang)}
         subtitle={

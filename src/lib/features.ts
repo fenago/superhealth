@@ -377,6 +377,7 @@ export const FEATURES: Feature[] = [
     next: ['checkin', 'night'],
     sf: 'face.smiling',
   },
+  { id: 'history', route: '/tools/history', title: 'History', tagline: 'Everything you logged, day by day.', icon: '🗒️', what: 'One timeline of your doses, evening check-ins, mood, overnight checks, blood pressure and sugar readings, hearing and vision checks and wins, grouped by day with filters.', source: 'What you already logged in Super Health on this phone.', privacy: 'Everything stays on your phone.', needs: 'Nothing. It fills in as you use the app.', group: 'body', next: ['checkin', 'took', 'mood'], sf: 'list.bullet.clipboard' },
   {
     id: 'labphoto',
     route: '/tools/lab-photo',

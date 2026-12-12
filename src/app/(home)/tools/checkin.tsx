@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { MicButton } from '@/components/mic-button';
@@ -31,6 +31,7 @@ export default function CheckInScreen() {
   const [note, setNote] = useState('');
   const [saved, setSaved] = useState<CheckIn | null>(null);
   const [history, setHistory] = useState<CheckIn[]>([]);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(CHECKIN_KEY).then((s) => {
@@ -55,6 +56,7 @@ export default function CheckInScreen() {
     if (fact) await addFacts([{ kind: entry.pain >= 3 ? 'symptom' : 'life', text: `${entry.day}: ${fact}` }], 'you');
     setHistory(list);
     setSaved(entry);
+    setDone(true);
     success();
   };
 
@@ -86,6 +88,7 @@ export default function CheckInScreen() {
         ) : null}
         <Button title="Change today’s check-in" variant="ghost" onPress={() => setSaved(null)} />
         <NextSteps id="checkin" />
+        <DoneForToday visible={done} days={history.map((x) => x.day)} onClose={() => setDone(false)} />
       </Screen>
     );
 
@@ -124,5 +127,55 @@ export default function CheckInScreen() {
       <Button title={ai.busy ? 'Saving…' : 'Save today'} onPress={save} />
       <NextSteps id="checkin" />
     </Screen>
+  );
+}
+
+/** Local ISO date (yyyy-mm-dd) n days before today, matching how today() stores days. */
+const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+/** A calm full-screen "Done for today" moment: the last 7 days as dots and an Ok pill. */
+function DoneForToday({ visible, days, onClose }: { visible: boolean; days: string[]; onClose: () => void }) {
+  const have = new Set(days);
+  const week = [6, 5, 4, 3, 2, 1, 0].map((n) => {
+    const d = dayAgo(n);
+    return { d, on: have.has(d), label: new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'narrow' }), today: n === 0 };
+  });
+  const count = week.filter((w) => w.on).length;
+  return (
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View testID="checkin-done" style={{ flex: 1, backgroundColor: '#544AE9', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
+        <Text style={{ fontSize: 56 }}>🌙</Text>
+        <Text accessibilityRole="header" style={{ color: '#FFFFFF', fontSize: 30, fontWeight: '800', textAlign: 'center' }}>
+          Done for today
+        </Text>
+        <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 17, textAlign: 'center' }}>
+          {count >= 7 ? 'Every day this week. That’s a full week!' : `${count} of the last 7 days. Rest well.`}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }} accessible accessibilityLabel={`Checked in ${count} of the last 7 days`}>
+          {week.map((w) => (
+            <View key={w.d} style={{ alignItems: 'center', gap: 6 }}>
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  backgroundColor: w.on ? '#61D8FE' : 'transparent',
+                  borderWidth: 2,
+                  borderColor: w.on ? '#61D8FE' : w.today ? '#FF5CAD' : 'rgba(255,255,255,0.4)',
+                }}
+              />
+              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: w.today ? '800' : '500' }}>{w.label}</Text>
+            </View>
+          ))}
+        </View>
+        <Pressable
+          testID="checkin-done-ok"
+          accessibilityRole="button"
+          onPress={onClose}
+          style={({ pressed }) => ({ marginTop: 18, borderWidth: 1.5, borderColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 44, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
+          <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>Ok</Text>
+        </Pressable>
+      </View>
+    </Modal>
   );
 }

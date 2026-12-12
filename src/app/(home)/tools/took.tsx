@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
+import { EmptyState } from '@/components/empty-state';
 import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -68,7 +69,7 @@ Reply with ONLY a JSON object:
             </Text>
           ))
         ) : (
-          <Muted>Nothing logged yet today.</Muted>
+          <EmptyState sf="pills" emoji="💊" title="Nothing logged yet today" body="Snap the pill in your hand or tap the medicine you took." />
         )}
       </Card>
       <AIGate>

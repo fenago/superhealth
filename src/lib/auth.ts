@@ -1,0 +1,166 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
+import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
+
+import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/config';
+import { plusLogIn, plusLogOut } from '@/lib/plus';
+
+/**
+ * Optional sign-in, through Supabase. Super Health works fully without an account; signing in only
+ * lets a plan and (later) a backup follow the person to a new phone. Off until config has keys.
+ */
+export const authAvailable = !!SUPABASE_URL && !!SUPABASE_KEY;
+export const REDIRECT = 'superhealth://auth';
+const LAST = 'hsl-auth-last';
+export type Method = 'apple' | 'google' | 'email';
+
+let client: SupabaseClient | null = null;
+function sb(): SupabaseClient | null {
+  if (!authAvailable) return null;
+  if (client) return client;
+  if (Platform.OS !== 'web') require('expo-sqlite/localStorage/install');
+  const { createClient } = require('@supabase/supabase-js');
+  client = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: {
+      storage: (globalThis as any).localStorage,
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+      flowType: 'pkce',
+    },
+  });
+  return client;
+}
+
+type State = { ready: boolean; session: Session | null };
+let state: State = { ready: !authAvailable, session: null };
+const subs = new Set<() => void>();
+const set = (p: Partial<State>) => {
+  state = { ...state, ...p };
+  subs.forEach((f) => f());
+};
+
+let started = false;
+/** Call once at app start. Restores a saved sign-in and keeps it fresh while the app is open. */
+export function initAuth() {
+  const c = sb();
+  if (!c || started) return;
+  started = true;
+  c.auth.getSession().then(({ data }) => {
+    set({ ready: true, session: data.session });
+    if (data.session) plusLogIn(data.session.user.id);
+  });
+  c.auth.onAuthStateChange((_e, session) => set({ ready: true, session }));
+  if (Platform.OS !== 'web') {
+    AppState.addEventListener('change', (s) => (s === 'active' ? c.auth.startAutoRefresh() : c.auth.stopAutoRefresh()));
+  }
+}
+
+export function useAuth() {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => state,
+  );
+}
+
+async function done(method: Method, session: Session | null) {
+  if (!session) return;
+  await AsyncStorage.setItem(LAST, method);
+  set({ session });
+  await plusLogIn(session.user.id);
+}
+
+export const lastMethod = async () => (await AsyncStorage.getItem(LAST)) as Method | null;
+
+export async function appleAvailable() {
+  if (Platform.OS !== 'ios' || !authAvailable) return false;
+  try {
+    return await require('expo-apple-authentication').isAvailableAsync();
+  } catch {
+    return false;
+  }
+}
+
+/** Sign in with Apple: Apple's own sheet, then Supabase checks Apple's token. */
+export async function signInApple() {
+  const c = sb();
+  if (!c) throw new Error('Sign-in is not set up yet.');
+  const Apple = require('expo-apple-authentication');
+  const Crypto = require('expo-crypto');
+  const raw = Crypto.randomUUID();
+  const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, raw);
+  const cred = await Apple.signInAsync({
+    requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL],
+    nonce: hashed,
+  });
+  if (!cred.identityToken) throw new Error('Apple did not return a sign-in token.');
+  const { data, error } = await c.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: raw });
+  if (error) throw error;
+  const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ');
+  if (name) await c.auth.updateUser({ data: { full_name: name } });
+  await done('apple', data.session);
+}
+
+/** Google, through a secure browser sheet (works on iPhone and Android). */
+export async function signInGoogle() {
+  const c = sb();
+  if (!c) throw new Error('Sign-in is not set up yet.');
+  const WebBrowser = require('expo-web-browser');
+  const { data, error } = await c.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: REDIRECT, skipBrowserRedirect: true },
+  });
+  if (error || !data?.url) throw error ?? new Error('Could not open Google.');
+  const r = await WebBrowser.openAuthSessionAsync(data.url, REDIRECT);
+  if (r.type !== 'success') return false;
+  const code = new URL(r.url).searchParams.get('code');
+  if (!code) throw new Error('Google did not finish signing in.');
+  const x = await c.auth.exchangeCodeForSession(code);
+  if (x.error) throw x.error;
+  await done('google', x.data.session);
+  return true;
+}
+
+/** Email: we send a 6-digit code. No passwords to remember. */
+export async function sendEmailCode(email: string) {
+  const c = sb();
+  if (!c) throw new Error('Sign-in is not set up yet.');
+  const { error } = await c.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  if (error) throw error;
+}
+export async function verifyEmailCode(email: string, code: string) {
+  const c = sb();
+  if (!c) throw new Error('Sign-in is not set up yet.');
+  const { data, error } = await c.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+  if (error) throw error;
+  await done('email', data.session);
+}
+
+export async function signOut() {
+  const c = sb();
+  if (c) await c.auth.signOut();
+  set({ session: null });
+  await plusLogOut();
+}
+
+/**
+ * Apple requires a way to delete the account inside the app. This calls a small server function
+ * ("delete-account") that removes the person from Supabase; everything on the phone stays theirs.
+ */
+export async function deleteAccount() {
+  const c = sb();
+  if (!c) return;
+  const { error } = await c.functions.invoke('delete-account', { method: 'POST' });
+  if (error) throw error;
+  await signOut();
+}
+
+export function displayName(s: Session | null) {
+  const m = s?.user?.user_metadata ?? {};
+  return (m.full_name as string) || (m.name as string) || s?.user?.email || 'Signed in';
+}

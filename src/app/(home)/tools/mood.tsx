@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 
 import { AIGate } from '@/components/ai-ui';
+import { EmptyState } from '@/components/empty-state';
 import { NextSteps } from '@/components/feature-ui';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
@@ -148,7 +149,9 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
             Mood average {avg(recent.map((e) => e.mood)).toFixed(1)} · Energy average {avg(recent.map((e) => e.energy)).toFixed(1)}
           </Muted>
         </Card>
-      ) : null}
+      ) : (
+        <EmptyState sf="face.smiling" emoji="🙂" title="No days yet" body="Your first 20 seconds starts the picture. A few weeks in, you’ll see your trend here." />
+      )}
 
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
         Your words are turned into text on your phone and only the scores and a few words are kept. Not a mental health test. If you ever think about hurting yourself, call or text 988 now.

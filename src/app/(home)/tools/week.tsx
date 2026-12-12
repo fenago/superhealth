@@ -2,10 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 
-import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { GlassButton } from '@/components/glass';
+import { OnCard, ReportCard, ReportHero } from '@/components/report';
 import { Muted, Screen } from '@/components/ui';
-import { Radius, Type } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { healthAvailable, healthTrends, type HealthTrends } from '@/lib/health';
 import { displayName, HEALTH_LINKED_KEY, useMemory } from '@/lib/memory';
@@ -36,7 +35,6 @@ export function milestone(miles: number) {
 
 /** "Your week in health": steps, milestones, readings, wins and money saved, ready to share. */
 export default function Week() {
-  const c = useTheme();
   const ai = useAI();
   useMemory();
   const wins = useWins();
@@ -100,42 +98,47 @@ export default function Week() {
     await Share.share({ message: [...lines, note ? `\n${note}` : '', '\nTracked with Super Health'].join('\n') });
   };
 
+  const stats = [
+    steps ? { label: 'miles', value: miles.toFixed(1) } : null,
+    best.steps ? { label: `best day (${best.day})`, value: best.steps.toLocaleString('en-US') } : null,
+    saved ? { label: 'saved on care', value: money(saved) } : weekWins.length ? { label: weekWins.length > 1 ? 'wins' : 'win', value: String(weekWins.length) } : null,
+  ].filter((x): x is { label: string; value: string } => !!x);
+  const others = lines.slice(1).filter((l) => !l.startsWith('👟') && !l.startsWith('🏅'));
+
   return (
     <Screen noTopInset>
-      <FadeIn index={0}>
-        <GlassCard tint="accent" gap={12} testID="week-card">
-          <Text style={[Type.caption1, { color: c.textSecondary }]}>THE LAST 7 DAYS</Text>
-          <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-            🌟 {name ? `${name}’s` : 'Your'} week in health
-          </Text>
+      <ReportHero
+        testID="week-card"
+        label={`${name ? `${name}’s` : 'Your'} week · the last 7 days`}
+        value={steps ? steps.toLocaleString('en-US') : String(weekWins.length + bp.length)}
+        unit={steps ? 'steps' : weekWins.length + bp.length === 1 ? 'thing logged' : 'things logged'}
+        caption={steps ? milestone(miles) : 'Turn on step counting (Apple Health or motion) to see your steps here.'}
+        stats={stats}
+      />
 
-          {days.length ? (
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 110 }} accessibilityLabel={`Steps by day: ${days.map((d) => `${d.day} ${d.steps}`).join(', ')}`}>
-                {days.map((d, i) => (
-                  <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                    <View style={{ width: '100%', height: Math.max(4, (d.steps / max) * 90), borderRadius: Radius.sm, backgroundColor: d === best ? c.human : c.primary }} />
-                    <Text style={[Type.caption2, { color: c.textSecondary }]}>{d.day}</Text>
-                  </View>
-                ))}
+      {days.length ? (
+        <ReportCard title="Steps by day" index={1}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 110 }} accessibilityLabel={`Steps by day: ${days.map((d) => `${d.day} ${d.steps}`).join(', ')}`}>
+            {days.map((d, i) => (
+              <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                <View style={{ width: '100%', height: Math.max(4, (d.steps / max) * 90), borderRadius: 8, backgroundColor: d === best ? '#FF5CAD' : '#544AE9' }} />
+                <Text style={{ fontSize: 11, color: OnCard.soft }}>{d.day}</Text>
               </View>
-              <Text style={[Type.headline, { color: c.text }]}>
-                👟 {steps.toLocaleString('en-US')} steps · {miles.toFixed(1)} miles
-              </Text>
-              <Muted>{milestone(miles)}</Muted>
-            </View>
-          ) : (
-            <Muted>Turn on step counting (Apple Health or motion) to see your steps here.</Muted>
-          )}
+            ))}
+          </View>
+        </ReportCard>
+      ) : null}
 
-          {lines.slice(1).filter((l) => !l.startsWith('👟')).map((l) => (
-            <Text key={l} style={[Type.subheadline, { color: c.text }]}>
+      {others.length || note ? (
+        <ReportCard title="This week" index={2}>
+          {others.map((l) => (
+            <Text key={l} style={{ fontSize: 15.5, lineHeight: 21, color: OnCard.text }}>
               {l}
             </Text>
           ))}
-          {note ? <Text style={[Type.callout, { color: c.text, fontStyle: 'italic' }]}>{note}</Text> : null}
-        </GlassCard>
-      </FadeIn>
+          {note ? <Text style={{ fontSize: 15.5, lineHeight: 21, color: OnCard.text, fontStyle: 'italic' }}>{note}</Text> : null}
+        </ReportCard>
+      ) : null}
 
       {aiReady(ai) ? <GlassButton title={busy ? 'Writing…' : '✨ Add a note from my AI coach'} variant="glass" onPress={cheer} disabled={busy} /> : null}
       <GlassButton testID="week-share" title="Share my week" icon="square.and.arrow.up" onPress={share} />

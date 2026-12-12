@@ -18,7 +18,8 @@
         "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on the pharmacy arrival tip, your phone notices when you arrive at your pharmacy and shows a reminder of what to ask to pay less. Your location is not tracked, saved or sent to us.",
         "NSLocationAlwaysUsageDescription": "Super Health uses your location only to find pharmacies and clinics near you in your maps app. It is not saved or sent to us."
       },
-      "deploymentTarget": "16.4"
+      "deploymentTarget": "16.4",
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -162,7 +163,9 @@
           "remindersPermission": false
         }
       ],
-      "./plugins/with-android-shortcuts"
+      "./plugins/with-android-shortcuts",
+      "expo-sqlite",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

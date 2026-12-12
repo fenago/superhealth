@@ -9,7 +9,9 @@ import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
+import { authAvailable, displayName, useAuth } from '@/lib/auth';
 import { useLock } from '@/lib/lock';
+import { usePlus } from '@/lib/plus';
 import { clearForm } from '@/lib/profile';
 import { setMotion, useMotion } from '@/lib/motion-pref';
 import { setSimple, useSimple } from '@/lib/simple-mode';
@@ -40,11 +42,23 @@ export default function More() {
   const motion = useMotion();
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
+  const { session } = useAuth();
+  const plus = usePlus();
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
     <Screen>
       <Hero title={t('more', lang)} subtitle="Your settings, privacy, and how Super Health works." />
+      <View style={group}>
+        <Row
+          testID="more-account"
+          title={session ? displayName(session) : 'Account'}
+          sub={session ? (plus.plus ? 'Super Health Plus' : 'Free plan') : authAvailable ? 'Optional. Sign in so your plan follows you.' : 'No account needed. Everything stays on this phone.'}
+          onPress={() => router.push('/more/account' as never)}
+        />
+        {sep}
+        <Row testID="more-plus" title="Super Health Plus" sub={plus.plus ? 'Active. Thank you.' : 'Extras for the whole family. The core stays free.'} onPress={() => router.push('/more/plus' as never)} />
+      </View>
       <Card>
         <H level={3}>{t('language', lang)}</H>
         <LanguagePicker />

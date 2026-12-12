@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { EmptyState } from '@/components/empty-state';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Field } from '@/components/tool-ui';
 import { Chip, Muted, Screen } from '@/components/ui';
@@ -75,7 +76,13 @@ export default function Wins() {
           ))}
         </GlassCard>
       ) : (
-        <Muted>No wins yet. Your first one is waiting: try Magic Snap on a medicine bottle to find a cheaper option.</Muted>
+        <EmptyState
+          sf="rosette"
+          emoji="🏅"
+          title="No wins yet"
+          body="Your first one is waiting: try Magic Snap on a medicine bottle to find a cheaper option."
+          action={{ title: 'Open Magic Snap', onPress: () => router.push('/tools/snap' as never) }}
+        />
       )}
     </Screen>
   );

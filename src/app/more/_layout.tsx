@@ -23,6 +23,9 @@ export default function MoreLayout() {
       <Stack.Screen name="index" options={{ headerShown: false, title: t('more', lang) }} />
       <Stack.Screen name="[id]" options={{ title: '' }} />
       <Stack.Screen name="report" options={{ title: 'Report a mistake' }} />
+      <Stack.Screen name="account" options={{ title: 'Account' }} />
+      <Stack.Screen name="sign-in" options={{ title: 'Sign in', presentation: 'modal' }} />
+      <Stack.Screen name="plus" options={{ title: 'Plus' }} />
     </Stack>
   );
 }

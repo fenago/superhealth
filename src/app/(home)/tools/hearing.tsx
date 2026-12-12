@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -84,14 +85,20 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
   return (
     <Screen noTopInset>
       {phase === 'intro' ? (
-        <Card>
-          <H level={3}>Before you start</H>
-          <Muted>1. Go somewhere quiet and put on wired or Bluetooth headphones.</Muted>
-          <Muted>2. Set your phone volume to about half and leave it there.</Muted>
-          <Muted>3. You’ll hear soft beeps, first in your right ear, then your left. Tap the big button every time you hear one, even if it’s faint.</Muted>
-          <Muted>It takes about 4 minutes. This is a screen, not a hearing test.</Muted>
-          <Button title="Start the hearing screen" onPress={run} testID="hearing-start" />
-        </Card>
+        <SetupSheet
+          sf="ear"
+          title="Hearing screen"
+          benefit="Soft beeps in each ear. Tap the big button every time you hear one, even if it’s faint."
+          value="4 min"
+          options={[
+            { label: 'Headphones', value: 'Wired or Bluetooth' },
+            { label: 'Volume', value: 'About half' },
+          ]}
+          startLabel="Start the hearing screen"
+          onStart={run}
+          testID="hearing-start">
+          <Muted>Go somewhere quiet. Right ear first, then left. This is a screen, not a hearing test.</Muted>
+        </SetupSheet>
       ) : null}
 
       {phase === 'test' && now ? (

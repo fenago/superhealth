@@ -1,18 +1,19 @@
-import { requestRecordingPermissionsAsync, setAudioModeAsync, useAudioStream } from 'expo-audio';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, Share, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { RunningScene, SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
 import { success } from '@/lib/haptics';
-import { hoursOf, loadNights, NightDetector, saveNight, streamSupported, type Night } from '@/lib/night-sound';
+import { startNight, stopNight, useNightLive } from '@/lib/night-run';
+import { hoursOf, loadNights, streamSupported, type Night } from '@/lib/night-sound';
 
 const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 const mins = (s: number) => Math.round(s / 60);
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** Overnight cough, snore and breathing-pause counter. Sound is analysed live and never saved. */
 export default function NightScreen() {
@@ -31,72 +32,33 @@ export default function NightScreen() {
 function NightCheck() {
   const c = useTheme();
   const ai = useAI();
-  const det = useRef<NightDetector | null>(null);
-  const started = useRef(0);
-  const [running, setRunning] = useState(false);
+  // The listener lives in night-run.ts, so it keeps going if you leave this screen.
+  const live = useNightLive();
+  const running = live.running;
   const [dark, setDark] = useState(false);
-  const [live, setLive] = useState({ coughs: 0, snoreSec: 0, pauses: 0 });
   const [nights, setNights] = useState<Night[]>([]);
   const [err, setErr] = useState('');
   const [report, setReport] = useState('');
-  const [since, setSince] = useState(0);
   const [now0] = useState(() => Date.now());
-
-  const { stream } = useAudioStream({
-    sampleRate: 16000,
-    channels: 1,
-    encoding: 'float32',
-    onBuffer: (b) => det.current?.push(new Float32Array(b.data), b.sampleRate),
-  });
 
   useEffect(() => {
     loadNights().then(setNights);
   }, []);
 
-  // Show the counts every few seconds and save the night as it goes, in case the phone restarts the app.
-  useEffect(() => {
-    if (!running) return;
-    let ticks = 0;
-    const id = setInterval(() => {
-      const d = det.current;
-      if (!d) return;
-      setLive({ coughs: d.coughs, snoreSec: d.snoreSec, pauses: d.pauses });
-      if (++ticks % 60 === 0) saveNight(d.summary(started.current)).catch(() => {});
-    }, 5000);
-    return () => clearInterval(id);
-  }, [running]);
-
   const start = async () => {
     setErr('');
-    const p = await requestRecordingPermissionsAsync();
-    if (!p.granted) return setErr('Microphone access is off. You can allow it in Settings.');
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true, shouldPlayInBackground: true });
-    det.current = new NightDetector();
-    started.current = Date.now();
-    setSince(started.current);
-    setLive({ coughs: 0, snoreSec: 0, pauses: 0 });
-    try {
-      await stream.start();
-    } catch (e: any) {
-      return setErr(e?.message ?? 'Could not start the microphone.');
-    }
-    await activateKeepAwakeAsync('night').catch(() => {});
-    setRunning(true);
+    const problem = await startNight();
+    if (problem) return setErr(problem);
     setDark(true);
   };
 
   const stop = async () => {
-    stream.stop();
-    deactivateKeepAwake('night').catch(() => {});
-    await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => {});
-    setRunning(false);
     setDark(false);
-    const d = det.current;
-    if (d && Date.now() - started.current > 10 * 60_000) {
-      setNights(await saveNight(d.summary(started.current)));
+    const saved = await stopNight();
+    if (saved) {
+      setNights(saved);
       success();
-    } else if (d) setErr('That was under 10 minutes, so it wasn’t saved.');
-    det.current = null;
+    } else setErr('That was under 10 minutes, so it wasn’t saved.');
   };
 
   const week = nights.filter((n) => n.start > now0 - 8 * 86_400_000);
@@ -116,20 +78,32 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
 
   return (
     <Screen noTopInset>
-      <Muted>
-        At bedtime, plug in your phone and put it face up on the nightstand, within arm’s reach. Super Health listens for coughs, snoring and possible pauses in breathing, and keeps only the counts. No sound is recorded or saved.
-      </Muted>
       {running ? (
-        <Card testID="night-live">
-          <H level={3}>Listening since {new Date(since).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</H>
-          <Text style={{ color: c.text, fontSize: 16 }}>
-            {live.coughs} coughs · {mins(live.snoreSec)} min snoring · {live.pauses} possible pauses
-          </Text>
-          <Button title="Dim the screen" variant="ghost" onPress={() => setDark(true)} />
-          <Button title="I’m up. Stop and save" onPress={stop} testID="night-stop" />
-        </Card>
+        <RunningScene
+          label={`Listening since ${clock(live.since)}`}
+          big={String(live.coughs)}
+          line={`coughs · ${mins(live.snoreSec)} min snoring · ${live.pauses} possible pauses`}
+          extra={<Button title="Dim the screen" variant="ghost" onPress={() => setDark(true)} />}
+          onStop={stop}
+          stopLabel="I’m up. Stop and save"
+          testID="night-stop"
+        />
       ) : (
-        <Button title="Start tonight’s check" onPress={start} testID="night-start" />
+        <SetupSheet
+          sf="moon.zzz"
+          title="Tonight’s check"
+          benefit="Plug in your phone and put it face up on the nightstand, within arm’s reach. It listens for coughs, snoring and possible pauses in breathing."
+          value="All night"
+          options={[
+            { label: 'Keeps', value: 'Counts only' },
+            { label: 'Screen', value: 'Stays on, dims' },
+          ]}
+          startLabel="Start tonight’s check"
+          onStart={start}
+          testID="night-start"
+        >
+          <Muted>No sound is recorded or saved. Tap “I’m up” in the morning to save the night.</Muted>
+        </SetupSheet>
       )}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
 

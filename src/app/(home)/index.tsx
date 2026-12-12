@@ -10,10 +10,13 @@ import { FadeIn, PressableScale } from '@/components/glass';
 import { NowCard } from '@/components/now-card';
 import { openLink } from '@/components/rich-text';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
+import { DockedSession } from '@/components/session';
 import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
 import { BottomTabInset } from '@/constants/theme';
+import { getFeature } from '@/lib/features';
 import { displayName, useMemory } from '@/lib/memory';
+import { usePins } from '@/lib/pins';
 import { useSimple } from '@/lib/simple-mode';
 
 const TILES: { sf: string; title: string; route: string }[] = [
@@ -24,6 +27,12 @@ const TILES: { sf: string; title: string; route: string }[] = [
   { sf: 'cross.case', title: 'Emergency card', route: '/tools/emergency' },
   { sf: 'square.grid.2x2', title: 'Everything', route: '/tools' },
 ];
+
+/** Pinned tools first, then the defaults (no duplicates). */
+function nowTiles(pins: string[]) {
+  const pinned = pins.map(getFeature).flatMap((f) => (f ? [{ sf: f.sf ?? 'sparkles', title: f.title, route: f.route }] : []));
+  return [...pinned, ...TILES.filter((t) => !pinned.some((p) => p.route === t.route))];
+}
 
 /** S M T W T F S like the phone's calendar; a dot marks each day you checked in this week. */
 function useWeek() {
@@ -59,6 +68,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const simple = useSimple();
   const week = useWeek();
+  const pins = usePins();
   const [today] = useState(() => new Date().getDay());
   if (simple) return <SimpleHome />;
 
@@ -103,6 +113,7 @@ export default function Home() {
         <View style={{ flex: 1, minHeight: 120 }} />
 
         <FadeIn index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
+          <DockedSession />
           <NowCard scene />
           <PressableScale accessibilityRole="button" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')}>
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 20, paddingRight: 5 }}>
@@ -127,7 +138,7 @@ export default function Home() {
             <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Now for you</Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
-            {TILES.map((t) => (
+            {nowTiles(pins).map((t) => (
               <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
                 <Frost radius={18} style={{ width: 116, height: 96, padding: 14, justifyContent: 'space-between' }}>
                   <Icon sf={t.sf} size={20} color={OnScene.text} />
