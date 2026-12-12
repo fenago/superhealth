@@ -9,11 +9,16 @@ export default function AppTabs() {
   const { lang } = useLang();
   return (
     <NativeTabs
-      backgroundColor={NATIVE_GLASS ? undefined : c.surface}
+      // Older iPhones (before iOS 26) and Android: a solid bar, so nothing on the page shows through it
+      // and looks tappable when the bar is really in the way.
+      backgroundColor={NATIVE_GLASS ? undefined : '#15171F'}
+      blurEffect={NATIVE_GLASS ? undefined : 'none'}
+      disableTransparentOnScrollEdge={!NATIVE_GLASS}
       minimizeBehavior="onScrollDown"
       indicatorColor={c.primarySoft}
-      tintColor={c.accent}
-      labelStyle={{ selected: { color: c.accent } }}>
+      tintColor={NATIVE_GLASS ? c.accent : '#61D8FE'}
+      iconColor={NATIVE_GLASS ? undefined : 'rgba(255,255,255,0.7)'}
+      labelStyle={NATIVE_GLASS ? { selected: { color: c.accent } } : { color: 'rgba(255,255,255,0.7)', selected: { color: '#61D8FE' } }}>
       <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Label>{t('home', lang)}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
