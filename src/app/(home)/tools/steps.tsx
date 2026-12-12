@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { Pedometer } from 'expo-sensors';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';

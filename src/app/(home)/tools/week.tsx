@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useEffect, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 

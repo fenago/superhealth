@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { Accelerometer } from 'expo-sensors';
 import { Platform } from 'react-native';
 

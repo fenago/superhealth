@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { requireOptionalNativeModule } from 'expo';
 
 import { activeId } from '@/lib/people';

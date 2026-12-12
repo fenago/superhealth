@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import * as Calendar from 'expo-calendar/legacy';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';

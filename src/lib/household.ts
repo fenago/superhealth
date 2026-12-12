@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 
 /** Household facts for the coverage and financial-aid screens. Saved only on this phone. */
 const KEY = 'hsl-household';

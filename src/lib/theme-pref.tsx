@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react';
 import { Appearance, Platform } from 'react-native';
 

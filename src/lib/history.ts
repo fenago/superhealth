@@ -1,4 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { dbAvailable, query } from '@/lib/db';
+import AsyncStorage from '@/lib/store';
 
 import { loadNights } from '@/lib/night-sound';
 import { activeId } from '@/lib/people';
@@ -38,10 +39,15 @@ export async function loadHistory(): Promise<HistoryItem[]> {
   const out: HistoryItem[] = [];
 
   // Doses: one key per day.
-  const keys = (await AsyncStorage.getAllKeys().catch(() => [] as readonly string[])).filter((k) => k.startsWith(`hsl-doses-${id}-`));
-  const days = await AsyncStorage.multiGet(keys).catch(() => [] as readonly [string, string | null][]);
-  for (const [, v] of days) {
-    for (const d of v ? (JSON.parse(v) as { t: number; med: string; how: string }[]) : []) {
+  const doses: { t: number; med: string; how: string }[] = [];
+  if (dbAvailable) {
+    for (const r of await query<{ data: string }>("SELECT data FROM entries WHERE person = ? AND kind = 'dose' ORDER BY at", id).catch(() => [])) doses.push(JSON.parse(r.data));
+  } else {
+    const keys = (await AsyncStorage.getAllKeys().catch(() => [] as readonly string[])).filter((k) => k.startsWith(`hsl-doses-${id}-`));
+    for (const [, v] of await AsyncStorage.multiGet(keys).catch(() => [] as readonly [string, string | null][])) if (v) doses.push(...JSON.parse(v));
+  }
+  {
+    for (const d of doses) {
       out.push({ t: d.t, kind: 'meds', sf: 'pills', emoji: '💊', title: `Took ${d.med}`, detail: d.how === 'photo' ? 'Checked with a photo' : 'Logged' });
     }
   }

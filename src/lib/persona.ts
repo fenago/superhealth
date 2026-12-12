@@ -7,7 +7,7 @@
  * - The safety rules below are always added and can't be edited away.
  */
 import { agentInstructions } from '@/lib/agent';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import BUILT_IN from '../../config/persona.json';

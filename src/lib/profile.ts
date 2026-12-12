@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 
 import Engine from '@/lib/engine';
 import { activeId, formKey, peopleReady } from '@/lib/people';

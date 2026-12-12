@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import { aiLib, aiReady, aiState, parseJSON, runAI } from '@/lib/ai';

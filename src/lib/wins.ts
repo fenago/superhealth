@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 /** Wins and money saved, kept on the phone, so the app can celebrate real progress. */

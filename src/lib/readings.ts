@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 
 /** Blood pressure and sugar readings saved on this phone (from the meter reader), for trends and the doctor report. */
 export type Reading = { t: number; kind: 'bp' | 'glucose'; sys?: number; dia?: number; pulse?: number; mgdl?: number; fasting?: boolean };

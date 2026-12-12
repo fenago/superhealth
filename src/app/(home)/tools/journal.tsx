@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';

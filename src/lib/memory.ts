@@ -1,5 +1,5 @@
 import { ingestFacts } from '@/lib/graph';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import FORM from '@/data/form.json';

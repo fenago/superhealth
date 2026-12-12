@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 /** Tools the person hearted. They show first in Home's "Now for you". Stays on the phone. */
