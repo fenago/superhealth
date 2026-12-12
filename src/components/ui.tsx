@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Scene } from '@/components/scene';
+import { Scene, sceneShadow } from '@/components/scene';
 import { GlassButton, GlassCard, PressableScale, Stagger, useGlassMode } from '@/components/glass';
 
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
@@ -58,10 +58,10 @@ export function Hero({ title, subtitle, children }: PropsWithChildren<{ title: s
   const c = useTheme();
   return (
     <View style={styles.hero}>
-      <Text style={[styles.heroTitle, { color: c.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.6}>
+      <Text style={[styles.heroTitle, { color: c.text }, sceneShadow]} accessibilityRole="header" maxFontSizeMultiplier={1.6}>
         {title}
       </Text>
-      {subtitle ? <Text style={[styles.heroSub, { color: c.textSecondary }]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.heroSub, { color: c.textSecondary }, sceneShadow]}>{subtitle}</Text> : null}
       {children}
     </View>
   );

@@ -9,7 +9,7 @@ import { Breathe, Icon } from '@/components/calm';
 import { FadeIn, PressableScale } from '@/components/glass';
 import { NowCard } from '@/components/now-card';
 import { openLink } from '@/components/rich-text';
-import { Frost, OnScene, Scene } from '@/components/scene';
+import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
 import { BottomTabInset } from '@/constants/theme';
@@ -71,7 +71,7 @@ export default function Home() {
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
         <FadeIn index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4 }}>
+            <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
               {greeting(displayName(mem))}
             </Text>
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -91,7 +91,7 @@ export default function Home() {
               week[i] ? (
                 <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: OnScene.text }} />
               ) : (
-                <Text key={i} style={{ width: 8, textAlign: 'center', color: i === today ? OnScene.text : OnScene.faint, fontSize: 11, fontWeight: i === today ? '700' : '500' }}>
+                <Text key={i} style={{ width: 8, textAlign: 'center', color: i === today ? OnScene.text : OnScene.faint, fontSize: 11, fontWeight: i === today ? '700' : '500', ...sceneShadow }}>
                   {d}
                 </Text>
               ),
@@ -124,7 +124,7 @@ export default function Home() {
         <FadeIn index={2} style={{ gap: 10, marginTop: 18 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 }}>
             <Icon sf="sparkles" size={12} color={OnScene.soft} />
-            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500' }}>Now for you</Text>
+            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Now for you</Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
             {TILES.map((t) => (
@@ -139,7 +139,7 @@ export default function Home() {
             ))}
           </ScrollView>
           <PressableScale testID="emergency" accessibilityRole="button" onPress={() => openLink('tel:911')} style={{ alignItems: 'center', paddingTop: 8 }}>
-            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500' }}>Emergency? Call 911</Text>
+            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Emergency? Call 911</Text>
           </PressableScale>
         </FadeIn>
       </ScrollView>

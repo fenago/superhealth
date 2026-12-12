@@ -10,21 +10,40 @@
 import { GlassView } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused, usePathname } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { NATIVE_GLASS, useReduceMotion, useReduceTransparency } from '@/components/glass';
+import { FEATURES, type GroupId } from '@/lib/features';
 
 const SCENES = {
   dawn: { video: require('../../assets/scenes/dawn.mp4'), still: require('../../assets/scenes/dawn.jpg') },
   day: { video: require('../../assets/scenes/day.mp4'), still: require('../../assets/scenes/day.jpg') },
   dusk: { video: require('../../assets/scenes/dusk.mp4'), still: require('../../assets/scenes/dusk.jpg') },
   night: { video: require('../../assets/scenes/night.mp4'), still: require('../../assets/scenes/night.jpg') },
+  rain: { video: require('../../assets/scenes/rain.mp4'), still: require('../../assets/scenes/rain.jpg') },
+  forest: { video: require('../../assets/scenes/forest.mp4'), still: require('../../assets/scenes/forest.jpg') },
+  sunset: { video: require('../../assets/scenes/sunset.mp4'), still: require('../../assets/scenes/sunset.jpg') },
+  waves: { video: require('../../assets/scenes/waves.mp4'), still: require('../../assets/scenes/waves.jpg') },
 } as const;
 
-export type When = keyof typeof SCENES;
+export type SceneKind = keyof typeof SCENES;
+
+/** Each kind of page gets its own place, so the app never feels like one wallpaper. */
+const BY_GROUP: Record<GroupId, SceneKind> = { money: 'sunset', care: 'waves', meds: 'forest', body: 'rain', ai: 'night', app: 'dusk' };
+
+export function sceneFor(path: string): SceneKind {
+  if (path === '/' || path === '') return timeOfDay();
+  if (path.startsWith('/guide')) return 'forest';
+  if (path.startsWith('/more')) return 'dusk';
+  if (path === '/tools') return 'waves';
+  const f = FEATURES.find((x) => x.route.split('?')[0] === path);
+  return f?.group ? BY_GROUP[f.group] : 'waves';
+}
+
+export type When = 'dawn' | 'day' | 'dusk' | 'night';
 
 export function timeOfDay(h = new Date().getHours()): When {
   if (h >= 5 && h < 10) return 'dawn';
@@ -33,8 +52,9 @@ export function timeOfDay(h = new Date().getHours()): When {
   return 'night';
 }
 
-function SceneView({ playing, dim }: { playing: boolean; dim: boolean }) {
-  const [when] = useState(timeOfDay);
+function SceneView({ playing, dim, kind }: { playing: boolean; dim: boolean; kind?: SceneKind }) {
+  const path = usePathname();
+  const [when] = useState<SceneKind>(() => kind ?? sceneFor(path));
   const still = useReduceMotion();
   const [active, setActive] = useState(AppState.currentState === 'active');
   const player = useVideoPlayer(still ? null : SCENES[when].video, (p) => {
@@ -78,9 +98,9 @@ function SceneView({ playing, dim }: { playing: boolean; dim: boolean }) {
 }
 
 /** The scenery behind a screen inside the app's navigation. Plays only while that screen is in front. */
-export function Scene({ dim = false }: { dim?: boolean }) {
+export function Scene({ dim = false, kind }: { dim?: boolean; kind?: SceneKind }) {
   const focused = useIsFocused();
-  return <SceneView playing={focused} dim={dim} />;
+  return <SceneView playing={focused} dim={dim} kind={kind} />;
 }
 
 /** The scenery for overlays outside the navigation (welcome screens). Always plays. */
