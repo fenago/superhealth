@@ -65,11 +65,13 @@ export default function More() {
       </Card>
       {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>
-        <Row testID="more-needs" title="Change what I need help with" sub="Puts your picks first on Home" onPress={() => setOnboard(2)} />
+        <Row testID="more-memory" title="What Super Health knows about me" sub="The health memory your AI helper uses. Edit anything." onPress={() => router.push('/tools/memory' as never)} />
         {sep}
-        <Row testID="more-welcome" title="See the welcome screens again" sub="Language, safety and what brings you here" onPress={() => setOnboard(0)} />
+        <Row testID="more-needs" title="Answer the get-to-know-you questions" sub="About 2 minutes. Tap or talk." onPress={() => router.push('/tools/interview' as never)} />
         {sep}
-        <Row title="See everything Super Health can do" sub="Bills, coverage, medicines, AI helpers and how each one works" onPress={() => router.push('/tools')} />
+        <Row testID="more-welcome" title="See the welcome screens again" sub="Language, safety, AI helper and Apple Health" onPress={() => setOnboard(0)} />
+        {sep}
+        <Row testID="more-everything" title="Everything Super Health can do" sub="Every tool and screen, grouped. Your AI helper can open any of them for you." onPress={() => router.push('/tools')} />
         {sep}
         <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
         {sep}

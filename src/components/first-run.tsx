@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -9,9 +10,10 @@ import { FadeIn, GlassBackdrop, GlassButton, GlassCard, PressableScale } from '@
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ACK, useAck } from '@/lib/consent';
-import { getFeature } from '@/lib/features';
+import { aiSupported, MODEL, startAI, useAI } from '@/lib/ai';
+import { connectHealth, healthAvailable } from '@/lib/health';
+import { HEALTH_LINKED_KEY } from '@/lib/memory';
 import { LANGS, useLang, type Lang } from '@/lib/i18n';
-import { NEEDS, setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 
 const SAFETY: [string, string, string][] = [
   ['stethoscope', '🩺', 'We teach, we don’t diagnose. Ask a doctor or pharmacist before you start, stop or change anything.'],
@@ -20,19 +22,19 @@ const SAFETY: [string, string, string][] = [
 ];
 
 /**
- * First launch: 4 short steps. Language, safety (required), what brings you here, you're set.
+ * First launch: language, safety (required), turn on the AI helper, Apple Health, then the get-to-know-you interview.
  * Re-run from More with `?onboarding`; the safety step writes ACK.firstRun as before.
  */
-export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: boolean; startStep?: number; onClose?: () => void } = {}) {
+export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: boolean; startStep?: number; onClose?: () => void } = {}) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   const { done, accept } = useAck(ACK.firstRun);
   const { lang, setLang } = useLang();
-  const saved = useNeeds();
+  const ai = useAI();
+  const healthOK = healthAvailable();
   const [rawStep, setStep] = useState(forceOpen ? startStep : 0);
   // Always land on a real step, even if an older value slipped in.
-  const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 3 ? rawStep : 0;
-  const [picked, setPicked] = useState<NeedId[]>(saved);
+  const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 4 ? rawStep : 0;
 
   // Pre-select the phone's language once, if we support it.
   useEffect(() => {
@@ -46,18 +48,12 @@ export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: bo
   if (!open) return null;
 
   const finish = () => {
-    setNeeds(picked);
     if (!forceOpen) accept();
     onClose?.();
   };
-  const toggle = (id: NeedId) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const starts = (picked.length ? picked : (['bills', 'care', 'medicine'] as NeedId[]))
-    .map((id) => NEEDS.find((n) => n.id === id)!)
-    .slice(0, 3);
-
   const dots = (
-    <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }} accessibilityLabel={`Step ${step + 1} of 4`}>
-      {[0, 1, 2, 3].map((i) => (
+    <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }} accessibilityLabel={`Step ${step + 1} of 5`}>
+      {[0, 1, 2, 3, 4].map((i) => (
         <View key={i} style={{ width: i === step ? 22 : 7, height: 7, borderRadius: 4, backgroundColor: i === step ? c.primary : c.line }} />
       ))}
     </View>
@@ -140,72 +136,99 @@ export function FirstRun({ forceOpen, startStep = 2, onClose }: { forceOpen?: bo
           {step === 2 ? (
             <FadeIn key="s2" style={{ gap: Spacing.three }}>
               <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                What brings you here?
+                Meet your AI helper
               </Text>
-              <Text style={[Type.body, { color: c.textSecondary }]}>Pick any that fit. We’ll put them first.</Text>
-              <View style={{ gap: 8 }}>
-                {NEEDS.map((n) => {
-                  const on = picked.includes(n.id);
-                  return (
-                    <PressableScale
-                      key={n.id}
-                      testID={`ob-need-${n.id}`}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={`${n.title}, ${n.promise}`}
-                      haptic="selection"
-                      onPress={() => toggle(n.id)}>
-                      <GlassCard
-                        interactive
-                        padding={14}
-                        tint={on ? n.tint : 'none'}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: on ? 2 : 0, borderColor: c.primary }}>
-                        <IconBadge sf={n.sf} emoji={n.emoji} tint={n.tint} size={40} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[Type.headline, { color: c.text }]}>{n.title}</Text>
-                          <Text style={[Type.footnote, { color: c.textSecondary }]}>{n.promise}</Text>
-                        </View>
-                        <Text style={[Type.title3, { color: on ? c.primary : c.line }]}>{on ? '✓' : '○'}</Text>
-                      </GlassCard>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-              <GlassButton testID="ob-next" title={picked.length ? 'Continue' : 'Just looking'} size="lg" onPress={() => setStep(3)} />
+              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <IconBadge sf="sparkles" emoji="✨" size={42} />
+                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
+                  Talk to it like a friend who knows health care: bills, medicines, insurance, lab results, or anything else.
+                </Text>
+              </GlassCard>
+              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <IconBadge sf="lock.fill" emoji="🔒" size={42} />
+                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
+                  It runs on your phone, so it’s free and private. It needs a one-time {MODEL.sizeGB} GB download. Use Wi-Fi; it keeps going while you set up.
+                </Text>
+              </GlassCard>
+              {ai.status === 'downloading' || ai.status === 'loading' || ai.status === 'ready' ? (
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                  {ai.status === 'ready' ? 'Ready!' : `Getting it ready… ${Math.round(ai.progress * 100)}%`}
+                </Text>
+              ) : null}
+              <View style={{ flex: 1 }} />
+              {aiSupported() ? (
+                <>
+                  <GlassButton
+                    testID="ob-ai-on"
+                    title={ai.status === 'off' || ai.status === 'error' ? 'Turn it on' : 'Continue'}
+                    size="lg"
+                    onPress={() => {
+                      if (ai.status === 'off' || ai.status === 'error') startAI();
+                      setStep(healthOK ? 3 : 4);
+                    }}
+                  />
+                  <GlassButton testID="ob-ai-later" title="Later" variant="glass" onPress={() => setStep(healthOK ? 3 : 4)} />
+                </>
+              ) : (
+                <>
+                  <Text style={[Type.footnote, { color: c.textSecondary }]}>You can turn it on any time from the Ask tab.</Text>
+                  <GlassButton testID="ob-next" title="Continue" size="lg" onPress={() => setStep(healthOK ? 3 : 4)} />
+                </>
+              )}
             </FadeIn>
           ) : null}
 
           {step === 3 ? (
             <FadeIn key="s3" style={{ gap: Spacing.three }}>
               <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                You’re set
+                Connect Apple Health?
               </Text>
-              <Text style={[Type.body, { color: c.textSecondary }]}>Here’s a good place to start. Everything is free.</Text>
-              {starts.map((n) => {
-                const f = getFeature(n.start)!;
-                return (
-                  <PressableScale
-                    key={n.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${f.title}, ${f.tagline}`}
-                    haptic="selection"
-                    onPress={() => {
-                      finish();
-                      router.push(f.route as never);
-                    }}>
-                    <GlassCard interactive padding={14} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <IconBadge sf={f.sf} emoji={f.icon} tint={n.tint} size={40} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[Type.headline, { color: c.text }]}>{f.title}</Text>
-                        <Text style={[Type.footnote, { color: c.textSecondary }]}>{f.tagline}</Text>
-                      </View>
-                      <Text style={{ color: c.textSecondary, fontSize: 22 }}>›</Text>
-                    </GlassCard>
-                  </PressableScale>
-                );
-              })}
+              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <IconBadge sf="heart.fill" emoji="❤️" tint="human" size={42} />
+                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
+                  Steps, sleep, heart rate, blood pressure, weight and blood sugar from your iPhone, Apple Watch or a connected cuff or meter.
+                </Text>
+              </GlassCard>
+              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <IconBadge sf="sparkles" emoji="✨" size={42} />
+                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
+                  Your helper spots patterns and wins, like “your resting heart rate is down since you started walking”. It only reads, and it stays on your phone.
+                </Text>
+              </GlassCard>
               <View style={{ flex: 1 }} />
-              <GlassButton testID="ob-done" title="Go to Home" size="lg" onPress={finish} />
+              <GlassButton
+                testID="ob-health"
+                title="Connect"
+                size="lg"
+                onPress={async () => {
+                  if (await connectHealth().catch(() => false)) AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
+                  setStep(4);
+                }}
+              />
+              <GlassButton testID="ob-health-later" title="Not now" variant="glass" onPress={() => setStep(4)} />
+            </FadeIn>
+          ) : null}
+
+          {step === 4 ? (
+            <FadeIn key="s4" style={{ gap: Spacing.three }}>
+              <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+                Let’s get to know you
+              </Text>
+              <Text style={[Type.body, { color: c.textSecondary }]}>
+                A few quick questions, about 2 minutes. Tap or just talk. Then I can find free and low-cost care, cheaper medicines and the checkups that matter for you, insurance or not.
+              </Text>
+              <View style={{ flex: 1 }} />
+              <GlassButton
+                testID="ob-interview"
+                title="Let’s go"
+                icon="mic.fill"
+                size="lg"
+                onPress={() => {
+                  finish();
+                  router.push('/tools/interview' as never);
+                }}
+              />
+              <GlassButton testID="ob-done" title="Later, take me to the app" variant="glass" onPress={finish} />
             </FadeIn>
           ) : null}
         </ScrollView>

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -6,6 +7,7 @@ import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { HEALTH_LINKED_KEY } from '@/lib/memory';
 import { connectHealth, healthAvailable, readHealth, type HealthSummary } from '@/lib/health';
 import { success } from '@/lib/haptics';
 import { fullAppNote, inExpoGo } from '@/lib/native';
@@ -34,7 +36,7 @@ export default function Health() {
   const load = async () => {
     setBusy(true);
     try {
-      await connectHealth();
+      if (await connectHealth().catch(() => false)) AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
       setH(await readHealth());
     } finally {
       setBusy(false);

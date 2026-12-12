@@ -6,6 +6,7 @@
  * - Each person can pick a style or write their own in More > AI personality.
  * - The safety rules below are always added and can't be edited away.
  */
+import { agentInstructions } from '@/lib/agent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
@@ -161,5 +162,5 @@ Last step
 
 /** Full system prompt for the chat: persona + safety rules + layout. */
 export function chatSystem(): string {
-  return `${currentPersona().persona}\n\n${SAFETY}\n\n${FORMAT}`;
+  return `${currentPersona().persona}\n\n${SAFETY}\n\n${FORMAT}\n\n${agentInstructions()}`;
 }

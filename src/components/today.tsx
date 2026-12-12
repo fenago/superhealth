@@ -1,0 +1,219 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { IconBadge } from '@/components/feature-ui';
+import { GlassButton, GlassCard, PressableScale } from '@/components/glass';
+import { Markdown } from '@/components/markdown';
+import { Muted } from '@/components/ui';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { aiReady, aiSupported, runAI, useAI } from '@/lib/ai';
+import { parseReply } from '@/lib/agent';
+import { getFeature, type Feature } from '@/lib/features';
+import { healthAvailable, readHealth } from '@/lib/health';
+import { completeness, displayName, HEALTH_LINKED_KEY, INTERVIEW_KEY, memoryContext, useMemory } from '@/lib/memory';
+import { chatSystem } from '@/lib/persona';
+import { usePeople } from '@/lib/people';
+import { loadReadings } from '@/lib/readings';
+import { describe, loadReminders } from '@/lib/reminders';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+export function greeting(name: string) {
+  const h = new Date().getHours();
+  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return name ? `${part}, ${name}` : part;
+}
+
+/** What the phone knows right now (Apple Health, saved readings, reminders), in a few lines for the AI. */
+async function sensorContext(): Promise<string> {
+  const out: string[] = [];
+  if (healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1') {
+    const h = await readHealth().catch(() => null);
+    if (h) {
+      if (h.stepsToday != null) out.push(`Steps so far today: ${Math.round(h.stepsToday)}.`);
+      if (h.sleepHours != null) out.push(`Sleep last night: ${h.sleepHours.toFixed(1)} hours.`);
+      if (h.restingHeartRate) out.push(`Resting heart rate: ${Math.round(h.restingHeartRate.value)} bpm.`);
+      if (h.bloodPressure) out.push(`Latest blood pressure: ${h.bloodPressure.sys}/${h.bloodPressure.dia} on ${h.bloodPressure.date.toDateString()}.`);
+      if (h.glucose) out.push(`Latest blood sugar: ${Math.round(h.glucose.value)} ${h.glucose.unit}.`);
+      if (h.weight) out.push(`Weight: ${h.weight.value.toFixed(1)} ${h.weight.unit}.`);
+    }
+  }
+  const rs = (await loadReadings().catch(() => [])).slice(-6);
+  for (const r of rs) {
+    const d = new Date(r.t).toDateString();
+    if (r.kind === 'bp') out.push(`Saved blood pressure ${r.sys}/${r.dia} on ${d}.`);
+    else out.push(`Saved blood sugar ${r.mgdl} mg/dL${r.fasting ? ' fasting' : ''} on ${d}.`);
+  }
+  const rem = (await loadReminders().catch(() => [])).slice(0, 4);
+  if (rem.length) out.push(`Reminders set: ${rem.map((r) => describe(r)).join('; ')}.`);
+  return out.join('\n') || 'No sensor data or readings yet.';
+}
+
+/** An AI-written brief for today, made once a day per person and kept on the phone. */
+export function TodayBrief() {
+  const c = useTheme();
+  const ai = useAI();
+  const { active } = usePeople();
+  const [brief, setBrief] = useState<{ text: string; actions: Feature[] } | null>(null);
+  const [live, setLive] = useState('');
+  const [err, setErr] = useState('');
+  const key = `hsl-today-${active}-${today()}`;
+  const ready = aiReady(ai);
+
+  const make = useCallback(async () => {
+    setErr('');
+    try {
+      const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext()}\n\nWrite today's brief for this person. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem());
+      const r = parseReply(out);
+      setBrief({ text: r.text, actions: r.actions });
+      await AsyncStorage.setItem(key, JSON.stringify({ text: r.text, actions: r.actions.map((a) => a.id) }));
+    } catch (e: any) {
+      setErr(e?.message ?? 'Could not make today’s brief.');
+    } finally {
+      setLive('');
+    }
+  }, [key]);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const s = await AsyncStorage.getItem(key);
+      if (!alive) return;
+      if (s) {
+        const j = JSON.parse(s);
+        setBrief({ text: j.text, actions: (j.actions ?? []).map(getFeature).filter(Boolean) });
+      } else {
+        setBrief(null);
+        if (ready && !ai.busy) make();
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ready]);
+
+  if (!ready) {
+    const loading = ai.status === 'downloading' || ai.status === 'loading';
+    return (
+      <GlassCard gap={8}>
+        <Text style={[Type.headline, { color: c.text }]}>☀️ Your daily brief</Text>
+        <Muted>
+          {loading
+            ? `Your AI helper is getting ready (${Math.round(ai.progress * 100)}%). Your first brief appears here when it’s done.`
+            : 'Turn on your AI helper and it will write you a short brief every day from your health memory and Apple Health.'}
+        </Muted>
+        {!loading ? <GlassButton title={aiSupported() ? 'Turn on the AI helper' : 'Set up the AI helper'} variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} /> : null}
+      </GlassCard>
+    );
+  }
+
+  return (
+    <GlassCard gap={10} testID="today-brief">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={[Type.headline, { color: c.text }]}>☀️ Today</Text>
+        {brief && !ai.busy ? (
+          <Pressable accessibilityRole="button" onPress={make} hitSlop={8}>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>Refresh</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {brief ? <Markdown text={brief.text} /> : live ? <Markdown text={live} busy /> : <Muted>Writing your brief…</Muted>}
+      {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+      {brief?.actions.map((f) => (
+        <GlassButton key={f.id} title={`${f.icon} ${f.title}`} variant="glass" onPress={() => router.push(f.route as never)} />
+      ))}
+    </GlassCard>
+  );
+}
+
+type Step = { id: string; title: string; sub: string; sf: string; emoji: string; done: boolean; go: () => void };
+
+/** "Get the most out of Super Health": the setup steps, with a progress ring of sorts. Hides when all done. */
+export function SetupChecklist() {
+  const c = useTheme();
+  const ai = useAI();
+  const mem = useMemory();
+  const { people } = usePeople();
+  const [flags, setFlags] = useState({ interview: false, health: false, reminders: false });
+
+  useEffect(() => {
+    Promise.all([AsyncStorage.getItem(INTERVIEW_KEY), AsyncStorage.getItem(HEALTH_LINKED_KEY), loadReminders().catch(() => [])]).then(([i, h, r]) =>
+      setFlags({ interview: i === '1', health: h === '1', reminders: r.length > 0 }),
+    );
+  }, [mem]);
+
+  const { score } = completeness(mem);
+  const steps: Step[] = [
+    { id: 'ai', title: 'Turn on your AI helper', sub: 'Free and private, on your phone', sf: 'sparkles', emoji: '✨', done: aiReady(ai), go: () => router.push('/tools/ai-settings') },
+    { id: 'interview', title: 'Tell me about you', sub: '2 minutes. Tap or talk.', sf: 'mic.fill', emoji: '🎙️', done: flags.interview || score >= 0.6, go: () => router.push('/tools/interview' as never) },
+    { id: 'meds', title: 'Add your medicines', sub: 'Checks mixes and finds lower prices', sf: 'pills.fill', emoji: '💊', done: !!mem.form.meds || mem.facts.some((f) => f.kind === 'med'), go: () => router.push('/tools/interview' as never) },
+    ...(healthAvailable() ? [{ id: 'health', title: 'Connect Apple Health', sub: 'Steps, sleep, heart and blood pressure', sf: 'heart.fill', emoji: '❤️', done: flags.health, go: () => router.push('/tools/health') }] : []),
+    { id: 'family', title: 'Add your family', sub: 'Help everyone you care for', sf: 'person.3', emoji: '👨‍👩‍👧', done: people.length > 1, go: () => router.push('/build') },
+    { id: 'reminders', title: 'Set a reminder', sub: 'Medicines and checkups, on time', sf: 'bell.fill', emoji: '⏰', done: flags.reminders, go: () => router.push('/tools/reminders') },
+  ];
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length) return null;
+  const next = steps.filter((s) => !s.done).slice(0, 3);
+
+  return (
+    <GlassCard gap={10} testID="setup-checklist">
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={[Type.headline, { color: c.text }]}>Get the most out of Super Health</Text>
+        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>
+          {done} of {steps.length}
+        </Text>
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundSelected, overflow: 'hidden' }}>
+        <View style={{ width: `${Math.max(4, (done / steps.length) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
+      </View>
+      {next.map((s) => (
+        <PressableScale key={s.id} testID={`setup-${s.id}`} accessibilityRole="button" accessibilityLabel={`${s.title}, ${s.sub}`} haptic="selection" onPress={s.go} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
+          <IconBadge sf={s.sf} emoji={s.emoji} size={36} />
+          <View style={{ flex: 1 }}>
+            <Text style={[Type.callout, { color: c.text, fontWeight: '700' }]}>{s.title}</Text>
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>{s.sub}</Text>
+          </View>
+          <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+        </PressableScale>
+      ))}
+    </GlassCard>
+  );
+}
+
+/** The big "talk to me" card at the top of Today. */
+export function TalkCard() {
+  const c = useTheme();
+  const mem = useMemory();
+  const name = displayName(mem);
+  return (
+    <GlassCard gap={12} padding={18}>
+      <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+        {greeting(name)}
+      </Text>
+      <Text style={[Type.callout, { color: c.textSecondary }]}>Ask me anything, or tell me what’s going on. Bills, medicines, insurance, how you feel.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <PressableScale
+          testID="home-talk"
+          accessibilityRole="button"
+          accessibilityLabel="Talk to your AI helper"
+          haptic="selection"
+          onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
+          style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 32 }}>🎙️</Text>
+        </PressableScale>
+        <PressableScale testID="home-search" accessibilityRole="search" accessibilityLabel="Type a question" haptic="selection" onPress={() => router.push('/tools/chat')} style={{ flex: 1 }}>
+          <GlassCard radius={999} padding={14} style={{ paddingHorizontal: 18 }}>
+            <Text style={[Type.callout, { color: c.textSecondary }]} numberOfLines={1}>
+              Or type here…
+            </Text>
+          </GlassCard>
+        </PressableScale>
+      </View>
+    </GlassCard>
+  );
+}

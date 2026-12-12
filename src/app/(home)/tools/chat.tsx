@@ -1,6 +1,6 @@
 import type React from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
@@ -9,31 +9,43 @@ import { MicButton } from '@/components/mic-button';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { DEVICE_MODELS, listContext, runAI, useAI, usingCloud } from '@/lib/ai';
+import { aiReady, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
+import type { Feature } from '@/lib/features';
+import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
 import { chatSystem, currentPersona, usePersona } from '@/lib/persona';
 import { usePeople } from '@/lib/people';
 import { useLang } from '@/lib/i18n';
 
 const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner idea', 'Explain how a deductible works', 'Tell me something interesting'];
 
-type Msg = { role: 'me' | 'ai'; text: string };
+type Msg = { role: 'me' | 'ai'; text: string; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no' };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const c = useTheme();
   const ai = useAI();
   const { lang } = useLang();
-  const params = useLocalSearchParams<{ q?: string; profile?: string }>();
+  const params = useLocalSearchParams<{ q?: string; profile?: string; talk?: string }>();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
   const persona = currentPersona(usePersona());
-  const [useProfile, setUseProfile] = useState(params.profile === '1');
-  const [q, setQ] = useState(params.q ?? '');
+  const [useProfile, setUseProfile] = useState(params.profile !== '0');
+  const [q, setQ] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const engineName = usingCloud(ai) ? ai.engine : (DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma');
+
+  const remember = async (i: number, yes: boolean) => {
+    const m = msgs[i];
+    if (yes && m.memory) {
+      if (m.memory.profile) await applyProfile(m.memory.profile);
+      if (m.memory.facts.length) await addFacts(m.memory.facts, 'ai');
+    }
+    setMsgs((all) => all.map((x, j) => (j === i ? { ...x, saved: yes ? 'yes' : 'no' } : x)));
+  };
 
   const send = async (text: string) => {
     const t = text.trim();
@@ -42,17 +54,19 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setErr('');
     const history = msgs
       .slice(-10)
-      .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.text}`)
+      .slice(-6)
+      .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
       .join('\n');
     setMsgs((m) => [...m, { role: 'me', text: t }]);
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
       const ctx = useProfile
-        ? `Private health profile${person.id === 'me' ? ' of the person chatting' : ` of ${person.name} (the person chatting is asking about them)`}, from their Super Health list. Use it when it helps; it is education, not a diagnosis: ${await listContext()}\n\n`
+        ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n\n`
         : '';
       const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
-      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, chatSystem());
-      setMsgs((m) => [...m, { role: 'ai', text: out }]);
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem());
+      const r = parseReply(out);
+      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
     } finally {
@@ -60,6 +74,15 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
   };
+
+  const sentQ = useRef(false);
+  useEffect(() => {
+    if (params.q && !sentQ.current && aiReady(ai)) {
+      sentQ.current = true;
+      send(params.q);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.q, ai.status, ai.engine]);
 
   return (
     <Screen noTopInset={!asTab} scrollRef={scroll}>
@@ -78,14 +101,14 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>
-              Use {person.id === 'me' ? 'my' : `${person.name}’s`} health profile
+              Use what Super Health knows about {person.id === 'me' ? 'me' : person.name}
             </Text>
             <Text style={[Type.footnote, { color: c.textSecondary }]}>
               {useProfile
                 ? usingCloud(ai)
-                  ? 'On. A short summary of the profile is sent to Google with each message.'
-                  : 'On. The AI sees a short summary of the profile. It stays on this phone.'
-                : 'Off. Turn on to ask things like “What should I focus on first?”'}
+                  ? 'On. A short summary is sent to Google with each message.'
+                  : 'On. Answers fit your health memory. It stays on this phone.'
+                : 'Off. A private chat that ignores your health memory.'}
             </Text>
           </View>
           <Switch testID="chat-profile" value={useProfile} onValueChange={setUseProfile} trackColor={{ true: c.primary }} />
@@ -96,7 +119,34 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               <Text style={[Type.body, { color: c.onPrimary }]}>{m.text}</Text>
             </View>
           ) : (
-            <AIAnswer key={i} text={m.text} />
+            <View key={i} style={{ gap: 8 }}>
+              <AIAnswer text={m.text} />
+              {m.actions?.length ? (
+                <View style={{ gap: 6 }}>
+                  {m.actions.map((f) => (
+                    <GlassButton key={f.id} testID={`action-${f.id}`} title={`${f.icon} ${f.title}`} variant="glass" onPress={() => router.push(f.route as never)} />
+                  ))}
+                </View>
+              ) : null}
+              {m.memory && !m.saved ? (
+                <View testID="remember-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
+                  <Text style={[Type.headline, { color: c.text }]}>🧠 Remember this for {person.id === 'me' ? 'you' : person.name}?</Text>
+                  {describeSuggestion(m.memory).map((d) => (
+                    <Text key={d} style={[Type.body, { color: c.text }]}>
+                      • {d}
+                    </Text>
+                  ))}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <GlassButton testID="remember-yes" title="Save" onPress={() => remember(i, true)} style={{ flex: 1 }} />
+                    <GlassButton title="Not now" variant="glass" onPress={() => remember(i, false)} style={{ flex: 1 }} />
+                  </View>
+                </View>
+              ) : m.saved === 'yes' ? (
+                <Pressable accessibilityRole="button" onPress={() => router.push('/tools/memory' as never)}>
+                  <Text style={{ color: c.textSecondary, fontSize: 13 }}>✓ Saved to health memory · See it ›</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ),
         )}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
@@ -123,7 +173,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               maxHeight: 140,
             }}
           />
-          <MicButton lang={lang} onText={(t) => setQ((p) => (p ? `${p} ${t}` : t))} />
+          <MicButton lang={lang} autoStart={params.talk === '1'} onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))} />
         </View>
         <GlassButton testID="chat-send" title={ai.busy ? 'Thinking…' : 'Send'} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

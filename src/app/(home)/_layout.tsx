@@ -29,6 +29,8 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/health" options={{ title: 'Apple Health' }} />
       <Stack.Screen name="tools/nearby" options={{ title: 'Care near me' }} />
       <Stack.Screen name="tools/insights" options={{ title: 'Personal picks' }} />
+      <Stack.Screen name="tools/memory" options={{ title: 'Health memory' }} />
+      <Stack.Screen name="tools/interview" options={{ title: 'Get to know you' }} />
       <Stack.Screen name="tools/persona" options={{ title: 'AI personality' }} />
       <Stack.Screen name="tools/admin" options={{ title: 'Admin' }} />
       <Stack.Screen name="tools/chat" options={{ title: 'Chat' }} />

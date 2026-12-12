@@ -223,6 +223,7 @@ export function Markdown({ text, busy }: { text: string; busy?: boolean }) {
           case 'table':
             return <Table key={i} rows={b.rows} />;
           case 'fence': {
+            if (b.lang === 'actions' || b.lang === 'memory') return null;
             if (b.lang === 'chart' || b.lang === 'flow') {
               if (b.open && busy) return <Text key={i} style={{ color: c.textSecondary, fontSize: 13 }}>Drawing {b.lang === 'chart' ? 'a chart' : 'the steps'}…</Text>;
               if (b.lang === 'flow') return <Flow key={i} body={b.body} />;

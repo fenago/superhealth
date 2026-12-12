@@ -1,0 +1,89 @@
+import { CHECKS, type ProfileUpdate } from '@/lib/memory';
+import { FEATURES, getFeature, type Feature } from '@/lib/features';
+
+/**
+ * The AI-native layer: the chat can (1) open Super Health tools for the person and
+ * (2) suggest things to remember. Both ride along at the end of an answer as hidden blocks,
+ * which the app strips out and turns into buttons. Nothing is saved without a tap.
+ */
+
+// Tools the AI may open. Settings-only screens are left out.
+const HIDDEN = new Set(['chat', 'persona', 'lock', 'voice', 'aisettings', 'ask', 'brief']);
+export const AGENT_TOOLS: Feature[] = FEATURES.filter((f) => !HIDDEN.has(f.id));
+
+const CHECK_LIST = Object.entries(CHECKS)
+  .map(([id, label]) => `${id}=${label}`)
+  .join('; ');
+
+export function agentInstructions(): string {
+  return `You are built into the Super Health app and can open its tools for the person.
+Tools (id: what it does): ${AGENT_TOOLS.map((f) => `${f.id}: ${f.title}`).join('; ')}.
+
+At the very end of your answer, after everything else, you may add up to two hidden blocks. The person never sees them; the app turns them into buttons.
+1) When one or more tools would help with what they asked, list up to 3 tool ids, best first:
+\`\`\`actions
+["bill","aid"]
+\`\`\`
+2) When the person tells you NEW facts about their own health or life (a condition, medicine, allergy, goal, insurance, money worry, doctor, family situation, age), list them so the app can offer to remember them. Use only facts they stated, never guesses. Health form ids you may use in "on": ${CHECK_LIST}.
+\`\`\`memory
+{"profile":{"age":52,"sex":"F","on":["c_bp"],"meds":["lisinopril 10 mg"],"allergy":"penicillin"},"facts":[{"kind":"goal","text":"Wants to lose 20 pounds"}]}
+\`\`\`
+Fact kinds: condition, symptom, med, allergy, goal, insurance, money, care, life, other. Leave out any field you don't need. Skip a block entirely when it doesn't apply.`;
+}
+
+export type Suggestion = { profile?: ProfileUpdate; facts: { kind: string; text: string }[] };
+export type Parsed = { text: string; actions: Feature[]; memory: Suggestion | null };
+
+const FENCE = /```\s*(actions|memory)\s*\n?([\s\S]*?)(```|$)/gi;
+
+function lenientJSON(s: string): any {
+  const t = s.trim();
+  const a = t.indexOf('[');
+  const o = t.indexOf('{');
+  const start = a >= 0 && (o < 0 || a < o) ? a : o;
+  if (start < 0) return null;
+  const end = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}'));
+  try {
+    return JSON.parse(t.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+/** Split an AI reply into what to show, which tools to offer and what it suggests remembering. */
+export function parseReply(raw: string): Parsed {
+  let actions: Feature[] = [];
+  let memory: Suggestion | null = null;
+  const text = raw
+    .replace(FENCE, (_m, kind: string, body: string) => {
+      const j = lenientJSON(body);
+      if (kind.toLowerCase() === 'actions' && Array.isArray(j)) {
+        actions = j
+          .map((id: unknown) => getFeature(String(id)))
+          .filter((f): f is Feature => !!f && !HIDDEN.has(f.id))
+          .slice(0, 3);
+      } else if (kind.toLowerCase() === 'memory' && j && typeof j === 'object') {
+        const facts = Array.isArray(j.facts) ? j.facts.filter((f: any) => f && typeof f.text === 'string' && f.text.trim()) : [];
+        const profile: ProfileUpdate | undefined = j.profile && typeof j.profile === 'object' ? j.profile : undefined;
+        if (facts.length || (profile && Object.keys(profile).length)) memory = { profile, facts };
+      }
+      return '';
+    })
+    .trim();
+  return { text, actions, memory };
+}
+
+/** Plain-language list of what a suggestion would save, for the "Remember this?" card. */
+export function describeSuggestion(s: Suggestion): string[] {
+  const out: string[] = [];
+  const p = s.profile ?? {};
+  if (p.age) out.push(`Age ${p.age}`);
+  if (p.sex) out.push(String(p.sex).toUpperCase().startsWith('F') ? 'Female' : 'Male');
+  for (const id of p.on ?? []) if (CHECKS[id]) out.push(CHECKS[id]);
+  const meds = Array.isArray(p.meds) ? p.meds : p.meds ? String(p.meds).split(',') : [];
+  for (const m of meds) if (m.trim()) out.push(`Takes ${m.trim()}`);
+  if (p.allergy) out.push(`Allergic to ${p.allergy}`);
+  for (const [k, v] of Object.entries(p.labs ?? {})) out.push(`${k.replace('lab_', '').toUpperCase()} ${v}`);
+  for (const f of s.facts) out.push(f.text);
+  return [...new Set(out)];
+}
