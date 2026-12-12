@@ -108,7 +108,7 @@ export default function More() {
         </Muted>
         {lock.supported ? (
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', marginRight: 4 }}>Face ID lock</Text>
+            <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', marginRight: 4 }}>App lock ({lock.method})</Text>
             <Chip label="Off" selected={!lock.enabled} onPress={() => lock.enabled && lock.setEnabled(false)} />
             <Chip label="On" selected={lock.enabled} onPress={() => !lock.enabled && lock.setEnabled(true)} />
           </View>

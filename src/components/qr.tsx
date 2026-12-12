@@ -3,8 +3,21 @@ import qrcode from 'qrcode-generator';
 import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 
+/** UTF-8 bytes, so names and notes in Spanish or Creole (é, ñ…) scan correctly. */
+function utf8(s: string): number[] {
+  const out: number[] = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+}
+// The library reads this when encoding text. Version 2 no longer ships the UTF-8 table, so we supply it.
 // eslint-disable-next-line import/no-named-as-default-member
-qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+qrcode.stringToBytes = utf8;
 
 export function makeQr(text: string) {
   const q = qrcode(0, 'M');
