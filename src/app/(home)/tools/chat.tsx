@@ -10,6 +10,7 @@ import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiReady, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { graphContext } from '@/lib/graph';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
 import type { Feature } from '@/lib/features';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
@@ -62,7 +63,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
       const ctx = useProfile
-        ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n\n`
+        ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n${await graphContext(t)}\n\n`
         : '';
       const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
       const checked: string[] = [];

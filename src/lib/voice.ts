@@ -15,6 +15,8 @@ function mod(): any | null {
 }
 
 const LOCALES: Record<string, string> = { en: 'en-US', es: 'es-US', ht: 'fr-FR' };
+/** A short app language (en/es/ht) or a full locale like vi-VN. */
+const localeOf = (lang: string) => LOCALES[lang] ?? (lang.includes('-') ? lang : 'en-US');
 
 export function useDictation(onText: (text: string) => void, lang = 'en') {
   const [listening, setListening] = useState(false);
@@ -46,7 +48,7 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
     setError('');
     const p = await m.requestPermissionsAsync();
     if (!p.granted) return setError('Microphone or speech access is off. You can allow it in Settings.');
-    const locale = LOCALES[lang] ?? 'en-US';
+    const locale = localeOf(lang);
     m.start({ lang: locale, interimResults: false, continuous: false, addsPunctuation: false, requiresOnDeviceRecognition: m.supportsOnDeviceRecognition?.() ?? false });
     setListening(true);
   };
@@ -86,13 +88,13 @@ export function useTranscriber(lang = 'en') {
     return () => subs.forEach((s: any) => s.remove());
   }, [m]);
 
-  const start = async () => {
+  const start = async (locale?: string) => {
     if (!m) return;
     setError('');
     const p = await m.requestPermissionsAsync();
     if (!p.granted) return setError('Microphone or speech access is off. You can allow it in Settings.');
     m.start({
-      lang: LOCALES[lang] ?? 'en-US',
+      lang: localeOf(locale ?? lang),
       interimResults: true,
       continuous: true,
       addsPunctuation: true,

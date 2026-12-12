@@ -3,6 +3,7 @@ import { PixelRatio, Text, View } from 'react-native';
 
 import { NeedCard } from '@/components/feature-ui';
 import { ForYou } from '@/components/for-you';
+import { HeadsUp } from '@/components/heads-up';
 import { SetupChecklist, TalkCard, TodayBrief } from '@/components/today';
 import { FadeIn, GlassButton } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
@@ -14,6 +15,8 @@ import { t, useLang } from '@/lib/i18n';
 import { sortedNeeds, useNeeds } from '@/lib/needs';
 
 const WOW: [string, string][] = [
+  ['🗣️ Talk with my doctor', '/tools/translate'],
+  ['📝 Visit notes', '/tools/visit'],
   ['🌟 My week', '/tools/week'],
   ['💰 Money saved', '/tools/wins'],
   ['🚶 Walk test', '/tools/walk-test'],
@@ -48,6 +51,7 @@ export default function Home() {
         </View>
       </FadeIn>
 
+      <HeadsUp />
       <TodayBrief />
       <SetupChecklist />
 

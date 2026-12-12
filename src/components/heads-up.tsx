@@ -1,0 +1,85 @@
+import { useFocusEffect, router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, Switch, Text, View } from 'react-native';
+
+import { GlassButton, GlassCard } from '@/components/glass';
+import { Muted } from '@/components/ui';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { usePeople } from '@/lib/people';
+import { findNudges, morningOn, scheduleMorning, setMorning, snooze, type Nudge } from '@/lib/proactive';
+import { askPermission } from '@/lib/reminders';
+
+/** "Heads up": the proactive helper on Home. Speaks up before you ask. */
+export function HeadsUp() {
+  const c = useTheme();
+  const { active } = usePeople();
+  const [list, setList] = useState<Nudge[]>([]);
+  const [morning, setMorningState] = useState(false);
+  const [all, setAll] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        const n = await findNudges().catch(() => []);
+        const m = await morningOn();
+        if (!alive) return;
+        setList(n);
+        setMorningState(m);
+        scheduleMorning(n).catch(() => {});
+      })();
+      return () => {
+        alive = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [active]),
+  );
+
+  if (!list.length) return null;
+  const shown = all ? list : list.slice(0, 3);
+
+  const toggleMorning = async (on: boolean) => {
+    if (on && !(await askPermission())) return;
+    await setMorning(on);
+    setMorningState(on);
+    if (on) scheduleMorning(list).catch(() => {});
+  };
+
+  return (
+    <GlassCard gap={10} tint="human" testID="heads-up">
+      <Text style={[Type.headline, { color: c.text }]}>👋 Heads up</Text>
+      {shown.map((n) => (
+        <View key={n.id} style={{ gap: 6, paddingTop: 4 }}>
+          <Text style={[Type.subheadline, { color: n.urgent ? c.danger : c.text, fontWeight: '700' }]}>
+            {n.emoji} {n.title}
+          </Text>
+          <Muted style={{ fontSize: 14.5 }}>{n.body}</Muted>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <View style={{ flex: 1 }}>
+              <GlassButton title={n.label} variant="glass" onPress={() => router.push(n.route as never)} />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={async () => {
+                await snooze(n.id);
+                setList((x) => x.filter((y) => y.id !== n.id));
+              }}>
+              <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '700' }}>Not now</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+      {list.length > 3 ? (
+        <Pressable accessibilityRole="button" onPress={() => setAll(!all)} hitSlop={8}>
+          <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{all ? 'Show fewer' : `Show ${list.length - 3} more`}</Text>
+        </Pressable>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <Muted style={{ flex: 1, fontSize: 13 }}>Send me the top one each morning</Muted>
+        <Switch value={morning} onValueChange={toggleMorning} accessibilityLabel="Morning heads-up notification" />
+      </View>
+    </GlassCard>
+  );
+}

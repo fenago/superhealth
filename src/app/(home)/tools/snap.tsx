@@ -11,6 +11,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { parseJSON, runAI } from '@/lib/ai';
 import { getFeature } from '@/lib/features';
+import { ingest } from '@/lib/graph';
 import { press } from '@/lib/haptics';
 import { saveBloodPressure, saveGlucose, healthAvailable } from '@/lib/health';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
@@ -234,6 +235,7 @@ export default function MagicSnap() {
       );
       setAnswer(out);
       setStage('done');
+      ingest(`${s.title ?? KIND[s.type].label}: ${JSON.stringify(s.data ?? {})}\n\n${out.slice(0, 1500)}`, 'Magic Snap', s.title ?? KIND[s.type].label);
       celebrate(done.length ? 'Done! Saved and explained' : 'Here’s what I found', KIND[s.type].emoji);
     } catch {
       setStage('error');

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -7,7 +8,10 @@ import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { Bullets, Field, LetterCard, langLine, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { listContext } from '@/lib/ai';
+import { listContext, runAI } from '@/lib/ai';
+import { ingest } from '@/lib/graph';
+import { addFacts, applyProfile } from '@/lib/memory';
+import { celebrate } from '@/lib/wins';
 import { useLang } from '@/lib/i18n';
 import { fullAppNote } from '@/lib/native';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
@@ -32,14 +36,60 @@ export default function Visit() {
   const c = useTheme();
   const { lang } = useLang();
   const tr = useTranscriber(lang);
+  const params = useLocalSearchParams<{ text?: string }>();
+  const [other, setOther] = useState('');
+  const [otherBusy, setOtherBusy] = useState(false);
+  const [savedMem, setSavedMem] = useState(false);
   const ai = useAIJson<Summary>();
   const [ok, setOk] = useState(false);
   const [past, setPast] = useState<Saved[]>([]);
   const [remDone, setRemDone] = useState(false);
+  const okShown = ok || !!params.text;
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((s) => setPast(s ? JSON.parse(s) : []));
   }, []);
+  useEffect(() => {
+    if (params.text) {
+      tr.setText(params.text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.text]);
+
+  /** Put what the doctor said into health memory and the knowledge graph. */
+  const remember = async (x: Summary, transcript: string) => {
+    const newMeds = (x.medicines ?? []).filter((m) => m.change !== 'stop').map((m) => m.name);
+    if (newMeds.length) await applyProfile({ meds: newMeds });
+    await addFacts(
+      [
+        ...(x.diagnosis ?? []).map((d) => ({ kind: 'condition', text: `${d} (doctor visit ${new Date().toLocaleDateString()})` })),
+        ...(x.medicines ?? []).map((m) => ({ kind: 'med', text: `${m.name}: ${m.change}${m.how ? ', ' + m.how : ''}` })),
+        ...(x.follow_up ?? []).map((f) => ({ kind: 'care', text: `Follow-up: ${f.what}${f.when_days ? ` in ${f.when_days} days` : ''}` })),
+      ],
+      'ai',
+    );
+    ingest(`${x.plain ?? ''}\n\nTranscript:\n${transcript}`, 'doctor visit', `Visit on ${new Date().toLocaleDateString()}`);
+    setSavedMem(true);
+    celebrate('Visit saved to your health memory', '🗓️');
+  };
+
+  const translateSummary = async (to: string) => {
+    if (!ai.data) return;
+    setOtherBusy(true);
+    setOther('');
+    try {
+      const out = await runAI(
+        [{ type: 'text', text: `Translate this doctor visit summary into ${to}. Keep medicine names, doses and numbers exactly. Plain words. Reply with only the translation.\n\n${asText(ai.data)}` }],
+        (so) => setOther(so),
+        undefined,
+        undefined,
+        { tools: false },
+      );
+      setOther(out);
+    } finally {
+      setOtherBusy(false);
+    }
+  };
 
   const summarize = async () => {
     const ctx = await listContext();
@@ -65,6 +115,7 @@ ${tr.text}`,
       const next = [{ date: Date.now(), summary: s }, ...past].slice(0, 20);
       setPast(next);
       AsyncStorage.setItem(KEY, JSON.stringify(next));
+      remember(s, tr.text).catch(() => {});
     }
   };
 
@@ -103,12 +154,12 @@ ${tr.text}`,
           <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 20 }}>
             Always ask the doctor “Is it okay if my phone takes notes?” before you start. In some states, including Florida and California, recording a conversation without everyone’s OK is against the law.
           </Text>
-          <Button title={ok ? 'The doctor said yes ✓' : 'The doctor said yes'} variant="ghost" onPress={() => setOk(true)} />
+          <Button title={okShown ? 'The doctor said yes ✓' : 'The doctor said yes'} variant="ghost" onPress={() => setOk(true)} />
         </Card>
         {!tr.available ? <Muted>{fullAppNote}</Muted> : null}
-        {ok && tr.available ? (
+        {okShown && tr.available ? (
           <Card>
-            <Button title={tr.listening ? '⏹ Stop taking notes' : '🎙️ Start taking notes'} variant={tr.listening ? 'danger' : 'primary'} onPress={tr.listening ? tr.stop : tr.start} testID="visit-rec" />
+            <Button title={tr.listening ? '⏹ Stop taking notes' : '🎙️ Start taking notes'} variant={tr.listening ? 'danger' : 'primary'} onPress={tr.listening ? tr.stop : () => tr.start()} testID="visit-rec" />
             {tr.listening ? <Muted>Listening… keep the phone face up between you and the doctor.</Muted> : null}
             {tr.error ? <Muted style={{ color: c.danger }}>{tr.error}</Muted> : null}
           </Card>
@@ -132,6 +183,20 @@ ${tr.text}`,
             {s.follow_up?.some((f) => f.when_days) ? <Button title={remDone ? 'Reminders set ✓' : 'Set reminders for my follow-ups'} variant="ghost" onPress={remind} /> : null}
           </Card>
         ) : null}
+        {s ? (
+          <Card>
+            <Text style={{ color: c.text, fontWeight: '800' }}>{savedMem ? '🧠 Saved to your health memory ✓' : 'Saving to your health memory…'}</Text>
+            <Muted>New medicines, what the doctor found and your follow-ups are now in your health memory, so the AI helper and Heads up can remind you.</Muted>
+            <Text style={{ color: c.text, fontWeight: '800', marginTop: 6 }}>Summary in another language</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {['Spanish', 'English', 'Haitian Creole', 'Portuguese', 'Vietnamese', 'Chinese'].map((l) => (
+                <Button key={l} title={l} variant="ghost" onPress={() => translateSummary(l)} />
+              ))}
+            </View>
+            {otherBusy && !other ? <Muted>Translating…</Muted> : null}
+          </Card>
+        ) : null}
+        {other ? <LetterCard title="Translated summary" text={other} note="✨ AI translation. Check doses and dates with the office." /> : null}
         {s ? <LetterCard title="Visit summary" text={asText(s)} note="✨ AI summary. If anything doesn’t match what you remember, call the office." /> : null}
         {past.length > 1 ? (
           <Card>

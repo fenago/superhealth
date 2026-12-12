@@ -46,6 +46,10 @@ function lib(): any | null {
   }
 }
 export const aiSupported = () => !!lib();
+/** The on-phone AI library, for the embedder (knowledge graph search). */
+export const aiLib = () => lib();
+/** Current AI state outside React. */
+export const aiState = () => state;
 
 export const SYSTEM = `You are the assistant inside Super Health, an educational health app.
 Rules:

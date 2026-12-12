@@ -211,6 +211,17 @@ export const SENSOR_TOOLS: SensorTool[] = [
     run: async () => (await loadReminders()).map((r) => describe(r)),
   },
   {
+    name: 'search_health_history',
+    label: '🕸️ Health history',
+    description: 'Search everything the person has shared over time (doctor visits, scanned bills and labs, translated conversations, saved facts) and how those things connect. Use when the question touches their past care, a doctor, a medicine change, a bill or a result.',
+    parameters: { type: 'object', properties: { query: { type: 'string', description: 'What to look for, e.g. "blood pressure medicine changes" or "St. Mary bill"' } }, required: ['query'] },
+    run: async (a) => {
+      const { graphContext } = require('@/lib/graph');
+      const r: string = await graphContext(String(a.query ?? ''));
+      return r || { result: 'Nothing about that in their history yet.' };
+    },
+  },
+  {
     name: 'check_coverage',
     label: '🪪 Coverage',
     description: 'Estimate which low-cost coverage the person may qualify for from their saved household size, income and state (Medicaid, Marketplace savings, hospital financial aid). Use for any question about insurance, bills or affording care.',

@@ -1,0 +1,194 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+
+import { loadGraph } from '@/lib/graph';
+import { healthAvailable, healthTrends } from '@/lib/health';
+import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
+import { activeId } from '@/lib/people';
+import { loadReadings } from '@/lib/readings';
+
+/**
+ * The proactive helper: looks across everything on the phone and speaks up first.
+ * Refills running out, blood pressure creeping up, a follow-up that's due, a bill still unpaid,
+ * a new medicine to check in on. No AI needed to notice; the AI helps once you tap.
+ */
+export type Nudge = { id: string; emoji: string; title: string; body: string; label: string; route: string; urgent?: boolean };
+
+const DAY = 86_400_000;
+const SNOOZE_KEY = 'hsl-nudge-snooze';
+const NOTIF_KEY = 'hsl-nudge-notif';
+const MORNING_KEY = 'hsl-nudge-morning';
+const chat = (q: string) => `/tools/chat?q=${encodeURIComponent(q)}`;
+
+async function json<T>(key: string, empty: T): Promise<T> {
+  try {
+    const s = await AsyncStorage.getItem(key);
+    return s ? (JSON.parse(s) as T) : empty;
+  } catch {
+    return empty;
+  }
+}
+
+export async function snooze(id: string, days = 3) {
+  const s = await json<Record<string, number>>(SNOOZE_KEY, {});
+  s[id] = Date.now() + days * DAY;
+  await AsyncStorage.setItem(SNOOZE_KEY, JSON.stringify(s));
+}
+
+/** Everything worth mentioning right now, most important first. */
+export async function findNudges(): Promise<Nudge[]> {
+  const now = Date.now();
+  const out: Nudge[] = [];
+  const person = activeId();
+
+  // Refills running out.
+  type Refill = { id: string; name: string; count: number; perDay: number; filled: number };
+  for (const r of await json<Refill[]>('hsl-refills', [])) {
+    const left = Math.ceil((r.filled + Math.floor(r.count / Math.max(r.perDay, 0.01)) * DAY - now) / DAY);
+    if (left <= 5)
+      out.push({
+        id: `refill-${r.id}-${r.filled}`,
+        emoji: '💊',
+        title: left <= 0 ? `${r.name} may have run out` : `${r.name} runs out in ${left} day${left === 1 ? '' : 's'}`,
+        body: 'Call the pharmacy now so you don’t miss a dose. Ask if a 90-day supply or a discount card is cheaper.',
+        label: 'Plan my refill',
+        route: '/tools/refills',
+        urgent: left <= 2,
+      });
+  }
+
+  // Blood pressure trend from saved readings.
+  const bp = (await loadReadings().catch(() => [])).filter((r) => r.kind === 'bp' && r.sys);
+  if (bp.length >= 4) {
+    const recent = bp.slice(-3);
+    const before = bp.slice(-8, -3);
+    const avg = (xs: typeof bp) => xs.reduce((a, r) => a + (r.sys ?? 0), 0) / xs.length;
+    if (before.length && avg(recent) - avg(before) >= 8)
+      out.push({
+        id: `bp-up-${bp.at(-1)!.t}`,
+        emoji: '❤️',
+        title: 'Your blood pressure is creeping up',
+        body: `Your last 3 readings average ${Math.round(avg(recent))}, up from about ${Math.round(avg(before))}. Worth a look before it becomes a problem.`,
+        label: 'What can I do?',
+        route: chat('My blood pressure readings have been going up lately. What could be causing it and what should I do?'),
+      });
+    if ((recent.at(-1)?.sys ?? 0) >= 180)
+      out.unshift({
+        id: `bp-very-${bp.at(-1)!.t}`,
+        emoji: '🚨',
+        title: 'Your last blood pressure was very high',
+        body: 'Call your doctor today. If you have chest pain, trouble breathing, weakness or trouble speaking, call 911.',
+        label: 'Where should I go?',
+        route: '/tools/triage',
+        urgent: true,
+      });
+  }
+
+  // Follow-ups from visit notes.
+  type Visit = { date: number; summary: { follow_up?: { what: string; when_days?: number }[] } };
+  for (const v of await json<Visit[]>('hsl-visits', [])) {
+    for (const f of v.summary.follow_up ?? []) {
+      if (!f.when_days) continue;
+      const due = v.date + f.when_days * DAY;
+      const d = Math.round((due - now) / DAY);
+      if (d <= 7 && d >= -21)
+        out.push({
+          id: `fu-${v.date}-${f.what.slice(0, 20)}`,
+          emoji: '🗓️',
+          title: d < 0 ? `Follow-up overdue: ${f.what}` : `Follow-up ${d === 0 ? 'today' : `in ${d} days`}: ${f.what}`,
+          body: 'From your doctor visit notes. Have you booked it? If cost is the worry, ask about a sliding-scale clinic.',
+          label: 'Help me book it',
+          route: '/tools/call',
+          urgent: d < 0,
+        });
+    }
+  }
+
+  // Bills that are still sitting there.
+  const facts = await loadFacts(person).catch(() => []);
+  for (const f of facts.filter((x) => x.kind === 'money' && /bill/i.test(x.text) && now - x.at > 7 * DAY && now - x.at < 120 * DAY).slice(0, 2))
+    out.push({
+      id: `bill-${f.id}`,
+      emoji: '🧾',
+      title: 'Still have that medical bill?',
+      body: `${f.text}. Most nonprofit hospitals must lower or forgive bills for people who qualify. It takes about 10 minutes to ask.`,
+      label: 'Lower this bill',
+      route: '/tools/aid',
+    });
+
+  // New medicines worth checking in on (from the knowledge graph or saved facts).
+  const g = await loadGraph(person).catch(() => null);
+  const newMeds = [
+    ...(g?.nodes.filter((n) => n.type === 'medicine' && now - n.t > 3 * DAY && now - n.t < 21 * DAY).map((n) => ({ id: n.id, name: n.name })) ?? []),
+    ...facts.filter((x) => x.kind === 'med' && now - x.at > 3 * DAY && now - x.at < 21 * DAY).map((x) => ({ id: x.id, name: x.text.split(/[·,(]/)[0].trim() })),
+  ];
+  const med = newMeds[0];
+  if (med)
+    out.push({
+      id: `newmed-${med.id}`,
+      emoji: '🙂',
+      title: `How is ${med.name} going?`,
+      body: 'New medicines can take a few weeks to settle. Tell me about any side effects and I’ll help you decide if it’s worth a call.',
+      label: 'Check in',
+      route: chat(`I started ${med.name} recently. Here's how it's going: `),
+    });
+
+  // Skin journal: keep the photo streak going.
+  const journal = await json<{ t: number }[]>(`hsl-journal-${person}`, []);
+  const lastPhoto = journal.at(-1)?.t ?? 0;
+  if (journal.length && now - lastPhoto > 2 * DAY && now - lastPhoto < 30 * DAY)
+    out.push({ id: `journal-${Math.floor(now / DAY)}`, emoji: '📸', title: 'Time for today’s healing photo', body: 'Same spot, same light. It makes the side-by-side much clearer for your doctor.', label: 'Take it now', route: '/tools/journal' });
+
+  // Steps: a gentle evening nudge.
+  if (healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1' && new Date().getHours() >= 16) {
+    const t = await healthTrends().catch(() => null);
+    const days = t?.stepsByDay ?? [];
+    const today = days.at(-1)?.steps ?? 0;
+    const avg = days.slice(0, -1).reduce((a, d) => a + d.steps, 0) / Math.max(1, days.length - 1);
+    if (avg > 1500 && today < avg * 0.5)
+      out.push({ id: `steps-${Math.floor(now / DAY)}`, emoji: '👟', title: 'A short walk would help today', body: `You’re at ${today.toLocaleString('en-US')} steps, about half your usual. Even 10 minutes after dinner helps blood sugar and sleep.`, label: 'Should I go now?', route: chat('Should I go for a walk right now?') });
+  }
+
+  // Walk test every month.
+  const walk = facts.filter((x) => x.text.startsWith('6-minute walk test')).at(-1);
+  if (walk && now - walk.at > 30 * DAY) out.push({ id: `walk-${Math.floor(walk.at / DAY)}`, emoji: '🚶', title: 'Time to repeat your walk test', body: 'It’s been a month. See if your distance went up.', label: 'Start the walk test', route: '/tools/walk-test' });
+
+  // Getting set up.
+  if ((await AsyncStorage.getItem(INTERVIEW_KEY)) !== '1')
+    out.push({ id: 'interview', emoji: '🎙️', title: 'Let me get to know you', body: 'Two minutes of questions and everything in Super Health fits you, including help with coverage and costs.', label: 'Start', route: '/tools/interview' });
+
+  const snoozed = await json<Record<string, number>>(SNOOZE_KEY, {});
+  const list = out.filter((n) => !(snoozed[n.id] > now));
+  return [...list.filter((n) => n.urgent), ...list.filter((n) => !n.urgent)];
+}
+
+// ---------- Morning heads-up notification ----------
+export const morningOn = async () => (await AsyncStorage.getItem(MORNING_KEY)) === '1';
+
+export async function setMorning(on: boolean) {
+  await AsyncStorage.setItem(MORNING_KEY, on ? '1' : '0');
+  if (!on) {
+    const id = await AsyncStorage.getItem(NOTIF_KEY);
+    if (id) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  }
+}
+
+/** Schedule tomorrow morning's heads-up with the most important nudge. Called whenever Home opens. */
+export async function scheduleMorning(nudges: Nudge[]) {
+  if (Platform.OS === 'web' || !(await morningOn())) return;
+  const perm = await Notifications.getPermissionsAsync().catch(() => null);
+  if (!perm?.granted) return;
+  const old = await AsyncStorage.getItem(NOTIF_KEY);
+  if (old) await Notifications.cancelScheduledNotificationAsync(old).catch(() => {});
+  const top = nudges[0];
+  if (!top) return;
+  const at = new Date();
+  at.setDate(at.getDate() + (at.getHours() >= 8 ? 1 : 0));
+  at.setHours(8, 23, 0, 0);
+  const id = await Notifications.scheduleNotificationAsync({
+    content: { title: `${top.emoji} ${top.title}`, body: nudges.length > 1 ? `${top.body}\n+${nudges.length - 1} more in Super Health` : top.body, sound: true },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+  });
+  await AsyncStorage.setItem(NOTIF_KEY, id);
+}

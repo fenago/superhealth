@@ -1,3 +1,4 @@
+import { ingestFacts } from '@/lib/graph';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
@@ -109,6 +110,7 @@ export async function addFacts(list: { kind: string; text: string }[], source: F
   }
   await saveFacts(facts, id);
   await refreshMemory();
+  ingestFacts(list, source === 'interview' ? 'interview' : 'saved fact', id).catch(() => {});
 }
 
 export async function removeFact(factId: string, id = activeId()) {
