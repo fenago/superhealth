@@ -2,10 +2,10 @@ import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 /**
- * The 6 things people come to Super Health for. Home shows them as cards,
- * each opens a hub (need/[id]) that starts with one big action.
+ * The things people come to Super Health for. Home shows the first three (doctor, medicine, labs)
+ * as big doors; each opens a hub (need/[id]) that starts with one big action.
  */
-export type NeedId = 'bills' | 'care' | 'sick' | 'medicine' | 'understand' | 'storm';
+export type NeedId = 'doctor' | 'labs' | 'bills' | 'care' | 'sick' | 'medicine' | 'understand' | 'storm';
 
 export type Need = {
   id: NeedId;
@@ -15,12 +15,58 @@ export type Need = {
   emoji: string;
   intro: string;
   start: string; // feature id
+  startLabel?: { title: string; sub: string }; // when the start tool's own name doesn't fit this need
   also: string[]; // feature ids
   learn: string[]; // guide section ids
+  links?: { label: string; sub: string; url: string }[]; // outside places that help, shown under Start here
   tint: 'primary' | 'accent' | 'human' | 'danger';
 };
 
 export const NEEDS: Need[] = [
+  {
+    id: 'doctor',
+    title: 'See a doctor',
+    promise: 'Telehealth, urgent care or a clinic, and about what it costs.',
+    sf: 'stethoscope',
+    emoji: '🩺',
+    intro:
+      'If someone can’t breathe, has chest pain or signs of a stroke, call 911 now. Otherwise, answer a few questions and we’ll show the right place to go, from a video visit to urgent care or a low-cost clinic, and about what it costs.',
+    start: 'triage',
+    also: ['nearby', 'coverage', 'visitprep', 'visit', 'translate', 'report', 'call', 'card'],
+    learn: ['where', 'telehealth', 'paying'],
+    tint: 'danger',
+  },
+  {
+    id: 'medicine',
+    title: 'Pay for my medicines',
+    promise: 'Lower prices, savings and help with bills.',
+    sf: 'pills',
+    emoji: '💊',
+    intro:
+      'The same medicine can cost much more at one pharmacy than another. Scan your box or say the name, and we’ll find cheaper ways to get it.',
+    start: 'cheaper',
+    also: ['aid', 'bill', 'coverage', 'took', 'pharmacy', 'pillscan', 'scan', 'label', 'interactions', 'refills', 'reminders', 'lookups', 'call'],
+    learn: ['paying'],
+    tint: 'human',
+  },
+  {
+    id: 'labs',
+    title: 'Get lab tests',
+    promise: 'Low-cost blood tests and what your results mean.',
+    sf: 'testtube.2',
+    emoji: '🧪',
+    intro:
+      'Most blood tests start with your doctor, and insurance often covers them. Without insurance, community health centers charge by income, and you can order many common tests yourself at a lab near you for a set cash price. When results come back, take a photo and we’ll explain them in plain words.',
+    start: 'nearby',
+    startLabel: { title: 'Find a lab near you', sub: 'Lab test centers and low-cost clinics close by.' },
+    links: [
+      { label: 'Quest: order your own test', sub: 'Pick a test, pay online, go to a Quest lab', url: 'https://www.questhealth.com' },
+      { label: 'Labcorp OnDemand', sub: 'Pick a test, pay online, go to a Labcorp lab', url: 'https://www.ondemand.labcorp.com' },
+    ],
+    also: ['labphoto', 'explain', 'coverage', 'report', 'insights'],
+    learn: ['paying'],
+    tint: 'accent',
+  },
   {
     id: 'bills',
     title: 'Lower a medical bill',
@@ -59,19 +105,6 @@ export const NEEDS: Need[] = [
     also: ['translate', 'visitprep', 'nearby', 'journal', 'visit', 'pulse', 'night', 'report', 'call'],
     learn: ['where', 'telehealth'],
     tint: 'danger',
-  },
-  {
-    id: 'medicine',
-    title: 'Pay less for medicine',
-    promise: 'Same medicine, lower price, on time.',
-    sf: 'pills',
-    emoji: '💊',
-    intro:
-      'The same medicine can cost much more at one pharmacy than another. Scan your box or say the name, and we’ll find cheaper ways to get it.',
-    start: 'cheaper',
-    also: ['took', 'pharmacy', 'pillscan', 'scan', 'label', 'interactions', 'refills', 'reminders', 'lookups', 'call'],
-    learn: ['paying'],
-    tint: 'human',
   },
   {
     id: 'understand',

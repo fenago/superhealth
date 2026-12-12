@@ -45,7 +45,7 @@ export default function NeedHub() {
         </View>
       </FadeIn>
 
-      {need.id === 'sick' ? (
+      {need.id === 'sick' || need.id === 'doctor' ? (
         <FadeIn index={1}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <GlassButton title="Call 911" variant="danger" icon="phone.fill" onPress={() => openLink('tel:911')} style={{ flex: 1 }} />
@@ -65,11 +65,31 @@ export default function NeedHub() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <IconBadge sf={start.sf} emoji={start.icon} tint={need.tint} size={44} />
               <View style={{ flex: 1 }}>
-                <Text style={[Type.title3, { color: c.text }]}>{start.title}</Text>
-                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{start.tagline}</Text>
+                <Text style={[Type.title3, { color: c.text }]}>{need.startLabel?.title ?? start.title}</Text>
+                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{need.startLabel?.sub ?? start.tagline}</Text>
               </View>
             </View>
             <GlassButton testID="hub-start" title="Start" size="lg" onPress={() => router.push(start.route as never)} />
+          </GlassCard>
+        </FadeIn>
+      ) : null}
+
+      {need.links?.length ? (
+        <FadeIn index={4} style={{ gap: 8 }}>
+          {label('Order your own test')}
+          <GlassCard padding={14} gap={0}>
+            {need.links.map((l, i) => (
+              <Text
+                key={l.url}
+                accessibilityRole="link"
+                accessibilityHint={l.sub}
+                onPress={() => openLink(l.url)}
+                style={{ paddingVertical: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.line }}>
+                <Text style={[Type.headline, { color: c.link }]}>{l.label} ›</Text>
+                {'\n'}
+                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{l.sub}</Text>
+              </Text>
+            ))}
           </GlassCard>
         </FadeIn>
       ) : null}
@@ -79,7 +99,7 @@ export default function NeedHub() {
         <FeatureList ids={need.also} tint={need.tint} />
       </FadeIn>
 
-      {need.id === 'sick' ? (
+      {need.id === 'sick' || need.id === 'doctor' ? (
         <Disclosure title="When to call 911 or go to the ER">
           <Blocks blocks={content.home.help as Block[]} />
         </Disclosure>

@@ -1,7 +1,5 @@
-import AsyncStorage from '@/lib/store';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,61 +13,28 @@ import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
 import { BottomTabInset } from '@/constants/theme';
 import { getFeature } from '@/lib/features';
+import { getNeed, type NeedId } from '@/lib/needs';
 import { displayName, useMemory } from '@/lib/memory';
 import { usePins } from '@/lib/pins';
 import { useSimple } from '@/lib/simple-mode';
 
-const TILES: { sf: string; title: string; route: string }[] = [
-  { sf: 'sparkles', title: 'Magic Snap', route: '/tools/snap' },
-  { sf: 'pills', title: 'Pill bottle', route: '/tools/pill-scan' },
-  { sf: 'waveform.path.ecg', title: 'Pulse', route: '/tools/pulse' },
-  { sf: 'moon.stars', title: 'Check-in', route: '/tools/checkin' },
-  { sf: 'cross.case', title: 'Emergency card', route: '/tools/emergency' },
-  { sf: 'square.grid.2x2', title: 'Everything', route: '/tools' },
-];
+/** The three big doors on Home: the main reasons people open Super Health. Everything else is one tap behind them. */
+const DOORS: NeedId[] = ['doctor', 'medicine', 'labs'];
 
-/** Pinned tools first, then the defaults (no duplicates). */
-function nowTiles(pins: string[]) {
-  const pinned = pins.map(getFeature).flatMap((f) => (f ? [{ sf: f.sf ?? 'sparkles', title: f.title, route: f.route }] : []));
-  return [...pinned, ...TILES.filter((t) => !pinned.some((p) => p.route === t.route))];
-}
-
-/** S M T W T F S like the phone's calendar; a dot marks each day you checked in this week. */
-function useWeek() {
-  const [done, setDone] = useState<boolean[]>(Array(7).fill(false));
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem('hsl-checkins')
-        .then((raw) => {
-          const days = new Set((JSON.parse(raw ?? '[]') as { day: string }[]).map((x) => x.day));
-          const now = new Date();
-          const start = new Date(now);
-          start.setDate(now.getDate() - now.getDay());
-          setDone(
-            Array.from({ length: 7 }, (_, i) => {
-              const d = new Date(start);
-              d.setDate(start.getDate() + i);
-              return days.has(d.toISOString().slice(0, 10));
-            }),
-          );
-        })
-        .catch(() => {});
-    }, []),
-  );
-  return done;
+/** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
+function pinnedTiles(pins: string[]) {
+  return pins.map(getFeature).flatMap((f) => (f ? [{ sf: f.sf ?? 'sparkles', title: f.title, route: f.route }] : []));
 }
 
 /**
- * Home, in the TIDE look: a moving scene that follows the time of day, a greeting in white,
- * the week, the one thing that matters now, and frosted tiles along the bottom.
+ * Home: a greeting, one clear question and three big doors (see a doctor, pay for medicines,
+ * get lab tests). Below them, ask anything, anything due now, and the way to everything else.
  */
 export default function Home() {
   const mem = useMemory();
   const insets = useSafeAreaInsets();
   const simple = useSimple();
-  const week = useWeek();
   const pins = usePins();
-  const [today] = useState(() => new Date().getDay());
   if (simple) return <SimpleHome />;
 
   return (
@@ -96,28 +61,36 @@ export default function Home() {
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 26, alignSelf: 'flex-start', paddingHorizontal: 12, marginLeft: -12, borderRadius: 999, backgroundColor: 'rgba(8,10,18,0.38)' }} accessible accessibilityLabel={`Checked in ${week.filter(Boolean).length} days this week`}>
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) =>
-              week[i] ? (
-                <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: OnScene.text }} />
-              ) : (
-                <Text key={i} style={{ width: 10, textAlign: 'center', color: i === today ? OnScene.text : OnScene.soft, fontSize: 12, fontWeight: i === today ? '800' : '700', ...sceneShadow }}>
-                  {d}
-                </Text>
-              ),
-            )}
-          </View>
-          <SetupChecklist scene />
+          <DockedSession />
         </FadeIn>
 
-        <View style={{ flex: 1, minHeight: 120 }} />
+        <View style={{ flex: 1, minHeight: 28 }} />
 
         <FadeIn index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
-          <DockedSession />
-          <NowCard scene />
+          <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow }}>
+            What do you need help with?
+          </Text>
+          {DOORS.map((id) => {
+            const n = getNeed(id);
+            if (!n) return null;
+            return (
+              <PressableScale key={id} testID={`door-${id}`} accessibilityRole="button" accessibilityLabel={n.title} accessibilityHint={n.promise} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
+                <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 16 }}>
+                  <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon sf={n.sf} size={22} color={OnScene.text} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: OnScene.text, fontSize: 19, fontWeight: '700', ...sceneShadow }}>{n.title}</Text>
+                    <Text style={{ color: OnScene.soft, fontSize: 14, ...sceneShadow }}>{n.promise}</Text>
+                  </View>
+                  <Icon sf="chevron.right" size={15} color={OnScene.soft} />
+                </Frost>
+              </PressableScale>
+            );
+          })}
           <PressableScale accessibilityRole="button" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')}>
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 20, paddingRight: 5 }}>
-              <Text style={{ flex: 1, color: OnScene.soft, fontSize: 16 }}>Ask anything</Text>
+              <Text style={{ flex: 1, color: OnScene.soft, fontSize: 16 }}>Or ask anything</Text>
               <PressableScale
                 testID="home-talk"
                 accessibilityRole="button"
@@ -132,23 +105,31 @@ export default function Home() {
           </PressableScale>
         </FadeIn>
 
-        <FadeIn index={2} style={{ gap: 10, marginTop: 18 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 }}>
-            <Icon sf="sparkles" size={12} color={OnScene.soft} />
-            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Now for you</Text>
+        <FadeIn index={2} style={{ gap: 12, marginTop: 14 }}>
+          <View style={{ paddingHorizontal: 20, gap: 12 }}>
+            <NowCard scene />
+            <SetupChecklist scene />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
-            {nowTiles(pins).map((t) => (
-              <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
-                <Frost dark radius={18} style={{ width: 116, height: 96, padding: 14, justifyContent: 'space-between' }}>
-                  <Icon sf={t.sf} size={20} color={OnScene.text} />
-                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '600', ...sceneShadow }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                    {t.title}
-                  </Text>
-                </Frost>
-              </PressableScale>
-            ))}
-          </ScrollView>
+          {pinnedTiles(pins).length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
+              {pinnedTiles(pins).map((t) => (
+                <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
+                  <Frost dark radius={18} style={{ width: 116, height: 84, padding: 12, justifyContent: 'space-between' }}>
+                    <Icon sf={t.sf} size={18} color={OnScene.text} />
+                    <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '600', ...sceneShadow }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                      {t.title}
+                    </Text>
+                  </Frost>
+                </PressableScale>
+              ))}
+            </ScrollView>
+          ) : null}
+          <PressableScale testID="home-everything" accessibilityRole="button" haptic="selection" onPress={() => router.push('/tools')} style={{ alignSelf: 'center' }}>
+            <Frost dark radius={999} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 16 }}>
+              <Icon sf="square.grid.2x2" size={15} color={OnScene.text} />
+              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>Everything else Super Health can do</Text>
+            </Frost>
+          </PressableScale>
           <PressableScale testID="emergency" accessibilityRole="button" onPress={() => openLink('tel:911')} style={{ alignItems: 'center', paddingTop: 8 }}>
             <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Emergency? Call 911</Text>
           </PressableScale>
