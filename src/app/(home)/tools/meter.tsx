@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { success } from '@/lib/haptics';
 import { healthAvailable, saveBloodPressure, saveGlucose } from '@/lib/health';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
+import { track } from '@/lib/progress';
 import { addReading, bpBand, loadReadings, sugarBand, type Reading } from '@/lib/readings';
 
 type Read = { kind?: 'bp' | 'glucose' | 'unknown'; sys?: number; dia?: number; pulse?: number; mgdl?: number; unit?: string };
@@ -76,6 +77,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
       if (healthAvailable()) health = await saveGlucose(g, now).catch(() => false);
     } else return;
     success();
+    track('reading');
     setSaved(health ? 'Saved to Super Health and Apple Health ✓' : 'Saved on this phone ✓');
   };
 

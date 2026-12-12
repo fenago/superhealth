@@ -12,6 +12,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI } from '@/lib/ai';
 import { activeId } from '@/lib/people';
+import { track } from '@/lib/progress';
 import { celebrate } from '@/lib/wins';
 
 type Entry = { t: number; uri: string; note: string };
@@ -68,6 +69,7 @@ export default function Journal() {
       setB(next[next.length - 1].t);
     }
     celebrate('Photo saved to your journal', '📸');
+    track('journal');
   };
 
   const remove = async (t: number) => {

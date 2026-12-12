@@ -10,6 +10,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI } from '@/lib/ai';
 import { ingest } from '@/lib/graph';
+import { track } from '@/lib/progress';
 import { useLang } from '@/lib/i18n';
 import { useTranscriber } from '@/lib/voice';
 
@@ -91,6 +92,7 @@ They said: "${said}"`,
       );
       const meant = out.replace(/^["“]|["”]$/g, '').trim();
       setTurns((x) => [...x, { who, said, meant, t: Date.now() }]);
+      if (!turns.length) track('translate');
       setSaved(false);
       if (speak && to.tts) Speech.speak(meant, { language: to.tts, rate: 0.92 });
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);

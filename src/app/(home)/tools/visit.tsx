@@ -10,6 +10,7 @@ import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { listContext, runAI } from '@/lib/ai';
 import { ingest } from '@/lib/graph';
+import { track } from '@/lib/progress';
 import { addFacts, applyProfile } from '@/lib/memory';
 import { celebrate } from '@/lib/wins';
 import { useLang } from '@/lib/i18n';
@@ -70,6 +71,7 @@ export default function Visit() {
     );
     ingest(`${x.plain ?? ''}\n\nTranscript:\n${transcript}`, 'doctor visit', `Visit on ${new Date().toLocaleDateString()}`);
     setSavedMem(true);
+    track('visit');
     celebrate('Visit saved to your health memory', '🗓️');
   };
 

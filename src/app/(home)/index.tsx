@@ -4,6 +4,7 @@ import { PixelRatio, Text, View } from 'react-native';
 import { NeedCard } from '@/components/feature-ui';
 import { ForYou } from '@/components/for-you';
 import { HeadsUp } from '@/components/heads-up';
+import { ProgressStrip } from '@/components/progress-strip';
 import { SetupChecklist, TalkCard, TodayBrief } from '@/components/today';
 import { FadeIn, GlassButton } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
@@ -51,6 +52,7 @@ export default function Home() {
         </View>
       </FadeIn>
 
+      <ProgressStrip />
       <HeadsUp />
       <TodayBrief />
       <SetupChecklist />

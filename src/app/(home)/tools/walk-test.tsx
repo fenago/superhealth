@@ -10,6 +10,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tick } from '@/lib/haptics';
 import { addFacts } from '@/lib/memory';
+import { track } from '@/lib/progress';
 import { addWin } from '@/lib/wins';
 
 const SECONDS = 6 * 60;
@@ -53,6 +54,7 @@ export default function WalkTest() {
     sub.current?.remove();
     if (timer.current) clearInterval(timer.current);
     setState('done');
+    track('walktest');
     const ft = Math.round(n * strideFt);
     if (n > 0) {
       await addFacts([{ kind: 'other', text: `6-minute walk test: about ${ft.toLocaleString('en-US')} feet (${Math.round(ft * 0.3048)} m), ${n} steps` }], 'you');

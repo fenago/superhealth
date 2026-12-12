@@ -11,6 +11,7 @@ import { healthAvailable, healthTrends, type HealthTrends } from '@/lib/health';
 import { displayName, HEALTH_LINKED_KEY, useMemory } from '@/lib/memory';
 import { chatSystem } from '@/lib/persona';
 import { loadReadings, type Reading } from '@/lib/readings';
+import { track } from '@/lib/progress';
 import { toolByName } from '@/lib/sensor-tools';
 import { celebrate, money, totalSaved, useWins } from '@/lib/wins';
 
@@ -95,6 +96,7 @@ export default function Week() {
 
   const share = async () => {
     celebrate('Shared your week!', '📣');
+    track('share');
     await Share.share({ message: [...lines, note ? `\n${note}` : '', '\nTracked with Super Health'].join('\n') });
   };
 

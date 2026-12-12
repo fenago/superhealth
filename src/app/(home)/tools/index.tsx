@@ -21,7 +21,7 @@ function Row({ label, text }: { label: string; text: string }) {
 }
 
 // The newest AI + sensor features, shown first with a Try this button.
-const NEW = ['translate', 'visit', 'headsup', 'graph', 'snap', 'sensors', 'brief', 'week', 'walktest', 'journal', 'wins', 'interview'];
+const NEW = ['translate', 'visit', 'headsup', 'graph', 'progress', 'wrapped', 'snap', 'sensors', 'brief', 'week', 'walktest', 'journal', 'wins', 'interview'];
 
 // Each feature appears once, under the first need it helps with. The rest go under "Your body and settings".
 const seen = new Set<string>();

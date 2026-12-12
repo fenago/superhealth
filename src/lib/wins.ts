@@ -27,6 +27,9 @@ export async function addWin(text: string, opts: { saved?: number; emoji?: strin
   emit();
   await AsyncStorage.setItem(KEY, JSON.stringify(wins)).catch(() => {});
   if (!opts.quiet) celebrateHook?.(w);
+  // Then see if this win earned a badge (after the confetti settles).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  setTimeout(() => require('@/lib/progress').checkBadges().catch(() => {}), 3600);
 }
 
 /** Confetti without saving anything. */

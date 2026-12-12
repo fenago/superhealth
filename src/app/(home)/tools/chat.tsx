@@ -11,6 +11,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiReady, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
 import { graphContext } from '@/lib/graph';
+import { track } from '@/lib/progress';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
 import type { Feature } from '@/lib/features';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
@@ -60,6 +61,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
       .join('\n');
     setMsgs((m) => [...m, { role: 'me', text: t }]);
+    track('chat');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
       const ctx = useProfile

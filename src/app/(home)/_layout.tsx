@@ -61,6 +61,8 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/journal" options={{ title: 'Skin journal' }} />
       <Stack.Screen name="tools/translate" options={{ title: 'Talk with my doctor' }} />
       <Stack.Screen name="tools/graph" options={{ title: 'Deep memory' }} />
+      <Stack.Screen name="tools/progress" options={{ title: 'My progress' }} />
+      <Stack.Screen name="tools/wrapped" options={{ title: 'Health Wrapped' }} />
     </Stack>
   );
 }
