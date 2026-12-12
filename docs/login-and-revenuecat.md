@@ -25,7 +25,7 @@ So the shape we recommend is: **"Use without an account" stays**, and signing in
 
 - **Sign in with Apple**: one tap with Face ID. Apple requires it if we offer Google.
 - **Google**: most Android users expect it.
-- **Email code**: type your email, get a 6-digit code (Tide does exactly this). No passwords to forget, and it passes App Store review on its own.
+- **Email link**: type your email, tap the sign-in link we send (opens the app on the same phone). No passwords to forget. A 6-digit code would need a custom email service (SMTP) in Supabase, so we use the link Supabase sends by default.
 - **Passkeys and Face ID sign-in**: after the first sign-in, later sign-ins need no typing (Clerk has this built in).
 
 ### Our recommendation

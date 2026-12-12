@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { Field } from "@/components/tool-ui";
 import { Button, Card, H, Hero, Muted, Screen } from "@/components/ui";
@@ -11,10 +11,9 @@ import {
   lastMethod,
   providers,
   type Method,
-  sendEmailCode,
+  sendEmailLink,
   signInApple,
   signInGoogle,
-  verifyEmailCode,
 } from "@/lib/auth";
 import { success } from "@/lib/haptics";
 
@@ -47,7 +46,6 @@ export default function SignIn() {
   });
   const [last, setLast] = useState<Method | null>(null);
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -144,12 +142,13 @@ export default function SignIn() {
                 textContentType="emailAddress"
               />
               <Button
-                title="Send me a code"
+                testID="signin-email-send"
+                title="Email me a sign-in link"
                 variant="ghost"
                 onPress={() =>
                   email.includes("@")
                     ? run(async () => {
-                        await sendEmailCode(email);
+                        await sendEmailLink(email);
                         setSent(true);
                         return false;
                       })
@@ -159,29 +158,26 @@ export default function SignIn() {
             </>
           ) : (
             <>
+              <H level={3}>Check your email</H>
               <Muted>
-                We sent a 6-digit code to {email}. It can take a minute.
+                We sent a sign-in link to {email}. Open it on this phone and
+                tap the link. Super Health opens and you’re signed in. It can
+                take a minute; check your spam folder if you don’t see it.
               </Muted>
-              <Field
-                testID="signin-code"
-                value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
-                placeholder="123456"
-                keyboardType="number-pad"
-                autoComplete={
-                  Platform.OS === "android" ? "sms-otp" : "one-time-code"
-                }
-                textContentType="oneTimeCode"
-                style={{ fontSize: 26, letterSpacing: 8, textAlign: "center" }}
-              />
               <Button
-                title="Sign in"
-                onPress={() => run(() => verifyEmailCode(email, code))}
+                title="Send the link again"
+                variant="ghost"
+                onPress={() =>
+                  run(async () => {
+                    await sendEmailLink(email);
+                    return false;
+                  })
+                }
               />
               <Button
                 title="Use a different email"
                 variant="ghost"
-                onPress={() => (setSent(false), setCode(""))}
+                onPress={() => setSent(false)}
               />
             </>
           )}

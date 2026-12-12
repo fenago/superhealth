@@ -134,25 +134,48 @@ export async function signInGoogle() {
   if (r.type !== 'success') return false;
   const code = new URL(r.url).searchParams.get('code');
   if (!code) throw new Error('Google did not finish signing in.');
+  if (usedCodes.has(code)) return true;
+  usedCodes.add(code);
   const x = await c.auth.exchangeCodeForSession(code);
   if (x.error) throw x.error;
   await done('google', x.data.session);
   return true;
 }
 
-/** Email: we send a 6-digit code. No passwords to remember. */
-export async function sendEmailCode(email: string) {
+/**
+ * Email: we send a sign-in link (Supabase's built-in email sends a link, not a code).
+ * Tapping it on this phone opens superhealth://auth?code=..., which the /auth screen finishes.
+ * It must be opened on the same phone, because the PKCE check key is kept here.
+ */
+export async function sendEmailLink(email: string) {
   const c = sb();
   if (!c) throw new Error('Sign-in is not set up yet.');
-  const { error } = await c.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+  const { error } = await c.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: REDIRECT } });
   if (error) throw error;
 }
-export async function verifyEmailCode(email: string, code: string) {
+
+/** Codes already traded for a session, so a link seen twice (Android can deliver Google's redirect twice) is ignored. */
+const usedCodes = new Set<string>();
+
+/**
+ * Finish signing in from a superhealth://auth link (the email link, or Google's return on some phones).
+ * Returns 'done' when signed in, 'already' when this code was handled or a session exists.
+ */
+export async function finishFromLink(params: { code?: string; error_description?: string }): Promise<'done' | 'already'> {
   const c = sb();
   if (!c) throw new Error('Sign-in is not set up yet.');
-  const { data, error } = await c.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-  if (error) throw error;
-  await done('email', data.session);
+  if (params.error_description) throw new Error(params.error_description.replace(/\+/g, ' '));
+  const code = params.code;
+  if (!code || usedCodes.has(code)) return 'already';
+  usedCodes.add(code);
+  const { data: existing } = await c.auth.getSession();
+  const x = await c.auth.exchangeCodeForSession(code);
+  if (x.error) {
+    if (existing.session) return 'already';
+    throw new Error('This link has expired or was opened on another phone. Please ask for a new one.');
+  }
+  await done('email', x.data.session);
+  return 'done';
 }
 
 export async function signOut() {
