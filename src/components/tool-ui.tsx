@@ -18,7 +18,7 @@ export function Field(props: React.ComponentProps<typeof TextInput>) {
       placeholderTextColor={c.textSecondary}
       {...props}
       style={[
-        { backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15.5, color: c.text },
+        { backgroundColor: c.glassFill, borderColor: c.glassStroke, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 16, paddingVertical: 13, fontSize: 15.5, color: c.text },
         props.multiline ? { minHeight: 110, textAlignVertical: 'top' } : null,
         props.style,
       ]}

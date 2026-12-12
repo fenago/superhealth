@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon, useCalm } from '@/components/calm';
-import { IconBadge } from '@/components/feature-ui';
 import { GlassButton, GlassCard, PressableScale } from '@/components/glass';
 import { Markdown } from '@/components/markdown';
 import { Muted } from '@/components/ui';

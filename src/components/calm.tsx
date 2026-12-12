@@ -1,10 +1,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { PressableScale, useReduceMotion } from '@/components/glass';
+import { GlassBackdrop, PressableScale, useReduceMotion } from '@/components/glass';
 import { useTheme } from '@/hooks/use-theme';
 import { MATERIAL } from '@/lib/icons';
 import { useThemePref } from '@/lib/theme-pref';
@@ -42,53 +42,8 @@ function useDrift(ms: number) {
   return t;
 }
 
-/** Full-screen pastel wash with two soft color glows that drift very slowly. Put it first, behind the content. */
-export function CalmBackdrop() {
-  const k = useCalm();
-  const a = useDrift(16000);
-  const b = useDrift(22000);
-  const glowA = useAnimatedStyle(() => ({
-    transform: [{ translateX: (a.get() - 0.5) * 90 }, { translateY: (b.get() - 0.5) * 60 }, { scale: 1 + a.get() * 0.12 }],
-  }));
-  const glowB = useAnimatedStyle(() => ({
-    transform: [{ translateX: (0.5 - b.get()) * 80 }, { translateY: (a.get() - 0.5) * 70 }, { scale: 1.1 - b.get() * 0.1 }],
-  }));
-  return (
-    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden' }]}>
-      <LinearGradient colors={k.wash} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View
-        style={[
-          {
-            position: 'absolute',
-            top: -140,
-            left: -120,
-            width: 420,
-            height: 420,
-            opacity: k.dark ? 0.35 : 0.7,
-          },
-          glowA,
-        ]}
-      >
-        <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${k.dark ? '#544AE9' : '#BFEFFF'} 0%, rgba(255,255,255,0) 70%)` }]} />
-      </Animated.View>
-      <Animated.View
-        style={[
-          {
-            position: 'absolute',
-            top: 260,
-            right: -160,
-            width: 460,
-            height: 460,
-            opacity: k.dark ? 0.25 : 0.6,
-          },
-          glowB,
-        ]}
-      >
-        <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${k.dark ? '#7360A8' : '#FFD3EA'} 0%, rgba(255,255,255,0) 70%)` }]} />
-      </Animated.View>
-    </View>
-  );
-}
+/** Same backdrop every screen uses. */
+export const CalmBackdrop = GlassBackdrop;
 
 /** A soft ring that breathes out from behind a round button, about every 3 seconds. */
 export function Breathe({ size, color }: { size: number; color: string }) {

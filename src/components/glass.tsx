@@ -5,6 +5,7 @@
  *   Reduce Transparency is on.
  * - Every animation respects Reduce Motion (swaps movement for a short cross-fade or nothing).
  */
+import { LinearGradient } from 'expo-linear-gradient';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable, type GlassStyle } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import {
@@ -112,46 +113,49 @@ export function useGlassMode(): GlassMode {
 
 const fade = (hex: string) => `${hex}00`; // same hue at 0 alpha (avoids grey banding)
 
-/** Full-bleed gradient mesh. Put it first inside a screen, behind the ScrollView. */
-export function GlassBackdrop({ animated = true }: { animated?: boolean }) {
-  const c = useTheme();
+/** One slow 0..1..0 loop. Frozen at the middle when Reduce Motion is on or animation is off. */
+function useDrift(ms: number, on = true) {
   const reduceMotion = useReduceMotion();
-  const t = useSharedValue(0);
-
+  const t = useSharedValue(0.5);
   useEffect(() => {
-    if (!animated || reduceMotion) {
+    if (!on || reduceMotion) {
       cancelAnimation(t);
       t.set(0.5);
       return;
     }
-    t.set(withRepeat(withTiming(1, { duration: 18000, easing: Easing.inOut(Easing.sin) }), -1, true));
+    t.set(withRepeat(withTiming(1, { duration: ms, easing: Easing.inOut(Easing.sin) }), -1, true));
     return () => cancelAnimation(t);
-  }, [animated, reduceMotion, t]);
+  }, [on, reduceMotion, ms, t]);
+  return t;
+}
 
-  const drift = useAnimatedStyle(() => ({
-    transform: [{ translateX: (t.get() - 0.5) * 48 }, { translateY: (0.5 - t.get()) * 32 }],
+/**
+ * The calm backdrop (inspired by TIDE): a soft pastel wash in the brand colors with two
+ * glows that drift very slowly. Plain gradients, no live blur, so it stays fast.
+ * Put it first inside a screen, behind the ScrollView.
+ */
+export function GlassBackdrop({ animated = true }: { animated?: boolean }) {
+  const c = useTheme();
+  const { scheme } = useThemePref();
+  const dark = scheme === 'dark';
+  const a = useDrift(16000, animated);
+  const b = useDrift(22000, animated);
+  const glowA = useAnimatedStyle(() => ({
+    transform: [{ translateX: (a.get() - 0.5) * 90 }, { translateY: (b.get() - 0.5) * 60 }, { scale: 1 + a.get() * 0.12 }],
   }));
-
+  const glowB = useAnimatedStyle(() => ({
+    transform: [{ translateX: (0.5 - b.get()) * 80 }, { translateY: (a.get() - 0.5) * 70 }, { scale: 1.1 - b.get() * 0.1 }],
+  }));
+  const wash = dark ? (['#141A2E', '#1A184C', '#0D1117'] as const) : (['#E6F8FF', '#EEEBFF', '#FFF0F7'] as const);
   return (
-    <View
-      style={[
-        StyleSheet.absoluteFill,
-        {
-          pointerEvents: 'none',
-          backgroundColor: c.meshBase,
-          backgroundImage: [
-            `radial-gradient(circle at 12% 4%, ${c.meshA} 0%, ${fade(c.meshA)} 55%)`,
-            `radial-gradient(circle at 92% 18%, ${c.meshB} 0%, ${fade(c.meshB)} 50%)`,
-          ].join(', '),
-        },
-      ]}>
-      <Animated.View
-        style={[
-          styles.blob,
-          { backgroundImage: `radial-gradient(circle at 50% 50%, ${c.meshC} 0%, ${fade(c.meshC)} 70%)` },
-          drift,
-        ]}
-      />
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden', backgroundColor: c.meshBase }]}>
+      <LinearGradient colors={wash} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[styles.glowA, { opacity: dark ? 0.35 : 0.7 }, glowA]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${c.meshA} 0%, ${fade(c.meshA)} 70%)` }]} />
+      </Animated.View>
+      <Animated.View style={[styles.glowB, { opacity: dark ? 0.25 : 0.6 }, glowB]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${c.meshC} 0%, ${fade(c.meshC)} 70%)` }]} />
+      </Animated.View>
     </View>
   );
 }
@@ -369,7 +373,7 @@ export function GlassButton({
           borderRadius: Radius.pill,
           backgroundColor: solid,
           // inner top highlight keeps solids feeling like part of the glass family
-          boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.35), 0px 6px 16px ${c.shadow}`,
+          boxShadow: `inset 0px 1px 0px rgba(255,255,255,0.35), 0px 4px 12px ${c.shadow}`,
         }}>
         {content}
       </View>
@@ -447,7 +451,8 @@ export function Stagger({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  blob: { position: 'absolute', width: 420, height: 420, left: -60, bottom: -120 },
+  glowA: { position: 'absolute', top: -140, left: -120, width: 420, height: 420 },
+  glowB: { position: 'absolute', top: 260, right: -160, width: 460, height: 460 },
   highlight: {
     position: 'absolute',
     top: 0,

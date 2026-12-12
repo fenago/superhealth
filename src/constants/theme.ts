@@ -71,10 +71,10 @@ const light = {
   skip: '#B42318',
   skipBg: '#FDECEA',
   // Glass (fallback surfaces and tints; native Liquid Glass draws its own material)
-  glassFill: 'rgba(255,255,255,0.72)',
+  glassFill: 'rgba(255,255,255,0.74)',
   glassFillOpaque: '#FFFFFF',
-  glassStroke: 'rgba(13,17,23,0.08)',
-  glassHighlight: 'rgba(255,255,255,0.85)',
+  glassStroke: 'rgba(255,255,255,0.95)',
+  glassHighlight: 'rgba(255,255,255,0.95)',
   glassTintPrimary: 'rgba(97,216,254,0.22)',
   glassTintAccent: 'rgba(84,74,233,0.14)',
   glassTintHuman: 'rgba(255,92,173,0.14)',
@@ -82,11 +82,11 @@ const light = {
   textOnGlass: Brand.void,
   textOnGlassSecondary: '#4B535C',
   // Background mesh (kept pale so text on clear glass stays above 4.5:1)
-  meshBase: '#F4F6FB',
-  meshA: '#C9F1FF',
-  meshB: '#D9D6FB',
-  meshC: '#FFD3E9',
-  shadow: 'rgba(26,24,76,0.10)',
+  meshBase: '#EEF4FB',
+  meshA: '#BFEFFF',
+  meshB: '#E4E0FF',
+  meshC: '#FFD3EA',
+  shadow: 'rgba(26,24,76,0.06)',
   skeleton: '#E6EAF0',
   skeletonHi: '#F3F5F8',
 };
@@ -135,9 +135,9 @@ const dark: Record<keyof typeof light, string> = {
   textOnGlass: Brand.text,
   textOnGlassSecondary: '#AEB6BF',
   meshBase: Brand.void,
-  meshA: '#10303D',
-  meshB: Brand.plum2,
-  meshC: '#3A1428',
+  meshA: Brand.indigo,
+  meshB: Brand.plum,
+  meshC: Brand.lavender,
   shadow: 'rgba(0,0,0,0.45)',
   skeleton: Brand.night2,
   skeletonHi: '#262F3D',
@@ -168,7 +168,7 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const Radius = { sm: 8, md: 12, lg: 16, control: 14, tile: 20, card: 22, sheet: 28, pill: 999 } as const;
+export const Radius = { sm: 10, md: 14, lg: 18, control: 16, tile: 24, card: 28, sheet: 32, pill: 999 } as const;
 
 /** Typography mapped to iOS text styles (Large size). Pair with <Text dynamicTypeRamp="..."> so Dynamic Type scales each on Apple's curve. */
 export const Type = {

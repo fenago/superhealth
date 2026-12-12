@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { PropsWithChildren, ReactNode, useState } from 'react';
 import {
   Pressable,
@@ -13,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassBackdrop, GlassButton, GlassCard, PressableScale, useGlassMode } from '@/components/glass';
+import { GlassBackdrop, GlassButton, GlassCard, PressableScale, Stagger, useGlassMode } from '@/components/glass';
 
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,29 +46,23 @@ export function Screen({
         gap: Spacing.three,
       }}
       {...rest}>
-      {children}
+      <Stagger>{children}</Stagger>
     </ScrollView>
     </View>
   );
 }
 
-/** Plum-to-indigo brand band used at the top of each tab. */
+/** Page title in the calm style: large, quiet, no colored band. */
 export function Hero({ title, subtitle, children }: PropsWithChildren<{ title: string; subtitle?: string }>) {
   const c = useTheme();
   return (
-    <LinearGradient
-      colors={[c.hero, c.heroEnd, '#544AE9']}
-      locations={[0, 0.6, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.hero}>
-      <View style={[styles.heroGlow, { backgroundColor: c.human }]} />
-      <Text style={[styles.heroTitle, { color: c.onHero }]} accessibilityRole="header">
+    <View style={styles.hero}>
+      <Text style={[styles.heroTitle, { color: c.text }]} accessibilityRole="header" maxFontSizeMultiplier={1.6}>
         {title}
       </Text>
-      {subtitle ? <Text style={[styles.heroSub, { color: '#D9DDFB' }]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.heroSub, { color: c.textSecondary }]}>{subtitle}</Text> : null}
       {children}
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -94,8 +87,8 @@ export function H({ children, level = 2, style }: PropsWithChildren<{ level?: nu
     <Text
       accessibilityRole="header"
       style={[
-        { color: level === 4 ? c.textSecondary : c.text, fontSize: size, fontWeight: '700', lineHeight: size * 1.3 },
-        level === 4 && { textTransform: 'uppercase', letterSpacing: 0.5 },
+        { color: level === 4 ? c.textSecondary : c.text, fontSize: size, fontWeight: level === 4 ? '600' : '600', lineHeight: size * 1.3 },
+        level <= 2 && { letterSpacing: -0.3 },
         style,
       ]}>
       {children}
@@ -142,12 +135,11 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? c.primary : mode === 'opaque' ? c.glassFillOpaque : c.glassFill,
-          borderColor: selected ? c.primary : mode === 'opaque' ? c.line : c.glassStroke,
+          backgroundColor: selected ? c.text : mode === 'opaque' ? c.glassFillOpaque : c.glassFill,
+          borderColor: selected ? c.text : mode === 'opaque' ? c.line : c.glassStroke,
         },
       ]}>
-      <Text style={{ color: selected ? c.onPrimary : c.text, fontSize: 14, fontWeight: '600' }}>
-        {selected ? '✓ ' : ''}
+      <Text style={{ color: selected ? c.background : c.text, fontSize: 14, fontWeight: '600' }}>
         {label}
       </Text>
     </PressableScale>
@@ -244,10 +236,9 @@ export function LanguagePicker() {
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: Radius.card, padding: Spacing.four, gap: Spacing.two, overflow: 'hidden' },
-  heroGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -80, bottom: -110, opacity: 0.35 },
-  heroTitle: { fontSize: 30, lineHeight: 34, fontWeight: '800', letterSpacing: -0.5 },
-  heroSub: { fontSize: 15, lineHeight: 21 },
+  hero: { paddingTop: Spacing.three, paddingBottom: Spacing.two, paddingHorizontal: 4, gap: 6 },
+  heroTitle: { fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
+  heroSub: { fontSize: 16, lineHeight: 22 },
   card: { borderWidth: 1, borderRadius: Radius.md, padding: Spacing.three, gap: Spacing.two },
   btn: {
     flexDirection: 'row',
@@ -261,10 +252,10 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   btnText: { fontSize: 15, fontWeight: '700' },
-  chip: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.pill, paddingVertical: 8, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
+  chip: { borderWidth: 1, borderRadius: Radius.pill, paddingVertical: 9, paddingHorizontal: 16, minHeight: 38, justifyContent: 'center' },
   pill: { borderRadius: Radius.pill, paddingVertical: 2, paddingHorizontal: 9, alignSelf: 'flex-start' },
-  disc: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.tile, overflow: 'hidden' },
-  discHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, minHeight: 52 },
-  discBody: { paddingHorizontal: 14, paddingBottom: 14, gap: 10 },
+  disc: { borderWidth: 1, borderRadius: Radius.tile, overflow: 'hidden' },
+  discHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 18, minHeight: 56 },
+  discBody: { paddingHorizontal: 18, paddingBottom: 18, gap: 10 },
   count: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 8, paddingVertical: 1 },
 });
