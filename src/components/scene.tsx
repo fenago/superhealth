@@ -1,86 +1,95 @@
 /**
- * TIDE-style scenery: a full-screen, muted landscape (sky, glowing horizon, water) that changes with the
- * time of day, with slow swells and a shimmer on the horizon. White text and frosted glass sit on top.
- * Painted with gradients only (no video, no images), so it opens instantly.
+ * TIDE-style scenery: a full-screen, slow-moving nature video that follows the time of day
+ * (sunrise on the ocean, gulls over calm water, blue-hour sunset, stars over a lake).
+ * White text and frosted glass sit on top.
+ *
+ * - Still picture first, so the screen never flashes; the video fades in over it.
+ * - "Moving backgrounds" off (More) or the phone's Reduce Motion on: the still picture only.
+ * - Only the screen you are looking at plays; the rest pause. Muted, mixes with your music.
  */
 import { GlassView } from 'expo-glass-effect';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, type PropsWithChildren } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { useIsFocused } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useState, type PropsWithChildren } from 'react';
+import { AppState, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { NATIVE_GLASS, useReduceMotion, useReduceTransparency } from '@/components/glass';
 
-type Palette = { sky: readonly [string, string, string]; glow: string; sea: readonly [string, string]; swell: string };
+const SCENES = {
+  dawn: { video: require('../../assets/scenes/dawn.mp4'), still: require('../../assets/scenes/dawn.jpg') },
+  day: { video: require('../../assets/scenes/day.mp4'), still: require('../../assets/scenes/day.jpg') },
+  dusk: { video: require('../../assets/scenes/dusk.mp4'), still: require('../../assets/scenes/dusk.jpg') },
+  night: { video: require('../../assets/scenes/night.mp4'), still: require('../../assets/scenes/night.jpg') },
+} as const;
 
-/** Muted, Tide-like palettes. Brand colors stay in the small accents, not the scenery. */
-const PALETTES: Record<'dawn' | 'day' | 'dusk' | 'night', Palette> = {
-  dawn: { sky: ['#9FAFC0', '#C9BFC0', '#E3C6B4'], glow: '#F4D3BC', sea: ['#7E8C9A', '#4C5866'], swell: '#E9D6CB' },
-  day: { sky: ['#8796A6', '#AFA9AC', '#D2B19F'], glow: '#EBC3A8', sea: ['#6B7987', '#3B4552'], swell: '#E2CFC4' },
-  dusk: { sky: ['#5F5266', '#8E6C73', '#B98A80'], glow: '#D9A08A', sea: ['#4A3D4A', '#2A2229'], swell: '#C99A8E' },
-  night: { sky: ['#1C2235', '#2A2C4A', '#3B3456'], glow: '#6B5E9C', sea: ['#1A1F2D', '#0D1018'], swell: '#7D75F2' },
-};
+export type When = keyof typeof SCENES;
 
-export function timeOfDay(h = new Date().getHours()): keyof typeof PALETTES {
+export function timeOfDay(h = new Date().getHours()): When {
   if (h >= 5 && h < 10) return 'dawn';
   if (h >= 10 && h < 17) return 'day';
   if (h >= 17 && h < 20) return 'dusk';
   return 'night';
 }
 
-function useLoop(ms: number) {
-  const reduce = useReduceMotion();
-  const t = useSharedValue(0.5);
+function SceneView({ playing, dim }: { playing: boolean; dim: boolean }) {
+  const [when] = useState(timeOfDay);
+  const still = useReduceMotion();
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  const player = useVideoPlayer(still ? null : SCENES[when].video, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.audioMixingMode = 'mixWithOthers';
+  });
+
   useEffect(() => {
-    if (reduce) {
-      cancelAnimation(t);
-      t.set(0.5);
-      return;
-    }
-    t.set(withRepeat(withTiming(1, { duration: ms, easing: Easing.inOut(Easing.sin) }), -1, true));
-    return () => cancelAnimation(t);
-  }, [reduce, ms, t]);
-  return t;
-}
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
 
-const fade = (hex: string) => `${hex}00`;
-
-/** The scenery itself. Put it first, behind everything. Horizon sits at 58% of the height. */
-export function Scene({ when = timeOfDay(), dim = false }: { when?: keyof typeof PALETTES; dim?: boolean }) {
-  const p = PALETTES[when];
-  const a = useLoop(9000);
-  const b = useLoop(13000);
-  const glow = useLoop(7000);
-
-  const swell1 = useAnimatedStyle(() => ({ transform: [{ translateX: (a.get() - 0.5) * 70 }, { scaleY: 0.9 + a.get() * 0.2 }], opacity: 0.18 + a.get() * 0.1 }));
-  const swell2 = useAnimatedStyle(() => ({ transform: [{ translateX: (0.5 - b.get()) * 90 }], opacity: 0.12 + b.get() * 0.1 }));
-  const shimmer = useAnimatedStyle(() => ({ opacity: 0.45 + glow.get() * 0.35, transform: [{ scaleX: 0.9 + glow.get() * 0.2 }] }));
+  const run = !still && playing && active;
+  useEffect(() => {
+    if (still) return;
+    if (run) player.play();
+    else player.pause();
+  }, [run, still, player]);
 
   return (
-    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden', backgroundColor: p.sea[1] }]}>
-      {/* sky */}
-      <LinearGradient colors={p.sky} locations={[0, 0.6, 1]} style={[styles.sky]} />
-      {/* glow on the horizon */}
-      <Animated.View style={[styles.glow, shimmer]}>
-        <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(ellipse at 50% 100%, ${p.glow} 0%, ${fade(p.glow)} 70%)` }]} />
-      </Animated.View>
-      {/* water */}
-      <LinearGradient colors={p.sea} style={styles.sea} />
-      {/* horizon line */}
-      <Animated.View style={[styles.line, { backgroundColor: p.swell }, shimmer]} />
-      {/* slow swells */}
-      <Animated.View style={[styles.swell, { top: '66%', backgroundImage: `radial-gradient(ellipse at 50% 50%, ${p.swell} 0%, ${fade(p.swell)} 65%)` }, swell1]} />
-      <Animated.View style={[styles.swell, { top: '76%', height: 90, backgroundImage: `radial-gradient(ellipse at 40% 50%, ${p.swell} 0%, ${fade(p.swell)} 60%)` }, swell2]} />
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden', backgroundColor: '#2A2229' }]}>
+      <Image source={SCENES[when].still} contentFit="cover" style={StyleSheet.absoluteFill} transition={0} />
+      {still ? null : (
+        <VideoView
+          player={player}
+          contentFit="cover"
+          nativeControls={false}
+          allowsPictureInPicture={false}
+          surfaceType="textureView"
+          useExoShutter={false}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       {/* soft vignette so white text always reads */}
-      <LinearGradient colors={['rgba(0,0,0,0.18)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.28)']} locations={[0, 0.25, 0.6, 1]} style={StyleSheet.absoluteFill} />
-      {/* screens full of text: a little darker, so every line reads */}
-      {dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(16,14,22,0.34)' }]} /> : null}
+      <LinearGradient colors={['rgba(0,0,0,0.30)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.05)', 'rgba(0,0,0,0.45)']} locations={[0, 0.3, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      {/* screens full of text: darker, so every line reads */}
+      {dim ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(16,14,22,0.42)' }]} /> : null}
     </View>
   );
 }
 
+/** The scenery behind a screen inside the app's navigation. Plays only while that screen is in front. */
+export function Scene({ dim = false }: { dim?: boolean }) {
+  const focused = useIsFocused();
+  return <SceneView playing={focused} dim={dim} />;
+}
+
+/** The scenery for overlays outside the navigation (welcome screens). Always plays. */
+export function FreeScene({ dim = false }: { dim?: boolean }) {
+  return <SceneView playing dim={dim} />;
+}
+
 /** Text and icon colors on the scene. */
-export const OnScene = { text: '#FFFFFF', soft: 'rgba(255,255,255,0.72)', faint: 'rgba(255,255,255,0.45)' } as const;
+export const OnScene = { text: '#FFFFFF', soft: 'rgba(255,255,255,0.78)', faint: 'rgba(255,255,255,0.5)' } as const;
 
 /**
  * Frosted glass over the scene: real Liquid Glass on iOS 26, a see-through white elsewhere.
@@ -110,11 +119,3 @@ export function Frost({ children, style, radius = 20 }: PropsWithChildren<{ styl
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  sky: { position: 'absolute', left: 0, right: 0, top: 0, height: '58%' },
-  glow: { position: 'absolute', left: '-20%', right: '-20%', top: '38%', height: '22%' },
-  sea: { position: 'absolute', left: 0, right: 0, top: '58%', bottom: 0 },
-  line: { position: 'absolute', left: 0, right: 0, top: '58%', height: 1 },
-  swell: { position: 'absolute', left: '-30%', right: '-30%', height: 70 },
-});

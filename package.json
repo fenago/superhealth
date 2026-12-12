@@ -40,6 +40,7 @@
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-updates": "~58.0.23",
+    "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "expo-widgets": "~58.0.33",
     "qrcode-generator": "^2.0.4",

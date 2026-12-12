@@ -6,7 +6,7 @@ import { Modal, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconBadge } from '@/components/feature-ui';
-import { Scene } from '@/components/scene';
+import { FreeScene } from '@/components/scene';
 import { FadeIn, GlassButton, GlassCard, PressableScale } from '@/components/glass';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -65,7 +65,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
         if (forceOpen) onClose?.();
       }}>
       <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-        <Scene />
+        <FreeScene />
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
