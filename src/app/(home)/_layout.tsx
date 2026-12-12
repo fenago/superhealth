@@ -12,9 +12,9 @@ export default function HomeLayout() {
   return (
     <Stack
       screenOptions={{
-        headerTintColor: c.accent,
+        headerTintColor: '#FFFFFF',
         ...(Platform.OS === 'ios'
-          ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterial' as const }
+          ? { headerTransparent: true, headerBlurEffect: 'systemUltraThinMaterialDark' as const }
           : { headerStyle: { backgroundColor: c.meshBase } }),
         headerTitleStyle: { color: c.text },
         headerShadowVisible: false,

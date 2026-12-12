@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Icon, useCalm } from '@/components/calm';
 import { GlassButton, GlassCard, PressableScale } from '@/components/glass';
 import { Markdown } from '@/components/markdown';
+import { Frost, OnScene } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -135,7 +136,7 @@ export function TodayBrief() {
 type Step = { id: string; title: string; sub: string; sf: string; emoji: string; done: boolean; go: () => void };
 
 /** "Get the most out of Super Health": the setup steps, with a progress ring of sorts. Hides when all done. */
-export function SetupChecklist() {
+export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
   const c = useTheme();
   const k = useCalm();
   const ai = useAI();
@@ -161,6 +162,19 @@ export function SetupChecklist() {
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;
   const s = steps.find((x) => !x.done)!;
+
+  if (scene)
+    return (
+      <PressableScale testID="setup-checklist" accessibilityRole="button" accessibilityLabel={`Next step: ${s.title}`} haptic="selection" onPress={s.go} style={{ alignSelf: 'flex-start' }}>
+        <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12 }}>
+          <Icon sf={s.sf} size={13} color={OnScene.text} />
+          <Text style={{ color: OnScene.text, fontSize: 13, fontWeight: '500' }}>
+            {s.title} · {done}/{steps.length}
+          </Text>
+          <Text style={{ color: OnScene.soft, fontSize: 14 }}>›</Text>
+        </Frost>
+      </PressableScale>
+    );
 
   return (
     <PressableScale

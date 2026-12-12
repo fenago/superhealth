@@ -12,13 +12,6 @@ import { t, useLang } from '@/lib/i18n';
 import { useLock } from '@/lib/lock';
 import { clearForm } from '@/lib/profile';
 import { setSimple, useSimple } from '@/lib/simple-mode';
-import { useThemePref, type ThemePref } from '@/lib/theme-pref';
-
-const THEMES: { id: ThemePref; label: string }[] = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-];
 
 function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
   const c = useTheme();
@@ -41,7 +34,6 @@ function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onP
 export default function More() {
   const c = useTheme();
   const { lang } = useLang();
-  const { pref, setPref } = useThemePref();
   const lock = useLock();
   const simple = useSimple();
   const [onboard, setOnboard] = useState<null | number>(null);
@@ -55,15 +47,6 @@ export default function More() {
         <H level={3}>{t('language', lang)}</H>
         <LanguagePicker />
         <Muted style={{ fontSize: 13 }}>Most guide sections are translated. Your list’s results are in English for now.</Muted>
-      </Card>
-      <Card>
-        <H level={3}>Appearance</H>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          {THEMES.map((x) => (
-            <Chip key={x.id} label={x.label} selected={pref === x.id} onPress={() => setPref(x.id)} />
-          ))}
-        </View>
-        <Muted style={{ fontSize: 13 }}>System follows your phone’s Light or Dark setting.</Muted>
       </Card>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

@@ -1,157 +1,148 @@
-import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Breathe, CalmBackdrop, CalmCard, Icon, useCalm } from '@/components/calm';
+import { Breathe, Icon } from '@/components/calm';
 import { FadeIn, PressableScale } from '@/components/glass';
-import { NowCard, QuickTiles } from '@/components/now-card';
+import { NowCard } from '@/components/now-card';
 import { openLink } from '@/components/rich-text';
+import { Frost, OnScene, Scene } from '@/components/scene';
 import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
-import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { BottomTabInset } from '@/constants/theme';
 import { displayName, useMemory } from '@/lib/memory';
 import { useSimple } from '@/lib/simple-mode';
 
+const TILES: { sf: string; title: string; route: string }[] = [
+  { sf: 'sparkles', title: 'Magic Snap', route: '/tools/snap' },
+  { sf: 'pills', title: 'Pill bottle', route: '/tools/pill-scan' },
+  { sf: 'waveform.path.ecg', title: 'Pulse', route: '/tools/pulse' },
+  { sf: 'moon.stars', title: 'Check-in', route: '/tools/checkin' },
+  { sf: 'cross.case', title: 'Emergency card', route: '/tools/emergency' },
+  { sf: 'square.grid.2x2', title: 'Everything', route: '/tools' },
+];
+
+/** S M T W T F S like the phone's calendar; a dot marks each day you checked in this week. */
+function useWeek() {
+  const [done, setDone] = useState<boolean[]>(Array(7).fill(false));
+  useFocusEffect(
+    useCallback(() => {
+      AsyncStorage.getItem('hsl-checkins')
+        .then((raw) => {
+          const days = new Set((JSON.parse(raw ?? '[]') as { day: string }[]).map((x) => x.day));
+          const now = new Date();
+          const start = new Date(now);
+          start.setDate(now.getDate() - now.getDay());
+          setDone(
+            Array.from({ length: 7 }, (_, i) => {
+              const d = new Date(start);
+              d.setDate(start.getDate() + i);
+              return days.has(d.toISOString().slice(0, 10));
+            }),
+          );
+        })
+        .catch(() => {});
+    }, []),
+  );
+  return done;
+}
+
 /**
- * Home, in the calm look: a greeting, one place to ask, the one thing that matters now, four tiles.
- * Everything else is one tap away. Nothing slow (AI, Health, weather) runs here on open.
+ * Home, in the TIDE look: a moving scene that follows the time of day, a greeting in white,
+ * the week, the one thing that matters now, and frosted tiles along the bottom.
  */
 export default function Home() {
-  const c = useTheme();
-  const k = useCalm();
   const mem = useMemory();
   const insets = useSafeAreaInsets();
   const simple = useSimple();
+  const week = useWeek();
+  const [today] = useState(() => new Date().getDay());
   if (simple) return <SimpleHome />;
 
   return (
-    <View style={{ flex: 1 }}>
-      <CalmBackdrop />
+    <View style={{ flex: 1, backgroundColor: '#2A2229' }}>
+      <Scene />
       <ScrollView
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{
-          paddingTop: insets.top + 28,
-          paddingBottom: insets.bottom + BottomTabInset + 40,
-          paddingHorizontal: 20,
-          gap: 18,
-          width: '100%',
-          maxWidth: MaxContentWidth,
-          alignSelf: 'center',
-        }}
-      >
-        <FadeIn index={0} style={{ gap: 6, marginBottom: 6 }}>
-          <Text
-            style={{
-              color: k.soft,
-              fontSize: 15,
-              fontWeight: '500',
-              letterSpacing: 0.2,
-            }}
-          >
-            {new Date().toLocaleDateString(undefined, {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </Text>
-          <Text
-            accessibilityRole="header"
-            style={{
-              color: k.ink,
-              fontSize: 34,
-              fontWeight: '600',
-              letterSpacing: -0.6,
-              lineHeight: 40,
-            }}
-          >
-            {greeting(displayName(mem))}
-          </Text>
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
+        <FadeIn index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4 }}>
+              {greeting(displayName(mem))}
+            </Text>
+            <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <PressableScale testID="home-search" accessibilityRole="search" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+                <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
+              </PressableScale>
+              <PressableScale accessibilityRole="button" accessibilityLabel="Everything Super Health can do" haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+                <Icon sf="square.grid.2x2" size={17} color={OnScene.text} />
+              </PressableScale>
+            </Frost>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Settings" haptic="selection" onPress={() => router.push('/more' as never)}>
+              <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
+            </PressableScale>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 16 }} accessible accessibilityLabel={`Checked in ${week.filter(Boolean).length} days this week`}>
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) =>
+              week[i] ? (
+                <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: OnScene.text }} />
+              ) : (
+                <Text key={i} style={{ width: 8, textAlign: 'center', color: i === today ? OnScene.text : OnScene.faint, fontSize: 11, fontWeight: i === today ? '700' : '500' }}>
+                  {d}
+                </Text>
+              ),
+            )}
+          </View>
+          <SetupChecklist scene />
         </FadeIn>
 
-        <FadeIn index={1}>
-          <PressableScale
-            testID="home-search"
-            accessibilityRole="search"
-            accessibilityLabel="Ask anything"
-            haptic="selection"
-            onPress={() => router.push('/tools/chat')}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              height: 60,
-              borderRadius: 30,
-              backgroundColor: k.card,
-              borderWidth: 1,
-              borderColor: k.edge,
-              paddingLeft: 22,
-              paddingRight: 6,
-            }}
-          >
-            <Text style={{ flex: 1, color: k.soft, fontSize: 17 }}>Ask anything</Text>
-            <PressableScale
-              testID="home-talk"
-              accessibilityRole="button"
-              accessibilityLabel="Talk to your AI helper"
-              haptic="selection"
-              onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 24,
-                backgroundColor: c.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Breathe size={48} color={c.primary} />
-              <Icon sf="mic.fill" size={22} color={c.onPrimary} />
-            </PressableScale>
+        <View style={{ flex: 1, minHeight: 120 }} />
+
+        <FadeIn index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
+          <NowCard scene />
+          <PressableScale accessibilityRole="button" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')}>
+            <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 20, paddingRight: 5 }}>
+              <Text style={{ flex: 1, color: OnScene.soft, fontSize: 16 }}>Ask anything</Text>
+              <PressableScale
+                testID="home-talk"
+                accessibilityRole="button"
+                accessibilityLabel="Talk to your AI helper"
+                haptic="selection"
+                onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
+                style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                <Breathe size={46} color="#FFFFFF" />
+                <Icon sf="mic.fill" size={20} color="#1B2033" />
+              </PressableScale>
+            </Frost>
           </PressableScale>
         </FadeIn>
 
-        <FadeIn index={2}>
-          <NowCard />
+        <FadeIn index={2} style={{ gap: 10, marginTop: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 }}>
+            <Icon sf="sparkles" size={12} color={OnScene.soft} />
+            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500' }}>Now for you</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
+            {TILES.map((t) => (
+              <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
+                <Frost radius={18} style={{ width: 104, height: 92, padding: 14, justifyContent: 'space-between' }}>
+                  <Icon sf={t.sf} size={20} color={OnScene.text} />
+                  <Text style={{ color: OnScene.text, fontSize: 14, fontWeight: '500' }} numberOfLines={1}>
+                    {t.title}
+                  </Text>
+                </Frost>
+              </PressableScale>
+            ))}
+          </ScrollView>
+          <PressableScale testID="emergency" accessibilityRole="button" onPress={() => openLink('tel:911')} style={{ alignItems: 'center', paddingTop: 8 }}>
+            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500' }}>Emergency? Call 911</Text>
+          </PressableScale>
         </FadeIn>
-        <FadeIn index={3}>
-          <QuickTiles />
-        </FadeIn>
-        <FadeIn index={4}>
-          <SetupChecklist />
-        </FadeIn>
-
-        <FadeIn index={5}>
-          <CalmCard gap={0} padding={0}>
-            <LinkRow title="Updates for you" onPress={() => router.push('/tools/updates' as never)} />
-            <View style={{ height: 1, backgroundColor: k.edge, marginLeft: 20 }} />
-            <LinkRow title="Everything Super Health can do" onPress={() => router.push('/tools')} />
-          </CalmCard>
-        </FadeIn>
-
-        <PressableScale testID="emergency" accessibilityRole="button" onPress={() => openLink('tel:911')} style={{ alignItems: 'center', paddingVertical: 6 }}>
-          <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>Emergency? Call 911</Text>
-        </PressableScale>
       </ScrollView>
     </View>
-  );
-}
-
-function LinkRow({ title, onPress }: { title: string; onPress: () => void }) {
-  const k = useCalm();
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      haptic="selection"
-      onPress={onPress}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 18,
-        paddingHorizontal: 20,
-      }}
-    >
-      <Text style={{ flex: 1, color: k.ink, fontSize: 16, fontWeight: '500' }}>{title}</Text>
-      <Text style={{ color: k.soft, fontSize: 20 }}>›</Text>
-    </PressableScale>
   );
 }

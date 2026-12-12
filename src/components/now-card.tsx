@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { CalmCard, CalmTile, Icon, useCalm } from '@/components/calm';
 import { PressableScale } from '@/components/glass';
+import { Frost, OnScene } from '@/components/scene';
 import { useTheme } from '@/hooks/use-theme';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
@@ -40,7 +41,7 @@ export const Panel = CalmCard;
  * The one thing that matters right now. By time of day: a visit coming up, morning pills, the evening
  * check-in. Otherwise the most important heads-up (a refill, a heat warning…). Nothing to do: nothing shown.
  */
-export function NowCard() {
+export function NowCard({ scene }: { scene?: boolean } = {}) {
   const c = useTheme();
   const k = useCalm();
   const [now, setNow] = useState<Now | null>(null);
@@ -120,6 +121,28 @@ export function NowCard() {
 
   if (!now) return null;
   const important = now.kicker === 'Important';
+  if (scene)
+    return (
+      <Frost radius={24} style={{ padding: 18, gap: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+          <Icon sf={now.sf} size={22} color={important ? '#FFB4AE' : OnScene.text} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: important ? '#FFB4AE' : OnScene.soft, fontSize: 13, fontWeight: '500' }}>{now.kicker}</Text>
+            <Text style={{ color: OnScene.text, fontSize: 17, fontWeight: '600', lineHeight: 22 }} numberOfLines={2}>
+              {now.title}
+            </Text>
+          </View>
+          {now.more ? (
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/tools/updates' as never)}>
+              <Text style={{ color: OnScene.soft, fontSize: 14 }}>+{now.more}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <PressableScale accessibilityRole="button" haptic="selection" onPress={now.onPress} style={{ backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 13, alignItems: 'center' }}>
+          <Text style={{ color: '#1B2033', fontSize: 15, fontWeight: '600' }}>{now.action}</Text>
+        </PressableScale>
+      </Frost>
+    );
   return (
     <CalmCard>
       <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>

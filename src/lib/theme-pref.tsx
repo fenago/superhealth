@@ -37,7 +37,12 @@ export function ThemePrefProvider({ children }: PropsWithChildren) {
     AsyncStorage.setItem(KEY, p).catch(() => {});
   };
 
-  const scheme: 'light' | 'dark' = pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
+  // The app always uses the TIDE scenery (white text on a calm, moving scene), so native parts stay dark too.
+  void system;
+  const scheme = 'dark' as const;
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme('dark');
+  }, [pref]);
   return <ThemeCtx.Provider value={{ pref, setPref, scheme }}>{children}</ThemeCtx.Provider>;
 }
 

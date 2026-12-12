@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassBackdrop, GlassButton, GlassCard, PressableScale, Stagger, useGlassMode } from '@/components/glass';
+import { Scene } from '@/components/scene';
+import { GlassButton, GlassCard, PressableScale, Stagger, useGlassMode } from '@/components/glass';
 
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -30,7 +31,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-    {backdrop ? <GlassBackdrop /> : null}
+    {backdrop ? <Scene dim /> : null}
     <ScrollView
       ref={scrollRef}
       style={{ flex: 1, backgroundColor: 'transparent' }}
