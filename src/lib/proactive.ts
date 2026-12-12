@@ -19,6 +19,12 @@ const DAY = 86_400_000;
 const SNOOZE_KEY = 'hsl-nudge-snooze';
 const NOTIF_KEY = 'hsl-nudge-notif';
 const MORNING_KEY = 'hsl-nudge-morning';
+// Apple Health is read at most every 30 minutes, so opening Home stays instant.
+let trendsCache: { at: number; v: Awaited<ReturnType<typeof healthTrends>> | null } | null = null;
+async function trendsCached() {
+  if (!trendsCache || Date.now() - trendsCache.at > 30 * 60_000) trendsCache = { at: Date.now(), v: await healthTrends().catch(() => null) };
+  return trendsCache.v;
+}
 const chat = (q: string) => `/tools/chat?q=${encodeURIComponent(q)}`;
 
 async function json<T>(key: string, empty: T): Promise<T> {
@@ -142,7 +148,7 @@ export async function findNudges(): Promise<Nudge[]> {
 
   // Steps: a gentle evening nudge.
   if (healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1' && new Date().getHours() >= 16) {
-    const t = await healthTrends().catch(() => null);
+    const t = await trendsCached();
     const days = t?.stepsByDay ?? [];
     const today = days.at(-1)?.steps ?? 0;
     const avg = days.slice(0, -1).reduce((a, d) => a + d.steps, 0) / Math.max(1, days.length - 1);

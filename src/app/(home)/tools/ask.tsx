@@ -35,7 +35,7 @@ export default function Ask() {
 
   const send = async (text: string) => {
     const t = text.trim();
-    if (!t || ai.busy) return;
+    if (!t) return;
     setQ('');
     setErr('');
     const history = msgs

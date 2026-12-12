@@ -69,7 +69,7 @@ export default function GraphScreen() {
                 : 'Needs the full app on an iPhone.'}
             </Muted>
             {g.embedStatus === 'downloading' ? <Muted style={{ fontSize: 13 }}>Downloading… {Math.round(g.progress * 100)}%</Muted> : null}
-            {g.embedStatus === 'ready' ? <Muted style={{ fontSize: 13 }}>Ready ✓</Muted> : null}
+            {g.vectors && (g.embedStatus === 'ready' || g.embedStatus === 'off') ? <Muted style={{ fontSize: 13 }}>On ✓ (loads only while searching)</Muted> : null}
             {g.embedStatus === 'error' ? <Muted style={{ fontSize: 13, color: c.danger }}>Couldn’t load. Try again on Wi-Fi.</Muted> : null}
           </View>
           <Switch testID="graph-vectors" value={g.vectors} onValueChange={setVectors} disabled={!embedSupported() || !g.on} />

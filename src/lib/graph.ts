@@ -41,7 +41,7 @@ export const TYPE_EMOJI: Record<NodeType, string> = {
 const ON_KEY = 'hsl-graph-on';
 const VEC_KEY = 'hsl-graph-vectors';
 const gkey = (id: string) => `hsl-graph-${id}`;
-const DIM = 256;
+const DIM = 128;
 const EMBED_URL = 'https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/main/embeddinggemma-2-text-270m.litertlm';
 
 type State = { on: boolean; vectors: boolean; embedStatus: 'off' | 'downloading' | 'ready' | 'error'; progress: number; person: string; graph: Graph; busy: boolean };
@@ -55,7 +55,6 @@ const set = (p: Partial<State>) => {
 AsyncStorage.multiGet([ON_KEY, VEC_KEY])
   .then(([[, on], [, vec]]) => {
     set({ on: on !== '0', vectors: vec === '1' });
-    if (vec === '1') startEmbedder();
   })
   .catch(() => {});
 
@@ -101,42 +100,63 @@ let embedder: any = null;
 export async function setVectors(on: boolean) {
   set({ vectors: on });
   await AsyncStorage.setItem(VEC_KEY, on ? '1' : '0');
-  if (on) await startEmbedder();
-  else {
-    try {
-      embedder?.close?.();
-    } catch {}
-    embedder = null;
-    set({ embedStatus: 'off' });
-  }
+  if (!on) return unloadEmbedder();
+  if (!(await ensureEmbedder())) return;
+  // Give older notes vectors, a few at a time.
+  const g = await load();
+  const missing = g.chunks.filter((c) => !c.vec);
+  for (const c of missing) c.vec = await vec(docText(c));
+  if (missing.length) await save(g);
 }
 
-async function startEmbedder() {
-  const L = aiLib();
-  if (!L?.createEmbedder || embedder) return;
+let unloadTimer: ReturnType<typeof setTimeout> | null = null;
+function unloadEmbedder() {
   try {
-    set({ embedStatus: 'downloading', progress: 0 });
-    const e = L.createEmbedder();
-    await e.loadModel(EMBED_URL, { backend: 'cpu' }, (p: number) => set({ progress: p }));
-    embedder = e;
-    set({ embedStatus: 'ready' });
-    // Give older passages vectors in the background.
-    const g = await load();
-    const missing = g.chunks.filter((c) => !c.vec);
-    for (const c of missing) c.vec = await vec(docText(c));
-    if (missing.length) await save(g);
-  } catch {
-    set({ embedStatus: 'error' });
-  }
+    embedder?.close?.();
+  } catch {}
+  embedder = null;
+  if (state.embedStatus === 'ready') set({ embedStatus: 'off' });
+}
+
+/**
+ * The search model is loaded only while it's being used and freed a minute later,
+ * so it never takes memory from the main AI or slows the phone down.
+ */
+let loading: Promise<boolean> | null = null;
+async function ensureEmbedder(): Promise<boolean> {
+  const L = aiLib();
+  if (!L?.createEmbedder || !state.vectors) return false;
+  if (unloadTimer) clearTimeout(unloadTimer);
+  unloadTimer = setTimeout(unloadEmbedder, 60_000);
+  if (embedder) return true;
+  if (!loading)
+    loading = (async () => {
+      try {
+        const first = (await AsyncStorage.getItem('hsl-graph-embed-ready')) !== '1';
+        if (first) set({ embedStatus: 'downloading', progress: 0 });
+        const e = L.createEmbedder();
+        await e.loadModel(EMBED_URL, { backend: 'cpu' }, (p: number) => first && set({ progress: p }));
+        embedder = e;
+        await AsyncStorage.setItem('hsl-graph-embed-ready', '1');
+        set({ embedStatus: 'ready' });
+        return true;
+      } catch {
+        set({ embedStatus: 'error' });
+        return false;
+      } finally {
+        loading = null;
+      }
+    })();
+  return loading;
 }
 export const embedSupported = () => !!aiLib()?.createEmbedder;
 
 const docText = (c: Chunk) => `title: ${c.title || 'none'} | text: ${c.text.slice(0, 1500)}`;
 async function vec(text: string): Promise<number[] | undefined> {
-  if (!embedder) return undefined;
+  if (!(await ensureEmbedder())) return undefined;
   try {
     const v: Float32Array = await embedder.embed(text, { normalize: true, outputSize: DIM });
-    return Array.from(v, (x) => Math.round(x * 1e4) / 1e4);
+    return Array.from(v, (x) => Math.round(x * 1e3) / 1e3);
   } catch {
     return undefined;
   }
@@ -176,7 +196,6 @@ Reply with ONLY JSON: {"entities":[{"type":"condition|medicine|lab|doctor|visit|
 Use at most 15 entities. Only what the note actually says. Never include ID numbers.`;
 
 let queue: Promise<void> = Promise.resolve();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Add a note to the graph. Gemma pulls out the things and links in it, in the background,
@@ -186,12 +205,11 @@ export function ingest(text: string, source: string, title = '', id = activeId()
   if (!state.on || !text?.trim()) return Promise.resolve();
   queue = queue.then(async () => {
     try {
-      for (let i = 0; i < 60 && aiState().busy; i++) await sleep(1000);
       const g = await load(id);
       const chunk: Chunk = { id: String(Date.now()), t: Date.now(), source, title: title || source, text: text.trim().slice(0, 4000), nodes: [] };
       if (aiReady(aiState())) {
         set({ busy: true });
-        const raw = await runAI([{ type: 'text', text: `${EXTRACT}\n\nNote (${source}):\n${chunk.text}` }], undefined, undefined, undefined, { tools: false }).catch(() => '');
+        const raw = await runAI([{ type: 'text', text: `${EXTRACT}\n\nNote (${source}):\n${chunk.text}` }], undefined, undefined, undefined, { tools: false, background: true }).catch(() => '');
         const x = parseJSON<Extract>(raw);
         const byName = new Map<string, GNode>();
         for (const e of x?.entities ?? []) {

@@ -168,10 +168,41 @@ export type RunOpts = {
   tools?: boolean;
   /** Called each time the AI checks a sensor, so the screen can show it. */
   onTool?: (t: SensorTool) => void;
+  /** Background work (deep memory, daily brief): waits until nobody is waiting on the AI, so it never slows what you're doing. */
+  background?: boolean;
 };
 
-/** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. */
+// One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
+let chain: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+let lastUse = 0;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** True while someone is using or waiting for the AI, or used it in the last few seconds. */
+export const aiBusyNow = () => waiting > 0 || state.busy || Date.now() - lastUse < 4000;
+
+/** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. Calls queue instead of colliding. */
 export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+  if (opts.background) {
+    // Wait for a quiet moment (up to 5 minutes), then take a turn only if still quiet.
+    for (let i = 0; i < 300 && aiBusyNow(); i++) await pause(1000);
+    if (aiBusyNow()) throw new Error('busy');
+  } else waiting++;
+  let started = false;
+  const job = () => {
+    if (!opts.background && !started) {
+      started = true;
+      waiting--;
+    }
+    return runAINow(parts, onToken, history, system, opts).finally(() => {
+      lastUse = Date.now();
+    });
+  };
+  const run = chain.then(job, job);
+  chain = run.catch(() => {});
+  return run;
+}
+
+async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   if (usingCloud(state)) {
     set({ busy: true });
     try {
