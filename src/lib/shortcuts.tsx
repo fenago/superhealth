@@ -38,17 +38,6 @@ export function ShortcutHandler() {
     }
   });
 
-  // Tapping a notification that carries a screen (visit prep, refills…) opens that screen.
-  const last = Notifications.useLastNotificationResponse();
-  useEffect(() => {
-    const url = last?.notification.request.content.data?.url;
-    const id = last?.notification.request.identifier;
-    if (typeof url === 'string' && url.startsWith('/') && id && !handled.current.has('n-' + id)) {
-      handled.current.add('n-' + id);
-      setTimeout(() => router.push(url as never), 250);
-    }
-  }, [last]);
-
   // Keep widgets and visit reminders fresh whenever the app comes to the front.
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -63,5 +52,20 @@ export function ShortcutHandler() {
       sub.remove();
     };
   }, []);
+  return Platform.OS === 'web' ? null : <NotificationRouter />;
+}
+
+/** Tapping a notification that carries a screen (visit prep, refills…) opens that screen. Phones only. */
+function NotificationRouter() {
+  const seen = useRef(new Set<string>());
+  const last = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const url = last?.notification.request.content.data?.url;
+    const id = last?.notification.request.identifier;
+    if (typeof url === 'string' && url.startsWith('/') && id && !seen.current.has(id)) {
+      seen.current.add(id);
+      setTimeout(() => router.push(url as never), 250);
+    }
+  }, [last]);
   return null;
 }

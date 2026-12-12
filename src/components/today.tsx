@@ -159,30 +159,25 @@ export function SetupChecklist() {
   ];
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;
-  const next = steps.filter((s) => !s.done).slice(0, 3);
+  const s = steps.find((x) => !x.done)!;
 
   return (
-    <GlassCard gap={10} testID="setup-checklist">
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={[Type.headline, { color: c.text }]}>Get the most out of Super Health</Text>
-        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>
-          {done} of {steps.length}
+    <PressableScale
+      testID="setup-checklist"
+      accessibilityRole="button"
+      accessibilityLabel={`Next step: ${s.title}, ${s.sub}`}
+      haptic="selection"
+      onPress={s.go}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderRadius: 22, padding: 16, borderWidth: 0.5, borderColor: c.glassStroke }}>
+      <IconBadge sf={s.sf} emoji={s.emoji} size={36} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600' }}>
+          Set up · {done} of {steps.length} done
         </Text>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{s.title}</Text>
       </View>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundSelected, overflow: 'hidden' }}>
-        <View style={{ width: `${Math.max(4, (done / steps.length) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
-      </View>
-      {next.map((s) => (
-        <PressableScale key={s.id} testID={`setup-${s.id}`} accessibilityRole="button" accessibilityLabel={`${s.title}, ${s.sub}`} haptic="selection" onPress={s.go} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
-          <IconBadge sf={s.sf} emoji={s.emoji} size={36} />
-          <View style={{ flex: 1 }}>
-            <Text style={[Type.callout, { color: c.text, fontWeight: '700' }]}>{s.title}</Text>
-            <Text style={[Type.footnote, { color: c.textSecondary }]}>{s.sub}</Text>
-          </View>
-          <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
-        </PressableScale>
-      ))}
-    </GlassCard>
+      <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+    </PressableScale>
   );
 }
 

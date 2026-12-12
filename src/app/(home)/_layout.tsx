@@ -69,6 +69,7 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/checkin" options={{ title: 'Evening check-in' }} />
       <Stack.Screen name="tools/visit-prep" options={{ title: 'Visit prep' }} />
       <Stack.Screen name="tools/fall" options={{ title: 'Fall check-in' }} />
+      <Stack.Screen name="tools/updates" options={{ title: 'Updates' }} />
     </Stack>
   );
 }
