@@ -12,6 +12,7 @@ import { tick } from '@/lib/haptics';
 import { addFacts } from '@/lib/memory';
 import { track } from '@/lib/progress';
 import { addWin } from '@/lib/wins';
+import { endWalk, startWalk, updateWalk } from '@/widgets/widgets';
 
 const SECONDS = 6 * 60;
 const KEY_PHRASES: Record<number, string> = {
@@ -42,6 +43,7 @@ export default function WalkTest() {
       sub.current?.remove();
       if (timer.current) clearInterval(timer.current);
       Speech.stop();
+      endWalk();
     };
   }, []);
 
@@ -53,6 +55,7 @@ export default function WalkTest() {
   const finish = async (n: number) => {
     sub.current?.remove();
     if (timer.current) clearInterval(timer.current);
+    endWalk({ endsAt: Date.now(), steps: n, meters: Math.round(n * strideFt * 0.3048), label: 'Walk test done' });
     setState('done');
     track('walktest');
     const ft = Math.round(n * strideFt);
@@ -73,9 +76,12 @@ export default function WalkTest() {
       setSteps(r.steps);
     });
     const t0 = Date.now();
+    const live = (k: number) => ({ endsAt: t0 + SECONDS * 1000, steps: k, meters: Math.round(k * strideFt * 0.3048), label: '6-minute walk test' });
+    startWalk(live(0));
     timer.current = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
       setLeft(Math.max(0, SECONDS - el));
+      if (el % 5 === 0) updateWalk(live(n));
       if (KEY_PHRASES[el] && el > 0) {
         Speech.speak(KEY_PHRASES[el], { rate: 0.95 });
         tick();

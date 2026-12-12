@@ -105,11 +105,64 @@
             "increasedMemoryLimit": true
           }
         }
-      ]
+      ],
+      "expo-app-intents",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "TodayWidget",
+              "displayName": "Super Health Today",
+              "description": "Your steps, next reminder and refill, and a button to check off your pills.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              },
+              "android": {
+                "targetCellWidth": 4,
+                "targetCellHeight": 2
+              }
+            },
+            {
+              "name": "EmergencyWidget",
+              "displayName": "Emergency card",
+              "description": "Allergies, medicines and who to call, for first responders.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "accessoryRectangular"
+                ]
+              },
+              "android": {
+                "targetCellWidth": 3,
+                "targetCellHeight": 2
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Super Health looks for doctor appointments on your calendar so it can help you prepare the night before. Your calendar stays on your phone.",
+          "remindersPermission": false
+        }
+      ],
+      "./plugins/with-android-shortcuts"
     ],
     "experiments": {
       "typedRoutes": true,
-      "reactCompiler": true
+      "reactCompiler": true,
+      "inlineModules": {
+        "watchedDirectories": [
+          "app-intents",
+          "nativemods"
+        ]
+      }
     },
     "extra": {
       "eas": {

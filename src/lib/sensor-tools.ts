@@ -243,7 +243,61 @@ export const SENSOR_TOOLS: SensorTool[] = [
       };
     },
   },
+  {
+    name: 'check_drug_recalls',
+    label: '🏛️ FDA recalls',
+    description: 'Check the FDA’s official list of drug recalls for one medicine. Use when the person asks if a medicine is recalled or safe, or after they add a new medicine.',
+    parameters: { type: 'object', properties: { medicine: { type: 'string', description: 'Medicine name, brand or generic, e.g. "metformin"' } }, required: ['medicine'] },
+    run: async (a) => {
+      const { drugRecalls } = require('@/lib/health-apis');
+      const r = await drugRecalls(String(a.medicine ?? ''));
+      return r.length ? { recalls: r, note: 'Recalls usually affect specific lots or makers. Compare the maker and lot number on the bottle, and ask the pharmacist before stopping a medicine.' } : { recalls: [], result: 'No FDA recalls found for that name.' };
+    },
+  },
+  {
+    name: 'lookup_medicine',
+    label: '💊 Medicine facts',
+    description: 'Look up a medicine’s official name, ingredients and brand names (RxNorm, National Library of Medicine). Use when a medicine name is unclear, misspelled or a brand.',
+    parameters: { type: 'object', properties: { medicine: { type: 'string', description: 'What the person called it' } }, required: ['medicine'] },
+    run: async (a) => {
+      const { rxNormalize } = require('@/lib/health-apis');
+      return (await rxNormalize(String(a.medicine ?? ''))) ?? { result: 'No match found. Ask the person to spell it or read it from the label.' };
+    },
+  },
+  {
+    name: 'health_topic',
+    label: '📚 MedlinePlus',
+    description: 'Trusted plain-language information about a condition, test, symptom or treatment from MedlinePlus (US National Library of Medicine), in English or Spanish. Use to ground explanations in an official source and share the link.',
+    parameters: { type: 'object', properties: { topic: { type: 'string', description: 'e.g. "high blood pressure", "A1c test"' }, spanish: { type: 'boolean', description: 'true for Spanish' } }, required: ['topic'] },
+    run: async (a) => {
+      const { medlinePlus } = require('@/lib/health-apis');
+      const r = await medlinePlus(String(a.topic ?? ''), a.spanish === true || a.spanish === 'true');
+      return r.length ? { source: 'MedlinePlus', pages: r } : { result: 'No MedlinePlus page found.' };
+    },
+  },
+  {
+    name: 'find_doctor',
+    label: '🩺 NPI Registry',
+    description: 'Find licensed doctors and other clinicians near the person by specialty (e.g. "cardiology", "family medicine", "dermatology"), or check that a named doctor is licensed, from the national NPI Registry.',
+    parameters: {
+      type: 'object',
+      properties: { specialty: { type: 'string' }, last_name: { type: 'string' }, first_name: { type: 'string' }, zip: { type: 'string' } },
+    },
+    run: async (a) => {
+      const { findClinicians } = require('@/lib/health-apis');
+      let where: { city?: string; state?: string; zip?: string } = { zip: a.zip ? String(a.zip) : undefined };
+      if (!where.zip) {
+        const f = await locate().catch(() => null);
+        if (f) where = { city: f.city, state: f.region && f.region.length === 2 ? f.region : stateCode(f.region) };
+      }
+      const r = await findClinicians({ specialty: a.specialty as string, last: a.last_name as string, first: a.first_name as string, ...where });
+      return r.length ? { clinicians: r, note: 'Listed in the NPI Registry means licensed and billing; call to ask if they take new patients and the person’s insurance or a sliding fee.' } : { result: 'No matches nearby. Try a broader specialty or a ZIP code.' };
+    },
+  },
 ];
+
+const STATES: Record<string, string> = { alabama: 'AL', alaska: 'AK', arizona: 'AZ', arkansas: 'AR', california: 'CA', colorado: 'CO', connecticut: 'CT', delaware: 'DE', florida: 'FL', georgia: 'GA', hawaii: 'HI', idaho: 'ID', illinois: 'IL', indiana: 'IN', iowa: 'IA', kansas: 'KS', kentucky: 'KY', louisiana: 'LA', maine: 'ME', maryland: 'MD', massachusetts: 'MA', michigan: 'MI', minnesota: 'MN', mississippi: 'MS', missouri: 'MO', montana: 'MT', nebraska: 'NE', nevada: 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ', 'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', ohio: 'OH', oklahoma: 'OK', oregon: 'OR', pennsylvania: 'PA', 'rhode island': 'RI', 'south carolina': 'SC', 'south dakota': 'SD', tennessee: 'TN', texas: 'TX', utah: 'UT', vermont: 'VT', virginia: 'VA', washington: 'WA', 'west virginia': 'WV', wisconsin: 'WI', wyoming: 'WY', 'district of columbia': 'DC', 'puerto rico': 'PR' };
+const stateCode = (s?: string) => (s ? STATES[s.toLowerCase()] : undefined);
 
 export const toolByName = (n: string) => SENSOR_TOOLS.find((t) => t.name === n);
 
