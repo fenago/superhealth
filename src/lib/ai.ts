@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
+import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
 import { loadForm, toProfile } from '@/lib/profile';
@@ -124,7 +125,7 @@ export async function startAI() {
     llm = llm ?? L.createLLM();
     await llm.loadModel(
       MODEL.url,
-      { backend: 'gpu', systemPrompt: SYSTEM, maxContextTokens: 4096, maxOutputTokens: 768, temperature: 0.4 },
+      { backend: 'gpu', systemPrompt: SYSTEM, maxContextTokens: 8192, maxOutputTokens: 1024, temperature: 0.4, tools: LITERT_TOOLS },
       {
         sha256: MODEL.sha256,
         onProgress: (p: number) => {
@@ -158,8 +159,15 @@ export async function removeAI() {
 
 export type Part = { type: 'text'; text: string } | { type: 'image'; path: string; base64?: string };
 
+export type RunOpts = {
+  /** Let the AI check sensors and data (location, weather, steps, Apple Health…) before answering. */
+  tools?: boolean;
+  /** Called each time the AI checks a sensor, so the screen can show it. */
+  onTool?: (t: SensorTool) => void;
+};
+
 /** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. */
-export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM): Promise<string> {
+export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   if (usingCloud(state)) {
     set({ busy: true });
     try {
@@ -168,6 +176,7 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
         state.engine,
         [...prior, ...parts.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
         system,
+        opts.tools ? { run: (n, a) => runTool(n, a), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
       );
       onToken?.(out);
       return out;
@@ -175,24 +184,38 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
       set({ busy: false });
     }
   }
-  return ask(parts, onToken, system);
+  return ask(parts, onToken, system, opts);
 }
 
-/** Ask Gemma on the phone one fresh question, streaming tokens to onToken. */
-export async function ask(parts: Part[], onToken?: (soFar: string) => void, system: string = SYSTEM): Promise<string> {
+/** Ask Gemma on the phone, streaming tokens to onToken. Gemma 4 may call sensor tools; each is run and answered. */
+export async function ask(parts: Part[], onToken?: (soFar: string) => void, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   if (!llm || state.status !== 'ready') throw new Error('The AI model is not ready yet.');
+  const L = lib();
   set({ busy: true });
   try {
     llm.resetConversation(undefined, system);
-    let out = '';
-    await llm.execute(
+    const stream = (base: string) => (tok: string) => {
+      base += tok;
+      onToken?.(cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(base) : base));
+    };
+    let reply: string = await llm.execute(
       parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),
-      (tok: string) => {
-        out += tok;
-        onToken?.(cleanAnswer(out));
-      },
+      stream(''),
     );
-    return cleanAnswer(out);
+    for (let step = 0; step < 4 && L?.parseToolCalls; step++) {
+      const calls: { name: string; arguments: Record<string, unknown> }[] = L.parseToolCalls(reply);
+      if (!calls.length) break;
+      const results = await Promise.all(
+        calls.map(async (c) => {
+          const t = toolByName(c.name);
+          if (t) opts.onTool?.(t);
+          const r = opts.tools === false ? { error: 'Not available here.' } : await runTool(c.name, c.arguments);
+          return L.toolResultPart(c.name, r);
+        }),
+      );
+      reply = await llm.execute(results, stream(''));
+    }
+    return cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(reply) : reply);
   } finally {
     set({ busy: false });
   }

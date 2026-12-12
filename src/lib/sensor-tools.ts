@@ -1,0 +1,272 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+import Engine from '@/lib/engine';
+import { NON_EXPANSION, fplPercent } from '@/lib/fpl';
+import { healthAvailable, healthTrends, readHealth } from '@/lib/health';
+import { loadHousehold } from '@/lib/household';
+import { HEALTH_LINKED_KEY, loadFacts } from '@/lib/memory';
+import { inExpoGo } from '@/lib/native';
+import { activeId } from '@/lib/people';
+import { loadForm } from '@/lib/profile';
+import { loadReadings } from '@/lib/readings';
+import { describe, loadReminders } from '@/lib/reminders';
+import { conditions, nwsAlerts } from '@/lib/weather';
+
+/**
+ * Small functions the AI can call on its own to "check the room" before it answers:
+ * where you are, the weather, your steps and motion, Apple Health, your readings, medicines,
+ * reminders and coverage. Gemma 4 on the phone calls them natively; Gemini (with a key)
+ * calls them through Google's function calling. Each one only reads.
+ */
+export type SensorTool = {
+  name: string;
+  description: string;
+  parameters: { type: 'object'; properties: Record<string, { type: string; description?: string; enum?: string[] }>; required?: string[] };
+  /** Shown under the answer, e.g. "📍 Location". */
+  label: string;
+  run: (args: Record<string, unknown>) => Promise<unknown>;
+};
+
+const noArgs = { type: 'object' as const, properties: {} };
+
+let lastFix: { at: number; lat: number; lon: number; city?: string; region?: string } | null = null;
+async function locate() {
+  if (lastFix && Date.now() - lastFix.at < 10 * 60_000) return lastFix;
+  const Location = require('expo-location');
+  const p = await Location.requestForegroundPermissionsAsync();
+  if (!p.granted) throw new Error('Location permission is off.');
+  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  const [a] = await Location.reverseGeocodeAsync(pos.coords).catch(() => []);
+  lastFix = { at: Date.now(), lat: Math.round(pos.coords.latitude * 100) / 100, lon: Math.round(pos.coords.longitude * 100) / 100, city: a?.city ?? a?.subregion, region: a?.region };
+  return lastFix;
+}
+
+function pedometer(): any | null {
+  if (Platform.OS !== 'ios' || inExpoGo) return null;
+  try {
+    return require('expo-sensors').Pedometer;
+  } catch {
+    return null;
+  }
+}
+
+const linked = async () => healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1';
+
+export const SENSOR_TOOLS: SensorTool[] = [
+  {
+    name: 'get_date_time',
+    label: '🕒 Date and time',
+    description: 'Current local date, time and day of the week.',
+    parameters: noArgs,
+    run: async () => {
+      const d = new Date();
+      return { date: d.toDateString(), time: d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), hour: d.getHours() };
+    },
+  },
+  {
+    name: 'get_location',
+    label: '📍 Location',
+    description: "The person's approximate location (city, state and rough coordinates). Use for anything about places, local prices, clinics or weather.",
+    parameters: noArgs,
+    run: async () => {
+      const f = await locate();
+      return { city: f.city, state: f.region, lat: f.lat, lon: f.lon };
+    },
+  },
+  {
+    name: 'get_weather',
+    label: '☀️ Weather and air',
+    description: 'Current temperature, feels-like and today’s max heat index, humidity, air quality (AQI) and any official weather alerts where the person is. Use before advice about going outside, exercise, heat, asthma or storms.',
+    parameters: noArgs,
+    run: async () => {
+      const f = await locate();
+      const [c, alerts] = await Promise.all([conditions(f.lat, f.lon), nwsAlerts(f.lat, f.lon).catch(() => [])]);
+      return { place: f.city, ...c, alerts: alerts.slice(0, 3).map((a) => ({ event: a.event, headline: a.headline })) };
+    },
+  },
+  {
+    name: 'find_care_nearby',
+    label: '🏥 Care nearby',
+    description: 'Map searches for low-cost care near the person: community health centers (sliding-scale fees), free clinics, urgent care, pharmacies, or another kind of place.',
+    parameters: { type: 'object', properties: { kind: { type: 'string', description: 'What to look for, e.g. "free clinic", "community health center", "urgent care", "pharmacy", "dentist sliding scale"' } }, required: ['kind'] },
+    run: async (a) => {
+      const f = await locate().catch(() => null);
+      const q = String(a.kind ?? 'community health center');
+      const near = f ? `&sll=${f.lat},${f.lon}` : '';
+      return {
+        near: f?.city ?? 'your area',
+        mapLink: `https://maps.apple.com/?q=${encodeURIComponent(q)}${near}`,
+        federalFinder: 'https://findahealthcenter.hrsa.gov',
+        tip: 'Community health centers charge by income, even with no insurance.',
+      };
+    },
+  },
+  {
+    name: 'get_steps',
+    label: '👟 Steps',
+    description: 'Steps today and for each of the last 7 days, from the phone’s motion chip and Apple Health.',
+    parameters: noArgs,
+    run: async () => {
+      if (await linked()) {
+        const t = await healthTrends();
+        if (t.stepsByDay.some((d) => d.steps > 0)) return { source: 'Apple Health', days: t.stepsByDay, today: t.stepsByDay.at(-1)?.steps };
+      }
+      const P = pedometer();
+      if (!P || !(await P.isAvailableAsync())) return { error: 'Step counting is not available on this phone.' };
+      const days: { day: string; steps: number }[] = [];
+      const midnight = new Date();
+      midnight.setHours(0, 0, 0, 0);
+      for (let i = 6; i >= 0; i--) {
+        const start = new Date(midnight.getTime() - i * 86_400_000);
+        const end = i === 0 ? new Date() : new Date(start.getTime() + 86_400_000);
+        const r = await P.getStepCountAsync(start, end).catch(() => ({ steps: 0 }));
+        days.push({ day: start.toLocaleDateString('en-US', { weekday: 'short' }), steps: r.steps });
+      }
+      return { source: 'iPhone motion chip', days, today: days.at(-1)?.steps };
+    },
+  },
+  {
+    name: 'get_motion',
+    label: '📱 Motion',
+    description: 'A 2-second reading of the phone’s motion sensor: whether the person seems still, walking or moving a lot right now.',
+    parameters: noArgs,
+    run: async () => {
+      if (Platform.OS === 'web') return { error: 'No motion sensor here.' };
+      const { Accelerometer } = require('expo-sensors');
+      if (!(await Accelerometer.isAvailableAsync())) return { error: 'No motion sensor.' };
+      const mags: number[] = [];
+      Accelerometer.setUpdateInterval(50);
+      const sub = Accelerometer.addListener((d: { x: number; y: number; z: number }) => mags.push(Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)));
+      await new Promise((r) => setTimeout(r, 2000));
+      sub.remove();
+      const mean = mags.reduce((a, b) => a + b, 0) / (mags.length || 1);
+      const sd = Math.sqrt(mags.reduce((a, b) => a + (b - mean) ** 2, 0) / (mags.length || 1));
+      return { state: sd < 0.03 ? 'still (phone resting)' : sd < 0.25 ? 'light movement' : 'walking or moving a lot', variability: Math.round(sd * 100) / 100 };
+    },
+  },
+  {
+    name: 'get_health_data',
+    label: '❤️ Apple Health',
+    description: 'Latest readings from Apple Health and Apple Watch: steps today, heart rate, resting heart rate, sleep last night, blood pressure, weight, blood sugar.',
+    parameters: noArgs,
+    run: async () => {
+      if (!(await linked())) return { error: 'Apple Health is not connected. They can connect it in Super Health.' };
+      const h = await readHealth();
+      return {
+        stepsToday: h.stepsToday,
+        heartRate: h.heartRate?.value,
+        restingHeartRate: h.restingHeartRate?.value,
+        sleepHoursLastNight: h.sleepHours,
+        bloodPressure: h.bloodPressure ? `${h.bloodPressure.sys}/${h.bloodPressure.dia} (${h.bloodPressure.date.toDateString()})` : undefined,
+        weightLb: h.weight?.value,
+        bloodSugar: h.glucose ? `${Math.round(h.glucose.value)} mg/dL` : undefined,
+      };
+    },
+  },
+  {
+    name: 'get_health_trends',
+    label: '📈 Trends',
+    description: 'This week vs last week averages from Apple Health: resting heart rate, blood pressure, weight, blood sugar, plus daily steps. Use to spot changes and celebrate wins.',
+    parameters: noArgs,
+    run: async () => ((await linked()) ? healthTrends() : { error: 'Apple Health is not connected.' }),
+  },
+  {
+    name: 'get_saved_readings',
+    label: '🩺 Saved readings',
+    description: 'Blood pressure and blood sugar readings the person saved in Super Health (most recent first).',
+    parameters: noArgs,
+    run: async () =>
+      (await loadReadings())
+        .slice(-12)
+        .reverse()
+        .map((r) => (r.kind === 'bp' ? { when: new Date(r.t).toDateString(), bp: `${r.sys}/${r.dia}`, pulse: r.pulse } : { when: new Date(r.t).toDateString(), sugar: r.mgdl, fasting: r.fasting })),
+  },
+  {
+    name: 'get_medicines',
+    label: '💊 Medicines',
+    description: 'The person’s medicines and supplements with what each is for and lower-cost options.',
+    parameters: noArgs,
+    run: async () => {
+      const f = await loadForm();
+      const facts = await loadFacts(activeId());
+      const mm = Engine.matchMeds(f?.meds ?? '');
+      return {
+        medicines: mm.found.map((x) => {
+          const m = Engine.MEDS[x.k];
+          return { name: x.typed, is: m?.label, for: m?.does, cheaper: m?.cash };
+        }),
+        unknown: mm.unknown,
+        notes: facts.filter((x) => x.kind === 'med').map((x) => x.text),
+        allergies: f?.allergy || undefined,
+      };
+    },
+  },
+  {
+    name: 'get_reminders',
+    label: '⏰ Reminders',
+    description: 'Medicine and checkup reminders the person has set.',
+    parameters: noArgs,
+    run: async () => (await loadReminders()).map((r) => describe(r)),
+  },
+  {
+    name: 'check_coverage',
+    label: '🪪 Coverage',
+    description: 'Estimate which low-cost coverage the person may qualify for from their saved household size, income and state (Medicaid, Marketplace savings, hospital financial aid). Use for any question about insurance, bills or affording care.',
+    parameters: noArgs,
+    run: async () => {
+      const h = await loadHousehold();
+      if (!h.income) return { error: 'Household income not saved yet. Ask them, or suggest the get-to-know-you questions.' };
+      const pct = fplPercent(Number(h.income), h.size, h.state);
+      const expansion = !NON_EXPANSION.includes(h.state);
+      return {
+        state: h.state,
+        householdSize: h.size,
+        income: Number(h.income),
+        percentOfPovertyLine: pct,
+        medicaidLikely: expansion ? pct <= 138 : h.kids || h.pregnant ? 'possibly for children or pregnancy' : 'unlikely for most adults in this state',
+        marketplaceSavingsLikely: pct >= 100,
+        hospitalFinancialAidLikely: pct <= 400,
+        kidsFreeOrCheapCoverage: h.kids ? 'Children often qualify for Medicaid or CHIP at higher incomes' : undefined,
+      };
+    },
+  },
+];
+
+export const toolByName = (n: string) => SENSOR_TOOLS.find((t) => t.name === n);
+
+/** Run one tool safely; errors come back as data the model can explain. */
+export async function runTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  const t = toolByName(name);
+  if (!t) return { error: `No tool named ${name}.` };
+  try {
+    return (await Promise.race([t.run(args ?? {}), new Promise((_, rej) => setTimeout(() => rej(new Error('Took too long.')), 15000))])) ?? { result: 'nothing found' };
+  } catch (e: any) {
+    return { error: e?.message ?? 'Could not read that.' };
+  }
+}
+
+/** For Gemma 4 on the phone (LiteRT tool definitions). */
+export const LITERT_TOOLS = SENSOR_TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJson: JSON.stringify(t.parameters) }));
+
+/** For Gemini with a key (function declarations). */
+export const GEMINI_TOOLS = [{ functionDeclarations: SENSOR_TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters.properties).length ? { parameters: t.parameters } : {}) })) }];
+
+/** For models without function calling (Gemma through Google's API): a plain-text protocol. */
+export const TEXT_TOOL_PROMPT = `You can check the person's phone sensors and data before answering. To check one, reply with ONLY this and nothing else:
+\`\`\`tool
+{"name":"get_weather","args":{}}
+\`\`\`
+The app replies with the result and you continue. Available: ${SENSOR_TOOLS.map((t) => `${t.name} (${t.description})`).join('; ')}.`;
+
+export function textToolCalls(reply: string): { name: string; args: Record<string, unknown> }[] {
+  const out: { name: string; args: Record<string, unknown> }[] = [];
+  for (const m of reply.matchAll(/```\s*tool\s*\n?([\s\S]*?)```/gi)) {
+    try {
+      const j = JSON.parse(m[1].trim());
+      if (j?.name) out.push({ name: String(j.name), args: j.args ?? {} });
+    } catch {}
+  }
+  return out;
+}

@@ -66,8 +66,8 @@ export function TodayBrief() {
   const make = useCallback(async () => {
     setErr('');
     try {
-      const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext()}\n\nWrite today's brief for this person. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
-      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem());
+      const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext()}\n\nWrite today's brief for this person. First check the weather and their health trends with your functions. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), { tools: true });
       const r = parseReply(out);
       setBrief({ text: r.text, actions: r.actions });
       await AsyncStorage.setItem(key, JSON.stringify({ text: r.text, actions: r.actions.map((a) => a.id) }));

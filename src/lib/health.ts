@@ -114,3 +114,39 @@ export async function saveGlucose(mgdl: number, when = new Date()): Promise<bool
   await m.requestAuthorization({ toShare: [Q.sys, Q.dia, Q.glucose], toRead: [] });
   return !!(await m.saveQuantitySample(Q.glucose, 'mg/dL', mgdl, when, when));
 }
+
+export type Trend = { thisWeek?: number; lastWeek?: number; unit: string; samples: number };
+export type HealthTrends = { stepsByDay: { day: string; steps: number }[]; restingHeartRate?: Trend; systolic?: Trend; diastolic?: Trend; weight?: Trend; glucose?: Trend };
+
+/** Week-over-week averages and daily steps for the last 7 days, from Apple Health. */
+export async function healthTrends(): Promise<HealthTrends> {
+  const m = hk();
+  const out: HealthTrends = { stepsByDay: [] };
+  if (!m) return out;
+  const now = new Date();
+  const day = 86_400_000;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let i = 6; i >= 0; i--) {
+    const start = new Date(midnight.getTime() - i * day);
+    const end = i === 0 ? now : new Date(start.getTime() + day);
+    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+    out.stepsByDay.push({ day: start.toLocaleDateString('en-US', { weekday: 'short' }), steps: Math.round(s?.sumQuantity?.quantity ?? 0) });
+  }
+  const trend = async (id: string, unit: string): Promise<Trend | undefined> => {
+    const xs = await m
+      .queryQuantitySamples(id, { limit: 200, ascending: false, unit, filter: { date: { startDate: new Date(now.getTime() - 14 * day), endDate: now } } })
+      .catch(() => []);
+    if (!xs.length) return undefined;
+    const avg = (a: any[]) => (a.length ? Math.round((a.reduce((t, x) => t + x.quantity, 0) / a.length) * 10) / 10 : undefined);
+    const cut = now.getTime() - 7 * day;
+    return { thisWeek: avg(xs.filter((x: any) => new Date(x.endDate).getTime() >= cut)), lastWeek: avg(xs.filter((x: any) => new Date(x.endDate).getTime() < cut)), unit, samples: xs.length };
+  };
+  [out.restingHeartRate, out.systolic, out.diastolic, out.weight, out.glucose] = await Promise.all([
+    trend(Q.rhr, 'count/min'),
+    trend(Q.sys, 'mmHg'),
+    trend(Q.dia, 'mmHg'),
+    trend(Q.weight, 'lb'),
+    trend(Q.glucose, 'mg/dL'),
+  ]);
+  return out;
+}

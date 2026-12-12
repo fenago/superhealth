@@ -19,7 +19,7 @@ import { useLang } from '@/lib/i18n';
 
 const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner idea', 'Explain how a deductible works', 'Tell me something interesting'];
 
-type Msg = { role: 'me' | 'ai'; text: string; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no' };
+type Msg = { role: 'me' | 'ai'; text: string; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[] };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat({ asTab }: { asTab?: boolean } = {}) {
@@ -35,6 +35,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
+  const [checking, setChecking] = useState<string[]>([]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const engineName = usingCloud(ai) ? ai.engine : (DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma');
 
@@ -64,13 +65,21 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n\n`
         : '';
       const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
-      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem());
+      const checked: string[] = [];
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), {
+        tools: true,
+        onTool: (tool) => {
+          if (!checked.includes(tool.label)) checked.push(tool.label);
+          setChecking([...checked]);
+        },
+      });
       const r = parseReply(out);
-      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory }]);
+      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
     } finally {
       setLive('');
+      setChecking([]);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
   };
@@ -120,6 +129,11 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             </View>
           ) : (
             <View key={i} style={{ gap: 8 }}>
+              {m.checked?.length ? (
+                <Text testID="checked-sensors" style={{ color: c.textSecondary, fontSize: 12.5 }}>
+                  Checked {m.checked.join(' · ')}
+                </Text>
+              ) : null}
               <AIAnswer text={m.text} />
               {m.actions?.length ? (
                 <View style={{ gap: 6 }}>
@@ -149,6 +163,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             </View>
           ),
         )}
+        {ai.busy && checking.length ? (
+          <Text style={{ color: c.primary, fontSize: 13, fontWeight: '700' }}>Checking {checking.join(' · ')}…</Text>
+        ) : null}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
