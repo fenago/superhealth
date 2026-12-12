@@ -40,6 +40,7 @@ export const MATERIAL: Record<string, string> = {
   'mic.fill': 'mic',
   'moon.stars': 'bedtime',
   'person.3': 'groups',
+  'bell.fill': 'notifications',
   'phone.bubble': 'support_agent',
   'phone.fill': 'call',
   'photo.on.rectangle.angled': 'photo_library',

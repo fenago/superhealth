@@ -2,6 +2,7 @@ import { useFocusEffect, router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 
+import { IconBadge } from '@/components/feature-ui';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -11,6 +12,21 @@ import { findNudges, morningOn, scheduleMorning, setMorning, snooze, type Nudge 
 import { askPermission } from '@/lib/reminders';
 
 /** "Heads up": the proactive helper on Home. Speaks up before you ask. */
+const NUDGE_SF: Record<string, string> = {
+  '❤️': 'heart.fill',
+  '🌡️': 'sun.max.fill',
+  '🎙️': 'mic.fill',
+  '👟': 'figure.walk',
+  '💊': 'pills.fill',
+  '📸': 'photo.on.rectangle.angled',
+  '🗓️': 'calendar',
+  '😷': 'cloud.bolt',
+  '🙂': 'pills',
+  '🚨': 'cross.case.fill',
+  '🚶': 'figure.walk',
+  '🧾': 'doc.text.magnifyingglass',
+};
+
 export function HeadsUp() {
   const c = useTheme();
   const { active } = usePeople();
@@ -48,12 +64,13 @@ export function HeadsUp() {
 
   return (
     <GlassCard gap={10} tint="human" testID="heads-up">
-      <Text style={[Type.headline, { color: c.text }]}>👋 Heads up</Text>
+      <Text style={[Type.headline, { color: c.text }]}>Heads up</Text>
       {shown.map((n) => (
         <View key={n.id} style={{ gap: 6, paddingTop: 4 }}>
-          <Text style={[Type.subheadline, { color: n.urgent ? c.danger : c.text, fontWeight: '700' }]}>
-            {n.emoji} {n.title}
-          </Text>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <IconBadge sf={NUDGE_SF[n.emoji] ?? 'bell'} emoji={n.emoji} tint={n.urgent ? 'danger' : 'human'} size={32} />
+            <Text style={[Type.subheadline, { color: n.urgent ? c.danger : c.text, fontWeight: '700', flex: 1 }]}>{n.title}</Text>
+          </View>
           <Muted style={{ fontSize: 14.5 }}>{n.body}</Muted>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
             <View style={{ flex: 1 }}>

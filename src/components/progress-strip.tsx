@@ -30,10 +30,10 @@ export function ProgressStrip() {
       <GlassCard gap={6} padding={12}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>
-            {streak ? `🔥 ${streak}-day streak` : '🌱 Start your streak today'}
+            {streak ? `${streak}-day streak` : 'Start your streak today'}
           </Text>
           <Text style={[Type.footnote, { color: c.textSecondary }]}>
-            {p.level.emoji} {p.level.name} · {p.earned.length} 🏅 ›
+            {p.level.name} · {p.earned.length} badges ›
           </Text>
         </View>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
