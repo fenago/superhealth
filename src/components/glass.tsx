@@ -45,6 +45,7 @@ import Animated, {
 import { Elevation, Motion, Radius, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { press as hapticLight, tick as hapticSelection } from '@/lib/haptics';
+import { useMotion } from '@/lib/motion-pref';
 import { useThemePref } from '@/lib/theme-pref';
 
 /* ------------------------------------------------------------------ */
@@ -88,7 +89,9 @@ const reduceTransparencyFlag = makeFlag((set) => {
 
 /** True when Settings > Accessibility > Motion > Reduce Motion is on. Live-updates. */
 export function useReduceMotion(): boolean {
-  return useSyncExternalStore(reduceMotionFlag.subscribe, reduceMotionFlag.get, () => false);
+  const system = useSyncExternalStore(reduceMotionFlag.subscribe, reduceMotionFlag.get, () => false);
+  const motion = useMotion();
+  return system || !motion;
 }
 
 /** True when Settings > Accessibility > Display & Text Size > Reduce Transparency is on (iOS). */

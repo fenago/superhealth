@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
 import { useLock } from '@/lib/lock';
 import { clearForm } from '@/lib/profile';
+import { setMotion, useMotion } from '@/lib/motion-pref';
 import { setSimple, useSimple } from '@/lib/simple-mode';
 
 function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
@@ -36,6 +37,7 @@ export default function More() {
   const { lang } = useLang();
   const lock = useLock();
   const simple = useSimple();
+  const motion = useMotion();
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
@@ -54,6 +56,13 @@ export default function More() {
           <Switch testID="more-simple" value={simple} onValueChange={setSimple} />
         </View>
         <Muted style={{ fontSize: 13 }}>Four big buttons with extra-large words, read out loud: Talk to me, I took my pills, Call family and Emergency. Great for grandparents. Set their emergency card first so “Call family” rings the right person.</Muted>
+      </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <H level={3}>Moving backgrounds</H>
+          <Switch testID="more-motion" value={motion} onValueChange={setMotion} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>The calm scenery gently moves. Turn this off for still backgrounds, which can also save a little battery.</Muted>
       </Card>
       {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>

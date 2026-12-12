@@ -55,6 +55,7 @@ export const MATERIAL: Record<string, string> = {
   sparkles: 'auto_awesome',
   stethoscope: 'stethoscope',
   'sun.max.fill': 'wb_sunny',
+  'sun.horizon': 'wb_twilight',
   'testtube.2': 'science',
   'text.book.closed': 'menu_book',
   theatermasks: 'theater_comedy',
