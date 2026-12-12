@@ -20,6 +20,9 @@ function Row({ label, text }: { label: string; text: string }) {
   );
 }
 
+// The newest AI + sensor features, shown first with a Try this button.
+const NEW = ['snap', 'sensors', 'brief', 'week', 'walktest', 'journal', 'wins', 'interview'];
+
 // Each feature appears once, under the first need it helps with. The rest go under "Your body and settings".
 const seen = new Set<string>();
 type Section = { key: string; title: string; promise: string; sf: string; emoji: string; tint: 'primary' | 'accent' | 'human' | 'danger'; items: Feature[] };
@@ -60,7 +63,7 @@ function FeatureCard({ f, tint }: { f: Feature; tint: 'primary' | 'accent' | 'hu
           <Row label="Needs:" text={f.needs} />
         </View>
       </Disclosure>
-      <GlassButton title="Try it" variant="glass" onPress={() => router.push(f.route as never)} />
+      <GlassButton testID={`try-${f.id}`} title="Try this" variant="glass" onPress={() => router.push(f.route as never)} />
     </GlassCard>
   );
 }
@@ -79,8 +82,31 @@ export default function Tools() {
           get care, understand it and pay less for it. No account. Your info stays on your phone.
         </Muted>
       </FadeIn>
+      <FadeIn index={1} style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+          <IconBadge sf="sparkles" emoji="✨" tint="human" size={46} />
+          <View style={{ flex: 1 }}>
+            <Text accessibilityRole="header" style={[Type.title2, { color: c.text }]}>
+              New: AI plus your phone’s sensors
+            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>Gemma 4 checks your camera, steps, weather and health on its own. Try each one.</Text>
+          </View>
+        </View>
+        {NEW.map((id) => FEATURES.find((f) => f.id === id)).filter((f): f is Feature => !!f).map((f) => (
+          <GlassCard key={f.id} testID={`new-${f.id}`} gap={8} tint="human">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconBadge sf={f.sf} emoji={f.icon} tint="human" size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={[Type.headline, { color: c.text }]}>{f.title}</Text>
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>{f.tagline}</Text>
+              </View>
+            </View>
+            <GlassButton title="Try this" onPress={() => router.push(f.route as never)} />
+          </GlassCard>
+        ))}
+      </FadeIn>
       {SECTIONS.map((s, i) => (
-        <FadeIn key={s.key} index={i + 1} style={{ gap: 12 }}>
+        <FadeIn key={s.key} index={i + 2} style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
             <IconBadge sf={s.sf} emoji={s.emoji} tint={s.tint} size={46} />
             <View style={{ flex: 1 }}>

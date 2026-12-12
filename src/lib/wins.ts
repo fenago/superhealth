@@ -1,0 +1,57 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
+
+/** Wins and money saved, kept on the phone, so the app can celebrate real progress. */
+export type Win = { t: number; text: string; saved?: number; emoji?: string };
+const KEY = 'hsl-wins';
+let wins: Win[] = [];
+const subs = new Set<() => void>();
+const emit = () => subs.forEach((f) => f());
+AsyncStorage.getItem(KEY)
+  .then((s) => {
+    wins = s ? JSON.parse(s) : [];
+    emit();
+  })
+  .catch(() => {});
+
+let celebrateHook: ((w: Win) => void) | null = null;
+/** The app root registers this to show confetti. */
+export function onCelebrate(f: (w: Win) => void) {
+  celebrateHook = f;
+}
+
+/** Record a win and throw confetti. */
+export async function addWin(text: string, opts: { saved?: number; emoji?: string; quiet?: boolean } = {}) {
+  const w: Win = { t: Date.now(), text, saved: opts.saved && opts.saved > 0 ? Math.round(opts.saved) : undefined, emoji: opts.emoji };
+  wins = [...wins, w].slice(-300);
+  emit();
+  await AsyncStorage.setItem(KEY, JSON.stringify(wins)).catch(() => {});
+  if (!opts.quiet) celebrateHook?.(w);
+}
+
+/** Confetti without saving anything. */
+export function celebrate(text: string, emoji = '🎉') {
+  celebrateHook?.({ t: Date.now(), text, emoji });
+}
+
+export async function removeWin(t: number) {
+  wins = wins.filter((w) => w.t !== t);
+  emit();
+  await AsyncStorage.setItem(KEY, JSON.stringify(wins)).catch(() => {});
+}
+
+export function useWins() {
+  return useSyncExternalStore(
+    (l) => {
+      subs.add(l);
+      return () => {
+        subs.delete(l);
+      };
+    },
+    () => wins,
+  );
+}
+
+export const totalSaved = (ws: Win[], sinceMs = 0) => ws.filter((w) => w.t >= sinceMs && w.saved).reduce((a, w) => a + (w.saved ?? 0), 0);
+export const startOfYear = () => new Date(new Date().getFullYear(), 0, 1).getTime();
+export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');

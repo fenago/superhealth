@@ -13,7 +13,13 @@ import { content } from '@/lib/content';
 import { t, useLang } from '@/lib/i18n';
 import { sortedNeeds, useNeeds } from '@/lib/needs';
 
-const EXAMPLES = ['I can’t pay my bill', 'Clinic with no insurance', 'Cheaper insulin', 'What does A1c mean?'];
+const WOW: [string, string][] = [
+  ['🌟 My week', '/tools/week'],
+  ['💰 Money saved', '/tools/wins'],
+  ['🚶 Walk test', '/tools/walk-test'],
+  ['📸 Skin journal', '/tools/journal'],
+];
+const EXAMPLES = ['Should I go for a walk today?', 'I can’t pay my bill', 'Clinic with no insurance', 'Cheaper insulin', 'What does A1c mean?'];
 
 export default function Home() {
   const c = useTheme();
@@ -29,6 +35,12 @@ export default function Home() {
           Super Health
         </Text>
         <TalkCard />
+        <GlassButton testID="home-snap" title="✨ Magic Snap: point your camera at anything" size="lg" onPress={() => router.push('/tools/snap' as never)} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {WOW.map(([label, route]) => (
+            <Chip key={label} label={label} onPress={() => router.push(route as never)} />
+          ))}
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {EXAMPLES.map((e) => (
             <Chip key={e} label={e} onPress={() => ask(e)} />

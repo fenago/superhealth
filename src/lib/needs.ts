@@ -30,7 +30,7 @@ export const NEEDS: Need[] = [
     intro:
       'Medical bills often have mistakes, and most nonprofit hospitals must offer help if you can’t pay. Start with a photo of your bill. We’ll show what’s wrong and write the letter for you.',
     start: 'bill',
-    also: ['aid', 'call', 'appeal', 'card', 'coverage', 'explain'],
+    also: ['aid', 'call', 'appeal', 'card', 'coverage', 'explain', 'wins'],
     learn: ['paying'],
     tint: 'primary',
   },
@@ -56,7 +56,7 @@ export const NEEDS: Need[] = [
     intro:
       'If someone can’t breathe, has chest pain or signs of a stroke, call 911 now. Otherwise, answer a few questions and we’ll show the right place to go and about what it costs.',
     start: 'triage',
-    also: ['nearby', 'visit', 'report', 'call'],
+    also: ['nearby', 'journal', 'visit', 'report', 'call'],
     learn: ['where', 'telehealth'],
     tint: 'danger',
   },
@@ -82,7 +82,7 @@ export const NEEDS: Need[] = [
     intro:
       'Lab results, letters and doctor notes can be hard to read. Take a photo and we’ll explain it in plain words, in your language. Your photos stay on your phone.',
     start: 'labphoto',
-    also: ['brief', 'memory', 'interview', 'insights', 'explain', 'ask', 'chat', 'persona', 'report', 'family', 'visit', 'plate', 'meter'],
+    also: ['snap', 'sensors', 'brief', 'memory', 'interview', 'week', 'walktest', 'insights', 'explain', 'ask', 'chat', 'persona', 'report', 'family', 'visit', 'plate', 'meter'],
     learn: ['visit', 'systems'],
     tint: 'primary',
   },

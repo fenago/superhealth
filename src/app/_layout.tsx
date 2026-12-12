@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import AppTabs from '@/components/app-tabs';
+import { Celebrations } from '@/components/celebrate';
 import { FirstRun } from '@/components/first-run';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
@@ -43,6 +44,7 @@ function Themed() {
       <LockProvider>
         <AppTabs />
         <FirstRun />
+        <Celebrations />
       </LockProvider>
     </ThemeProvider>
   );

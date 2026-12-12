@@ -54,6 +54,11 @@ export default function HomeLayout() {
       <Stack.Screen name="tools/refills" options={{ title: 'Smart refills' }} />
       <Stack.Screen name="tools/explain" options={{ title: 'Explain a paper' }} />
       <Stack.Screen name="tools/meter" options={{ title: 'Meter reader' }} />
+      <Stack.Screen name="tools/snap" options={{ title: 'Magic Snap' }} />
+      <Stack.Screen name="tools/wins" options={{ title: 'Wins and savings' }} />
+      <Stack.Screen name="tools/week" options={{ title: 'Your week' }} />
+      <Stack.Screen name="tools/walk-test" options={{ title: 'Walk test' }} />
+      <Stack.Screen name="tools/journal" options={{ title: 'Skin journal' }} />
     </Stack>
   );
 }
