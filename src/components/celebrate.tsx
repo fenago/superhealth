@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+/**
+ * One way to celebrate (imagineer.md, "The Path"):
+ * - Relief glow, for every win: a calm card whose accent edge brightens once, a success haptic,
+ *   and a warm line. The accent is the promise's color (doctor teal, medicine green, labs violet).
+ * - Confetti only for money milestones the person chose to log (each $100 saved this year).
+ * - Everything is spoken to VoiceOver with announce(), stays up longer when a screen reader is on,
+ *   and holds still with Reduce Motion.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Dimensions, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import { useReduceMotion } from '@/components/glass';
-import { Radius, Type } from '@/constants/theme';
+import { Radius, Type, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { success } from '@/lib/haptics';
-import { money, onCelebrate, type Win } from '@/lib/wins';
+import { useT } from '@/i18n';
+import { announce, success } from '@/lib/haptics';
+import { PROMISE_IDS, PROMISES } from '@/lib/promises';
+import { money, onCelebrate, startOfYear, totalSaved, useWins, type Win } from '@/lib/wins';
 
-const BITS = ['🎉', '✨', '💚', '⭐', '🎊', '💪', '🌟', '❤️'];
+const BITS = ['✨', '💚', '⭐', '🌟', '💰'];
+const MILESTONE = 100;
 
 function Piece({ i, emoji }: { i: number; emoji: string }) {
   const { width, height } = Dimensions.get('window');
@@ -23,31 +34,127 @@ function Piece({ i, emoji }: { i: number; emoji: string }) {
   return <Animated.Text style={[{ position: 'absolute', top: 0, left: x * (width - 34), fontSize: 22 + (i % 3) * 6 }, st]}>{emoji}</Animated.Text>;
 }
 
-/** Confetti and a banner for real wins. Mounted once at the app root. */
+/** The promise a win belongs to, from its icon (🩺 doctor, 💊 medicine, 🧪 labs). */
+function accentFor(w: Win): ThemeColor {
+  const id = PROMISE_IDS.find((p) => PROMISES[p].emoji === w.emoji);
+  return id ? PROMISES[id].color : 'primary';
+}
+
+/**
+ * The relief glow: an accent edge that brightens once, then settles. Put it inside any card with
+ * `position: 'relative'` and `overflow: 'hidden'` (e.g. the Answer Card) and change `trigger` to glow
+ * again. Reduce Motion: shows the settled edge with no animation.
+ */
+export function ReliefEdge({ color, trigger = 0, width = 5 }: { color: string; trigger?: number | string; width?: number }) {
+  const reduce = useReduceMotion();
+  const glow = useSharedValue(reduce ? 1 : 0.35);
+  useEffect(() => {
+    if (reduce) {
+      glow.set(1);
+      return;
+    }
+    glow.set(0.35);
+    glow.set(withSequence(withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }), withTiming(0.8, { duration: 900 })));
+  }, [trigger, reduce, glow]);
+  const edge = useAnimatedStyle(() => ({ opacity: glow.get() }));
+  const halo = useAnimatedStyle(() => ({ opacity: reduce ? 0 : Math.max(0, (glow.get() - 0.8) / 0.2) * 0.35 }));
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { flexDirection: 'row', pointerEvents: 'none' }]}>
+      <Animated.View style={[{ width, backgroundColor: color }, edge]} />
+      <Animated.View style={[{ width: 28, backgroundImage: `linear-gradient(to right, ${color}, transparent)` }, halo]} />
+    </View>
+  );
+}
+
+type Shown = Win & { key: number; accent: ThemeColor; warm: string; milestone?: number };
+
+/** The relief glow banner, and confetti for money milestones. Mounted once at the app root. */
 export function Celebrations() {
   const c = useTheme();
+  const t = useT();
   const reduce = useReduceMotion();
-  const [win, setWin] = useState<(Win & { key: number }) | null>(null);
+  const wins = useWins();
+  const winsRef = useRef(wins);
+  const tRef = useRef(t);
+  useEffect(() => {
+    winsRef.current = wins;
+    tRef.current = t;
+  }, [wins, t]);
+  const [win, setWin] = useState<Shown | null>(null);
+
   useEffect(() => {
     onCelebrate((w) => {
       success();
+      const tr = tRef.current;
       const key = Date.now();
-      setWin({ ...w, key });
-      setTimeout(() => setWin((cur) => (cur && cur.key === key ? null : cur)), 3400);
+      const warm = tr((['celebrate.warm1', 'celebrate.warm2', 'celebrate.warm3'] as const)[key % 3]);
+      // Confetti only when a logged saving crosses the next $100 this year.
+      let milestone: number | undefined;
+      if (w.saved) {
+        const before = totalSaved(
+          winsRef.current.filter((x) => x.t !== w.t),
+          startOfYear(),
+        );
+        const after = before + w.saved;
+        if (Math.floor(after / MILESTONE) > Math.floor(before / MILESTONE)) milestone = after;
+      }
+      setWin({ ...w, key, accent: accentFor(w), warm, milestone });
+      const spoken = [
+        w.text,
+        w.saved ? tr('celebrate.saved', { amount: money(w.saved) }) : '',
+        milestone ? tr('celebrate.milestone', { amount: money(milestone) }) : warm,
+      ]
+        .filter(Boolean)
+        .join('. ');
+      announce(spoken);
+      const hide = (ms: number) => setTimeout(() => setWin((cur) => (cur && cur.key === key ? null : cur)), ms);
+      // Longer when a screen reader is on, so there is time to hear it and find it (WCAG 2.2.1).
+      AccessibilityInfo.isScreenReaderEnabled()
+        .then((sr) => hide(sr ? 9000 : 4200))
+        .catch(() => hide(4200));
     });
   }, []);
+
   if (!win) return null;
+  const accent = c[win.accent];
+  // Promise colors are text-safe in both looks; the cyan primary is only a fill, so its text is plain ink.
+  const accentText = win.accent === 'primary' ? c.text : accent;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {!reduce ? Array.from({ length: 28 }).map((_, i) => <Piece key={`${win.key}-${i}`} i={i} emoji={BITS[(i + 3) % BITS.length]} />) : null}
-      <View style={{ position: 'absolute', top: 64, left: 20, right: 20, alignItems: 'center' }}>
-        <View accessibilityLiveRegion="polite" style={{ backgroundColor: c.primary, borderRadius: Radius.card, paddingVertical: 12, paddingHorizontal: 18, maxWidth: 440 }}>
-          <Text style={[Type.headline, { color: c.onPrimary, textAlign: 'center' }]}>
-            {win.emoji ?? '🎉'} {win.text}
-            {win.saved ? ` · ${money(win.saved)} saved` : ''}
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
+      {win.milestone && !reduce ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+          {Array.from({ length: 24 }).map((_, i) => (
+            <Piece key={`${win.key}-${i}`} i={i} emoji={BITS[i % BITS.length]} />
+          ))}
+        </View>
+      ) : null}
+      <View style={styles.wrap}>
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.card, { backgroundColor: c.glassFillOpaque, borderColor: c.line, boxShadow: `0px 10px 30px ${c.shadow}` }]}>
+          <ReliefEdge color={accent} trigger={win.key} />
+          <Text style={[Type.headline, { color: c.text }]}>{win.text}</Text>
+          {win.saved ? <Text style={[Type.subheadline, { color: accentText, fontWeight: '700' }]}>{t('celebrate.saved', { amount: money(win.saved) })}</Text> : null}
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+            {win.milestone ? t('celebrate.milestone', { amount: money(win.milestone) }) : win.warm}
           </Text>
         </View>
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: { position: 'absolute', top: 64, left: 16, right: 16, alignItems: 'center' },
+  card: {
+    width: '100%',
+    maxWidth: 440,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    paddingVertical: 14,
+    paddingLeft: 22,
+    paddingRight: 18,
+    gap: 4,
+  },
+});

@@ -1,5 +1,8 @@
+/**
+ * Feedback you can feel or hear: haptics, and spoken announcements for screen readers.
+ */
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 const on = Platform.OS !== 'web';
 
@@ -15,3 +18,15 @@ export const press = () => {
 export const success = () => {
   if (on) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 };
+
+/**
+ * Say something out loud to VoiceOver or TalkBack users without moving their focus, e.g. "Saved" or
+ * "Best choice: telehealth, about $30 to $90". Does nothing when no screen reader is running.
+ * On iOS it waits for the current sentence instead of cutting it off. (WCAG 4.1.3 Status Messages)
+ */
+export function announce(text: string) {
+  const s = text.trim();
+  if (!s || Platform.OS === 'web') return;
+  if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibilityWithOptions(s, { queue: true });
+  else AccessibilityInfo.announceForAccessibility(s);
+}

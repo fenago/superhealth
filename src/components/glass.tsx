@@ -52,34 +52,49 @@ import { useThemePref } from '@/lib/theme-pref';
 /* Accessibility flags (one native listener each, shared by all users) */
 /* ------------------------------------------------------------------ */
 
-function makeFlag(start: (set: (v: boolean) => void) => void) {
+function makeFlag(start: (set: (v: boolean) => void, done: () => void) => void) {
   let value = false;
+  let ready = false;
   let started = false;
   const subs = new Set<() => void>();
+  const notify = () => subs.forEach((f) => f());
   const set = (v: boolean) => {
-    if (v === value) return;
+    const changed = v !== value || !ready;
     value = v;
-    subs.forEach((f) => f());
+    ready = true;
+    if (changed) notify();
+  };
+  const done = () => {
+    if (ready) return;
+    ready = true;
+    notify();
+  };
+  const begin = () => {
+    if (started) return;
+    started = true;
+    start(set, done);
   };
   return {
     subscribe(cb: () => void) {
-      if (!started) {
-        started = true;
-        start(set);
-      }
+      begin();
       subs.add(cb);
       return () => {
         subs.delete(cb);
       };
     },
     get: () => value,
+    /** True once the phone has answered at least once. */
+    ready: () => ready,
+    begin,
   };
 }
 
-const reduceMotionFlag = makeFlag((set) => {
-  AccessibilityInfo.isReduceMotionEnabled().then(set).catch(() => {});
+const reduceMotionFlag = makeFlag((set, done) => {
+  AccessibilityInfo.isReduceMotionEnabled().then(set).catch(done);
   AccessibilityInfo.addEventListener('reduceMotionChanged', set);
 });
+// Ask right away at launch, so the answer is usually back before the first scene mounts.
+reduceMotionFlag.begin();
 
 const reduceTransparencyFlag = makeFlag((set) => {
   if (Platform.OS !== 'ios') return; // iOS-only setting
@@ -92,6 +107,14 @@ export function useReduceMotion(): boolean {
   const system = useSyncExternalStore(reduceMotionFlag.subscribe, reduceMotionFlag.get, () => false);
   const motion = useMotion();
   return system || !motion;
+}
+
+/**
+ * False until the phone has said whether Reduce Motion is on. Moving things (the scene video) wait for
+ * this, so a person who turned on Reduce Motion never sees a flash of movement at launch.
+ */
+export function useMotionSettled(): boolean {
+  return useSyncExternalStore(reduceMotionFlag.subscribe, reduceMotionFlag.ready, () => true);
 }
 
 /** True when Settings > Accessibility > Display & Text Size > Reduce Transparency is on (iOS). */
@@ -149,14 +172,14 @@ export function GlassBackdrop({ animated = true }: { animated?: boolean }) {
   const glowB = useAnimatedStyle(() => ({
     transform: [{ translateX: (0.5 - b.get()) * 80 }, { translateY: (a.get() - 0.5) * 70 }, { scale: 1.1 - b.get() * 0.1 }],
   }));
-  const wash = dark ? (['#141A2E', '#1A184C', '#0D1117'] as const) : (['#E6F8FF', '#EEEBFF', '#FFF0F7'] as const);
+  const wash = dark ? (['#141A2E', '#1A184C', '#0D1117'] as const) : (['#F7F3EC', '#F5F2EC', '#F1EEE8'] as const);
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden', backgroundColor: c.meshBase }]}>
       <LinearGradient colors={wash} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View style={[styles.glowA, { opacity: dark ? 0.35 : 0.7 }, glowA]}>
+      <Animated.View style={[styles.glowA, { opacity: dark ? 0.35 : 0.25 }, glowA]}>
         <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${c.meshA} 0%, ${fade(c.meshA)} 70%)` }]} />
       </Animated.View>
-      <Animated.View style={[styles.glowB, { opacity: dark ? 0.25 : 0.6 }, glowB]}>
+      <Animated.View style={[styles.glowB, { opacity: dark ? 0.25 : 0.2 }, glowB]}>
         <View style={[StyleSheet.absoluteFill, { backgroundImage: `radial-gradient(circle at 50% 50%, ${c.meshC} 0%, ${fade(c.meshC)} 70%)` }]} />
       </Animated.View>
     </View>
@@ -362,7 +385,8 @@ export function GlassButton({
       ) : icon ? (
         <SymbolView name={icon} size={17} weight="semibold" tintColor={fg} />
       ) : null}
-      <Text style={[Type.headline, { color: fg }]} dynamicTypeRamp="headline" maxFontSizeMultiplier={1.4} numberOfLines={1}>
+      {/* Wraps instead of cutting off with "…", so long titles and big text stay readable (WCAG 1.4.4). */}
+      <Text style={[Type.headline, styles.btnText, { color: fg }]} dynamicTypeRamp="headline">
         {title}
       </Text>
     </View>
@@ -465,5 +489,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     pointerEvents: 'none',
   },
-  btnInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10 },
+  btnText: { flexShrink: 1, textAlign: 'center' },
 });
