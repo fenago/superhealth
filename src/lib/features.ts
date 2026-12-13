@@ -984,7 +984,7 @@ const META: Record<string, ToolMeta> = {
   // See a doctor
   triage: { promise: 'doctor', tier: 'start' },
   // A shortcut to the doctor hub's video-visit card: picked in onboarding and pinned to Home, not a grid tool.
-  telehealth: { promise: 'doctor', tier: 'hidden' },
+  telehealth: { promise: 'doctor', tier: 'core' },
   nearby: { promise: 'doctor', tier: 'core', order: 1 },
   visitprep: { promise: 'doctor', tier: 'core', order: 2 },
   translate: { promise: 'doctor', tier: 'core', order: 3 },
