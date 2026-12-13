@@ -1,4 +1,5 @@
 import * as Speech from 'expo-speech';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -7,6 +8,7 @@ import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/comp
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 
 const LANGS: [string, string, string][] = [
@@ -28,6 +30,7 @@ const LEVELS = ['Very simple (5th grade)', 'Simple', 'Detailed'];
 export default function Explain() {
   const c = useTheme();
   const { lang } = useLang();
+  const t = useT();
   const ai = useAIJson<unknown>();
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [text, setText] = useState('');
@@ -42,7 +45,8 @@ export default function Explain() {
     if (!ph && !text.trim()) return;
     setOut('');
     const instr = `Explain this medical document for a patient. Language: ${to}. Reading level: ${level}.
-Start with one sentence saying what kind of paper it is. Then "What it says" in short bullet points, "Words to know" for any medical terms, and "Questions to ask your doctor" (2-4). Never add advice that isn't in the paper. If it mentions an emergency warning sign, put it first.`;
+Start with one sentence saying what kind of paper it is. Then "What it says" in short bullet points, "Words to know" for any medical terms, and "Questions to ask your doctor" (2-4). Never add advice that isn't in the paper. Never give a diagnosis. If it mentions an emergency warning sign, put it first.
+If it shows lab results: say "in, below or above the usual range" (never a disease name for their number), say ranges vary by lab, and if any result is marked critical or the lab called them, tell them first to follow the lab's advice or call their doctor now. Never convert units; repeat each number with the unit printed on the paper.`;
     const res = await ai.runText([...(ph ? [{ type: 'image' as const, path: ph.uri, base64: ph.base64 }] : []), { type: 'text', text: instr + (text.trim() ? `\n\nText:\n${text}` : '') }]);
     setOut(res);
   };
@@ -59,6 +63,8 @@ Start with one sentence saying what kind of paper it is. Then "What it says" in 
 
   return (
     <Screen noTopInset>
+      {/* Lab numbers don't need the AI: the typed range view works for everyone. */}
+      <Button title={t('labs.typeResult')} variant="ghost" onPress={() => router.push('/tools/lab-tests')} testID="explain-type-result" />
       <AIGate>
         <Muted>Photograph any medical paper (hospital discharge papers, test results, a doctor’s letter, a consent form) or paste text. Super Health explains it in plain words, in your language, and can read it out loud.</Muted>
         <Card>
