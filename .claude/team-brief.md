@@ -19,6 +19,33 @@ Rules that follow from this:
 - A promise is kept only when a person can go from Home to a clear win in a few taps: a place to go, a lower price, a booked test. A menu of tools isn't a win.
 - When in doubt, fix the three main journeys before adding anything.
 
+## The profile powers personalization
+
+The profile is what lets the app deeply personalize the experience. The user called it "very important". It covers who the person is: age, conditions, medicines, allergies, labs, language, location, insurance or budget, and who they care for.
+- Today it's spread across several places:
+  - `src/lib/profile.ts` (the health form)
+  - `src/lib/persona.ts` and `src/app/(home)/tools/persona.tsx` (about you)
+  - `src/lib/memory.ts` and the memory tool (what the AI remembers)
+  - `src/lib/people.ts` and `household.ts` (the people someone cares for)
+- Every agent asks two things:
+  - Does filling in the profile feel worth it and easy, with one clear place for it?
+  - Does the app visibly change because of it: Home, the three hubs, prices, suggested labs, and AI answers?
+- Each promise should use it:
+  - **Doctor**: triage knows the person's age and conditions.
+  - **Medicine**: their medicines are already listed, with cheaper prices for each.
+  - **Labs**: the tests recommended for their conditions and age, with prices.
+- Asking for profile details is a trust moment. Ask a little at a time, show why each question matters, and keep the data private by default.
+- **Personalization keeps going for the whole life of the app**, not just a form filled in once. The profile should grow from what people already do:
+  - snapping a pill bottle, a lab result or a bill adds that medicine, test or cost
+  - chatting with the AI: the app periodically summarizes chats into short facts, such as "worried about her A1C" or "can't afford her inhaler"
+  - check-ins, readings and wins
+- Parts of this exist today: `src/lib/memory.ts`, the "deep memory" step in `src/lib/graph.ts`, and `pill-scan.tsx` and `lab-photo.tsx`.
+- Rules for anything learned this way:
+  - Show it: "I noticed you take metformin. Add it to your profile?"
+  - Let people see, edit and delete everything learned, in one place.
+  - Prefer the phone over the cloud. Never send it to a third-party AI without clear consent.
+  - Use it visibly, so people feel the app getting smarter for them.
+
 ## Show, don't just tell (standing request from the user)
 
 The user wants **more visuals in AI answers**: charts, diagrams, price comparisons, step-by-step flows, timelines, ranges. A wall of text is a finding.

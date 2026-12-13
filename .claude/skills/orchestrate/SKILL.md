@@ -42,9 +42,15 @@ Send independent agents together in one message, so they run in parallel. Give e
 
 ### Audit (the deep audit)
 
-1. **In parallel**: `journey-lead`, `imagineer`, `plain-language-writer`, `accessibility-reviewer`, `clinical-safety-reviewer`. Each walks the real app in the simulator.
-2. **Then**: `architect`, with the journey findings, to judge whether the structure (tool sprawl, navigation) causes the problems.
-3. **Optional**: `privacy-compliance` if a release is near.
+There is one simulator, and agents tapping it at the same time collide. So exactly one agent drives it.
+
+1. **In parallel**:
+   - `qa-tester` walks every journey in the simulator and saves numbered screenshots plus a `walkthrough.md` of notes to a shared audit folder in the scratchpad.
+   - At the same time, the code-only reviewers start: `clinical-safety-reviewer`, plus `privacy-compliance` if a release is near.
+2. **Then, in parallel**, using the screenshots, the notes and the code: `journey-lead`, `imagineer`, `plain-language-writer`, `accessibility-reviewer`. Each writes its findings to the audit folder. If one needs to see a specific screen again, it asks the orchestrator rather than driving the simulator.
+3. **Then**: `architect`, with the journey findings, to judge whether the structure (tool sprawl, navigation) causes the problems.
+
+If the agent types aren't loaded yet (they load when a session starts), run each one as `general-purpose`, told to act as the agent defined in its `.claude/agents/<name>.md` file.
 4. **Merge**:
    - Remove duplicates.
    - Where agents disagree, decide and say why. Safety wins over delight, and clarity wins over cleverness.
