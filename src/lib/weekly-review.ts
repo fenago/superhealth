@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import { getHomeTest, homePriceRange } from '@/data/home-tests';
 import { getLabTest, priceRange, type LabTestId } from '@/data/lab-tests';
 import type { MessageKey } from '@/i18n';
 import { CARE_COSTS } from '@/lib/care-costs';
@@ -70,7 +71,13 @@ export type WeeklyInput = {
   screeningsDue: LabTestId[];
   /** The "Learn about me" switch. Off: no new questions are suggested. */
   learnOn: boolean;
+  /**
+   * Screenings and shots recommended for this age and sex (MyHealthfinder, lib/lab-words.ts), from the
+   * phone's saved copy. Optional: older inputs and fixtures have none.
+   */
+  prevention?: WPrevention[];
 };
+export type WPrevention = { id: string; title: string; kind: string; sensitive: boolean; homeTest?: string; labTest?: string };
 
 export type Line = { id: string; key: MessageKey; vars: Vars; icon: string; sensitive?: boolean };
 export type Action = Line & {
@@ -288,6 +295,28 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
     coming.push({ id: `test:${test}`, date: i.today, kind: 'test', key: 'weekly.comingTest', vars: { test }, route: `/tools/lab-tests?test=${test}` });
     const a = labAction(`lab:${test}`, test, 'weekly.aLabScreen', { test }, 3);
     if (a) actions.push(a);
+  }
+
+  /* ---------------- screenings and shots for this age (MyHealthfinder) ---------------- */
+  // Never a private topic (HIV, STIs, pregnancy, drug use). One with a home test from the drugstore
+  // ("You're 50: colon screening, a FIT kit is about $20") and one more, pointing to the full list.
+  const bpChecked = i.bp.some((r) => r.t >= i.now - 365 * DAY);
+  let prevHome = 0;
+  let prevOther = 0;
+  for (const x of i.prevention ?? []) {
+    if (x.sensitive || x.kind !== 'screening' || isSensitiveName(x.title)) continue;
+    const lab = x.labTest as LabTestId | undefined;
+    if (lab && (ordered.has(lab) || doneRecently.has(lab))) continue;
+    if (x.id === '533' && bpChecked) continue; // blood pressure: already measured this year
+    const home = getHomeTest(x.homeTest);
+    const range = home ? homePriceRange(home) : null;
+    if (home && range && !prevHome) {
+      prevHome++;
+      actions.push({ id: `prevent:${x.id}`, key: 'labwords.wPreventHome', vars: { title: x.title, price: dollars(range[0]) }, icon: 'checklist', sub: 'labwords.wPreventHomeSub', button: 'labwords.wPreventHomeBtn', route: `/tools/home-tests?test=${home.id}`, promise: 'labs', impact: 3, savings: 0, cost: range[0], effort: 1 });
+    } else if (!home && !prevOther) {
+      prevOther++;
+      actions.push({ id: `prevent:${x.id}`, key: 'labwords.wPrevent', vars: { title: x.title }, icon: 'checklist', sub: 'labwords.wPreventSub', button: 'labwords.wPreventBtn', route: '/tools/prevention', promise: 'labs', impact: 2, savings: 0, cost: 0, effort: 2 });
+    }
   }
 
   /* ---------------- medicines ---------------- */

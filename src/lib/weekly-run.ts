@@ -215,6 +215,17 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
     } catch {}
   }
 
+  // Screenings and shots for this age and sex (MyHealthfinder): the saved copy, refreshed at most once a
+  // month. Only age and sex are sent. Offline or no age: none, and the review still works.
+  let prevention: WeeklyInput['prevention'] = [];
+  const sex = form?.sex === 'F' || form?.sex === 'M' ? form.sex : null;
+  if (age && sex) {
+    const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
+    const lang = (await AsyncStorage.getItem('hsl-lang').catch(() => null)) ?? 'en';
+    const r = await lw.preventionFor(age, sex, lang).catch(() => null);
+    prevention = (r?.items ?? []).map((x) => ({ id: x.id, title: x.title, kind: x.kind, sensitive: x.sensitive, homeTest: x.homeTest, labTest: x.labTest }));
+  }
+
   const learned: WeeklyInput['learned'] = [];
   for (const k of YOU_KINDS) {
     if (k === 'documents') continue;
@@ -259,6 +270,7 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
     checkInDue: !!checkIn && isDue(checkIn, now),
     screeningsDue,
     learnOn,
+    prevention,
   };
 }
 

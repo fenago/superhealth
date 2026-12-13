@@ -299,8 +299,8 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     sources: [repo.realSource(r)],
     thumb: null,
     factKind: kind === "notes" ? str(r.kind) : undefined,
-    // A ticked box (it has a form code) was tapped, not typed.
-    chosen: kind === "conditions" && !!r.code,
+    // A ticked box (it has a form code like c_bp) was tapped, not typed. An ICD-10 code from autocomplete is not a tick.
+    chosen: kind === "conditions" && !!r.code && /^[a-z]+_/.test(String(r.code)),
     stoppedOn: kind === "meds" && r.stopped_on ? str(r.stopped_on) : undefined,
     followUp:
       kind === "visits" && (r.follow_up || r.follow_up_on)

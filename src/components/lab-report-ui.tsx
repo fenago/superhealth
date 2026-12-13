@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native';
 
 import { dateText, MiniRange, seriesName, TrendChart, valueText } from '@/components/lab-ui';
+import { MedlineExplain } from '@/components/lab-words-ui';
 import { Markdown } from '@/components/markdown';
 import { Button, Card, Disclosure, Muted } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
@@ -16,6 +17,7 @@ import { analyzeReport, deepProviderName, readAnalysis, type ReportAnalysis } fr
 import type { PerformingLab, ReportDetails } from '@/lib/lab-import';
 import { loadLabSeries, positionWord, trendOf, usualRange, type LabSeries } from '@/lib/lab-store';
 import { labReports, type LabReportRow } from '@/lib/repo';
+import { loincFor } from '@/lib/lab-words-core';
 import { dataWords, hasDataWords } from '@/data/words';
 
 /**
@@ -375,6 +377,8 @@ export function TestAbout({ test, testID }: { test: LabTest | null; testID?: str
         {test.range.text ? <Muted style={{ fontSize: 13 }}>{t('labres.catTypical', { range: `${test.range.text}${test.unit ? ` ${test.unit}` : ''}` })}</Muted> : null}
         <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('labres.catAsk')}</Text>
         {!hasDataWords('lab-catalog', lang) ? <Muted style={{ fontSize: 13 }}>{t('labres.catEnglish')}</Muted> : null}
+        {/* MedlinePlus (NLM) in English or Spanish: only the test's LOINC code is sent. */}
+        <MedlineExplain code={loincFor(test.id)} sensitive={test.sensitive} testID={testID ? `${testID}-medline` : undefined} />
       </View>
     </Disclosure>
   );
