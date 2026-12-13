@@ -36,14 +36,18 @@ export const Brand = {
   text3: '#9FA8B3',
 } as const;
 
+/**
+ * Calm light: soft paper tones, solid surfaces, no video. Every text token is 4.5:1+ on the paper
+ * (#F5F2EC), on white cards and on the pale time-of-day washes in scene.tsx.
+ */
 const light = {
   text: Brand.void,
-  textSecondary: '#57606A',
-  background: '#F6F8FA',
+  textSecondary: '#4A525C', // 7.1:1 on paper
+  background: '#F5F2EC',
   surface: '#FFFFFF',
-  backgroundElement: '#EEF1F5',
-  backgroundSelected: '#E2E7EE',
-  line: '#D8DEE4',
+  backgroundElement: '#EDE9E1',
+  backgroundSelected: '#E2DDD3',
+  line: '#D9D3C7',
   primary: Brand.cyan,
   onPrimary: Brand.onCyan,
   primarySoft: '#E3F7FF',
@@ -51,7 +55,7 @@ const light = {
   accent: Brand.indigo,
   accentSoft: '#ECEBFD',
   human: Brand.human,
-  humanText: Brand.humanDeep,
+  humanText: '#A81F78', // 6.0:1 on paper
   humanSoft: '#FFE8F3',
   hero: Brand.plum,
   heroEnd: Brand.plum2,
@@ -60,7 +64,7 @@ const light = {
   dangerSoft: '#FDECEA',
   onDanger: '#FFFFFF',
   // Evidence ratings (kept semantic, tuned to sit beside the brand colours)
-  strong: '#1A7F4B',
+  strong: '#17683F',
   strongBg: '#DDF4E7',
   good: Brand.indigo,
   goodBg: '#ECEBFD',
@@ -70,35 +74,39 @@ const light = {
   weakBg: '#EEE8F3',
   skip: '#B42318',
   skipBg: '#FDECEA',
-  // The three promises (see src/lib/promises.ts). Text-safe: each is 4.5:1+ on white and on #F6F8FA.
-  doctor: '#0F766E', // teal, 5.4:1 on white
+  // The three promises (see src/lib/promises.ts). Text-safe: each is 5:1+ on white, on the paper,
+  // on every scene wash and on any of the three soft fills.
+  doctor: '#0E6B64', // teal, 5.7:1 on paper
   doctorSoft: '#DDF3F0',
-  medicine: '#15803D', // green, 5.0:1 on white
+  medicine: '#166534', // green, 6.4:1 on paper
   medicineSoft: '#DCF5E3',
-  labs: '#6D28D9', // violet, 7.1:1 on white
+  labs: '#6D28D9', // violet, 6.4:1 on paper
   labsSoft: '#EEE7FD',
   // Glass (fallback surfaces and tints; native Liquid Glass draws its own material)
-  glassFill: 'rgba(255,255,255,0.74)',
+  glassFill: 'rgba(255,255,255,0.88)',
   glassFillOpaque: '#FFFFFF',
-  glassStroke: 'rgba(255,255,255,0.95)',
+  glassStroke: 'rgba(27,32,51,0.12)',
   glassHighlight: 'rgba(255,255,255,0.95)',
   glassTintPrimary: 'rgba(97,216,254,0.22)',
   glassTintAccent: 'rgba(84,74,233,0.14)',
   glassTintHuman: 'rgba(255,92,173,0.14)',
   glassTintDanger: 'rgba(180,35,24,0.12)',
   textOnGlass: Brand.void,
-  textOnGlassSecondary: '#4B535C',
-  // Background mesh (kept pale so text on clear glass stays above 4.5:1)
-  meshBase: '#EEF4FB',
+  textOnGlassSecondary: '#4A525C',
+  // Background (paper, kept pale so text on clear glass stays above 4.5:1)
+  meshBase: '#F5F2EC',
   meshA: '#BFEFFF',
   meshB: '#E4E0FF',
   meshC: '#FFD3EA',
-  shadow: 'rgba(26,24,76,0.06)',
-  skeleton: '#E6EAF0',
-  skeletonHi: '#F3F5F8',
+  shadow: 'rgba(60,48,30,0.08)',
+  skeleton: '#E8E3DA',
+  skeletonHi: '#F2EEE7',
 };
 
-/** Scene palette: white text and frosted glass on the TIDE-style scenery (used everywhere). */
+/**
+ * Scene palette: white text and frosted glass on the calm scenery. The scene adds a scrim so white
+ * text stays 4.5:1+ even when the sun is behind it (see scene.tsx).
+ */
 const dark: Record<keyof typeof light, string> = {
   text: '#FFFFFF',
   textSecondary: 'rgba(255,255,255,0.88)',

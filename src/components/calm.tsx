@@ -18,11 +18,12 @@ export function useCalm() {
   const dark = scheme === 'dark';
   return {
     dark,
-    wash: dark ? (['#141A2E', '#1A184C', '#0D1117'] as const) : (['#E6F8FF', '#EEEBFF', '#FFF0F7'] as const),
-    card: dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.72)',
-    edge: dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.95)',
+    wash: dark ? (['#141A2E', '#1A184C', '#0D1117'] as const) : (['#F7F3EC', '#F5F2EC', '#F1EEE8'] as const),
+    card: dark ? 'rgba(14,16,26,0.6)' : 'rgba(255,255,255,0.88)',
+    edge: dark ? 'rgba(255,255,255,0.14)' : 'rgba(27,32,51,0.12)',
     ink: dark ? '#F2F4F8' : '#1B2033',
-    soft: dark ? 'rgba(242,244,248,0.66)' : 'rgba(27,32,51,0.58)',
+    // 4.5:1+ on its card in both looks (was 66% / 58%, too faint over the scene).
+    soft: dark ? 'rgba(242,244,248,0.86)' : '#4A525C',
   };
 }
 
@@ -120,11 +121,12 @@ export function CalmTile({ title, sub, sf, colors, onPress }: { title: string; s
       }}
     >
       <LinearGradient
-        colors={k.dark ? (['rgba(255,255,255,0.09)', 'rgba(255,255,255,0.03)'] as const) : colors}
+        colors={k.dark ? (['rgba(14,16,26,0.62)', 'rgba(14,16,26,0.52)'] as const) : colors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{
-          height: 132,
+          minHeight: 132,
+          gap: 12,
           padding: 18,
           justifyContent: 'space-between',
           borderRadius: 28,

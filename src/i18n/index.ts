@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { useLang, type Lang } from '@/lib/i18n';
 
+import celebrate from './celebrate';
 import charts from './charts';
 import common from './common';
 import doctor from './doctor';
@@ -22,7 +23,7 @@ import safety from './safety';
  *   Missing es/ht strings fall back to English. Outside React: `translate(key, lang, vars)`.
  * - Coverage: `node scripts/i18n-coverage.mjs` lists keys that still lack es or ht.
  */
-export const CATALOGS = { common, safety, doctor, medicine, labs, home, onboarding, profile, charts } as const;
+export const CATALOGS = { common, safety, doctor, medicine, labs, home, onboarding, profile, charts, celebrate } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

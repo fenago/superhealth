@@ -35,7 +35,9 @@ export function IconBadge({ sf, emoji, tint = 'primary', size = 40 }: { sf?: str
           fallback={<Text style={{ fontSize: size * 0.5 }}>{emoji}</Text>}
         />
       ) : (
-        <Text style={{ fontSize: size * 0.5 }}>{emoji}</Text>
+        <Text accessible={false} style={{ fontSize: size * 0.5 }}>
+          {emoji}
+        </Text>
       )}
     </View>
   );
