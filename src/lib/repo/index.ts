@@ -231,11 +231,31 @@ export type CareContactRow = RowBase &
     sliding_fee: number;
     notes: string | null;
     is_primary: number;
+    // Care team columns (schema.ts ensureCareTeamColumns). Null on rows saved before them.
+    specialty?: string | null;
+    role?: string | null;
+    practice?: string | null;
+    fax?: string | null;
+    email?: string | null;
+    hours?: string | null;
+    reviews_summary?: string | null;
+    reviews_url?: string | null;
+    maps_url?: string | null;
+    links?: string | null;
+    looked_up_at?: number | null;
+    organization?: string | null;
+    department?: string | null;
+    phone_ext?: string | null;
+    related_ref?: string | null;
   };
 export const careContacts = withStatus(
   makeRepo<CareContactRow>({
     table: 'care_contacts',
-    cols: ['kind', 'name', 'relation', 'npi', 'phone', 'address', 'lat', 'lng', 'url', 'sliding_fee', 'notes', 'is_primary', 'status', 'source', 'source_ref'],
+    cols: [
+      'kind', 'name', 'relation', 'npi', 'phone', 'address', 'lat', 'lng', 'url', 'sliding_fee', 'notes', 'is_primary', 'status', 'source', 'source_ref',
+      'specialty', 'role', 'practice', 'fax', 'email', 'hours', 'reviews_summary', 'reviews_url', 'maps_url', 'links', 'looked_up_at',
+      'organization', 'department', 'phone_ext', 'related_ref',
+    ],
     hasStatus: true,
     order: 'is_primary DESC, created_at, id',
   }),

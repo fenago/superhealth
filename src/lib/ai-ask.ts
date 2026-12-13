@@ -61,7 +61,8 @@ Features to lean on: cheaper, refills, pillscan, interactions, reminders, pharma
   labs: `Specialist focus: getting lab tests at a fair cash price and understanding results.
 Hub facts: in most states people can order many common tests (cholesterol, A1C, thyroid, vitamin D) themselves from direct-to-consumer labs at cash prices; a few states limit this. Results should go to a clinician who can act on them. Never diagnose from a number; say "above or below the usual range" and to ask their doctor.
 Show it: a range block for the person's own number (with the range printed on their report), and a price comparison of labs when prices are known.
-Features to lean on: labtests, labphoto, explain, insights.`,
+If they have no saved results, or mention past blood work, encourage them warmly: "Ask your doctor's office to send you your lab results — then add them here." (the requestlabs feature drafts the message). If their blood type isn't known, mention they can ask for an ABO and Rh test with their next blood work.
+Features to lean on: labtests, labphoto, requestlabs, explain, insights.`,
 };
 
 /** The system prompt for a hub (or the general chat when hub is undefined). Pure apart from chatSystem. */

@@ -18,6 +18,9 @@ import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { addReminder, askPermission, supported } from "@/lib/reminders";
 import { medKey } from "@/lib/repo/dedupe";
 import { markStopped, saveFound, saveVisit, useYou } from "@/lib/you";
+import { ActionPill, LearnedChip } from "@/components/care-ui";
+import { loadCareTeam, sameDoctor } from "@/lib/care-team";
+import { learnFromExchange } from "@/lib/learn-exchange";
 
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -51,6 +54,8 @@ export default function VisitSummaryScreen() {
   const [followDate, setFollowDate] = useState("");
   const [stops, setStops] = useState<{ name: string; ids: string[]; on: boolean }[]>([]);
   const [done, setDone] = useState<string | null>(null);
+  const [learned, setLearned] = useState(0);
+  const [doctorId, setDoctorId] = useState<string | null>(null);
 
   /** The visit date, worked out when it is used (not during render). */
   const visitDate = () => {
@@ -146,6 +151,13 @@ export default function VisitSummaryScreen() {
       const msg = [t("you.visitSaved"), n ? t("you.foundSaved", { n }) : "", reminded ? t("you.visitReminded") : ""].filter(Boolean).join(" ");
       setDone(msg);
       announce(msg);
+      // The doctor's page offers "Is this your doctor?" (NPI Registry) to fill in their details.
+      if (doctor.trim())
+        loadCareTeam(active)
+          .then((team) => setDoctorId(team.find((m) => sameDoctor(m.name, doctor.trim()))?.id ?? null))
+          .catch(() => {});
+      // Anything else they said about themselves (a doctor's role, a fear, work hours) goes to "I noticed".
+      if (!flag?.level) learnFromExchange(active, text, v.summary, { source: "interview", ref: "visit" }).then(setLearned);
       success();
     } catch (e) {
       console.warn("visit save", e);
@@ -188,6 +200,12 @@ export default function VisitSummaryScreen() {
             {t("you.visitDoneTitle")}
           </Text>
           <Text style={[Type.body, { color: c.text }]}>{done}</Text>
+          {doctorId ? (
+            <View style={{ flexDirection: "row" }}>
+              <ActionPill label={t("care.findDetails")} onPress={() => router.push(`/you/doctor/${doctorId}` as never)} />
+            </View>
+          ) : null}
+          <LearnedChip count={learned} personId={active} />
           <GlassButton title={t("you.visitSee")} onPress={() => router.replace("/you/visits" as never)} />
         </GlassCard>
       </Screen>

@@ -12,6 +12,7 @@ import {
 } from "@/components/feature-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
+import { LabsAskCard } from "@/components/blood-card";
 import { HubMedPrices, RanOutCard } from "@/components/medicine-prices";
 import { openLink } from "@/components/rich-text";
 import { Disclosure, Screen } from "@/components/ui";
@@ -313,6 +314,12 @@ export function Hub({ id }: { id: HubId }) {
       {id === "medicine" ? (
         <View key="ranout">
           <RanOutCard />
+        </View>
+      ) : null}
+
+      {id === "labs" ? (
+        <View key="askLabs">
+          <LabsAskCard />
         </View>
       ) : null}
 

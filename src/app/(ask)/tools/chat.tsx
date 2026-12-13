@@ -18,6 +18,10 @@ import { forgetProfileBlock } from '@/lib/ai-profile';
 import { useChatLearning } from '@/lib/ai-learn';
 import { cloudAllows } from '@/lib/consent';
 import { NoticedInbox } from '@/components/noticed-inbox';
+import { LearnedChip } from '@/components/care-ui';
+import { learnFromExchange } from '@/lib/learn-exchange';
+import { isLongAnswer } from '@/lib/tell';
+import { saveSourceText } from '@/lib/you';
 import { track } from '@/lib/progress';
 import { describeSuggestion, type Suggestion } from '@/lib/agent';
 import type { Feature } from '@/lib/features';
@@ -28,7 +32,7 @@ import { useLang } from '@/lib/i18n';
 import { useT } from '@/i18n';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
-type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[] };
+type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[]; learned?: number; at?: number };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat({ asTab }: { asTab?: boolean } = {}) {
@@ -82,7 +86,16 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
       const r = await askAI({ text: t, history, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
-      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked }]);
+      const at = Date.now();
+      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked, at }]);
+      // Learn from the exchange: profile facts go to the "I noticed" inbox (never saved silently). Not in a private chat.
+      if (useProfile && !flag.level)
+        (async () => {
+          // A pasted email or long text is kept as a document so its facts can point back to it.
+          const docId = isLongAnswer(t) ? await saveSourceText(person.id, t, new Date().toLocaleDateString()).catch(() => null) : null;
+          const n = await learnFromExchange(person.id, t, r.text, { ref: docId ? `doc:${docId}` : `chat:${at.toString(36)}` });
+          if (n) setMsgs((all) => all.map((x) => (x.at === at ? { ...x, learned: n } : x)));
+        })();
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
       setFailedQ(t);
@@ -157,6 +170,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               ) : null}
               <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
               {m.actions?.length ? <FeatureChips features={m.actions} /> : null}
+              {m.learned ? <LearnedChip count={m.learned} personId={person.id} /> : null}
               {m.memory && !m.saved ? (
                 <View testID="remember-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
                   <Text style={[Type.headline, { color: c.text }]}>🧠 Remember this for {person.id === 'me' ? 'you' : person.name}?</Text>

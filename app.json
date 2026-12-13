@@ -225,7 +225,8 @@
           "useSQLCipher": true
         }
       ],
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "expo-mail-composer"
     ],
     "experiments": {
       "typedRoutes": true,

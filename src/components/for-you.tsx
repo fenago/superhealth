@@ -1,4 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
+
+import { loadCareSummary } from '@/lib/use-care';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -32,8 +34,25 @@ export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boole
   useFocusEffect(
     useCallback(() => {
       let live = true;
-      Promise.all([loadForm(active), loadReminders().catch(() => [])]).then(([form, rems]) => {
+      Promise.all([loadForm(active), loadReminders().catch(() => []), loadCareSummary(active).catch(() => null)]).then(([form, rems, care]) => {
         const out: Item[] = [];
+        // From the record: the most important care cue (follow-up due, a lab to talk about, no doctor…).
+        const cue = care?.cues[0];
+        if (cue) {
+          const pr = cue.promise;
+          out.push({
+            key: `cue-${cue.id}`,
+            title: t(cue.title, cue.vars),
+            sub: t(cue.sub, cue.vars),
+            sf: pr === 'medicine' ? 'pills' : pr === 'labs' ? 'drop' : 'stethoscope',
+            emoji: pr === 'medicine' ? '💊' : pr === 'labs' ? '🩸' : '🩺',
+            route: cue.route,
+            tint: cue.tint === 'danger' ? 'danger' : cue.tint === 'accent' ? 'accent' : 'primary',
+          });
+        }
+        // Every ~2 weeks: "6 quick questions to fine-tune your profile".
+        if (care?.checkInDue && care.questions.length)
+          out.push({ key: 'checkin', title: care.questions.length === 6 ? t('care.ciCard') : t('care.ciCardN', { count: care.questions.length }), sub: t('care.ciCardSub'), sf: 'checklist', emoji: '📝', route: '/you/checkin', tint: 'primary' });
         const next = upcoming(rems)[0];
         if (next) {
           out.push({ key: 'rem', title: t('home.nextReminder', { title: next.title }), sub: describe(next), sf: 'bell', emoji: '⏰', route: '/tools/reminders', tint: 'accent' });

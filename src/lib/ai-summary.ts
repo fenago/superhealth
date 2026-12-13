@@ -7,7 +7,14 @@
  * Nothing here is ever saved as confirmed: every fact becomes a 'suggested' row that waits for a yes.
  */
 
-export type NoticedKind = 'med' | 'allergy' | 'condition' | 'lab' | 'goal' | 'worry' | 'money' | 'life' | 'symptom' | 'care' | 'insurance' | 'other';
+export type NoticedKind = 'med' | 'allergy' | 'condition' | 'lab' | 'goal' | 'worry' | 'money' | 'life' | 'symptom' | 'care' | 'insurance' | 'other'
+  // Added for the care team and blood type (noticed.ts): a doctor goes to care_contacts, blood type to people.blood_type on yes.
+  | 'doctor'
+  | 'blood'
+  // A personal thing that changes how to help ("I work nights", "scared of needles") → loose_facts with a category.
+  | 'personal'
+  // Someone who isn't a doctor (lab patient services, billing, front desk): care_contacts with role 'staff'.
+  | 'contact';
 export const NOTICED_KINDS: NoticedKind[] = ['med', 'allergy', 'condition', 'lab', 'goal', 'worry', 'money', 'life', 'symptom', 'care', 'insurance', 'other'];
 export type Promise3 = 'doctor' | 'medicine' | 'labs';
 
@@ -19,6 +26,20 @@ export type ProposedFact = {
   test?: string;
   value?: number;
   unit?: string;
+  /** Doctor facts only: their role or specialty as said ("cardiologist"), and a phone if said. */
+  role?: string;
+  phone?: string;
+  /** Personal facts only: fear | preference | lifestyle | caregiving | access | goal | other. */
+  category?: string;
+  /** Lab facts said in words: the value as said ("negative", "7.0"), the test name as said, the date (YYYY-MM-DD or YYYY-MM). */
+  valueText?: string;
+  name?: string;
+  date?: string;
+  /** Contacts: company, department, phone extension, email. */
+  org?: string;
+  dept?: string;
+  ext?: string;
+  email?: string;
 };
 export type ChatSummary = { summary: string; facts: ProposedFact[] };
 export type Turn = { role: 'me' | 'ai'; text: string };

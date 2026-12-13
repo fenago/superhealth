@@ -1,9 +1,11 @@
 import { EmergencyLink } from '@/components/safety-bar';
 import { router } from "expo-router";
-import { Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 import { GlassButton, GlassCard } from "@/components/glass";
 import { PersonSwitcher } from "@/components/person-switcher";
+import { YouDashboard } from "@/components/you-dashboard";
 import { Hero, Screen } from "@/components/ui";
 import {
   LearnedCard,
@@ -16,19 +18,21 @@ import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import { usePeople } from "@/lib/people";
-import { QUIET_KINDS, useYou, YOU_KINDS } from "@/lib/you";
+import { useCare } from "@/lib/use-care";
+import { QUIET_KINDS, YOU_KINDS } from "@/lib/you";
 
 /**
- * The You tab: everything the app knows about the chosen person, read from the record (v2 tables).
- * "Things I learned" first (suggestions to confirm or reject), then each part of the record with a
- * short preview; every fact can be changed or deleted on its own page and shows where it came from.
+ * The You tab: an actionable dashboard. "Things I learned" to confirm, then Your care (doctor,
+ * pharmacy, last visit), next steps with one action each, the check-in and blood type, then compact
+ * sections. "Everything" opens the full record (each part with a preview), as before.
  */
 export default function YouScreen() {
   const c = useTheme();
   const t = useT();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active);
-  const { data } = useYou(active);
+  const { data, care } = useCare(active);
+  const [everything, setEverything] = useState(false);
   const rowTitle = useRowTitle();
 
   return (
@@ -40,37 +44,50 @@ export default function YouScreen() {
         subtitle={t("you.sub")}
       />
       <PersonSwitcher key="who" />
-      <View key="tell" style={{ gap: 6 }}>
+      <View key="top" style={{ gap: 12 }}>
+        <UndoBar />
+        {data ? <LearnedCard rows={data.pending} /> : null}
+      </View>
+
+      <View key="dash">{data && care ? <YouDashboard personId={active} data={data} care={care} /> : null}</View>
+
+      <View key="tell" style={{ flexDirection: "row", gap: 10 }}>
         <GlassButton
           testID="you-tell"
           title={t("you.tellBtn")}
           icon="mic.fill"
-          size="lg"
           onPress={() => router.push("/you/tell" as never)}
+          style={{ flex: 1 }}
         />
-        <Text
-          style={[
-            Type.footnote,
-            { color: c.textSecondary, textAlign: "center" },
-          ]}
-        >
-          {t("you.tellBtnSub")}
-        </Text>
         <GlassButton
           testID="you-visit"
           title={t("you.visitBtn")}
           icon="stethoscope"
           variant="glass"
           onPress={() => router.push("/you/visit" as never)}
+          style={{ flex: 1 }}
         />
       </View>
-      <View key="top" style={{ gap: 16 }}>
-        {data ? <YouHeader data={data} personId={active} /> : null}
-        <UndoBar />
-        {data ? <LearnedCard rows={data.pending} /> : null}
-      </View>
 
-      <View key="record">
+      <Pressable
+        key="everything-toggle"
+        testID="you-everything"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: everything }}
+        onPress={() => setEverything((e) => !e)}
+        style={{ minHeight: 44, justifyContent: "center" }}
+      >
+        <Text style={[Type.headline, { color: c.link }]}>
+          {t("care.everything")} {everything ? "▴" : "▾"}
+        </Text>
+      </Pressable>
+
+      {everything && data ? (
+        <View key="header">
+          <YouHeader data={data} personId={active} />
+        </View>
+      ) : null}
+      {everything ? <View key="record">
         <GlassCard padding={14} gap={0} testID="you-record">
           {YOU_KINDS.filter(
             (k) => !QUIET_KINDS.includes(k) || (data?.[k]?.length ?? 0) > 0,
@@ -94,7 +111,7 @@ export default function YouScreen() {
             );
           })}
         </GlassCard>
-      </View>
+      </View> : null}
 
       <View key="links">
         <GlassCard padding={14} gap={0}>

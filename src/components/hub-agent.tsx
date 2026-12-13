@@ -13,6 +13,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { aiReady, useAI } from '@/lib/ai';
 import { askAI } from '@/lib/ai-ask';
+import { LearnedChip } from '@/components/care-ui';
+import { learnFromExchange } from '@/lib/learn-exchange';
+import { usePeople } from '@/lib/people';
 import type { Feature } from '@/lib/features';
 import { CARE_COSTS, costText, PRICES_CHECKED } from '@/lib/care-costs';
 import { useLang } from '@/lib/i18n';
@@ -82,6 +85,8 @@ export function HubAgent({ hub }: { hub: HubId }) {
   const [err, setErr] = useState('');
   const [flag, setFlag] = useState<RedFlag | null>(null);
   const [actions, setActions] = useState<Feature[]>([]);
+  const [learned, setLearned] = useState(0);
+  const { active } = usePeople();
 
   const send = async (text: string) => {
     const said = text.trim();
@@ -91,6 +96,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
     setAsked(said);
     setAnswer('');
     setActions([]);
+    setLearned(0);
     const f = detectRedFlags(said);
     setFlag(f.level ? f : null);
     setBusy(true);
@@ -99,6 +105,8 @@ export function HubAgent({ hub }: { hub: HubId }) {
       const out = await askAI({ text: said, hub, lang, onToken: setAnswer });
       setAnswer(out.text);
       setActions(out.actions);
+      // Profile facts from this exchange wait in the "I noticed" inbox for a yes.
+      if (!f.level) learnFromExchange(active, said, out.text, { ref: `hub:${hub}` }).then(setLearned);
     } catch {
       setErr(t('doctor.agentError'));
     } finally {
@@ -153,6 +161,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
           {flag ? <RedFlagCard flag={flag} /> : null}
           {asked ? <AIAnswer text={answer} busy={busy} /> : null}
           {!busy && actions.length ? <FeatureChips features={actions} /> : null}
+          {!busy && learned ? <LearnedChip count={learned} personId={active} /> : null}
           {err ? <Text style={[Type.subheadline, { color: c.danger }]}>{err}</Text> : null}
           {err && asked ? <RouteChips text={asked} intro={t('steps.rOffline')} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>

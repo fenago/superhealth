@@ -117,6 +117,8 @@ export default function More() {
         <Row testID="more-persona" title="AI personality" sub="How the chat talks to you" onPress={() => router.push('/tools/persona' as never)} />
         {sep}
         <Row title="Set up the AI helper" sub="Pick the on-phone model size, or use your own Google key" onPress={() => router.push('/tools/ai-settings')} />
+        {sep}
+        <Row testID="more-premium-search" title={tr('care.premium')} sub={tr('care.premiumOff')} onPress={() => router.push('/you/premium-search' as never)} />
       </View>
       <View style={group}>
         <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />

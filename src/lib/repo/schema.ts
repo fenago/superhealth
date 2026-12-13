@@ -591,7 +591,39 @@ export const YOU_TABLES = ['visit_summaries', 'loose_facts', 'procedures', 'vacc
 /** Create the You-tab tables if missing, and purge their old soft-deleted rows. Cheap; runs on open. */
 export function ensureYouTables(d: Conn) {
   d.execSync(YOU_DDL);
+  ensureCareTeamColumns(d);
   const cutoff = Date.now() - PURGE_AFTER_MS;
   for (const t of YOU_TABLES) d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+}
+/**
+ * Care team (several doctors, each with a role) and blood type. Added columns only (ALTER TABLE ADD
+ * COLUMN when missing), so older phones and other engineers' code keep working.
+ */
+export const CARE_TEAM_COLS: [string, string][] = [
+  ['specialty', 'TEXT'], // "Cardiovascular Disease" (NPPES taxonomy) or as typed
+  ['role', 'TEXT'], // pcp | cardiology | endocrinology | dentist | eye | therapy | pharmacist | other (care-team.ts ROLES)
+  ['practice', 'TEXT'], // the practice or clinic name
+  ['fax', 'TEXT'],
+  ['email', 'TEXT'],
+  ['hours', 'TEXT'],
+  ['reviews_summary', 'TEXT'], // from premium search (own Firecrawl key), public web only
+  ['reviews_url', 'TEXT'],
+  ['maps_url', 'TEXT'],
+  ['links', 'TEXT'], // JSON [{ id, url }] made by care-team.ts doctorLinks
+  ['looked_up_at', 'INTEGER'], // when NPPES (or premium search) last filled it in
+  // Non-doctor contacts (a lab's patient services rep, billing office, front desk) and where they came from.
+  ['organization', 'TEXT'], // "Labcorp" (a light stand-in for an organizations table)
+  ['department', 'TEXT'],
+  ['phone_ext', 'TEXT'],
+  ['related_ref', 'TEXT'], // the related record: "lab_report:<id>", "visit:<id>", "doc:<id>"
+];
+export function ensureCareTeamColumns(d: Conn) {
+  const have = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(care_contacts)').map((c) => c.name));
+  for (const [col, type] of CARE_TEAM_COLS) if (!have.has(col)) d.execSync(`ALTER TABLE care_contacts ADD COLUMN ${col} ${type}`);
+  const ppl = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(people)').map((c) => c.name));
+  if (!ppl.has('blood_type')) d.execSync('ALTER TABLE people ADD COLUMN blood_type TEXT');
+  // Loose facts get a category (fear, preference, lifestyle, caregiving, access, goal, other; care-parse.ts LOOSE_CATEGORIES).
+  const lf = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(loose_facts)').map((c) => c.name));
+  if (!lf.has('category')) d.execSync('ALTER TABLE loose_facts ADD COLUMN category TEXT');
 }
 /* <<< END YOU-TAB ADDITIONS ================================================================== */
