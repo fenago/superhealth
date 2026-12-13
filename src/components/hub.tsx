@@ -327,6 +327,42 @@ export function Hub({ id }: { id: HubId }) {
         </View>
       ) : null}
 
+      {/* Labs leads with ordering your own test online: the easiest, cheapest way in, no doctor visit. */}
+      {id === "labs" ? (
+        <View key="labsTop">
+          <GlassCard tint={need.tint} gap={10} testID="hub-labs-top">
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {t("tools.labsTop")}
+            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+              {t("tools.labsTopSub")}
+            </Text>
+            {(need.links ?? []).map((l, i) => (
+              <GlassButton
+                key={l.url}
+                testID={`hub-lab-site-${i}`}
+                title={t(l.url.includes("labcorp") ? "tools.labsTopLabcorp" : "tools.labsTopQuest")}
+                size="lg"
+                variant={i === 0 ? "primary" : "glass"}
+                onPress={() => openLink(l.url)}
+              />
+            ))}
+            {start ? (
+              <GlassButton
+                testID="hub-start"
+                title={t("tools.labsTopCompare")}
+                icon="list.bullet.clipboard"
+                variant="glass"
+                onPress={() => router.push(start.route as never)}
+              />
+            ) : null}
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>
+              {t("tools.labsTopNote")}
+            </Text>
+          </GlassCard>
+        </View>
+      ) : null}
+
       {id === "labs" ? (
         <View key="askLabs">
           <LabsAskCard />
@@ -347,8 +383,8 @@ export function Hub({ id }: { id: HubId }) {
 
       {/* One stable block: "For you" loads later, and Screen's stagger animation needs a fixed list of children. */}
       <View key="sections" style={{ gap: 16 }}>
-        {/* Medicine's top card is its start: no second "Start here" further down. */}
-        {start && id !== "medicine" ? (
+        {/* Medicine and Labs start in their top cards: no second "Start here" further down. */}
+        {start && id === "doctor" ? (
           <View key="start" style={{ gap: 8 }}>
             <SectionLabel>{t("tools.startHere")}</SectionLabel>
             <GlassCard tint={need.tint} gap={10}>
@@ -438,7 +474,7 @@ export function Hub({ id }: { id: HubId }) {
           </View>
         ) : null}
 
-        {need.links?.length ? (
+        {need.links?.length && id !== "labs" ? (
           <View key="links" style={{ gap: 8 }}>
             <SectionLabel>{t("tools.orderOwn")}</SectionLabel>
             <GlassCard padding={14} gap={0}>

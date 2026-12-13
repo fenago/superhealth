@@ -272,6 +272,11 @@ const en = {
   ci_pharmacy: "My pharmacy: {name}",
   ci_blood: "Blood type: {blood}",
   ci_factGone: "No longer true: {text}",
+  noDocTitle: "No doctor? You can still see one today",
+  noDocSub: "A video visit costs {cost} without insurance. Or find a health center that charges by what you earn.",
+  noDocVideo: "See a doctor by video",
+  noDocClinic: "Find a low-cost clinic",
+  noDocHave: "I have a doctor: add them",
 };
 
 const es: Partial<typeof en> = {
@@ -518,6 +523,11 @@ const es: Partial<typeof en> = {
   ci_pharmacy: "Mi farmacia: {name}",
   ci_blood: "Tipo de sangre: {blood}",
   ci_factGone: "Ya no es cierto: {text}",
+  noDocTitle: "¿No tiene médico? Puede ver a uno hoy",
+  noDocSub: "Una consulta por video cuesta {cost} sin seguro. O busque un centro de salud que cobra según lo que usted gana.",
+  noDocVideo: "Ver a un médico por video",
+  noDocClinic: "Buscar una clínica de bajo costo",
+  noDocHave: "Tengo médico: agregarlo",
 };
 
 const ht: Partial<typeof en> = {
@@ -764,6 +774,11 @@ const ht: Partial<typeof en> = {
   ci_pharmacy: "Famasi mwen: {name}",
   ci_blood: "Gwoup san: {blood}",
   ci_factGone: "Pa vre ankò: {text}",
+  noDocTitle: "Ou pa gen doktè? Ou ka wè youn jodi a",
+  noDocSub: "Yon vizit pa videyo koute {cost} san asirans. Oswa chèche yon sant sante ki fè w peye selon sa w touche.",
+  noDocVideo: "Wè yon doktè pa videyo",
+  noDocClinic: "Jwenn yon klinik bon mache",
+  noDocHave: "Mwen gen yon doktè: ajoute l",
 };
 
 export default { en, es, ht };

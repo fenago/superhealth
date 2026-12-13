@@ -9,6 +9,7 @@ import { Thumb } from '@/components/you-ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
+import { costText } from '@/lib/care-costs';
 import { LOOSE_CATEGORIES } from '@/lib/care-parse';
 import { staffByOrg } from '@/lib/care-team';
 import { openMaps } from '@/lib/maps';
@@ -95,12 +96,19 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
           ) : null}
         </View>
       ) : (
+        // No doctor saved: most people here don't have one, so this is a way to see one today, not an empty slot.
         <GlassCard gap={8} testID="you-no-doctor">
-          <Text style={[Type.headline, { color: c.text }]}>{t('care.myDoctor')}</Text>
-          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noDoctor')}</Text>
-          <View style={{ flexDirection: 'row' }}>
-            <ActionPill primary label={t('care.addDoctor')} onPress={() => router.push('/you/doctor-add' as never)} />
+          <Text style={[Type.headline, { color: c.text }]}>{t('care.noDocTitle')}</Text>
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+            {t('care.noDocSub', { cost: costText('tele', t).toLowerCase() })}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <ActionPill primary testID="you-no-doctor-video" label={t('care.noDocVideo')} onPress={() => router.push('/tools/nearby' as never)} />
+            <ActionPill testID="you-no-doctor-clinic" label={t('care.noDocClinic')} onPress={() => router.push('/tools/nearby?inperson=1' as never)} />
           </View>
+          <Pressable testID="add-doctor" accessibilityRole="button" onPress={() => router.push('/you/doctor-add' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: c.link, fontWeight: '700' }}>{t('care.noDocHave')} ›</Text>
+          </Pressable>
         </GlassCard>
       )}
 

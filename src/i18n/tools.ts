@@ -261,6 +261,12 @@ const en = {
   appearanceLight: "Light",
   appearanceSystem: "Match my phone",
   appearanceSub: "Dark is the default. Light keeps the moving scenery with a paler mist and dark words.",
+  labsTop: "No insurance? Order your own blood test online, often $29–$59.",
+  labsTopSub: "No doctor visit needed. Pay online, then go to a nearby lab. Your results come to your phone. Not offered in every state.",
+  labsTopQuest: "Shop tests at Quest",
+  labsTopLabcorp: "Shop tests at Labcorp OnDemand",
+  labsTopCompare: "Pick a test, compare prices",
+  labsTopNote: "We don’t get paid by these labs. Prices checked Dec 2026.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -518,6 +524,12 @@ const es: Partial<typeof en> = {
   appearanceLight: "Claro",
   appearanceSystem: "Igual que mi teléfono",
   appearanceSub: "Oscuro es lo normal. Claro mantiene el paisaje en movimiento con una neblina más clara y letras oscuras.",
+  labsTop: "¿Sin seguro? Pida su propio análisis de sangre en línea, muchas veces por $29–$59.",
+  labsTopSub: "No necesita ver a un médico. Pague en línea y vaya a un laboratorio cercano. Sus resultados llegan a su teléfono. No está disponible en todos los estados.",
+  labsTopQuest: "Ver análisis en Quest",
+  labsTopLabcorp: "Ver análisis en Labcorp OnDemand",
+  labsTopCompare: "Elija un análisis y compare precios",
+  labsTopNote: "Estos laboratorios no nos pagan. Precios revisados en dic. de 2026.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -772,6 +784,12 @@ const ht: Partial<typeof en> = {
   appearanceLight: "Klè",
   appearanceSystem: "Menm jan ak telefòn mwen",
   appearanceSub: "Fonse se sa ki la deja. Klè kenbe peyizaj k ap bouje a ak yon bwouya pi pal epi mo fonse.",
+  labsTop: "Ou pa gen asirans? Kòmande pwòp tès san ou sou entènèt, souvan pou $29–$59.",
+  labsTopSub: "Ou pa bezwen wè yon doktè. Peye sou entènèt, epi ale nan yon laboratwa toupre w. Rezilta yo vin sou telefòn ou. Pa disponib nan tout eta.",
+  labsTopQuest: "Gade tès yo nan Quest",
+  labsTopLabcorp: "Gade tès yo nan Labcorp OnDemand",
+  labsTopCompare: "Chwazi yon tès, konpare pri",
+  labsTopNote: "Laboratwa sa yo pa peye nou. Pri yo tcheke an des. 2026.",
 };
 
 export default { en, es, ht };
