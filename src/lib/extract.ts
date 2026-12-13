@@ -143,7 +143,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, no) => (timer = setTimeout(() => no(new Error('timeout')), ms)))]).finally(() => clearTimeout(timer));
 }
 
-const SYSTEM = 'You pull health facts out of text a person gives you. You reply with JSON only. You never invent facts.';
+const SYSTEM = 'You pull health facts out of text a person gives you. You reply with JSON only. You never invent facts. List only facts stated in the given text; use what you already know about the person only to spell names the same way, never to add items.';
 
 type RawItem = Record<string, unknown>;
 
@@ -273,8 +273,8 @@ export async function extractFacts(text: string, opts: { onProgress?: (done: num
     const part = chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : '';
     try {
       const out = await withTimeout(
-        // profile: false, so the AI lists only what this text says, not what the app already knows.
-        runAI([{ type: 'text', text: PROMPT(chunks[i], part) }], undefined, undefined, SYSTEM, { profile: false, tools: false }),
+        // profile: true, so the AI lists only what this text says, not what the app already knows.
+        runAI([{ type: 'text', text: PROMPT(chunks[i], part) }], undefined, undefined, SYSTEM, { profile: true, tools: false }),
         cloud ? 60_000 : 120_000,
       );
       const j = parseJSON<{ items?: unknown }>(out);
@@ -351,7 +351,7 @@ export async function summarizeVisit(text: string): Promise<{ visit: VisitSummar
   try {
     const out = await withTimeout(
       runAI([{ type: 'text', text: VISIT_PROMPT(t) }], undefined, undefined, 'You write short, plain summaries of doctor visits from what the patient said. JSON only. Never invent.', {
-        profile: false,
+        profile: true,
         tools: false,
       }),
       120_000,
