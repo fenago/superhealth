@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -195,6 +196,19 @@ export function EmergencySheet({ visible, onClose }: { visible: boolean; onClose
             {row('sheet-988-call', t('safety.call988'), t('safety.sheet988Sub'), 'tel:988', t('safety.hintCall988'))}
             {row('sheet-988-text', t('safety.text988'), t('safety.sheet988Sub'), 'sms:988', t('safety.hintText988'))}
             {row('sheet-poison', t('safety.callPoisonControl'), t('safety.sheetPoisonSub'), 'tel:18002221222', undefined)}
+            <Pressable
+              testID="sheet-fast"
+              accessibilityRole="button"
+              accessibilityLabel={`${t('fast.sheetRow')}. ${t('fast.sheetRowSub')}`}
+              onPress={() => {
+                press();
+                onClose();
+                router.push('/tools/fast' as never);
+              }}
+              style={({ pressed }) => ({ minHeight: 60, paddingVertical: 12, paddingHorizontal: 16, borderRadius: Radius.control, backgroundColor: c.backgroundSelected, gap: 2, opacity: pressed ? 0.85 : 1 })}>
+              <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{t('fast.sheetRow')}</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 14 }}>{t('fast.sheetRowSub')}</Text>
+            </Pressable>
             <Pressable
               testID="sheet-close"
               accessibilityRole="button"

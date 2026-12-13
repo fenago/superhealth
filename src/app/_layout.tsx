@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
 import { LockProvider } from '@/lib/lock';
 import { initAuth } from '@/lib/auth';
+import { defineLabDayTask } from '@/lib/lab-day-run';
 import { definePharmacyTask } from '@/lib/pharmacy';
 import { initPlus } from '@/lib/plus';
 import { initNotifications } from '@/lib/reminders';
@@ -22,6 +23,7 @@ import '@/lib/learning';
 
 initNotifications();
 definePharmacyTask();
+defineLabDayTask();
 initPlus();
 initAuth();
 

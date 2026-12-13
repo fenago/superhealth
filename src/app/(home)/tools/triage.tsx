@@ -128,6 +128,7 @@ export default function Triage() {
       <>
         <QuestionTitle ref={title}>{t('safety.firstCheck')}</QuestionTitle>
         <BigOption tone="danger" testID="triage-yes-911" label={t('safety.yesCall911')} onPress={() => Linking.openURL('tel:911').catch(() => {})} />
+        <BigOption testID="triage-fast" label={t('fast.sheetRow')} onPress={() => router.push('/tools/fast' as never)} />
         <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('safety.erByLaw')}</Text>
         <BigOption testID="triage-no" label={t('safety.noneOfThese')} onPress={() => go('problem')} />
         <Card>

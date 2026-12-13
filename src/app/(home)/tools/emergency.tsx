@@ -146,6 +146,7 @@ export default function Emergency() {
         </GlassCard>
         <GlassButton testID="ice-save" title="Save my emergency card" size="lg" onPress={save} />
         {info ? <GlassButton title="Cancel" variant="glass" onPress={() => setEditing(false)} /> : null}
+        <GlassButton testID="ice-fast" title={t('fast.sheetRow')} variant="glass" icon="brain.head.profile" onPress={() => router.push('/tools/fast' as never)} />
         <SafetyBar full />
       </Screen>
     );
@@ -202,6 +203,7 @@ export default function Emergency() {
         {Platform.OS === 'android' ? <GlassButton title="Open Emergency information" variant="glass" icon="cross.case" onPress={openEmergencyInfo} /> : null}
         {!call ? <Muted style={{ color: c.danger }}>Add at least one person to call.</Muted> : null}
       </GlassCard>
+      <GlassButton testID="ice-fast-view" title={t('fast.sheetRow')} variant="glass" icon="brain.head.profile" onPress={() => router.push('/tools/fast' as never)} />
       <SafetyBar full />
     </Screen>
   );
