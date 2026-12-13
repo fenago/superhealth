@@ -47,16 +47,43 @@ export function judgeVitals(v: KitValues): VitalJudgement[] {
   const dia = n(v.dia);
   if (sys != null || dia != null) {
     const e = (sys != null && (sys >= 180 || sys < 80)) || (dia != null && dia >= 120);
-    const tl = (sys != null && (sys >= 140 || sys < 90)) || (dia != null && dia >= 90);
+    // Usual: under 130/80 (and a top number of 90 or more).
+    const tl = (sys != null && (sys >= 130 || sys < 90)) || (dia != null && dia >= 80);
     out.push({ id: 'bp', level: e ? 'emergency' : tl ? 'tell' : 'ok', why: e || tl ? (sys != null && sys < 90 ? 'low' : 'high') : 'ok' });
   }
-  // Blood sugar (mg/dL), any time of day: under 70 is low, over 250 is high.
-  add('glucose', n(v.glucose), 54, 70, 250, 400);
+  // Blood sugar (mg/dL), any time of day: usual 70 to 180. Under 54 or 400 and over is an emergency.
+  add('glucose', n(v.glucose), 54, 70, 180, 400);
   return out;
 }
 
 /** True when any value belongs on the 911 card. */
 export const hasEmergency = (js: VitalJudgement[]) => js.some((j) => j.level === 'emergency');
+
+/** The vital that put the 911 card up (the first emergency), or null. */
+export const emergencyVital = (js: VitalJudgement[]): VitalId | null => js.find((j) => j.level === 'emergency')?.id ?? null;
+
+/** True when blood sugar is low (under the usual range), at the tell or emergency level. */
+export const lowSugar = (js: VitalJudgement[]) => js.some((j) => j.id === 'glucose' && j.why === 'low');
+
+/**
+ * Adult ranges only. Under 18, or an age we don't know: no ranges and no verdicts (children's
+ * numbers are different), only the numbers and a note. `age` as saved on the health form.
+ */
+export function adultAge(age: string | number | null | undefined): boolean {
+  const a = typeof age === 'number' ? age : parseInt(String(age ?? ''), 10);
+  return Number.isFinite(a) && a >= 18 && a < 130;
+}
+
+/** The values given, in card order, without any verdict (for children and unknown ages). */
+export function presentVitals(v: KitValues): VitalId[] {
+  const out: VitalId[] = [];
+  if (n(v.pulse) != null) out.push('pulse');
+  if (n(v.breath) != null) out.push('breath');
+  if (n(v.tempF) != null) out.push('temp');
+  if (n(v.sys) != null || n(v.dia) != null) out.push('bp');
+  if (n(v.glucose) != null) out.push('glucose');
+  return out;
+}
 
 /**
  * A typed temperature as °F. Accepts "101.2", "38.5" (read as °C when it can only be Celsius), or a

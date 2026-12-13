@@ -61,7 +61,7 @@ const W: Record<Lang, Words> = {
     receive: 'You can get red cells from',
     give: 'Your red cells can go to',
     why: 'Why it matters: if you ever need blood, the hospital tests and matches it for you. Knowing your type helps with donating and with pregnancy.',
-    pregnancyNeg: 'If you’re Rh-negative and pregnant, you may need a simple shot (Rh immune globulin) to protect the baby. Ask your doctor or midwife.',
+    pregnancyNeg: 'If you’re Rh-negative and pregnant, you may need a simple shot (Rh immune globulin) to protect the baby. You may also need it after any bleeding, a miscarriage, an abortion or an injury to the belly. Ask your doctor or midwife.',
     donate: 'Donating: O− red cells can go to anyone. AB+ people can get red cells from anyone. For plasma it’s the reverse: AB plasma can go to anyone.',
     donateYou: {
       oneg: 'Your O− blood is often needed in emergencies.',
@@ -71,7 +71,7 @@ const W: Record<Lang, Words> = {
     findDrive: 'Find a blood drive',
     unknownTip: 'Next time you get blood work, ask your doctor to add a blood type test (ABO and Rh).',
     pairRh: '{a} is Rh-negative and {b} is Rh-positive. In a pregnancy, the doctor checks this and may give the Rh shot. It’s routine and safe.',
-    pairNone: 'No Rh concern between you two for pregnancy.',
+    pairNone: 'Your doctor still checks Rh early in every pregnancy.',
   },
   es: {
     title: 'Su tipo de sangre',
@@ -86,7 +86,7 @@ const W: Record<Lang, Words> = {
     receive: 'Puede recibir glóbulos rojos de',
     give: 'Sus glóbulos rojos pueden ir a',
     why: 'Por qué importa: si alguna vez necesita sangre, el hospital la analiza y la compara por usted. Saber su tipo ayuda para donar y en el embarazo.',
-    pregnancyNeg: 'Si es Rh negativo y está embarazada, puede necesitar una inyección sencilla (inmunoglobulina Rh) para proteger al bebé. Pregunte a su médico o partera.',
+    pregnancyNeg: 'Si es Rh negativo y está embarazada, puede necesitar una inyección sencilla (inmunoglobulina Rh) para proteger al bebé. También puede necesitarla después de cualquier sangrado, un aborto espontáneo, un aborto o un golpe en la barriga. Pregunte a su médico o partera.',
     donate: 'Donar: los glóbulos rojos O− sirven para cualquiera. Las personas AB+ pueden recibir glóbulos rojos de cualquiera. Para el plasma es al revés: el plasma AB sirve para cualquiera.',
     donateYou: {
       oneg: 'Su sangre O− se necesita mucho en emergencias.',
@@ -96,7 +96,7 @@ const W: Record<Lang, Words> = {
     findDrive: 'Buscar dónde donar sangre',
     unknownTip: 'La próxima vez que le hagan análisis de sangre, pida a su médico que agregue la prueba de tipo de sangre (ABO y Rh).',
     pairRh: '{a} es Rh negativo y {b} es Rh positivo. En un embarazo, el médico revisa esto y puede dar la inyección Rh. Es algo de rutina y seguro.',
-    pairNone: 'No hay problema de Rh entre ustedes para un embarazo.',
+    pairNone: 'Su médico igual revisa el Rh al principio de cada embarazo.',
   },
   ht: {
     title: 'Gwoup san ou',
@@ -111,7 +111,7 @@ const W: Record<Lang, Words> = {
     receive: 'Ou ka resevwa globil wouj nan men',
     give: 'Globil wouj ou yo ka ale bay',
     why: 'Poukisa sa enpòtan: si ou janm bezwen san, lopital la teste l epi chèche youn ki mache pou ou. Konnen gwoup ou ede pou bay san ak pou gwosès.',
-    pregnancyNeg: 'Si ou Rh negatif epi ou ansent, ou ka bezwen yon piki senp (imunoglobilin Rh) pou pwoteje tibebe a. Mande doktè w oswa fanmsaj ou.',
+    pregnancyNeg: 'Si ou Rh negatif epi ou ansent, ou ka bezwen yon piki senp (imunoglobilin Rh) pou pwoteje tibebe a. Ou ka bezwen l tou apre nenpòt senyen, yon foskouch, yon avòtman oswa yon blesi nan vant. Mande doktè w oswa fanmsaj ou.',
     donate: 'Bay san: globil wouj O− ka ale bay nenpòt moun. Moun AB+ ka resevwa globil wouj nan men nenpòt moun. Pou plasma se lekontrè: plasma AB ka ale bay nenpòt moun.',
     donateYou: {
       oneg: 'Yo bezwen san O− ou anpil nan ijans.',
@@ -121,7 +121,7 @@ const W: Record<Lang, Words> = {
     findDrive: 'Jwenn kote pou bay san',
     unknownTip: 'Pwochen fwa yo fè tès san pou ou, mande doktè w ajoute tès gwoup san (ABO ak Rh).',
     pairRh: '{a} se Rh negatif epi {b} se Rh pozitif. Nan yon gwosès, doktè a tcheke sa epi li ka bay piki Rh la. Se bagay nòmal ki an sekirite.',
-    pairNone: 'Pa gen pwoblèm Rh ant nou de pou yon gwosès.',
+    pairNone: 'Doktè w toujou tcheke Rh la byen bonè nan chak gwosès.',
   },
 };
 
@@ -144,10 +144,12 @@ export function explainBlood(t: BloodT, lang: string) {
 }
 
 /** Two family members: a calm Rh note when one is negative and the other positive (pregnancy). */
-export function pairNote(a: { name: string; type: BloodT }, b: { name: string; type: BloodT }, lang: string): string | null {
+export function pairNote(a: { name: string; type: BloodT; sex?: string }, b: { name: string; type: BloodT; sex?: string }, lang: string): string | null {
   const w = bloodWords(lang);
   if (rhPos(a.type) === rhPos(b.type)) return null;
   const [neg, pos] = rhPos(a.type) ? [b, a] : [a, b];
+  // Only a concern when the Rh-negative person could be the pregnant one (sex not saved counts as could be).
+  if (neg.sex === 'M') return null;
   return w.pairRh.replace('{a}', neg.name).replace('{b}', pos.name);
 }
 

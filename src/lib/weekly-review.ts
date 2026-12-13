@@ -2,6 +2,7 @@
 import { getLabTest, priceRange, type LabTestId } from '@/data/lab-tests';
 import type { MessageKey } from '@/i18n';
 import { CARE_COSTS } from '@/lib/care-costs';
+import { isSensitiveName } from '@/lib/sensitive';
 
 /**
  * "Your week in health": a weekly look at the whole profile, in three layers.
@@ -289,9 +290,9 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
   }
 
   /* ---------------- medicines ---------------- */
-  for (const m of i.meds.filter((x) => !x.stoppedOn && inPeriod(x.addedAt)).slice(0, 3)) changed.push({ id: `med+:${m.id}`, key: 'weekly.medAdded', vars: { med: m.name }, icon: 'pills' });
-  for (const m of i.meds.filter((x) => valid(x.stoppedOn) && x.stoppedOn! >= periodStart).slice(0, 2)) changed.push({ id: `med-:${m.id}`, key: 'weekly.medStopped', vars: { med: m.name }, icon: 'pills' });
-  for (const c of i.conditions.filter((x) => inPeriod(x.addedAt)).slice(0, 2)) changed.push({ id: `cond:${c.name}`, key: 'weekly.condAdded', vars: { name: c.name }, icon: 'heart.text.square' });
+  for (const m of i.meds.filter((x) => !x.stoppedOn && inPeriod(x.addedAt)).slice(0, 3)) changed.push({ id: `med+:${m.id}`, key: 'weekly.medAdded', vars: { med: m.name }, icon: 'pills', sensitive: isSensitiveName(m.name) });
+  for (const m of i.meds.filter((x) => valid(x.stoppedOn) && x.stoppedOn! >= periodStart).slice(0, 2)) changed.push({ id: `med-:${m.id}`, key: 'weekly.medStopped', vars: { med: m.name }, icon: 'pills', sensitive: isSensitiveName(m.name) });
+  for (const c of i.conditions.filter((x) => inPeriod(x.addedAt)).slice(0, 2)) changed.push({ id: `cond:${c.name}`, key: 'weekly.condAdded', vars: { name: c.name }, icon: 'heart.text.square', sensitive: isSensitiveName(c.name) });
   const active = i.meds.filter((m) => !m.stoppedOn);
   const noDose = active.find((m) => m.dose === null);
   if (noDose)
@@ -303,7 +304,7 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
     const date = addDays(i.today, Math.max(0, r.daysLeft));
     coming.push({ id: `refill:${r.name}`, date, kind: 'refill', key: r.daysLeft <= 0 ? 'weekly.comingRefillOut' : 'weekly.comingRefill', vars: { med: r.name, date }, route: '/tools/refills' });
     if (r.daysLeft <= 7) {
-      ahead.push({ id: `runout:${r.name}`, key: r.daysLeft <= 0 ? 'weekly.aheadRanOut' : 'weekly.aheadRunOut', vars: { med: r.name, date }, icon: 'pills' });
+      ahead.push({ id: `runout:${r.name}`, key: r.daysLeft <= 0 ? 'weekly.aheadRanOut' : 'weekly.aheadRunOut', vars: { med: r.name, date }, icon: 'pills', sensitive: isSensitiveName(r.name) });
       if (!actions.some((a) => a.id.startsWith('refill:')))
         actions.push(
           i.doctors.length
@@ -475,7 +476,10 @@ export function narrationFacts(r: WeeklyReview, tr: Tr): string[] {
     ...r.changed.filter((l) => !l.sensitive).map((l) => `Changed: ${line(l)}`),
     ...r.ahead.filter((l) => !l.sensitive).map((l) => `Ahead: ${line(l)}`),
     ...r.wins.filter((l) => !l.sensitive).map((l) => `Win: ${line(l)}`),
-    ...r.actions.slice(0, 3).map((a) => `Next step: ${line(a)}`),
+    ...r.actions
+      .filter((a) => !Object.values(a.vars ?? {}).some((v) => typeof v === 'string' && isSensitiveName(v)))
+      .slice(0, 3)
+      .map((a) => `Next step: ${line(a)}`),
   ];
 }
 
@@ -497,8 +501,8 @@ export async function narrateReview(r: WeeklyReview, tr: Tr, notes: { meds: stri
   const { safetyPostCheck } = require('@/lib/ai-format') as typeof import('@/lib/ai-format');
   const s = aiState();
   if (!aiReady(s)) return null;
-  // A cloud model (own key) sees health details only if the person allowed it.
-  if (usingCloud(s) && !cloudAllows('list')) return null;
+  // A cloud model (own key) sees health details only if the person allowed both their saved list and health details.
+  if (usingCloud(s) && !(cloudAllows('list') && cloudAllows('health'))) return null;
   const facts = narrationFacts(r, tr);
   if (!facts.length) return null;
   const out = await runAI([{ type: 'text', text: `${NARRATION_RULES}\n\nFacts:\n${facts.join('\n')}` }], onToken, undefined, SYSTEM, { tools: false });

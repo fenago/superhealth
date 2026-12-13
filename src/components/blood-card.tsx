@@ -10,7 +10,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { getBloodType, type BloodAnswer } from '@/lib/blood-type';
 import { useLang } from '@/lib/i18n';
-import { usePeople } from '@/lib/people';
+import { usePeople, type Person } from '@/lib/people';
+import { loadForm } from '@/lib/profile';
 
 /** 8 small boxes; the ones that match are filled. Read aloud as a list of types. */
 function TypeGrid({ label, on }: { label: string; on: BloodT[] }) {
@@ -53,16 +54,26 @@ export function BloodCard({ personId }: { personId: string }) {
   const { lang } = useLang();
   const { people } = usePeople();
   const [blood, setBlood] = useState<BloodAnswer | null>(null);
-  const [family, setFamily] = useState<{ id: string; name: string; type: BloodT }[]>([]);
+  const [family, setFamily] = useState<{ id: string; name: string; type: BloodT; relation: Person['relation']; sex: string }[]>([]);
+  const [mySex, setMySex] = useState('');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   useEffect(() => {
     getBloodType(personId).then(setBlood).catch(() => {});
+    loadForm(personId)
+      .then((f) => setMySex(f?.sex ?? ''))
+      .catch(() => {});
     Promise.all(
       people
         .filter((p) => p.id !== personId)
-        .map(async (p) => ({ id: p.id, name: p.name, type: (await getBloodType(p.id).catch(() => null)) as BloodAnswer | null })),
-    ).then((all) => setFamily(all.filter((x): x is { id: string; name: string; type: BloodT } => !!x.type && x.type !== 'unknown')));
+        .map(async (p) => ({
+          id: p.id,
+          name: p.name,
+          relation: p.relation,
+          type: (await getBloodType(p.id).catch(() => null)) as BloodAnswer | null,
+          sex: (await loadForm(p.id).catch(() => null))?.sex ?? '',
+        })),
+    ).then((all) => setFamily(all.filter((x): x is typeof x & { type: BloodT } => !!x.type && x.type !== 'unknown')));
   }, [personId, people]);
   const w = bloodWords(lang);
   const me = people.find((p) => p.id === personId);
@@ -106,7 +117,9 @@ export function BloodCard({ personId }: { personId: string }) {
               <Text style={[Type.body, { color: c.text }]}>{x.why}</Text>
               {x.pregnancy ? <Text style={[Type.body, { color: c.text }]}>{x.pregnancy}</Text> : null}
               {family.map((f) => {
-                const note = pairNote({ name: me?.name || t('care.blood'), type: known! }, { name: f.name, type: f.type }, lang);
+                // The Rh pregnancy note is only for partners (you and your partner), never parents or children.
+                const partners = (personId === 'me' && f.relation === 'partner') || (f.id === 'me' && me?.relation === 'partner');
+                const note = partners ? (pairNote({ name: me?.name || t('care.blood'), type: known!, sex: mySex }, { name: f.name, type: f.type, sex: f.sex }, lang) ?? w.pairNone) : null;
                 return (
                   <Text key={f.id} style={[Type.body, { color: c.text }]}>
                     {`${f.name}: ${f.type}. `}

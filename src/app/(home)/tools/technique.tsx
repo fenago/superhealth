@@ -4,6 +4,7 @@ import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, 
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, Switch, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
@@ -33,6 +34,7 @@ export default function TechniqueScreen() {
   const [step, setStep] = useState(0);
   const [speak, setSpeak] = useState(true);
   const [done, setDone] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const steps = device ? DEVICES[device].steps : [];
   const cur: Step | undefined = steps[step];
@@ -61,35 +63,56 @@ export default function TechniqueScreen() {
   };
 
   if (!device) return <Picker onPick={pick} />;
+  // An auto-injector means a severe allergic reaction: a big "Call 911" stays on screen on every step.
+  const epi = device === 'autoInjector';
 
   return (
-    <Screen noTopInset>
-      {!done && cur ? (
-        <StepView
-          key={`${device}-${step}`}
-          device={device}
-          step={cur}
-          index={step}
-          total={steps.length}
-          speak={speak}
-          onNext={() => go(step + 1)}
-          onBack={() => go(step - 1)}
-          onAgain={() => sayOut(t(`coach.${cur.key}` as MessageKey), lang)}
-        />
-      ) : (
-        <Mistakes device={device} onAgain={() => pick(device)} />
-      )}
-      <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text style={[Type.headline, { color: c.text, flex: 1 }]}>{t('coach.speakOn')}</Text>
-          <Switch testID="technique-speak" accessibilityLabel={t('coach.speakOn')} value={speak} onValueChange={(v) => (v ? setSpeak(true) : (stopSaying(), setSpeak(false)))} />
+    <View style={{ flex: 1 }}>
+      <Screen noTopInset>
+        {!done && cur ? (
+          <StepView
+            key={`${device}-${step}`}
+            device={device}
+            step={cur}
+            index={step}
+            total={steps.length}
+            speak={speak}
+            onNext={() => go(step + 1)}
+            onBack={() => go(step - 1)}
+            onAgain={() => sayOut(t(`coach.${cur.key}` as MessageKey), lang)}
+          />
+        ) : (
+          <Mistakes device={device} onAgain={() => pick(device)} />
+        )}
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Text style={[Type.headline, { color: c.text, flex: 1 }]}>{t('coach.speakOn')}</Text>
+            <Switch testID="technique-speak" accessibilityLabel={t('coach.speakOn')} value={speak} onValueChange={(v) => (v ? setSpeak(true) : (stopSaying(), setSpeak(false)))} />
+          </View>
+        </Card>
+        <Mirror />
+        <Button title={t('coach.changeDevice')} variant="ghost" onPress={() => (stopSaying(), setDevice(null))} />
+        <Muted style={{ fontSize: 13 }}>{t('coach.followLeaflet')}</Muted>
+        <NextSteps id="technique" />
+        {epi ? <View style={{ height: 90 }} /> : null}
+      </Screen>
+      {epi ? (
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: Math.max(insets.bottom, 12) }}>
+          <Pressable
+            testID="technique-911"
+            accessibilityRole="button"
+            accessibilityLabel={t('safety.call911Now')}
+            accessibilityHint={t('safety.hint911')}
+            onPress={() => {
+              press();
+              Linking.openURL('tel:911').catch(() => {});
+            }}
+            style={({ pressed }) => ({ minHeight: 64, borderRadius: Radius.control, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}>
+            <Text style={{ color: c.onDanger, fontSize: 22, fontWeight: '900' }}>{t('safety.call911Now')}</Text>
+          </Pressable>
         </View>
-      </Card>
-      <Mirror />
-      <Button title={t('coach.changeDevice')} variant="ghost" onPress={() => (stopSaying(), setDevice(null))} />
-      <Muted style={{ fontSize: 13 }}>{t('coach.followLeaflet')}</Muted>
-      <NextSteps id="technique" />
-    </Screen>
+      ) : null}
+    </View>
   );
 }
 

@@ -6,11 +6,13 @@ import { Pressable, Text, View } from 'react-native';
 import { detailsOf, PrivateResult, QualBadge, ReportAnalysisCard, ReportDetailsCard, RowExtras } from '@/components/lab-report-ui';
 import { dateText, seriesName, valueText } from '@/components/lab-ui';
 import { ShareButton } from '@/components/share-button';
+import { UrgentLabCard } from '@/components/urgent-lab-card';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
+import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
 import { documentUri, loadLabSeries, loadReport, type LabPoint, type LabSeries } from '@/lib/lab-store';
 import { usePeople } from '@/lib/people';
 import type { DocumentRow, LabReportRow } from '@/lib/repo';
@@ -86,6 +88,7 @@ export default function LabReport() {
       {rep === null ? <Muted>{t('labres.histGone')}</Muted> : null}
       {rep ? (
         <>
+          <UrgentLabCard personId={active} names={items.filter((it) => recentEnough(it.own.date) && isUrgentPoint(it.s, it.own)).map((it) => seriesName(it.s, t, lang))} />
           <ReportAnalysisCard personId={active} reportId={rep.report.id} testID="lab-report-analysis" />
           {groups.map((g) => (
             <View key={g.panel} style={{ gap: 8 }}>
@@ -93,7 +96,7 @@ export default function LabReport() {
                 {g.panel || t('labres.revOther')}
               </Text>
               {g.list.map(({ s, own, before }) => (
-                <PrivateResult key={s.key} test={s.test}>
+                <PrivateResult key={s.key} test={s.test} sensitive={s.sensitive}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${seriesName(s, t, lang)}: ${valueText(own)}`}

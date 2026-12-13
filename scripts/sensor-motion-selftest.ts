@@ -8,7 +8,7 @@
  */
 import fastCatalog from '@/i18n/fast';
 import labdayCatalog from '@/i18n/labday';
-import { armDrift, fastDecision, speechMatch, type FastInput } from '@/lib/fast';
+import { armDrift, DRIFT_DEG, fastDecision, SPEECH_MIN, speechMatch, type FastInput } from '@/lib/fast';
 import {
   arrivalCooledDown,
   arrivalShouldFire,
@@ -235,6 +235,19 @@ function days(n: number, opts: { link?: boolean; noise?: number } = {}): DayLog[
   check('fast: good speech match cannot cancel a yes', fastDecision({ ...base, speech: 'yes', speechScore: 1 }).call911);
   check('fast: unanswered with no signs is not a "call" but also not "fine"', fastDecision({ face: null, speech: null }).key === 'fast.noSigns');
   check('fast: failed arm reading is not a sign', !fastDecision({ ...base, armLeft: { driftDeg: 40, ok: false } }).call911);
+  // M7: last-known-well wording, and a "not sure / woke up like this" choice as prominent as "just now".
+  check('fast: setNow says normal a moment ago', fastEn.setNow === 'They were normal just a moment ago');
+  check('fast: unknown time button and note', fastEn.unknownTime === 'Not sure / woke up like this' && /don't know/.test(fastEn.unknownNote) && /went to bed/.test(fastEn.unknownNote));
+  check('fast: noteTime is last seen normal, not symptom start', /last seen normal/.test(fastEn.noteTime) && !/started/.test(fastEn.noteTime));
+  for (const lg of ['es', 'ht'] as const) {
+    const c = fastCatalog[lg] as Record<string, string>;
+    check(`fast ${lg}: unknown time words exist`, !!c.unknownTime && !!c.unknownNote && !!c.setNow && !!c.noteTime);
+  }
+  // S8: no false reassurance, and the alone warning.
+  check('fast: armSteady says still watch', /Still watch the arm/.test(fastEn.armSteady) && !/stayed level/.test(fastEn.armSteady));
+  check('fast: speechOk says still listen', /Still listen/.test(fastEn.speechOk) && !/matched/.test(fastEn.speechOk));
+  check('fast: armsHow warns when alone', /If you're alone/.test(fastEn.armsHow) && /call 911 now/.test(fastEn.armsHow));
+  check('fast: thresholds are the shared constants', DRIFT_DEG === 10 && SPEECH_MIN === 0.6);
   const multi = fastDecision({ face: 'yes', arm: 'yes', speech: 'yes' });
   check('fast: every sign is listed', multi.signs.length === 3, multi);
 
@@ -264,7 +277,7 @@ function days(n: number, opts: { link?: boolean; noise?: number } = {}): DayLog[
   const v = (over: Partial<LabVisit> = {}): LabVisit => ({ tests: ['a1c'], lab: 'quest', place: { name: 'Quest', lat: 25.7, lng: -80.2 }, date: '2026-12-15', time: '08:00', source: 'manual', ...over });
 
   check('price: A1C at Quest is $39', visitPrice(v()) === 39);
-  check('price: arrival text says $39', arrivalText(v(), tr).body === 'Bring your order and ID. Your price: $39.', arrivalText(v(), tr));
+  check('price: arrival text says about $39 cash', arrivalText(v(), tr).body === 'Bring your order and ID. Expected cash price: about $39.', arrivalText(v(), tr));
   check('price: Vitamin D lowest when no lab chosen', visitPrice(v({ tests: ['vitd'], lab: null })) === 75);
   check('price: two tests add up', visitPrice(v({ tests: ['a1c', 'lipid'] })) === 98);
 
@@ -279,6 +292,13 @@ function days(n: number, opts: { link?: boolean; noise?: number } = {}): DayLog[
 
   const named = fastingText(v({ tests: ['lipid'] }), tr, name);
   check('fasting text: names an ordinary test', named.body.includes('Cholesterol'), named);
+  check('fasting text: usual medicines and insulin line (named)', /usual medicines/.test(named.body) && /insulin or diabetes pills/.test(named.body), named);
+  const plain = fastingText(v({ tests: ['lipid', 'sti'] }), tr, name);
+  check('fasting text: usual medicines and insulin line (unnamed)', /usual medicines/.test(plain.body) && /Ask your doctor what to do/.test(plain.body), plain);
+  for (const lg of ['es', 'ht'] as const) {
+    const c = labdayCatalog[lg] as Record<string, string>;
+    check(`fasting text ${lg}: medicine line in both bodies`, /insulin|ensilin/i.test(c.nFastBody ?? '') && /insulin|ensilin/i.test(c.nFastBodyNamed ?? ''));
+  }
   const priv = fastingText(v({ tests: ['lipid', 'sti'] }), tr, name);
   check('fasting text: no test names when a test is sensitive', !/Cholesterol|STI/i.test(priv.title + priv.body), priv);
   const privArrive = arrivalText(v({ tests: ['pregnancy'] }), tr);

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Switch, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { Crisis988Buttons } from '@/components/red-flag-card';
 import { GlassCard } from '@/components/glass';
 import { Button, Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -16,7 +17,7 @@ import { useMemory } from '@/lib/memory';
 import { activeId } from '@/lib/people';
 import { loadDayLogs, saveWeatherDays, setSymptomDay } from '@/lib/sensor-store';
 import AsyncStorage from '@/lib/store';
-import { daysToGo, findLinks, forecastWarnings, riskAlerts, riskGroups, SYMPTOMS, type DayLog, type Link, type RiskGroup, type Symptom } from '@/lib/triggers';
+import { daysToGo, findLinks, forecastWarnings, lowMoodDays, riskAlerts, riskGroups, SYMPTOMS, type DayLog, type Link, type RiskGroup, type Symptom } from '@/lib/triggers';
 import { fetchWeather, readBarometer, type WeatherPack } from '@/lib/weather-triggers';
 
 const WARN_KEY = 'hsl-trigger-warn';
@@ -106,7 +107,8 @@ export default function Triggers() {
       await ensureChannel(CHANNEL, t('triggers.channel'));
       await AsyncStorage.setItem(WARN_SENT, day);
       await Notifications.scheduleNotificationAsync({
-        content: { title: t('triggers.nWarnTitle'), body: warnText, data: { url: '/tools/triggers' } },
+        // Generic words on the lock screen: never the symptom (mood, asthma…) or the trigger.
+        content: { title: t('triggers.nWarnTitle'), body: t('triggers.nWarnBody'), data: { url: '/tools/triggers' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
       }).catch(() => null);
     })();
@@ -162,6 +164,13 @@ export default function Triggers() {
           </Text>
         ) : null}
       </GlassCard>
+
+      {lowMoodDays(logs, day) >= 5 ? (
+        <GlassCard gap={10} testID="triggers-mood-988">
+          <Text style={{ color: c.text, fontSize: 16, lineHeight: 23, fontWeight: '600' }}>{t('triggers.moodCrisis')}</Text>
+          <Crisis988Buttons />
+        </GlassCard>
+      ) : null}
 
       {warnings.length || alerts.length ? (
         <GlassCard tint="accent" gap={10} testID="triggers-warnings">

@@ -215,8 +215,8 @@ export default function Steady() {
         </Text>
         {armBars.length + restBars.length >= 2 ? (
           <>
-            {armBars.length ? <CostBars title={t('steady.chartTitle')} unit="mg" bars={armBars} testID="steady-chart-arm" /> : null}
-            {restBars.length ? <CostBars title={t('steady.chartTitleRest')} unit="mg" bars={restBars} testID="steady-chart-rest" /> : null}
+            {armBars.length ? <CostBars title={t('steady.chartTitle')} bars={armBars} testID="steady-chart-arm" /> : null}
+            {restBars.length ? <CostBars title={t('steady.chartTitleRest')} bars={restBars} testID="steady-chart-rest" /> : null}
           </>
         ) : (
           <Muted>{t('steady.trendNone')}</Muted>

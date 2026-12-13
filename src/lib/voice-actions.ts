@@ -15,6 +15,7 @@ import { money, priceCard } from '@/lib/prices';
 import { loadReminders, upcoming } from '@/lib/reminders';
 import { costPlusPrice, costPlusTotal, STORE_LIST, storeListMatch } from '@/lib/retail-prices';
 import { normalize } from '@/lib/rx';
+import { isSensitiveName } from '@/lib/sensitive';
 import { dialable } from '@/lib/voice-intent';
 
 const LOCALE: Record<Lang, string> = { en: 'en-US', es: 'es-US', ht: 'fr-HT' };
@@ -54,7 +55,7 @@ export async function resultsWords(personId: string, lang: Lang, max = 6): Promi
   const t = tr(lang);
   const series = await loadLabSeries(personId).catch(() => []);
   if (!series.length) return t('voice.resultsNone');
-  const open = series.filter((s) => !s.test?.sensitive);
+  const open = series.filter((s) => !s.test?.sensitive && !s.sensitive && !isSensitiveName(s.name || s.test?.name || s.key));
   const hidden = series.length - open.length;
   const out = [t('voice.resultsIntro')];
   for (const s of open.slice(0, max)) {

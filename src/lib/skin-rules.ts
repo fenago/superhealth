@@ -5,10 +5,11 @@
  * The AI only compares two photos and answers with fixed words (larger / smaller / more red / edges
  * less clear…). It never names a condition, and it never writes free text that is shown. These rules
  * then decide:
- * - urgent: red streaks, or spreading redness with a fever → urgent care now, 911 if very sick
- * - soon:   it keeps growing, changes color or shape, bleeds, or a wound shows no improvement after
+ * - urgent: red streaks, spreading redness, a fever with a wound, pus with pain getting worse, any
+ *           animal or human bite, or a foot wound in someone with diabetes → "Get care today", 911 if very sick
+ * - soon:   it keeps growing (a mole: any size change), changes color or shape, bleeds, or a wound shows no improvement after
  *           2 weeks → "Show a doctor soon": a video visit with a skin doctor
- * - healing: the last photo looks smaller
+ * - healing: a wound or rash whose last photo looks smaller
  * - watch:  keep taking photos
  *
  * NEEDS CLINICIAN REVIEW: triggers and retake intervals were written by an engineer from common
@@ -24,10 +25,26 @@ export type ShapeWord = 'changed' | 'same' | 'unclear';
 export type Compare = { size: SizeWord; color: ColorWord; edges: EdgeWord; shape: ShapeWord };
 
 /** One photo and what the person said about it (all optional). `compare` is with the photo before. */
-export type PhotoCheck = { at: number; compare?: Compare | null; bled?: boolean; fever?: boolean; streaks?: boolean; spreading?: boolean };
+export type PhotoCheck = {
+  at: number;
+  compare?: Compare | null;
+  bled?: boolean;
+  fever?: boolean;
+  streaks?: boolean;
+  spreading?: boolean;
+  /** Pus (thick yellow or green fluid) is coming out. */
+  pus?: boolean;
+  /** The pain is getting worse. */
+  painWorse?: boolean;
+  /** It started as a bite (animal or human). */
+  bite?: boolean;
+};
+
+/** About the spot and the person, not one photo: a spot on the foot, and diabetes from the profile. */
+export type SpotContext = { foot?: boolean; diabetes?: boolean };
 
 export type SkinLevel = 'urgent' | 'soon' | 'healing' | 'watch';
-export type SkinReason = 'streaks' | 'spreadFever' | 'growing' | 'color' | 'shape' | 'bleeds' | 'noImprove' | 'smaller';
+export type SkinReason = 'streaks' | 'spreadFever' | 'spreading' | 'woundFever' | 'pusPain' | 'bite' | 'diabeticFoot' | 'growing' | 'color' | 'shape' | 'bleeds' | 'noImprove' | 'smaller';
 export type SkinAdvice = { level: SkinLevel; reasons: SkinReason[] };
 
 const DAY = 86_400_000;
@@ -71,21 +88,27 @@ export function compareWords(c: Compare | null | undefined, kind: SpotKind): str
 }
 
 /** What to do next, from every photo of one spot (oldest first). */
-export function skinAdvice(kind: SpotKind, checks: PhotoCheck[], now = Date.now()): SkinAdvice {
+export function skinAdvice(kind: SpotKind, checks: PhotoCheck[], now = Date.now(), ctx: SpotContext = {}): SkinAdvice {
   const list = [...checks].sort((a, b) => a.at - b.at);
   const last = list.at(-1);
   if (!last) return { level: 'watch', reasons: [] };
   const urgent: SkinReason[] = [];
+  const woundLike = kind === 'wound' || !!last.bite;
   if (last.streaks) urgent.push('streaks');
-  if (last.spreading && last.fever) urgent.push('spreadFever');
+  // Spreading redness is enough on its own; with a fever it says both.
+  if (last.spreading) urgent.push(last.fever ? 'spreadFever' : 'spreading');
+  if (last.fever && woundLike && !last.spreading) urgent.push('woundFever');
+  if (last.pus && last.painWorse) urgent.push('pusPain');
+  if (last.bite) urgent.push('bite');
+  if (kind === 'wound' && ctx.foot && ctx.diabetes) urgent.push('diabeticFoot');
   if (urgent.length) return { level: 'urgent', reasons: urgent };
 
   const soon: SkinReason[] = [];
   const cmp = list.map((c) => c.compare).filter((c): c is Compare => !!c);
   const lastCmp = cmp.at(-1);
-  // Keeps growing: larger in the last two comparisons. A mole that grows at all counts.
+  // Keeps growing: larger in the last two comparisons. A mole whose size changes at all (larger or smaller) counts.
   const grew = (c?: Compare) => c?.size === 'larger';
-  if ((grew(cmp.at(-1)) && grew(cmp.at(-2))) || (kind === 'mole' && grew(lastCmp))) soon.push('growing');
+  if ((grew(cmp.at(-1)) && grew(cmp.at(-2))) || (kind === 'mole' && (grew(lastCmp) || lastCmp?.size === 'smaller'))) soon.push('growing');
   // Color change. For wounds and rashes, getting less red or lighter is healing, not a change to worry about.
   if (lastCmp) {
     const worry: ColorWord[] = kind === 'mole' ? ['more_red', 'darker', 'lighter', 'changed'] : ['darker', 'changed'];
@@ -100,7 +123,8 @@ export function skinAdvice(kind: SpotKind, checks: PhotoCheck[], now = Date.now(
     if (!recent.some((c) => c.compare?.size === 'smaller')) soon.push('noImprove');
   }
   if (soon.length) return { level: 'soon', reasons: soon };
-  if (lastCmp?.size === 'smaller') return { level: 'healing', reasons: ['smaller'] };
+  // Only a wound or rash heals; a smaller mole was already sent to "soon" above.
+  if (lastCmp?.size === 'smaller' && (kind === 'wound' || kind === 'rash')) return { level: 'healing', reasons: ['smaller'] };
   return { level: 'watch', reasons: [] };
 }
 

@@ -244,7 +244,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
             {t('labres.anRanges')}
           </Text>
           {[...off, ...series.filter((s) => !outside(s))].map((s) => (
-            <PrivateResult key={s.key} test={s.test}>
+            <PrivateResult key={s.key} test={s.test} sensitive={s.sensitive}>
               <View style={{ gap: 4, paddingVertical: 4 }}>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700', flex: 1 }}>{seriesName(s, t, lang)}</Text>
@@ -394,11 +394,11 @@ export function QualBadge({ test, value }: { test: LabTest | null; value: string
 }
 
 /** Sensitive results (HIV, STD, pregnancy, drug screen) stay folded until the person chooses to look. */
-export function PrivateResult({ test, children }: { test: LabTest | null; children: ReactNode }) {
+export function PrivateResult({ test, sensitive, children }: { test: LabTest | null; sensitive?: boolean; children: ReactNode }) {
   const c = useTheme();
   const t = useT();
   const [open, setOpen] = useState(false);
-  if (!test?.sensitive || open) return <>{children}</>;
+  if (!(test?.sensitive || sensitive) || open) return <>{children}</>;
   return (
     <Pressable
       accessibilityRole="button"

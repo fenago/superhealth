@@ -8,7 +8,8 @@ import { buildAnthropicBody, engineKind } from '@/lib/ai-engine';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
 import { CARE_COSTS } from '@/lib/care-costs';
 import { APP_FEATURES, catalogPrompt, suggestFeatures } from '@/lib/app-features';
-import { composeSystem, formatProfile, PROFILE_HEADER, PROFILE_WITHHELD } from '@/lib/ai-profile';
+import { composeSystem, formatProfile, PROFILE_HEADER, PROFILE_WITHHELD, withoutSensitive } from '@/lib/ai-profile';
+import { isSensitiveName } from '@/lib/sensitive';
 import { FEATURES } from '@/lib/features';
 import { routeWords } from '@/lib/route-words';
 // Bun runs this; node modules are required so the app's tsconfig (no Node types) still checks it.
@@ -303,6 +304,19 @@ Next: Call your clinic today.`;
   check('"routine" is not a drug', !routeWords('my routine').some((r) => r.kind === 'cheaper'), routeWords('my routine'));
   check('"sugar test" is labs, not a symptom', kinds('blood sugar test') === 'labs', kinds('blood sugar test'));
   check('empty text → nothing', routeWords('   ').length === 0);
+}
+
+/* ---------------- S3: one shared sensitive-name fallback ---------------- */
+{
+  const yes = ['HIV 1/2 Ag/Ab, 4th Gen', 'VIH', 'Biktarvy 50-200-25 mg', 'Truvada', 'Descovy', 'Genvoya', 'PrEP', 'buprenorphine', 'Suboxone film', 'naltrexone', 'methadone', 'hCG, Quantitative', 'Pregnancy test', 'Prueba de embarazo', 'tès gwosès', 'Chlamydia trachomatis, NAA', 'Gonorrhea', 'Syphilis', 'RPR', 'Trichomonas', 'Herpes simplex', 'HSV-2 IgG', 'Hepatitis C Ab', 'Urine drug screen', 'THC', 'Cannabinoids', 'Opiates', 'Fentanyl', 'Cocaine', 'Amphetamines', 'Benzodiazepines', 'Sífilis', 'Clamidia'];
+  const no = ['Potassium', 'Glucose', 'Metformin 500 mg', 'Hemoglobin A1c', 'Lisinopril', 'Benzonatate', 'Archive', 'Prepare', 'Atorvastatin', 'TSH', 'Vitamin D'];
+  const missed = yes.filter((x) => !isSensitiveName(x));
+  const wrong = no.filter((x) => isSensitiveName(x));
+  check('sensitive: private names caught', !missed.length, missed);
+  check('sensitive: ordinary names not caught', !wrong.length, wrong);
+  // NOTE 11a: the profile sent to a cloud model drops private conditions and medicines.
+  const stripped = formatProfile(withoutSensitive({ conditions: ['HIV', 'high blood pressure'], meds: ['Biktarvy', 'lisinopril 10 mg'], labs: ['saved result: HIV 1/2 Ag/Ab Nonreactive', 'A1C 6.1'] }));
+  check('cloud profile drops HIV, Biktarvy and the HIV test', !/HIV|Biktarvy/.test(stripped) && /lisinopril/.test(stripped) && /high blood pressure/.test(stripped) && /A1C/.test(stripped), stripped);
 }
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);

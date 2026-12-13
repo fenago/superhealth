@@ -11,6 +11,7 @@
  * formatProfile and composeSystem are pure (checked by scripts/ai-selftest.ts with bun).
  * loadProfileSnapshot reads the phone's stores and is loaded lazily.
  */
+import { isSensitiveName } from '@/lib/sensitive';
 
 export type ProfileSnapshot = {
   name?: string;
@@ -80,6 +81,16 @@ export function formatProfile(p: ProfileSnapshot): string {
     'Make every answer personal: name their own medicines, conditions and situation ("Your rosuvastatin…", "Since you don’t have insurance…"), use their area for places and prices, and never repeat the whole list back.',
   );
   return lines.join('\n');
+}
+
+/**
+ * The profile without private items (HIV, PrEP, opioid treatment, pregnancy, STIs, drug screens…;
+ * sensitive.ts), for a cloud model: conditions, medicines, labs, personal facts and "possible" items
+ * that match are left out.
+ */
+export function withoutSensitive(p: ProfileSnapshot): ProfileSnapshot {
+  const keep = (xs?: string[]) => (xs ? xs.filter((x) => !isSensitiveName(x)) : xs);
+  return { ...p, conditions: keep(p.conditions), meds: keep(p.meds), labs: keep(p.labs), personal: keep(p.personal), possible: keep(p.possible), readings: keep(p.readings), goals: keep(p.goals) };
 }
 
 /** Add the profile block to a system prompt. `withheld` = cloud model without consent to send the list. */
@@ -191,8 +202,12 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
 }
 
 let cache: { at: number; text: string } | null = null;
-/** The formatted block for the active person, cached for a few seconds so a chat turn doesn't reread every store. */
-export async function profileBlock(): Promise<string> {
+/**
+ * The formatted block for the active person, cached for a few seconds so a chat turn doesn't reread every store.
+ * `noSensitive`: leave out private items (withoutSensitive), for a cloud model; never cached.
+ */
+export async function profileBlock(opts: { noSensitive?: boolean } = {}): Promise<string> {
+  if (opts.noSensitive) return formatProfile(withoutSensitive(await loadProfileSnapshot()));
   if (cache && Date.now() - cache.at < 5000) return cache.text;
   const text = formatProfile(await loadProfileSnapshot());
   cache = { at: Date.now(), text };

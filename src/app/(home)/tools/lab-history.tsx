@@ -89,7 +89,7 @@ export default function LabHistory() {
       ) : null}
       {s === null ? <Muted>{t('labres.histGone')}</Muted> : null}
       {s ? (
-        <PrivateResult test={s.test}>
+        <PrivateResult test={s.test} sensitive={s.sensitive}>
           {range && s.latest.value != null ? (
             <RangeGauge
               title={name}

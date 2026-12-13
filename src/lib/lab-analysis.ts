@@ -19,6 +19,8 @@ import { dbAvailable } from '@/lib/db';
 import type { CloudProvider } from '@/lib/consent';
 import type { Lang } from '@/lib/i18n';
 import { loadLabSeries, positionWord, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
+import { isUrgentResult, urgentTag } from '@/lib/lab-urgent';
+import { isSensitiveName } from '@/lib/sensitive';
 import { labReports, labResults, type LabReportRow } from '@/lib/repo';
 
 export type AnalysisPart = { text: string; engine: string; at: number };
@@ -39,10 +41,25 @@ Rules:
 - Say "in the usual range", "above the usual range" or "below the usual range". Never say "normal", "abnormal", "disease" or name a diagnosis.
 - Never tell the person to start, stop or change a medicine, diet or treatment. Never give doses.
 - Use only the numbers given. Never invent a value, a range or a date.
-- If a value is far outside its range, say it is worth asking a doctor about soon. Never say it is an emergency unless the list says "URGENT".`;
+- If a line says URGENT, say first, in one short sentence: call your doctor today about this result, and call 911 if you feel very sick, faint, confused, or have chest pain or trouble breathing.
+- Otherwise, if a value is far outside its range, say it is worth asking a doctor about soon. Never call it an emergency.`;
 
-/** One test as the AI sees it: newest value, printed range, flag, where it sits, and the earlier values. */
-function line(s: LabSeries, p: LabPoint): string {
+/** A result date within the last 30 days (or no date): old critical values don't say "call today". */
+export function recentEnough(date: string | null | undefined, now = Date.now()): boolean {
+  if (!date) return true;
+  const ms = Date.parse(date.length === 10 ? `${date}T12:00:00` : date);
+  return !Number.isFinite(ms) || now - ms <= 30 * 86_400_000;
+}
+
+/** True when this result needs a call to the doctor today (lab-urgent.ts): a critical flag or value. */
+export function isUrgentPoint(s: Pick<LabSeries, 'key' | 'test'>, p: LabPoint): boolean {
+  const r = usualRange(s.key, p);
+  const pos = r && p.value != null ? positionWord(p.value, r) : null;
+  return isUrgentResult({ catalogId: s.test?.id, value: p.value, unit: p.unit, flag: p.flag, position: pos });
+}
+
+/** One test as the AI sees it: newest value, printed range, flag, where it sits, the earlier values, and URGENT. */
+export function line(s: LabSeries, p: LabPoint): string {
   const v = `${p.text}${p.unit ? ` ${p.unit}` : ''}`;
   const r = usualRange(s.key, p);
   const pos = r && p.value != null ? positionWord(p.value, r) : null;
@@ -71,7 +88,8 @@ function line(s: LabSeries, p: LabPoint): string {
     earlier.length ? `earlier: ${earlier.join(', ')}` : '',
   ]
     .filter(Boolean)
-    .join('; ');
+    .join('; ')
+    .concat(urgentTag({ catalogId: s.test?.id, value: p.value, unit: p.unit, flag: p.flag, position: pos }));
 }
 
 /**
@@ -87,7 +105,7 @@ export async function reportLines(personId: string, reportId: string, cloud = fa
   let outside = 0;
   for (const s of all) {
     const p = s.points.find((x) => ids.has(x.id));
-    if (!p || (cloud && (s.test?.sensitive || s.sensitive))) continue;
+    if (!p || (cloud && (s.test?.sensitive || s.sensitive || isSensitiveName(s.name || s.key)))) continue;
     lines.push(line(s, p));
     const r = usualRange(s.key, p);
     if (p.flag || (r && p.value != null && positionWord(p.value, r) !== 'in')) outside++;
@@ -140,6 +158,8 @@ export async function analyzeReport(
   }
   const out = await runAI([{ type: 'text', text: analysisPrompt(lines, date, lang) }], undefined, undefined, ANALYSIS_SYSTEM, {
     tools: false,
+    // A cloud model gets the profile without private conditions and medicines (sensitive.ts).
+    noSensitiveToCloud: true,
     ...(model && opts.deep ? { cloudOnce: { provider: opts.deep, model } } : {}),
   });
   const text = safetyPostCheck(out.trim()).text;

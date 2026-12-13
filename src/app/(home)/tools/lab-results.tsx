@@ -6,11 +6,13 @@ import { NextSteps } from '@/components/feature-ui';
 import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { categoryOf, dateText, MiniRange, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { ShareButton } from '@/components/share-button';
+import { UrgentLabCard } from '@/components/urgent-lab-card';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
+import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
 import { loadLabSeries, type LabSeries } from '@/lib/lab-store';
 import { usePeople } from '@/lib/people';
 import { labReports, type LabReportRow } from '@/lib/repo';
@@ -60,8 +62,12 @@ export default function LabResults() {
     return [...m.entries()].sort((a, b) => a[1].order - b[1].order).map(([label, g]) => [label, g.list] as const);
   }, [series, t, lang]);
 
+  // Newest results that need a call to the doctor today (critical flag or value), from the last 30 days.
+  const urgent = useMemo(() => (series ?? []).filter((s) => recentEnough(s.latest.date) && isUrgentPoint(s, s.latest)).map((s) => seriesName(s, t, lang)), [series, t, lang]);
+
   return (
     <Screen noTopInset>
+      <UrgentLabCard personId={active} names={urgent} />
       <Muted>{t('labres.resIntro')}</Muted>
       <Button testID="lab-results-add" title={t('labres.resAdd')} onPress={() => router.push('/tools/lab-photo' as never)} />
       {series && !series.length ? (
@@ -79,7 +85,7 @@ export default function LabResults() {
             const words = trendWords(s, t, lang);
             const p = s.latest;
             return (
-              <PrivateResult key={s.key} test={s.test}>
+              <PrivateResult key={s.key} test={s.test} sensitive={s.sensitive}>
               <View
                 testID={`lab-series-${s.key}`}
                 style={{ gap: 8, padding: 14, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>

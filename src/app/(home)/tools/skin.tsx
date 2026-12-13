@@ -19,9 +19,10 @@ import { cloudAllows } from '@/lib/consent';
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { usePeople } from '@/lib/people';
+import { loadForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { addReminder, askPermission, supported as remindersSupported } from '@/lib/reminders';
-import { compareWords, nextRetake, normalizeCompare, RETAKE_DAYS, skinAdvice, SPOT_KINDS, type Compare, type PhotoCheck, type SkinAdvice, type SpotKind } from '@/lib/skin-rules';
+import { compareWords, nextRetake, normalizeCompare, RETAKE_DAYS, skinAdvice, SPOT_KINDS, type Compare, type PhotoCheck, type SkinAdvice, type SpotContext, type SpotKind } from '@/lib/skin-rules';
 import { keepPhoto, photoFor, putSnap, removeSnap, useSnaps, type SnapItem, nowMs } from '@/lib/snap-store';
 
 /**
@@ -44,10 +45,24 @@ type Side = 'left' | 'right' | 'middle' | 'both';
 const SIDES: Side[] = ['left', 'right', 'middle', 'both'];
 
 type Spot = { name: string; area: Area; side: Side; kind: SpotKind };
-type SkinPhoto = { at: number; docId: string | null; uri: string; compare?: Compare | null; bled?: boolean; fever?: boolean; streaks?: boolean; spreading?: boolean; compareSkipped?: 'off' | 'cloud' | 'failed' };
+type SkinPhoto = {
+  at: number;
+  docId: string | null;
+  uri: string;
+  compare?: Compare | null;
+  bled?: boolean;
+  fever?: boolean;
+  streaks?: boolean;
+  spreading?: boolean;
+  pus?: boolean;
+  painWorse?: boolean;
+  bite?: boolean;
+  compareSkipped?: 'off' | 'cloud' | 'failed';
+};
 
 const DAY = 86_400_000;
-const ANSWERS = ['bled', 'spreading', 'fever', 'streaks'] as const;
+const ANSWERS = ['bled', 'spreading', 'fever', 'streaks', 'pus', 'painWorse', 'bite'] as const;
+const NO_ANSWERS = { bled: false, spreading: false, fever: false, streaks: false, pus: false, painWorse: false, bite: false };
 type Answer = (typeof ANSWERS)[number];
 
 const PROMPT = (days: number) => `Two photos of the same spot of skin. The FIRST photo is older. The SECOND photo is newer, taken ${days} day(s) later. A coin may be in both photos to show size.
@@ -114,7 +129,24 @@ function usePhotos(spot: SnapItem<Spot>) {
   return sorted;
 }
 
-const checksOf = (ps: SnapItem<SkinPhoto>[]): PhotoCheck[] => ps.map((p) => ({ at: p.data.at, compare: p.data.compare, bled: p.data.bled, fever: p.data.fever, streaks: p.data.streaks, spreading: p.data.spreading }));
+const checksOf = (ps: SnapItem<SkinPhoto>[]): PhotoCheck[] =>
+  ps.map((p) => ({ at: p.data.at, compare: p.data.compare, bled: p.data.bled, fever: p.data.fever, streaks: p.data.streaks, spreading: p.data.spreading, pus: p.data.pus, painWorse: p.data.painWorse, bite: p.data.bite }));
+
+/** Diabetes on this person's health form (a foot wound then means "Get care today"). */
+function useDiabetes(personId: string): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadForm(personId)
+      .then((f) => live && setOn(!!f?.on.includes('c_sugar')))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [personId]);
+  return on;
+}
+const ctxOf = (spot: SnapItem<Spot>, diabetes: boolean): SpotContext => ({ foot: spot.data.area === 'foot', diabetes });
 
 function SpotRow({ spot, onPress }: { spot: SnapItem<Spot>; onPress: () => void }) {
   const c = useTheme();
@@ -126,7 +158,8 @@ function SpotRow({ spot, onPress }: { spot: SnapItem<Spot>; onPress: () => void 
   useEffect(() => {
     if (last) photoFor(last.data.docId, last.data.uri).then(setThumb);
   }, [last]);
-  const advice = ps ? skinAdvice(spot.data.kind, checksOf(ps)) : null;
+  const diabetes = useDiabetes(spot.personId);
+  const advice = ps ? skinAdvice(spot.data.kind, checksOf(ps), undefined, ctxOf(spot, diabetes)) : null;
   const due = last ? nextRetake(spot.data.kind, last.data.at) : null;
   const where = placeText(spot.data, t);
   const status = advice ? t(`skin.lvl_${advice.level}` as MessageKey) : '';
@@ -210,7 +243,8 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
   const [uris, setUris] = useState<Record<string, string>>({});
   const [taking, setTaking] = useState(false);
   const [pending, setPending] = useState<Photo | null>(null);
-  const [answers, setAnswers] = useState<Record<Answer, boolean>>({ bled: false, spreading: false, fever: false, streaks: false });
+  const [answers, setAnswers] = useState<Record<Answer, boolean>>(NO_ANSWERS);
+  const diabetes = useDiabetes(spot.personId);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [tele, setTele] = useState(false);
@@ -221,7 +255,7 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
   }, [ps]);
 
   const last = ps?.at(-1) ?? null;
-  const advice: SkinAdvice = ps ? skinAdvice(spot.data.kind, checksOf(ps)) : { level: 'watch', reasons: [] };
+  const advice: SkinAdvice = ps ? skinAdvice(spot.data.kind, checksOf(ps), undefined, ctxOf(spot, diabetes)) : { level: 'watch', reasons: [] };
   const due = last ? nextRetake(spot.data.kind, last.data.at) : null;
 
   const savePhoto = async () => {
@@ -233,7 +267,8 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
     let skipped: SkinPhoto['compareSkipped'];
     if (last) {
       const s = aiState();
-      const sensitiveToCloud = usingCloud(s) && !cloudAllows('notes');
+      // One consent rule for photos sent to a cloud AI: the person's yes to sending health details.
+      const sensitiveToCloud = usingCloud(s) && !cloudAllows('health');
       if (!aiReady(s)) skipped = 'off';
       else if (sensitiveToCloud) skipped = 'cloud';
       else {
@@ -259,7 +294,7 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
     success();
     setPending(null);
     setTaking(false);
-    setAnswers({ bled: false, spreading: false, fever: false, streaks: false });
+    setAnswers(NO_ANSWERS);
     setBusy(false);
     setMsg(skipped ? t(`skin.skip_${skipped}` as MessageKey) : '');
     announce(t('skin.saved'));

@@ -136,6 +136,20 @@ check('no labs → request past results', fresh.actions.some((a) => a.route === 
 check('no dose time → set a time', fresh.actions.some((a) => a.route === '/you/meds' && a.vars.med === 'atorvastatin'));
 check('highlight falls back to profile %', fresh.highlight.value === '50%', fresh.highlight);
 
+/* ---------------- S2: private medicines and conditions never reach the AI narration ---------------- */
+const priv = buildWeeklyReview({
+  ...base(),
+  meds: [
+    { id: 'b', name: 'Biktarvy', addedAt: thisWeek, stoppedOn: null, dose: null },
+    { id: 's', name: 'Suboxone 8 mg film', addedAt: thisWeek, stoppedOn: null, dose: '08:00' },
+  ],
+  conditions: [{ name: 'HIV', addedAt: thisWeek }],
+});
+const privFacts = narrationFacts(priv, tr as never).join('\n');
+check('private med lines are marked sensitive', priv.changed.filter((l) => l.id.startsWith('med+:')).every((l) => l.sensitive), priv.changed);
+check('private condition line is marked sensitive', priv.changed.filter((l) => l.id.startsWith('cond:')).every((l) => l.sensitive), priv.changed);
+check('narration never names Biktarvy, Suboxone or HIV', !/Biktarvy|Suboxone|HIV/i.test(privFacts), privFacts);
+
 /* ---------------- Overdue: a high LDL from 2 years ago, follow-up missed ---------------- */
 const old = buildWeeklyReview({
   ...base(),

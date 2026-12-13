@@ -15,6 +15,7 @@ import { peopleReady } from '@/lib/people';
 import { loadForm, toProfile } from '@/lib/profile';
 import { isDue, loadCheckIn } from '@/lib/profile-checkin';
 import { loadReadings } from '@/lib/readings';
+import { isSensitiveName } from '@/lib/sensitive';
 import AsyncStorage from '@/lib/store';
 import { todayLocal } from '@/lib/use-care';
 import { buildWeeklyReview, isWeeklyDue, WEEK_MS, type WeeklyInput, type WeeklyReview, type WLab } from '@/lib/weekly-review';
@@ -166,7 +167,7 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
     key: s.key,
     name: s.name || s.key.toUpperCase(),
     unit: s.latest.unit,
-    sensitive: !!s.test?.sensitive,
+    sensitive: !!s.test?.sensitive || s.sensitive || isSensitiveName(s.name || s.key),
     range: usualRange(s.key, s.latest),
     points: s.points.filter((p) => !p.previousCopy && p.date).map((p) => ({ date: p.date!, value: p.value, text: p.text, addedAt: addedAt.get(p.id) ?? 0 })),
   }));
@@ -176,7 +177,7 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
       const key = r.values.test_key ?? r.title;
       const v = parseFloat(r.values.value_text ?? '');
       let l = labs.find((x) => x.key === key);
-      if (!l) labs.push((l = { key, name: r.title, unit: r.values.unit ?? null, sensitive: false, range: null, points: [] }));
+      if (!l) labs.push((l = { key, name: r.title, unit: r.values.unit ?? null, sensitive: isSensitiveName(r.title) || isSensitiveName(key), range: null, points: [] }));
       l.points.push({ date: r.values.observed_on ?? new Date(r.createdAt).toISOString().slice(0, 10), value: isNaN(v) ? null : v, text: r.values.value_text ?? '', addedAt: r.createdAt });
       l.points.sort((a, b) => a.date.localeCompare(b.date));
     }
