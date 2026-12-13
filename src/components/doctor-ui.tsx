@@ -87,7 +87,7 @@ const OPTIONS: Option[] = [
 ];
 
 /** "Start a video visit": the options, open-now ones only at night, with an honest note. */
-export function TelehealthOptions({ night, baby, insured }: { night: boolean; baby?: boolean; insured?: boolean }) {
+export function TelehealthOptions({ night, baby, insured, kitLink = true }: { night: boolean; baby?: boolean; insured?: boolean; kitLink?: boolean }) {
   const c = useTheme();
   const t = useT();
   const shown = OPTIONS.filter((o) => !night || o.night);
@@ -100,6 +100,17 @@ export function TelehealthOptions({ night, baby, insured }: { night: boolean; ba
       </Text>
       {baby ? <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t('doctor.teleBaby')}</Text> : null}
       {insured ? <Text style={{ color: c.text, fontSize: 16 }}>{t('doctor.teleInsured')}</Text> : null}
+      {kitLink ? (
+        <Pressable
+          testID="tele-vitals-kit"
+          accessibilityRole="button"
+          accessibilityLabel={`${t('vitals.teleLink')}. ${t('vitals.teleLinkSub')}`}
+          onPress={() => router.push('/tools/vitals-kit' as never)}
+          style={({ pressed }) => ({ minHeight: 48, padding: 12, gap: 3, borderRadius: Radius.control, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.8 : 1 })}>
+          <Text style={{ color: c.link, fontSize: 17, fontWeight: '700' }}>{t('vitals.teleLink')} ›</Text>
+          <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('vitals.teleLinkSub')}</Text>
+        </Pressable>
+      ) : null}
       {shown.map((o) => {
         const name = o.id === 'chc' ? t('doctor.placeChc') : o.name;
         return (

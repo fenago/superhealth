@@ -13,6 +13,8 @@
  *   <ShareButton kind="place" place={{ name, address?, phone?, note?, mapsQuery? }} />
  *   <ShareButton kind="invite" />                        "Invite someone to Super Health" with APP_LINK
  *   <ShareButton kind="text" message="..." url?="..." title?="..." health? />
+ *   <ShareButton kind="html" title="For my doctor" html={async () => '<html>…'} message={async () => '…'} health />
+ *                                                        any ready-made page: a PDF of `html`, or `message` as text
  *
  * Common props:
  *   label    Button text (default "Share", or "Invite someone to Super Health" for invite).
@@ -64,6 +66,7 @@ export type ShareButtonProps = Common &
     | { kind: 'place'; place: SharePlace }
     | { kind: 'invite' }
     | { kind: 'text'; message: string; url?: string; title?: string; health?: boolean }
+    | { kind: 'html'; title: string; html: () => Promise<string>; message: () => Promise<string>; health?: boolean }
   );
 
 /** What a press makes: a PDF and a message (person picks), or just a message. */
@@ -110,6 +113,8 @@ function jobFor(p: ShareButtonProps, lang: Lang, tr: ReturnType<typeof useT>): J
       return { title: tr('share.invite'), health: false, text: async () => ({ message: inviteText(lang), url: APP_LINK }) };
     case 'text':
       return { title: p.title ?? tr('share.share'), health: !!p.health, text: async () => ({ message: p.message, url: p.url }) };
+    case 'html':
+      return { title: p.title, health: !!p.health, pdf: p.html, text: async () => ({ message: await p.message() }) };
   }
 }
 
