@@ -4,13 +4,14 @@ import { Text, View } from 'react-native';
 
 import { Icon } from '@/components/calm';
 import { toolName, toolTagline } from '@/components/feature-ui';
+import { FirstSteps, HealthCard } from '@/components/first-steps';
 import { PressableScale } from '@/components/glass';
 import { Frost, OnScene, sceneShadow } from '@/components/scene';
 import { useT, type MessageKey } from '@/i18n';
 import { getFeature, mainTools, type Feature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 import { useMemory } from '@/lib/memory';
-import { startProgress, START_STEPS, useStart, type StartStep } from '@/lib/onboarding';
+import { startProgress, START_STEPS, usePlan, useStart, type StartStep } from '@/lib/onboarding';
 import { usePins } from '@/lib/pins';
 
 const STEP_NAME: Record<StartStep, MessageKey> = {
@@ -177,5 +178,21 @@ export function TryThisCard() {
         </PressableScale>
       ) : null}
     </Frost>
+  );
+}
+
+/**
+ * Home's start cards, right under the doors: "Your first three steps" (after the story, until put
+ * away) and "Connect Apple Health" (iPhone, until connected; then what came in, for a week).
+ */
+export function HomeStartCards() {
+  const start = useStart();
+  const plan = usePlan();
+  if (!start.loaded || !start.done) return null;
+  return (
+    <>
+      {plan.loaded && !plan.hidden ? <FirstSteps home /> : null}
+      <HealthCard />
+    </>
   );
 }

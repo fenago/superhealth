@@ -10,7 +10,7 @@ import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run
 import { ForYou } from '@/components/for-you';
 import { toolName } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
-import { FinishProfileCard, TryThisCard } from '@/components/home-cards';
+import { FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
@@ -184,6 +184,7 @@ export default function Home() {
 
         <Entrance index={2} style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
+            <HomeStartCards />
             <ProfileInvite />
             <NowCard scene />
             {/* One ask per visit, and none before the first win. */}

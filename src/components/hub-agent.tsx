@@ -5,6 +5,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { AIAnswer, FeatureChips } from '@/components/ai-ui';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
+import { RouteBox, RouteChips } from '@/components/route-box';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { Chip } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
@@ -116,6 +117,8 @@ export function HubAgent({ hub }: { hub: HubId }) {
 
       {!ready ? (
         <View style={{ gap: 10 }} testID="hub-agent-off">
+          {/* B-057: no AI on, so the words go to the right place by keyword (works offline). */}
+          <RouteBox compact />
           <Text style={[Type.headline, { color: c.text }]}>{t('doctor.agentOffTitle')}</Text>
           {facts(hub, t).map((f) => (
             <View key={f} style={{ flexDirection: 'row', gap: 8 }}>
@@ -151,6 +154,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
           {asked ? <AIAnswer text={answer} busy={busy} /> : null}
           {!busy && actions.length ? <FeatureChips features={actions} /> : null}
           {err ? <Text style={[Type.subheadline, { color: c.danger }]}>{err}</Text> : null}
+          {err && asked ? <RouteChips text={asked} intro={t('steps.rOffline')} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
             <TextInput
               testID="hub-agent-input"

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 import { ACK } from '@/lib/consent';
+import { connectHealth, healthAvailable, readHealth, type HealthSummary } from '@/lib/health';
 import type { Lang } from '@/lib/i18n';
-import type { useMemory } from '@/lib/memory';
+import { HEALTH_LINKED_KEY, type useMemory } from '@/lib/memory';
 import AsyncStorage from '@/lib/store';
 
 /**
@@ -75,4 +76,150 @@ export function startProgress(mem: ReturnType<typeof useMemory>, s: State, lang:
     care: f.on.includes('s_kids') || f.on.includes('s_care') || s.answered.includes('care'),
   };
   return { done: START_STEPS.filter((x) => known[x]), missing: START_STEPS.filter((x) => !known[x]) };
+}
+
+// ---------------------------------------------------------------- Your first three steps
+
+/**
+ * "Your first three steps": the guided plan shown at the end of the story and on Home until it's
+ * done or put away. One step per promise, in this order: a video visit, blood work, cheaper
+ * medicines. Each step opens the real flow; checking it off is the person's call (we can't see a
+ * visit or a lab draw), except medicine, which also checks itself when a saving is recorded.
+ */
+export type FirstStepId = 'doctor' | 'labs' | 'medicine';
+export const FIRST_STEPS: FirstStepId[] = ['doctor', 'labs', 'medicine'];
+
+const STEPS_KEY = 'hsl-first-steps-v1';
+
+type Plan = {
+  loaded: boolean;
+  /** When the plan first showed (ms), so only wins after it count. */
+  since: number;
+  /** Step → when it was checked off. */
+  done: Partial<Record<FirstStepId, number>>;
+  /** Step → when it was last opened (shows "Did you do it?"). */
+  opened: Partial<Record<FirstStepId, number>>;
+  /** "Put away" on Home. */
+  hidden: boolean;
+};
+let plan: Plan = { loaded: false, since: 0, done: {}, opened: {}, hidden: false };
+const planSubs = new Set<() => void>();
+const setPlan = (p: Partial<Plan>, persist = true) => {
+  plan = { ...plan, ...p };
+  planSubs.forEach((f) => f());
+  if (persist) {
+    const keep = { since: plan.since, done: plan.done, opened: plan.opened, hidden: plan.hidden };
+    AsyncStorage.setItem(STEPS_KEY, JSON.stringify(keep)).catch(() => {});
+  }
+};
+
+AsyncStorage.getItem(STEPS_KEY)
+  .then((s) => setPlan({ loaded: true, ...(s ? (JSON.parse(s) as Omit<Plan, 'loaded'>) : {}) }, false))
+  .catch(() => setPlan({ loaded: true }, false));
+
+export function usePlan(): Plan {
+  return useSyncExternalStore(
+    (l) => {
+      planSubs.add(l);
+      return () => planSubs.delete(l);
+    },
+    () => plan,
+    () => plan,
+  );
+}
+
+/** Start the clock the first time the plan is shown. */
+export function startPlan() {
+  if (plan.loaded && !plan.since) setPlan({ since: Date.now() });
+}
+export function openStep(id: FirstStepId) {
+  setPlan({ opened: { ...plan.opened, [id]: Date.now() } });
+}
+export function checkStep(id: FirstStepId, on = true) {
+  const done = { ...plan.done };
+  if (on) done[id] = done[id] ?? Date.now();
+  else delete done[id];
+  setPlan({ done });
+}
+export function hidePlan(hidden = true) {
+  setPlan({ hidden });
+}
+export const planComplete = (p: Plan) => FIRST_STEPS.every((s) => !!p.done[s]);
+
+// ---------------------------------------------------------------- Apple Health
+
+/**
+ * Apple Health in the story and on Home. Reuses src/lib/health.ts (read only) and the same
+ * "connected" flag the Health tool and Today use (HEALTH_LINKED_KEY). `got` is what actually came
+ * in on the last read, so Home can say "Connected: steps, heart rate, sleep".
+ * Android (Health Connect) isn't built yet, so there it's not offered.
+ */
+export type HealthKind = 'steps' | 'heart' | 'bp' | 'weight' | 'sleep' | 'glucose';
+const HEALTH_GOT_KEY = 'hsl-health-got-v1';
+
+/** `at`: when it was connected from the story or Home (ms); 0 if earlier or elsewhere. */
+type HealthLink = { loaded: boolean; linked: boolean; got: HealthKind[]; at: number; skipped: boolean };
+let hl: HealthLink = { loaded: false, linked: false, got: [], at: 0, skipped: false };
+const hlSubs = new Set<() => void>();
+const setHl = (p: Partial<HealthLink>) => {
+  hl = { ...hl, ...p };
+  hlSubs.forEach((f) => f());
+};
+
+Promise.all([AsyncStorage.getItem(HEALTH_LINKED_KEY), AsyncStorage.getItem(HEALTH_GOT_KEY)])
+  .then(([l, g]) => {
+    const saved = g ? (JSON.parse(g) as { got: HealthKind[]; at: number }) : null;
+    setHl({ loaded: true, linked: l === '1', got: saved?.got ?? [], at: saved?.at ?? 0 });
+  })
+  .catch(() => setHl({ loaded: true }));
+
+export function useHealthLink(): HealthLink {
+  return useSyncExternalStore(
+    (l) => {
+      hlSubs.add(l);
+      return () => hlSubs.delete(l);
+    },
+    () => hl,
+    () => hl,
+  );
+}
+
+/** What a read brought in, in a fixed order. */
+export function healthKinds(h: HealthSummary): HealthKind[] {
+  const out: HealthKind[] = [];
+  if (h.stepsToday != null) out.push('steps');
+  if (h.heartRate || h.restingHeartRate) out.push('heart');
+  if (h.bloodPressure) out.push('bp');
+  if (h.weight) out.push('weight');
+  if (h.sleepHours != null) out.push('sleep');
+  if (h.glucose) out.push('glucose');
+  return out;
+}
+
+/**
+ * Ask Apple Health for read access, then read once to see what came in. Returns what was found
+ * (empty when the person said no, or there's nothing yet: Apple doesn't tell apps which it is).
+ */
+export async function linkHealth(): Promise<HealthKind[]> {
+  const ok = await connectHealth().catch(() => false);
+  if (!ok) return [];
+  AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
+  const got = healthKinds(await readHealth().catch(() => ({})));
+  const at = Date.now();
+  AsyncStorage.setItem(HEALTH_GOT_KEY, JSON.stringify({ got, at })).catch(() => {});
+  setHl({ linked: true, got, at });
+  return got;
+}
+
+/** Re-read after the person changed access in the Health app. */
+export async function refreshHealthLink() {
+  if (!hl.linked || !healthAvailable()) return;
+  const got = healthKinds(await readHealth().catch(() => ({})));
+  AsyncStorage.setItem(HEALTH_GOT_KEY, JSON.stringify({ got, at: hl.at })).catch(() => {});
+  setHl({ got });
+}
+
+/** "Not now" on Home: hide the card for this visit. */
+export function skipHealthCard() {
+  setHl({ skipped: true });
 }

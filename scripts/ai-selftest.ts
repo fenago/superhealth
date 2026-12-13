@@ -11,6 +11,7 @@ import { ANTHROPIC_MODELS } from '@/lib/ai-engine';
 import { APP_FEATURES, catalogPrompt, suggestFeatures } from '@/lib/app-features';
 import { composeSystem, formatProfile, PROFILE_HEADER, PROFILE_WITHHELD } from '@/lib/ai-profile';
 import { FEATURES } from '@/lib/features';
+import { routeWords } from '@/lib/route-words';
 // Bun runs this; node modules are required so the app's tsconfig (no Node types) still checks it.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { readdirSync, readFileSync, statSync } = require('node:fs') as {
@@ -253,6 +254,35 @@ Next: Call your clinic today.`;
 }
 // ---------------------------------------------------------------- Anthropic models under "Other options"
 check('Anthropic list: latest four, Sonnet 5.5 first', ANTHROPIC_MODELS.map((m) => m.id).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-fable-5-2');
+
+// ---------------------------------------------------------------- B-057: keyword routing when the AI is off
+{
+  const kinds = (s: string, meds?: string[]) => routeWords(s, { meds }).map((r) => r.kind).join(',');
+  const first = (s: string, meds?: string[]) => routeWords(s, { meds })[0];
+  check('sore throat → triage', first('I have a sore throat')?.kind === 'triage' && first('I have a sore throat')?.href === '/tools/triage', routeWords('I have a sore throat'));
+  check('fever → triage', first('my kid has a fever')?.kind === 'triage');
+  check('Spanish symptom → triage', first('Me duele la garganta')?.kind === 'triage', routeWords('Me duele la garganta'));
+  check('Creole symptom → triage', first('Mwen gen lafyèv')?.kind === 'triage', routeWords('Mwen gen lafyèv'));
+  const met = first('how much is metformin');
+  check('drug name → Cheaper with the name', met?.kind === 'cheaper' && met.href === '/tools/cheaper?q=metformin', met);
+  check('brand name → Cheaper', first('Is Lipitor expensive?')?.q === 'lipitor', routeWords('Is Lipitor expensive?'));
+  check('drug-like ending not in list → Cheaper', first('price of telmisartan')?.q === 'telmisartan', routeWords('price of telmisartan'));
+  check('person’s own med → Cheaper', first('my zoryve cream', ['Zoryve 0.3% cream'])?.q === 'zoryve', routeWords('my zoryve cream', { meds: ['Zoryve 0.3% cream'] }));
+  check('"medicine" alone → Cheaper, nothing filled in', first('cheap medicine')?.href === '/tools/cheaper', routeWords('cheap medicine'));
+  const a1c = first('what is a good A1c');
+  check('A1c → Labs on the A1C test', a1c?.kind === 'labs' && a1c.href === '/tools/lab-tests?test=a1c', a1c);
+  check('cholesterol → lipid', first('cholesterol test price')?.test === 'lipid', routeWords('cholesterol test price'));
+  check('blood test → Labs hub', first('where can I get a blood test')?.href === '/need/labs', routeWords('where can I get a blood test'));
+  check('Spanish colesterol → lipid', first('examen de colesterol')?.test === 'lipid', routeWords('examen de colesterol'));
+  check('doctor → telehealth', first('I need a doctor')?.href === '/doctor?tele=1', routeWords('I need a doctor'));
+  check('appointment / video → telehealth', kinds('book a video appointment') === 'telehealth', kinds('book a video appointment'));
+  check('Spanish cita → telehealth', first('quiero una cita con el médico')?.kind === 'telehealth', routeWords('quiero una cita con el médico'));
+  check('symptom leads when mixed', kinds('my lisinopril, a doctor, and fever') === 'triage,cheaper,telehealth', kinds('my lisinopril, a doctor, and fever'));
+  check('no match → empty (screen shows the three doors)', routeWords('hello there').length === 0, routeWords('hello there'));
+  check('"routine" is not a drug', !routeWords('my routine').some((r) => r.kind === 'cheaper'), routeWords('my routine'));
+  check('"sugar test" is labs, not a symptom', kinds('blood sugar test') === 'labs', kinds('blood sugar test'));
+  check('empty text → nothing', routeWords('   ').length === 0);
+}
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

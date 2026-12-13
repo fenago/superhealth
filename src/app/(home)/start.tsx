@@ -1,35 +1,35 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/calm';
-import { ReliefEdge } from '@/components/celebrate';
 import { toolName } from '@/components/feature-ui';
+import { FirstSteps, HealthKinds, kindList } from '@/components/first-steps';
 import { LanguageChips } from '@/components/first-run';
 import { FadeIn, GlassButton, PressableScale } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
 import { Frost, OnScene, Scene, sceneShadow, timeOfDay } from '@/components/scene';
 import { BottomTabInset, Colors } from '@/constants/theme';
-import { LAB_TESTS, type LabTestId } from '@/data/lab-tests';
 import { useT, type MessageKey } from '@/i18n';
-import { CARE_COSTS } from '@/lib/care-costs';
 import { getFeature, mainTools, type Feature } from '@/lib/features';
 import { announce } from '@/lib/haptics';
+import { healthAvailable } from '@/lib/health';
 import { loadHousehold, saveHousehold } from '@/lib/household';
 import { useLang } from '@/lib/i18n';
 import { addFacts, applyProfile, useMemory } from '@/lib/memory';
 import { saveBasics } from '@/lib/profile';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
-import { markAnswered, markStartDone, saveZip, START_STEPS, startProgress, useStart, type StartStep } from '@/lib/onboarding';
+import { linkHealth, markAnswered, markStartDone, saveZip, START_STEPS, startProgress, useHealthLink, useStart, type StartStep } from '@/lib/onboarding';
 import { isPinned, togglePin } from '@/lib/pins';
-import { money, priceCard } from '@/lib/prices';
 import { PROMISES, type PromiseId } from '@/lib/promises';
-import { normalize, splitMeds } from '@/lib/rx';
+import { splitMeds } from '@/lib/rx';
 import { celebrate } from '@/lib/wins';
 
-type Screen = StartStep | 'features' | 'reveal';
+type Screen = StartStep | 'health' | 'features' | 'reveal';
+/** Screens that aren't one of the six profile questions (not counted in the progress bar). */
+const EXTRA: Screen[] = ['health', 'features', 'reveal'];
 type Ins = '' | 'none' | 'some' | 'notsure';
 
 const INS: { id: Exclude<Ins, ''>; key: MessageKey; sf: string }[] = [
@@ -59,7 +59,6 @@ const CARE_FACT: Record<string, string> = {
   other: 'Helps care for someone else',
 };
 const LAB_CONDS = ['c_sugar', 'c_bp', 'c_chol', 'c_kidney', 'c_heart'];
-const LAB_NAME: Partial<Record<LabTestId, MessageKey>> = { a1c: 'onboarding.stLabA1c', lipid: 'onboarding.stLabLipid', cmp: 'onboarding.stLabCmp' };
 /** The video-visit shortcut (opens the doctor hub's telehealth card). */
 const TELE_ID = 'telehealth';
 /** The tools people can pick: the main grid for the three promises and bills, in that order, with a video visit first. */
@@ -67,14 +66,11 @@ const PICKABLE: Feature[] = [
   ...[getFeature(TELE_ID)].filter((f): f is Feature => !!f),
   ...(['doctor', 'medicine', 'labs', 'bills'] as const).flatMap((p) =>
     mainTools()
-      .filter((f) => f.promise === p)
+      // The video visit is already first; don't list it twice (it's also a main doctor tool).
+      .filter((f) => f.promise === p && f.id !== TELE_ID)
       .sort((a, b) => (a.tier === 'start' ? -1 : b.tier === 'start' ? 1 : (a.order ?? 99) - (b.order ?? 99))),
   ),
 ];
-
-type MedPrice = { state: 'none' } | { state: 'loading'; med: string } | { state: 'nope'; med: string } | { state: 'ok'; med: string; low: number; high: number; qty: number };
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "Let's make Super Health yours": the first-run story. One question per screen over the scene,
@@ -91,15 +87,18 @@ export default function Start() {
   const savedNeeds = useNeeds();
   const { resume } = useLocalSearchParams<{ resume?: string }>();
   // The screens are fixed when the story opens, so answering one doesn't reshuffle the rest.
+  const health = useHealthLink();
+  // Apple Health comes right after the profile questions, while it's not connected (iPhone only).
   const [screens] = useState<Screen[]>(() => {
-    if (resume !== '1') return [...START_STEPS, 'features', 'reveal'];
+    const hk: Screen[] = healthAvailable() && !health.linked ? ['health'] : [];
+    if (resume !== '1') return [...START_STEPS, ...hk, 'features', 'reveal'];
     const missing = startProgress(mem, start, lang).missing;
-    return [...(missing.length ? missing : START_STEPS), 'reveal'];
+    return [...(missing.length ? missing : START_STEPS), ...hk, 'reveal'];
   });
   const [i, setI] = useState(0);
   const s = screens[Math.min(i, screens.length - 1)];
-  const total = screens.filter((x) => x !== 'reveal' && x !== 'features').length;
-  const qn = screens.slice(0, i + 1).filter((x) => x !== 'reveal' && x !== 'features').length;
+  const total = screens.filter((x) => !EXTRA.includes(x)).length;
+  const qn = screens.slice(0, i + 1).filter((x) => !EXTRA.includes(x)).length;
 
   const [ins, setIns] = useState<Ins>('');
   const [meds, setMeds] = useState('');
@@ -178,6 +177,8 @@ export default function Start() {
       }
       markAnswered('care');
     }
+    // Apple asks for read access; what came in shows on the reveal and on Home.
+    if (x === 'health') await linkHealth();
     if (x === 'features' && feats) {
       for (const id of [...feats].reverse()) if (!isPinned(id)) await togglePin(id);
       setPinned(feats);
@@ -231,6 +232,7 @@ export default function Start() {
     (s === 'zip' && zip.length === 5) ||
     (s === 'care' && care.length > 0) ||
     s === 'lang' ||
+    s === 'health' ||
     s === 'features';
 
   return (
@@ -251,7 +253,7 @@ export default function Start() {
               <View
                 accessible
                 accessibilityRole="progressbar"
-                accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : t('onboarding.stProgress', { n: qn, total })}
+                accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : s === 'health' ? t('steps.hQ') : t('onboarding.stProgress', { n: qn, total })}
                 style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
                 <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
               </View>
@@ -262,7 +264,7 @@ export default function Start() {
           ) : null}
 
           {s === 'reveal' ? (
-            <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds : mem.form.on} pinned={pinned} onHome={leave} />
+            <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds.filter((c) => c !== 'none') : mem.form.on} pinned={pinned} onHome={leave} />
           ) : (
             <FadeIn style={{ gap: 18 }}>
               {s === 'lang' && i === 0 && resume !== '1' ? (
@@ -372,6 +374,15 @@ export default function Start() {
                   ))}
                 </View>
               ) : null}
+              {s === 'health' ? (
+                <View style={{ gap: 14 }}>
+                  <HealthKinds />
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+                    <Icon sf="lock.fill" size={13} color={OnScene.soft} />
+                    <Text style={{ flex: 1, color: OnScene.soft, fontSize: 13, lineHeight: 18, ...sceneShadow }}>{t('steps.hPrivate')}</Text>
+                  </View>
+                </View>
+              ) : null}
               {s === 'features' && feats ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
                   {PICKABLE.map((f) => {
@@ -396,7 +407,7 @@ export default function Start() {
                   })}
                 </View>
               ) : null}
-              {s !== 'lang' && s !== 'features' ? (
+              {s !== 'lang' && s !== 'features' && s !== 'health' ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Icon sf="lock.fill" size={13} color={OnScene.soft} />
                   <Text style={{ color: OnScene.soft, fontSize: 13, ...sceneShadow }}>{t('onboarding.stPrivate')}</Text>
@@ -411,7 +422,15 @@ export default function Start() {
             <LinearGradient colors={['rgba(8,10,18,0.35)', 'rgba(8,10,18,0.72)']} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
             <GlassButton
               testID="st-next"
-              title={s === 'lang' && i === 0 && resume !== '1' ? t('onboarding.stGo') : screens[i + 1] === 'reveal' ? t('onboarding.stFinish') : t('onboarding.ivNext')}
+              title={
+                s === 'lang' && i === 0 && resume !== '1'
+                  ? t('onboarding.stGo')
+                  : s === 'health'
+                    ? t('steps.hConnect')
+                    : screens[i + 1] === 'reveal'
+                      ? t('onboarding.stFinish')
+                      : t('onboarding.ivNext')
+              }
               size="lg"
               disabled={!canNext}
               onPress={() => go(true)}
@@ -426,7 +445,7 @@ export default function Start() {
               )}
               {s !== 'lang' ? (
                 <PressableScale testID="st-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => go(false)} style={{ minHeight: 44, justifyContent: 'center' }}>
-                  <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivSkip')}</Text>
+                  <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{s === 'health' ? t('steps.hNotNow') : t('onboarding.ivSkip')}</Text>
                 </PressableScale>
               ) : null}
             </View>
@@ -456,6 +475,7 @@ const Q: Record<Exclude<Screen, 'reveal'>, [MessageKey, MessageKey | null]> = {
   conditions: ['onboarding.stCondQ', 'onboarding.stCondWhy'],
   zip: ['onboarding.stZipQ', 'onboarding.stZipWhy'],
   care: ['onboarding.stCareQ', 'onboarding.stCareWhy'],
+  health: ['steps.hQ', 'steps.hWhat'],
   features: ['onboarding.stFeatQ', 'onboarding.stFeatWhy'],
 };
 
@@ -500,16 +520,16 @@ function Option({ label, sf, on, onPress, radio, testID }: { label: string; sf?:
 }
 
 /**
- * The Disney moment: what changed because they answered. A real (fair cash) price for their first
- * medicine, what a doctor visit costs today, the lab test that fits their conditions, and what got
- * pinned. Every number comes from the app's own price tables or the federal NADAC list; when a
- * price can't be found, it says so honestly and offers the next step instead.
+ * The Disney moment: what changed because they answered, as "Your first three steps": a video
+ * visit with its price, the blood tests that fit them with a cash price, and their own medicine
+ * with a fair cash price (the "aha"). Each step opens the real flow and can be checked off; the
+ * same plan stays on Home. Then what got pinned and, if connected, what Apple Health brought in.
+ * Every number comes from the app's own price tables or the federal NADAC list.
  */
 function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: string; conds: string[]; pinned: string[]; onHome: () => void }) {
   const t = useT();
   const { lang } = useLang();
-  const firstMed = useMemo(() => splitMeds(medsText ?? '')[0] ?? '', [medsText]);
-  const [med, setMed] = useState<MedPrice>(firstMed ? { state: 'loading', med: cap(firstMed) } : { state: 'none' });
+  const health = useHealthLink();
 
   useEffect(() => {
     celebrate(t('onboarding.stCelebrate'), '✨');
@@ -517,44 +537,7 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!firstMed) return;
-    let live = true;
-    const timeout = new Promise<null>((r) => setTimeout(() => r(null), 8000));
-    const look = (async () => {
-      const n = await normalize(firstMed);
-      if (!n.ok) return null;
-      const product = n.med.chosen ?? n.med.products[0];
-      if (!product) return null;
-      const card = await priceCard(product, 30);
-      if (!card.genericFair || card.perVolume || card.perPack) return null;
-      return { med: cap(n.med.ingredient), ...card.genericFair, qty: card.qty };
-    })().catch(() => null);
-    Promise.race([look, timeout]).then((r) => {
-      if (!live) return;
-      setMed(r ? { state: 'ok', ...r } : { state: 'nope', med: cap(firstMed) });
-      if (r) announce(t('onboarding.stRevealMedPrice', { med: r.med, low: money(r.low), high: money(r.high), qty: r.qty }));
-    });
-    return () => {
-      live = false;
-    };
-  }, [firstMed, t]);
-
-  const tele = CARE_COSTS.tele;
-  const chc = CARE_COSTS.chc;
-  const labId: LabTestId = conds.includes('c_sugar') ? 'a1c' : conds.includes('c_kidney') ? 'cmp' : 'lipid';
-  const lab = LAB_TESTS.find((x) => x.id === labId);
-  const labPrice = lab ? Math.min(...lab.offers.map((o) => o.price)) : 0;
   const pinNames = pinned.map((id) => PICKABLE.find((f) => f.id === id)).flatMap((f) => (f ? [toolName(f, lang)] : []));
-
-  const medLine =
-    med.state === 'ok'
-      ? t('onboarding.stRevealMedPrice', { med: med.med, low: money(med.low), high: money(med.high), qty: med.qty })
-      : med.state === 'loading'
-        ? t('onboarding.stRevealMedLooking', { med: med.med })
-        : med.state === 'nope'
-          ? t('onboarding.stRevealMedNoPrice', { med: med.med })
-          : t('onboarding.stRevealMedNone');
 
   return (
     <View style={{ gap: 14 }}>
@@ -566,56 +549,30 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
         </Text>
       </FadeIn>
       <FadeIn index={1}>
-        <Found id="medicine" testID="st-found-medicine" line={medLine} sub={med.state === 'ok' ? t('onboarding.stRevealMedSub') : undefined} />
+        <FirstSteps facts={{ uninsured: ins ? ins === 'none' || ins === 'notsure' : undefined, meds: medsText, conds }} />
       </FadeIn>
-      <FadeIn index={2}>
-        <Found
-          id="doctor"
-          testID="st-found-doctor"
-          line={t('onboarding.stRevealDoctor', { low: money(tele.low), high: money(tele.high) })}
-          sub={ins === 'none' || ins === 'notsure' ? t('onboarding.stRevealDoctorChc', { low: money(chc.low), high: money(chc.high) }) : undefined}
-        />
-      </FadeIn>
-      {lab && LAB_NAME[labId] ? (
-        <FadeIn index={3}>
-          <Found id="labs" testID="st-found-labs" line={t('onboarding.stRevealLab', { test: t(LAB_NAME[labId]!), price: money(labPrice) })} />
+      {health.linked && health.at ? (
+        <FadeIn index={2}>
+          <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
+            <Icon sf="heart.fill" size={18} color="#FF6B81" />
+            <Text style={{ flex: 1, color: OnScene.text, fontSize: 15, lineHeight: 21, ...sceneShadow }}>
+              {health.got.length ? `${t('steps.hConnected')}. ${t('steps.hGot', { list: kindList(t, health.got) })}` : t('steps.hConnected')}
+            </Text>
+          </Frost>
         </FadeIn>
       ) : null}
       {pinNames.length ? (
-        <FadeIn index={4}>
+        <FadeIn index={3}>
           <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
             <Icon sf="pin.fill" size={18} color={OnScene.text} />
             <Text style={{ flex: 1, color: OnScene.text, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('onboarding.stRevealPinned', { list: pinNames.join(', ') })}</Text>
           </Frost>
         </FadeIn>
       ) : null}
-      <FadeIn index={5} style={{ gap: 10, marginTop: 6 }}>
+      <FadeIn index={4} style={{ gap: 10, marginTop: 6 }}>
         <GlassButton testID="st-home" title={t('onboarding.stRevealHome')} size="lg" onPress={onHome} />
         <GlassButton testID="st-interview" title={t('onboarding.stRevealMore')} variant="glass" onPress={() => router.replace('/tools/interview' as never)} />
       </FadeIn>
     </View>
-  );
-}
-
-/** One "here's what we found" card in the promise's color, opening that promise's hub. */
-function Found({ id, line, sub, testID }: { id: PromiseId; line: string; sub?: string; testID?: string }) {
-  const p = PROMISES[id];
-  const accent = Colors.dark[p.color];
-  return (
-    <PressableScale testID={testID} accessibilityRole="button" accessibilityLabel={[line, sub].filter(Boolean).join('. ')} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
-      <Frost radius={22} style={{ position: 'relative', overflow: 'hidden' }}>
-        <ReliefEdge color={accent} trigger={line} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingLeft: 20, paddingRight: 14 }}>
-          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.dark[p.soft], alignItems: 'center', justifyContent: 'center' }}>
-            <Icon sf={p.sf} size={21} color={accent} />
-          </View>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ color: OnScene.text, fontSize: 17, fontWeight: '700', lineHeight: 23, ...sceneShadow }}>{line}</Text>
-            {sub ? <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 19, ...sceneShadow }}>{sub}</Text> : null}
-          </View>
-          <Icon sf="chevron.right" size={15} color={OnScene.soft} />
-        </View>
-      </Frost>
-    </PressableScale>
   );
 }

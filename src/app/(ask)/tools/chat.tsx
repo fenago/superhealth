@@ -7,6 +7,7 @@ import { AIAnswer, AIGate, FeatureChips, useStarters } from '@/components/ai-ui'
 import { GlassButton } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
 import { RedFlagCard } from '@/components/red-flag-card';
+import { RouteBox, RouteChips } from '@/components/route-box';
 import { SafetyBar } from '@/components/safety-bar';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
@@ -46,6 +47,8 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
+  /** What was asked when the AI failed (no internet?), so keyword routes can still help. */
+  const [failedQ, setFailedQ] = useState('');
   const [checking, setChecking] = useState<string[]>([]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const starters = useStarters();
@@ -69,6 +72,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     if (!t) return;
     setQ('');
     setErr('');
+    setFailedQ('');
     setHeardFlag(null);
     // askAI checks emergency/crisis words by code first, so the 911/988 card shows whatever the AI says.
     const flag = detectRedFlags(t);
@@ -81,6 +85,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
+      setFailedQ(t);
     } finally {
       setLive('');
       setChecking([]);
@@ -99,6 +104,13 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
 
   return (
     <Screen noTopInset={!asTab} scrollRef={scroll}>
+      {/* B-057: with no AI on, words still go to the right promise by keyword. The AI setup below is the side note. */}
+      {!aiReady(ai) ? (
+        <>
+          <RouteBox initial={params.q ?? ''} />
+          <Muted style={{ fontSize: 14 }}>{tr('steps.rAiNote')}</Muted>
+        </>
+      ) : null}
       <AIGate>
         {msgs.length === 0 ? (
           <View style={{ gap: 10 }}>
@@ -171,6 +183,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         ) : null}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+        {err && failedQ ? <RouteChips text={failedQ} intro={tr('steps.rOffline')} /> : null}
         {!ai.busy && msgs.length ? <NoticedInbox personId={person.id} /> : null}
         {heardFlag ? <RedFlagCard flag={heardFlag} /> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>

@@ -9,27 +9,54 @@ import { openLink } from '@/components/rich-text';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useT } from '@/i18n';
-import { isNight } from '@/lib/care-costs';
+import { LAB_TESTS } from '@/data/lab-tests';
+import { useT, type MessageKey, type TFn } from '@/i18n';
+import { CARE_COSTS, costText, isNight, openNow, type CareId } from '@/lib/care-costs';
+import { saveTriage, useLastTriage, type LastTriage } from '@/lib/care-loop';
 
-type Place = { q: string; label: string; sub: string };
+type Place = {
+  q: string;
+  label: MessageKey;
+  sub: MessageKey;
+  /** The kind of place in the shared price table (care-costs.ts), when there is one. */
+  care?: CareId;
+  /** Price text when the table has none (or a better one for this place). */
+  price?: (t: TFn) => string;
+  /** Rough sort key: typical low price in dollars. */
+  low: number;
+};
 
+const LAB_LOW = Math.min(...LAB_TESTS.flatMap((x) => x.offers.map((o) => o.price)));
+
+/**
+ * The kinds of places, cheapest first, ER last. Prices are the app's typical self-pay ranges
+ * (care-costs.ts, checked yearly), not quotes for a specific place.
+ */
 const PLACES: Place[] = [
-  { q: 'pharmacy', label: 'Pharmacies', sub: 'Refills, flu shots, blood pressure checks, advice' },
-  { q: 'urgent care', label: 'Urgent care', sub: 'Same-day care that isn’t an emergency, usually cheaper than the ER' },
-  { q: 'community health center', label: 'Community health centers', sub: 'Sliding-scale fees based on income, with or without insurance' },
-  { q: 'free clinic', label: 'Free clinics', sub: 'Free or low-cost care, often run by volunteers' },
-  { q: 'dentist', label: 'Dentists', sub: 'Including dental schools, which often charge less' },
-  { q: 'Quest Diagnostics OR Labcorp', label: 'Lab test centers', sub: 'For blood tests you or your doctor order' },
-  { q: 'emergency room', label: 'Emergency rooms', sub: 'For emergencies, call 911 first' },
+  { q: 'pharmacy', label: 'steps.nPharm', sub: 'steps.nPharmSub', care: 'pharm', price: (t) => t('steps.nPharmPrice'), low: 0 },
+  { q: 'free clinic', label: 'steps.nFree', sub: 'steps.nFreeSub', price: (t) => t('steps.nFreePrice'), low: 0 },
+  { q: 'community health center', label: 'steps.nChc', sub: 'steps.nChcSub', care: 'chc', low: CARE_COSTS.chc.low },
+  { q: 'Quest Diagnostics OR Labcorp', label: 'steps.nLab', sub: 'steps.nLabSub', price: (t) => t('steps.nLabPrice', { price: '$' + LAB_LOW }), low: LAB_LOW },
+  { q: 'urgent care', label: 'steps.nUrgent', sub: 'steps.nUrgentSub', care: 'urgent', low: CARE_COSTS.urgent.low },
+  { q: 'dentist', label: 'steps.nDentist', sub: 'steps.nDentistSub', price: (t) => t('steps.nDentistPrice'), low: 150 },
+  { q: 'emergency room', label: 'steps.nEr', sub: 'steps.nErSub', care: 'er', low: CARE_COSTS.er.low },
 ];
 
-/** Opens the phone's maps app searching near the person. The location only goes to the maps app. */
+/** Opens the phone's maps app searching near the person (Maps lists the closest first). The location only goes to the maps app. */
 function mapsUrl(q: string, at?: { latitude: number; longitude: number }) {
   const e = encodeURIComponent(q);
   if (Platform.OS === 'android') return at ? `geo:${at.latitude},${at.longitude}?q=${e}` : `geo:0,0?q=${e}`;
   return at ? `https://maps.apple.com/?q=${e}&sll=${at.latitude},${at.longitude}` : `https://maps.apple.com/?q=${e}`;
 }
+
+/** Usually open right now? From the shared table; clinics, labs and dentists keep day hours. */
+/** Remember the kind of place so Home can ask "How did it go?" later, unless a "Where to go" answer is still waiting. */
+function remember(p: Place, last: LastTriage | null) {
+  const waiting = !!last && !last.closed && Date.now() - last.t < 3 * 86_400_000;
+  if (p.care && p.care !== 'er' && !waiting) saveTriage('nearby', p.care).catch(() => {});
+}
+
+const usuallyOpen = (p: Place) => (p.care ? openNow(p.care) : !isNight());
 
 export default function Nearby() {
   const c = useTheme();
@@ -48,7 +75,7 @@ export default function Nearby() {
     try {
       const p = await Location.requestForegroundPermissionsAsync();
       if (!p.granted) {
-        setMsg('Location is off. Searches will still work, your maps app will just ask where you are.');
+        setMsg(t('steps.nLocOff'));
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -59,20 +86,25 @@ export default function Nearby() {
         setState(a.region ?? '');
       }
     } catch {
-      setMsg('Couldn’t find your location. Searches will still work without it.');
+      setMsg(t('steps.nLocFail'));
     } finally {
       setBusy(false);
     }
   };
 
-  const open = (q: string) => Linking.openURL(mapsUrl(q, at)).catch(() => openLink(mapsUrl(q)));
+  const last = useLastTriage();
+  const open = (p: Place) => {
+    remember(p, last);
+    Linking.openURL(mapsUrl(p.q, at)).catch(() => openLink(mapsUrl(p.q)));
+  };
 
   return (
     <Screen noTopInset>
       <Card>
-        <H level={3}>{where ? `Near ${where}` : 'Find care near you'}</H>
-        <Muted>Tap a type of place to see the closest ones in your maps app. Your location is only used for that search and isn’t saved or sent to us.</Muted>
-        {!at ? <Button testID="nearby-locate" title={busy ? 'Finding you…' : 'Use my location'} variant="ghost" onPress={locate} /> : null}
+        <H level={3}>{where ? t('steps.nNear', { where }) : t('steps.nTitle')}</H>
+        <Muted>{t('steps.nBody')}</Muted>
+        <Muted style={{ fontSize: 13.5 }}>{t('steps.nPrivacy')}</Muted>
+        {!at ? <Button testID="nearby-locate" title={busy ? t('steps.nFinding') : t('steps.nLocate')} variant="ghost" onPress={locate} /> : null}
         {msg ? <Muted>{msg}</Muted> : null}
       </Card>
 
@@ -95,20 +127,36 @@ export default function Nearby() {
           </Text>
         </Pressable>
         {tele ? <TelehealthOptions night={night} /> : null}
-        {PLACES.map((p) => (
-          <Pressable
-            key={p.q}
-            accessibilityRole="button"
-            onPress={() => open(p.q)}
-            style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
-            <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: p.q === 'emergency room' ? c.danger : c.primary }} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{p.label}</Text>
-              <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{p.sub}</Text>
-            </View>
-            <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
-          </Pressable>
-        ))}
+        {PLACES.map((p) => {
+          const price = p.price ? p.price(t) : p.care ? costText(p.care, t) : '';
+          const isOpen = usuallyOpen(p);
+          const er = p.care === 'er';
+          const label = t(p.label);
+          return (
+            <Pressable
+              key={p.q}
+              testID={`nearby-${p.care ?? p.q.split(' ')[0].toLowerCase()}`}
+              accessibilityRole="button"
+              accessibilityLabel={t('steps.nMapsLabel', { place: label, price, open: t(isOpen ? 'steps.nOpen' : 'steps.nClosed') })}
+              accessibilityHint={t(p.sub)}
+              onPress={() => open(p)}
+              style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
+              <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: er ? c.danger : c.primary }} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{label}</Text>
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{price}</Text>
+                <Text style={{ color: c.textSecondary, fontSize: 14 }}>{t(p.sub)}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isOpen ? c.medicine : c.textSecondary }} />
+                    <Text style={{ color: c.textSecondary, fontSize: 13.5, fontWeight: '600' }}>{t(isOpen ? 'steps.nOpen' : 'steps.nClosed')}</Text>
+                  </View>
+                  <Text style={{ color: c.link, fontSize: 14, fontWeight: '700' }}>{t('steps.nMaps')} ›</Text>
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
 
       <Card>
