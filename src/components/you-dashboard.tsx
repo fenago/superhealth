@@ -134,12 +134,15 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
                 </View>
               </>
             ) : (
-              <>
-                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.setPharmacySub')}</Text>
-                <View style={{ flexDirection: 'row' }}>
-                  <ActionPill primary label={t('care.setPharmacy')} onPress={() => router.push('/you/doctor-add?kind=pharmacy' as never)} />
+              // No pharmacy saved: show where the medicine costs least first, then let them pick one.
+              <View testID="you-no-pharmacy" style={{ gap: 8 }}>
+                <Text style={[Type.headline, { color: c.text }]}>{t('care.noPharmTitle')}</Text>
+                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noPharmSub')}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <ActionPill primary testID="you-no-pharmacy-prices" label={t('care.noPharmPrices')} onPress={() => router.push('/tools/cheaper' as never)} />
+                  <ActionPill testID="you-set-pharmacy" label={t('care.setPharmacy')} onPress={() => router.push('/you/doctor-add?kind=pharmacy' as never)} />
                 </View>
-              </>
+              </View>
             )}
           </GlassCard>
         </View>

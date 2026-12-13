@@ -48,11 +48,22 @@ export function roleFromText(text: string | null | undefined): Role | null {
 /* ---------------- names, addresses, links (pure) ---------------- */
 
 /** "dr. maria  ruiz, md" → "Maria Ruiz". Keeps a clinic name as is. */
+/** Titles clinicians put after their name, picked from on the add-a-doctor screen (MD first: the default). */
+export const CREDENTIALS = ['MD', 'DO', 'NP', 'PA', 'RN', 'DDS', 'OD', 'PhD', 'PsyD', 'LCSW', 'PharmD'] as const;
+const CRED_RE = /,?\s+(md|do|np|np-c|pa|pa-c|dds|dmd|od|phd|psyd|lcsw|lpc|lmft|aprn|fnp|fnp-c|cnm|dpm|rn|lpn|pharmd)\.?$/i;
+/** "Jane Smith, NP" → "NP". Empty when the name has no title after it. */
+export function credentialFromName(name: string): string {
+  const m = CRED_RE.exec(String(name ?? '').replace(/\s+/g, ' ').trim());
+  if (!m) return '';
+  const raw = m[1].toUpperCase();
+  return CREDENTIALS.find((c) => c.toUpperCase() === raw) ?? raw;
+}
+
 export function cleanDoctorName(name: string): string {
   return String(name ?? '')
     .replace(/\s+/g, ' ')
     .replace(/^(dr|dra|doctor|doctora|dokt[eè])\.?\s+/i, '')
-    .replace(/,?\s+(md|do|np|pa|pa-c|dds|dmd|od|phd|lcsw|aprn|fnp|rn|pharmd)\.?$/i, '')
+    .replace(CRED_RE, '')
     .trim()
     .replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }

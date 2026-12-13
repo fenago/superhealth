@@ -31,11 +31,12 @@ import { celebrate } from '@/lib/wins';
 type Screen = StartStep | 'health' | 'features' | 'reveal';
 /** Screens that aren't one of the six profile questions (not counted in the progress bar). */
 const EXTRA: Screen[] = ['health', 'features', 'reveal'];
-type Ins = '' | 'none' | 'some' | 'notsure';
+type Ins = '' | 'yes' | 'none' | 'some' | 'notsure';
 
 const INS: { id: Exclude<Ins, ''>; key: MessageKey; sf: string }[] = [
-  { id: 'none', key: 'onboarding.stInsNone', sf: 'heart' },
+  { id: 'yes', key: 'onboarding.stInsYes', sf: 'checkmark.shield' },
   { id: 'some', key: 'onboarding.stInsSome', sf: 'dollarsign.circle' },
+  { id: 'none', key: 'onboarding.stInsNone', sf: 'heart' },
   { id: 'notsure', key: 'onboarding.stInsNotSure', sf: 'questionmark.circle' },
 ];
 const CONDS: [string, MessageKey][] = [
@@ -131,6 +132,8 @@ export default function Start() {
     if (ins === 'none' || ins === 'some') ids.push(TELE_ID);
     if (ins === 'none' || ins === 'notsure') ids.push('triage', 'nearby', 'coverage');
     if (ins === 'some') ids.push('cheaper', 'bill');
+    // Insured: video visits that take many plans, and cash prices that can beat a copay.
+    if (ins === 'yes') ids.push(TELE_ID, 'cheaper', 'labtests');
     if (meds.trim()) ids.push('cheaper', 'refills');
     if (conds.some((c) => LAB_CONDS.includes(c))) ids.push('labtests');
     if (care.some((c) => c !== 'me')) ids.push('reminders');
@@ -151,7 +154,8 @@ export default function Start() {
       if (ins === 'none') await applyProfile({ on: ['i_none'] });
       if (ins === 'some') await applyProfile({ on: ['i_under'] });
       if (ins === 'notsure') await saveBasics({ insurance: 'unknown' });
-      const text = ins === 'none' ? 'No insurance' : ins === 'some' ? 'Insurance, but high deductibles or copays' : 'Not sure what coverage they have';
+      if (ins === 'yes') await saveBasics({ insurance: 'other' });
+      const text = ins === 'yes' ? 'Has health insurance' : ins === 'none' ? 'No insurance' : ins === 'some' ? 'Insurance, but high deductibles or copays' : 'Not sure what coverage they have';
       await addFacts([{ kind: 'insurance', text }], 'interview');
       markAnswered('insurance');
     }

@@ -127,6 +127,10 @@ const en = {
   lookupFail: "Couldn’t reach the NPI Registry. Check your internet and try again.",
   lookupLoose: "Add a city or state to narrow it down.",
   findDetails: "Find their details",
+  pharmPrivacy: "Only the pharmacy name and your city or ZIP are searched. Nothing about your health.",
+  isThisPharm: "Is this your pharmacy?",
+  pharmName: "Pharmacy, like Walgreens or CVS",
+  cityOrZip: "City or ZIP",
   nameOrNpi: "Doctor’s name, clinic or NPI number",
   city: "City",
   state: "State (2 letters, like FL)",
@@ -277,6 +281,12 @@ const en = {
   noDocVideo: "See a doctor by video",
   noDocClinic: "Find a low-cost clinic",
   noDocHave: "I have a doctor: add them",
+  roleNotSet: "Not picked yet",
+  credQ: "Their title",
+  credSub: "MD is most common. Nurses, nurse practitioners and others often add theirs after their name.",
+  noPharmTitle: "No pharmacy yet? Start with the lowest price",
+  noPharmSub: "The same medicine can cost very different amounts at pharmacies near you. See who charges least, then make it yours.",
+  noPharmPrices: "Compare prices near me",
 };
 
 const es: Partial<typeof en> = {
@@ -389,6 +399,10 @@ const es: Partial<typeof en> = {
   lookupFail: "No se pudo conectar con el Registro NPI. Revise su internet e intente de nuevo.",
   lookupLoose: "Agregue una ciudad o estado para acotar.",
   findDetails: "Buscar sus datos",
+  pharmPrivacy: "Solo se busca el nombre de la farmacia y su ciudad o código postal. Nada sobre su salud.",
+  isThisPharm: "¿Es esta su farmacia?",
+  pharmName: "Farmacia, como Walgreens o CVS",
+  cityOrZip: "Ciudad o código postal",
   nameOrNpi: "Nombre del médico, clínica o número NPI",
   city: "Ciudad",
   state: "Estado (2 letras, como FL)",
@@ -528,6 +542,12 @@ const es: Partial<typeof en> = {
   noDocVideo: "Ver a un médico por video",
   noDocClinic: "Buscar una clínica de bajo costo",
   noDocHave: "Tengo médico: agregarlo",
+  roleNotSet: "Aún no elegido",
+  credQ: "Su título",
+  credSub: "MD es lo más común. Enfermeras, enfermeras practicantes y otros suelen poner el suyo después del nombre.",
+  noPharmTitle: "¿Aún no tiene farmacia? Empiece por el precio más bajo",
+  noPharmSub: "La misma medicina puede costar muy distinto en las farmacias cerca de usted. Vea cuál cobra menos y elíjala.",
+  noPharmPrices: "Comparar precios cerca",
 };
 
 const ht: Partial<typeof en> = {
@@ -640,6 +660,10 @@ const ht: Partial<typeof en> = {
   lookupFail: "Pa ka konekte ak Rejis NPI. Tcheke entènèt ou epi eseye ankò.",
   lookupLoose: "Ajoute yon vil oswa yon eta pou jwenn li pi fasil.",
   findDetails: "Chèche detay li",
+  pharmPrivacy: "Se sèlman non famasi a ak vil oswa kòd postal ou ki chèche. Anyen sou sante ou.",
+  isThisPharm: "Èske se famasi ou sa a?",
+  pharmName: "Famasi, tankou Walgreens oswa CVS",
+  cityOrZip: "Vil oswa kòd postal",
   nameOrNpi: "Non doktè a, klinik oswa nimewo NPI",
   city: "Vil",
   state: "Eta (2 lèt, tankou FL)",
@@ -779,6 +803,12 @@ const ht: Partial<typeof en> = {
   noDocVideo: "Wè yon doktè pa videyo",
   noDocClinic: "Jwenn yon klinik bon mache",
   noDocHave: "Mwen gen yon doktè: ajoute l",
+  roleNotSet: "Poko chwazi",
+  credQ: "Tit li",
+  credSub: "MD se sa ki pi komen. Enfimyè, enfimyè pratisyen ak lòt moun konn mete pa yo apre non yo.",
+  noPharmTitle: "Ou poko gen famasi? Kòmanse ak pri ki pi ba a",
+  noPharmSub: "Menm medikaman an ka koute byen diferan nan famasi ki toupre ou. Gade kiyès ki mande mwens, epi chwazi l.",
+  noPharmPrices: "Konpare pri toupre m",
 };
 
 export default { en, es, ht };

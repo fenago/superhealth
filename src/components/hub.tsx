@@ -16,6 +16,8 @@ import { LabsAskCard } from "@/components/blood-card";
 import { HubMedPrices, MedicinePriceTop, RanOutCard } from "@/components/medicine-prices";
 import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
 import { openLink } from "@/components/rich-text";
+
+const CIRCLE_URL = "https://www.circlemedical.com/";
 import { Disclosure, Screen } from "@/components/ui";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -300,12 +302,23 @@ export function Hub({ id }: { id: HubId }) {
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>
               {t("doctor.teleTopSub")}
             </Text>
+            {/* Circle Medical first (Dr. Lee's pick): a regular doctor by video, cash or many insurance plans. */}
             <GlassButton
-              testID="hub-tele-start"
-              title={showTele ? t("doctor.teleTopHide") : t("doctor.teleTopBtn")}
+              testID="hub-tele-circle"
+              title={t("doctor.teleCircleBtn")}
               icon="video.fill"
               size="lg"
-              variant={showTele ? "glass" : "primary"}
+              variant="primary"
+              onPress={() => openLink(CIRCLE_URL)}
+            />
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>
+              {t("doctor.teleCircleNote")}
+            </Text>
+            <GlassButton
+              testID="hub-tele-start"
+              title={showTele ? t("doctor.teleTopHide") : t("doctor.teleTopMore")}
+              icon="list.bullet"
+              variant="glass"
               onPress={() => setShowTele((v) => !v)}
             />
             {showTele ? <TelehealthOptions night={isNight()} /> : null}

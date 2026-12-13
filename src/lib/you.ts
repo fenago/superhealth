@@ -101,6 +101,7 @@ export const FIELDS: Record<YouKind, FieldSpec[]> = {
   ],
   contacts: [
     { key: "name", required: true },
+    { key: "credential" },
     { key: "specialty" },
     { key: "practice" },
     { key: "phone" },

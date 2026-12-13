@@ -20,6 +20,8 @@ export type CareMember = {
   id: string;
   kind: ContactKind;
   name: string;
+  /** MD, DO, NP, PA, RN… Empty when not known. */
+  credential: string;
   role: Role | null;
   specialty: string;
   practice: string;
@@ -59,6 +61,7 @@ export function fromRow(r: YouRow): CareMember {
     id: r.id,
     kind: r.contactKind ?? 'other',
     name: v.name || r.title,
+    credential: v.credential ?? '',
     role: isRole(v.role ?? '') ? (v.role as Role) : roleFromText(`${v.specialty ?? ''} ${v.notes ?? ''}`),
     specialty: v.specialty ?? '',
     practice: v.practice ?? '',
@@ -85,6 +88,9 @@ export function fromRow(r: YouRow): CareMember {
     createdAt: r.createdAt,
   };
 }
+
+/** "Jane Smith, NP": the name with the title after it, as people see it written. */
+export const nameWithCredential = (m: Pick<CareMember, 'name' | 'credential'>) => (m.credential ? `${m.name}, ${m.credential}` : m.name);
 
 /** Kinds that count as "doctors" on the care team (pharmacies and emergency contacts are shown apart). */
 export const DOCTOR_KINDS: ContactKind[] = ['doctor', 'clinic', 'chc', 'telehealth'];
@@ -143,6 +149,7 @@ function columns(i: Partial<DoctorInput>): { values: Record<string, string>; ext
     if (v !== undefined) values[k] = v;
   };
   put('name', i.name);
+  put('credential', i.credential);
   put('phone', i.phone);
   put('fax', i.fax);
   put('email', i.email);
@@ -268,4 +275,4 @@ export function lastVisit(d: YouData | null): { date: string; doctor: string; su
   };
 }
 
-export { cleanDoctorName, doctorLinks, normOrg, roleFromText, ROLES, splitAddress, type DoctorLink, type LinkId, type Role } from '@/lib/care-parse';
+export { cleanDoctorName, credentialFromName, CREDENTIALS, doctorLinks, normOrg, roleFromText, ROLES, splitAddress, type DoctorLink, type LinkId, type Role } from '@/lib/care-parse';

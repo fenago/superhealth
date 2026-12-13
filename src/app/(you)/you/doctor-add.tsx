@@ -5,11 +5,11 @@ import { Switch, Text, View } from 'react-native';
 import { ChoiceChip } from '@/components/care-ui';
 import { DoctorLookup } from '@/components/doctor-lookup';
 import { GlassButton, GlassCard } from '@/components/glass';
-import { Screen } from '@/components/ui';
+import { Disclosure, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { addDoctor, ROLES, type Role } from '@/lib/care-team';
+import { addDoctor, credentialFromName, CREDENTIALS, ROLES, type Role } from '@/lib/care-team';
 import type { NpiMatch } from '@/lib/npi';
 import { usePeople } from '@/lib/people';
 import { useCare } from '@/lib/use-care';
@@ -28,13 +28,16 @@ export default function DoctorAdd() {
   const { care } = useCare(active);
   const [role, setRole] = useState<Role | null>(pharmacy ? 'pharmacist' : null);
   const [typed, setTyped] = useState(name ?? '');
+  // MD unless they pick another, type one after the name, or the NPI Registry says otherwise.
+  const [cred, setCred] = useState(credentialFromName(name ?? '') || 'MD');
   const firstOfKind = pharmacy ? !care?.pharmacy : !care?.doctors.length;
   const [primary, setPrimary] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const save = async (m?: NpiMatch) => {
     if (busy) return;
-    const nm = m?.name || typed.trim();
+    // "Jane Smith, NP": keep the name and the title apart.
+    const nm = m?.name || (credentialFromName(typed) ? typed.trim().replace(/,?\s+\S+$/, '') : typed.trim());
     if (!nm) return;
     setBusy(true);
     try {
@@ -42,6 +45,7 @@ export default function DoctorAdd() {
         active,
         {
           name: nm,
+          credential: pharmacy ? undefined : m?.credential || credentialFromName(typed) || cred,
           kind: pharmacy ? 'pharmacy' : m?.org ? 'clinic' : 'doctor',
           role: pharmacy ? 'pharmacist' : (role ?? m?.role ?? null),
           specialty: m?.specialty,
@@ -64,21 +68,48 @@ export default function DoctorAdd() {
   return (
     <Screen noTopInset>
       <Stack.Screen key="opts" options={{ title: pharmacy ? t('care.addPharmacy') : t('care.addDoctor') }} />
+      {/* The name comes first: it's what they came to type. The kind and title are folded, showing the pick. */}
+      <GlassCard key="find" gap={10}>
+        <DoctorLookup
+          pharmacy={pharmacy}
+          name={typed}
+          onName={(v) => {
+            setTyped(v);
+            const found = credentialFromName(v);
+            if (found) setCred(found);
+          }}
+          onPick={(m) => save(m)}
+        />
+      </GlassCard>
       {!pharmacy ? (
-        <GlassCard key="role" gap={10}>
-          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
-            {t('care.role')}
-          </Text>
+        <Disclosure
+          key="role"
+          tone="card"
+          testID="doctor-add-role"
+          title={t('care.role')}
+          sub={<Text style={[Type.subheadline, { color: role ? c.text : c.textSecondary }]}>{role ? t(`care.role_${role}` as MessageKey) : t('care.roleNotSet')}</Text>}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ROLES.filter((r) => r !== 'pharmacist').map((r) => (
               <ChoiceChip key={r} testID={`role-${r}`} label={t(`care.role_${r}` as MessageKey)} selected={role === r} onPress={() => setRole(role === r ? null : r)} />
             ))}
           </View>
-        </GlassCard>
+        </Disclosure>
       ) : null}
-      <GlassCard key="find" gap={10}>
-        <DoctorLookup name={typed} onName={setTyped} onPick={(m) => save(m)} />
-      </GlassCard>
+      {!pharmacy ? (
+        <Disclosure
+          key="cred"
+          tone="card"
+          testID="doctor-add-cred"
+          title={t('care.credQ')}
+          sub={<Text style={[Type.subheadline, { color: c.text }]}>{cred}</Text>}>
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.credSub')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {CREDENTIALS.filter((x) => x !== 'PharmD').map((x) => (
+              <ChoiceChip key={x} testID={`cred-${x}`} label={x} selected={cred === x} onPress={() => setCred(x)} />
+            ))}
+          </View>
+        </Disclosure>
+      ) : null}
       <GlassCard key="typed" gap={10}>
         {!firstOfKind ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

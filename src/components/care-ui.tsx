@@ -9,7 +9,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { BLOOD_TYPES, setBloodType, type BloodAnswer } from '@/lib/blood-type';
-import type { CareMember } from '@/lib/care-team';
+import { nameWithCredential, type CareMember } from '@/lib/care-team';
 import type { Cue } from '@/lib/cues';
 import { useLang } from '@/lib/i18n';
 import { mapsLink, mapsWebLink } from '@/lib/maps';
@@ -104,11 +104,11 @@ export function DoctorCard({ m, testID }: { m: CareMember; testID?: string }) {
     <GlassCard padding={14} gap={10} testID={testID}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[m.name, m.isPrimary ? t('care.primary') : '', role, m.practice].filter(Boolean).join(', ')}
+        accessibilityLabel={[nameWithCredential(m), m.isPrimary ? t('care.primary') : '', role, m.practice].filter(Boolean).join(', ')}
         onPress={() => router.push(`/you/doctor/${m.id}` as never)}
         style={{ gap: 2 }}>
         {m.isPrimary ? <Text style={{ color: c.primary, fontSize: 12.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('care.primary')}</Text> : null}
-        <Text style={[Type.headline, { color: c.text }]}>{m.name} ›</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{nameWithCredential(m)} ›</Text>
         {role || m.practice ? <Text style={[Type.subheadline, { color: c.textSecondary }]}>{[role, m.practice].filter(Boolean).join(' · ')}</Text> : null}
       </Pressable>
       <ContactActions m={m} primary />

@@ -92,6 +92,7 @@ const en = {
   // Video visit options
   teleTitle: 'Video visits you can pay for yourself',
   teleDisclaimer: 'We don’t get paid by these services and don’t vouch for them. Check the price and hours before you book. Prices checked {date}.',
+  teleCircle: 'Your own primary care doctor by video, same or next day. From $120 without insurance. Takes many insurance plans (about $35 a visit on average). Not Medicaid. 32 states.',
   teleAmazon: 'Video visit from $49, message visit from $29. Open 24/7. Needs an Amazon account.',
   teleSesame: 'Video urgent care from about $39. Each clinician sets the price and hours.',
   teleMdlive: 'Urgent care visits up to $89 without insurance. Open 24/7.',
@@ -108,6 +109,9 @@ const en = {
   // Hub: video visit first (for people with no insurance)
   teleTop: 'No insurance? See a doctor by video today, {cost}.',
   teleTopSub: 'Talk to a real doctor or nurse from your phone. No insurance needed. Many are open day and night.',
+  teleCircleBtn: 'Book with Circle Medical',
+  teleCircleNote: 'Your own doctor by video, same or next day. From $120 without insurance, about $35 with many plans. Not Medicaid.',
+  teleTopMore: 'More video visit choices',
   teleTopBtn: 'See a doctor by video',
   teleTopHide: 'Hide video visit choices',
 
@@ -216,6 +220,7 @@ const es: Partial<typeof en> = {
 
   teleTitle: 'Consultas por video que puede pagar usted',
   teleDisclaimer: 'No recibimos pago de estos servicios y no los recomendamos. Revise el precio y el horario antes de reservar. Sus sitios pueden estar solo en inglés. Precios revisados en {date}.',
+  teleCircle: 'Su propio médico de cabecera por video, el mismo día o el siguiente. Desde $120 sin seguro. Acepta muchos planes de seguro (unos $35 por consulta en promedio). No acepta Medicaid. 32 estados.',
   teleAmazon: 'Consulta por video desde $49, por mensaje desde $29. Abierto 24/7. Necesita una cuenta de Amazon.',
   teleSesame: 'Urgencias por video desde unos $39. Cada profesional fija su precio y horario.',
   teleMdlive: 'Consultas de urgencia hasta $89 sin seguro. Abierto 24/7.',
@@ -230,6 +235,9 @@ const es: Partial<typeof en> = {
 
   teleTop: '¿No tiene seguro? Vea a un médico por video hoy, {cost}.',
   teleTopSub: 'Hable con un médico o enfermero de verdad desde su teléfono. No necesita seguro. Muchos atienden de día y de noche.',
+  teleCircleBtn: 'Reservar con Circle Medical',
+  teleCircleNote: 'Su propio médico por video, el mismo día o el siguiente. Desde $120 sin seguro, unos $35 con muchos planes. No acepta Medicaid.',
+  teleTopMore: 'Más opciones de consulta por video',
   teleTopBtn: 'Ver a un médico por video',
   teleTopHide: 'Ocultar opciones de video',
 
@@ -337,6 +345,7 @@ const ht: Partial<typeof en> = {
 
   teleTitle: 'Vizit pa videyo ou ka peye tèt ou',
   teleDisclaimer: 'Sèvis sa yo pa peye nou e nou pa garanti yo. Tcheke pri a ak lè yo louvri anvan ou rezève. Sit yo ka an angle sèlman. Pri yo verifye nan {date}.',
+  teleCircle: 'Pwòp doktè swen primè ou pa videyo, menm jou a oswa demen. Apati $120 san asirans. Pran anpil plan asirans (anviwon $35 pa vizit an mwayèn). Pa Medicaid. 32 eta.',
   teleAmazon: 'Vizit pa videyo apati $49, pa mesaj apati $29. Louvri 24/7. Bezwen yon kont Amazon.',
   teleSesame: 'Swen ijan pa videyo apati anviwon $39. Chak pwofesyonèl fikse pri l ak lè l.',
   teleMdlive: 'Vizit swen ijan jiska $89 san asirans. Louvri 24/7.',
@@ -351,6 +360,9 @@ const ht: Partial<typeof en> = {
 
   teleTop: 'Ou pa gen asirans? Wè yon doktè pa videyo jodi a, {cost}.',
   teleTopSub: 'Pale ak yon vrè doktè oswa enfimyè nan telefòn ou. Ou pa bezwen asirans. Anpil ladan yo louvri lajounen kou lannwit.',
+  teleCircleBtn: 'Pran randevou ak Circle Medical',
+  teleCircleNote: 'Pwòp doktè ou pa videyo, menm jou a oswa demen. Apati $120 san asirans, anviwon $35 ak anpil plan. Pa Medicaid.',
+  teleTopMore: 'Plis chwa vizit pa videyo',
   teleTopBtn: 'Wè yon doktè pa videyo',
   teleTopHide: 'Kache chwa vizit pa videyo yo',
 

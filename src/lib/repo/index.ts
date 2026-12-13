@@ -292,6 +292,7 @@ export type CareContactRow = RowBase &
     notes: string | null;
     is_primary: number;
     // Care team columns (schema.ts ensureCareTeamColumns). Null on rows saved before them.
+    credential?: string | null;
     specialty?: string | null;
     role?: string | null;
     practice?: string | null;
@@ -319,7 +320,7 @@ export const careContacts = withStatus(
     table: 'care_contacts',
     cols: [
       'kind', 'name', 'relation', 'npi', 'phone', 'address', 'lat', 'lng', 'url', 'sliding_fee', 'notes', 'is_primary', 'status', 'source', 'source_ref',
-      'specialty', 'role', 'practice', 'fax', 'email', 'hours', 'reviews_summary', 'reviews_url', 'maps_url', 'links', 'looked_up_at',
+      'credential', 'specialty', 'role', 'practice', 'fax', 'email', 'hours', 'reviews_summary', 'reviews_url', 'maps_url', 'links', 'looked_up_at',
       'organization', 'department', 'phone_ext', 'related_ref', 'kind_detail', 'active', 'ended_on', 'end_reason', 'portal_url', 'source_detail',
     ],
     hasStatus: true,

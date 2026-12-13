@@ -6,7 +6,8 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { findDoctor, type NpiMatch } from '@/lib/npi';
+import { findDoctor, findPharmacy, type NpiMatch } from '@/lib/npi';
+import { savedZip } from '@/lib/onboarding';
 
 /**
  * "Is this your doctor?": look a doctor up in the free NPI Registry (from the phone) by name or NPI,
@@ -21,6 +22,7 @@ export function DoctorLookup({
   onPick,
   onNone,
   onName,
+  pharmacy,
 }: {
   name?: string;
   city?: string;
@@ -30,6 +32,8 @@ export function DoctorLookup({
   onNone?: () => void;
   /** Told the name as it's typed (so "Save without looking up" can use it). */
   onName?: (name: string) => void;
+  /** Find a store (Walgreens, CVS…) near a ZIP or city instead of a person. */
+  pharmacy?: boolean;
 }) {
   const c = useTheme();
   const t = useT();
@@ -46,7 +50,12 @@ export function DoctorLookup({
     setBusy(true);
     setErr('');
     try {
-      const m = await findDoctor(name.trim(), { city: city.trim() || undefined, state: state.trim() || undefined });
+      const typedZip = /^\d{5}$/.test(city.trim()) ? city.trim() : '';
+      const where = { city: typedZip ? undefined : city.trim() || undefined, state: state.trim() || undefined };
+      // Pharmacies: near the ZIP they typed, else the one they gave at the start, else the city or state.
+      const m = pharmacy
+        ? await findPharmacy(name.trim(), { ...where, zip: typedZip || (where.city ? '' : savedZip()) || undefined })
+        : await findDoctor(name.trim(), where);
       setMatches(m);
       if (!m.length) setErr(t('care.lookupNone'));
     } catch {
@@ -80,9 +89,9 @@ export function DoctorLookup({
       <TextInput testID="lookup-name" value={name} onChangeText={(v) => {
           setName(v);
           onName?.(v);
-        }} placeholder={t('care.nameOrNpi')} placeholderTextColor={c.textSecondary} accessibilityLabel={t('care.nameOrNpi')} style={input} autoCorrect={false} />
+        }} placeholder={t(pharmacy ? 'care.pharmName' : 'care.nameOrNpi')} placeholderTextColor={c.textSecondary} accessibilityLabel={t(pharmacy ? 'care.pharmName' : 'care.nameOrNpi')} style={input} autoCorrect={false} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <TextInput value={city} onChangeText={setCity} placeholder={t('care.city')} placeholderTextColor={c.textSecondary} accessibilityLabel={t('care.city')} style={[input, { flex: 2 }]} />
+        <TextInput value={city} onChangeText={setCity} placeholder={t(pharmacy ? 'care.cityOrZip' : 'care.city')} placeholderTextColor={c.textSecondary} accessibilityLabel={t(pharmacy ? 'care.cityOrZip' : 'care.city')} style={[input, { flex: 2 }]} />
         <TextInput
           value={state}
           onChangeText={(v) => setState(v.toUpperCase().slice(0, 2))}
@@ -94,7 +103,7 @@ export function DoctorLookup({
         />
       </View>
       <GlassButton testID="lookup-go" title={busy ? t('care.lookingUp') : t('care.findDetails')} icon="magnifyingglass" loading={busy} onPress={search} variant="glass" />
-      <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.lookupPrivacy')}</Text>
+      <Text style={[Type.footnote, { color: c.textSecondary }]}>{t(pharmacy ? 'care.pharmPrivacy' : 'care.lookupPrivacy')}</Text>
       {busy ? <ActivityIndicator accessibilityLabel={t('care.lookingUp')} /> : null}
       {err ? (
         <Text accessibilityLiveRegion="polite" style={[Type.subheadline, { color: c.textSecondary }]}>
@@ -104,7 +113,7 @@ export function DoctorLookup({
       {matches?.length ? (
         <View style={{ gap: 10 }}>
           <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
-            {t('care.isThis')}
+            {t(pharmacy ? 'care.isThisPharm' : 'care.isThis')}
           </Text>
           <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.isThisSub')}</Text>
           {matches.length >= 10 && !city.trim() ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.lookupLoose')}</Text> : null}
@@ -114,7 +123,7 @@ export function DoctorLookup({
                 {m.name}
                 {m.credential ? `, ${m.credential}` : ''}
               </Text>
-              <Text style={[Type.subheadline, { color: c.textSecondary }]}>{[m.role ? t(`care.role_${m.role}` as MessageKey) : '', m.specialty].filter(Boolean).join(' · ')}</Text>
+              <Text style={[Type.subheadline, { color: c.textSecondary }]}>{[m.role && !pharmacy ? t(`care.role_${m.role}` as MessageKey) : '', m.specialty].filter(Boolean).join(' · ')}</Text>
               <Text style={[Type.subheadline, { color: c.text }]}>{m.address}</Text>
               {m.phone ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{m.phone}</Text> : null}
               <View style={{ flexDirection: 'row' }}>

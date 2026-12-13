@@ -7,24 +7,23 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { press } from '@/lib/haptics';
+import { openVoiceMode } from '@/lib/voice-mode';
 
-/**
- * Magic Snap, one tap from every screen: a camera button in the same top-right spot everywhere.
- * In a header (`compact`) the system draws the button chrome; elsewhere it's a small glass circle.
- */
-export function SnapButton({ compact, color, style }: { compact?: boolean; color?: string; style?: StyleProp<ViewStyle> }) {
+type CornerProps = { compact?: boolean; color?: string; style?: StyleProp<ViewStyle> };
+
+/** One round button for the top-right corner. In a header (`compact`) the system draws the chrome; elsewhere it's a small glass circle. */
+function CornerButton({ compact, color, style, sf, testID, label, hint, onPress }: CornerProps & { sf: string; testID: string; label: string; hint: string; onPress: () => void }) {
   const c = useTheme();
-  const t = useT();
   return (
     <Pressable
-      testID="snap-button"
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={t('screens.tileSnap')}
-      accessibilityHint={t('screens.tileSnapSub')}
-      hitSlop={8}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      hitSlop={6}
       onPress={() => {
         press();
-        router.push('/tools/snap' as never);
+        onPress();
       }}
       style={({ pressed }) => [
         {
@@ -32,7 +31,7 @@ export function SnapButton({ compact, color, style }: { compact?: boolean; color
           minHeight: 44,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: compact ? 6 : 0,
+          paddingHorizontal: compact ? 4 : 0,
           borderRadius: Radius.pill,
           borderWidth: compact ? 0 : 1,
           borderColor: c.line,
@@ -41,15 +40,28 @@ export function SnapButton({ compact, color, style }: { compact?: boolean; color
         },
         style,
       ]}>
-      <Icon sf="camera.fill" size={19} color={color ?? c.accent} />
+      <Icon sf={sf} size={19} color={color ?? c.accent} />
     </Pressable>
   );
 }
 
-/** The top-right corner of a screen without a header: Magic Snap, then "Emergency?". */
+/** Magic Snap, one tap from every screen: a camera button in the same top-right spot everywhere. */
+export function SnapButton(p: CornerProps) {
+  const t = useT();
+  return <CornerButton {...p} sf="camera.fill" testID="snap-button" label={t('screens.tileSnap')} hint={t('screens.tileSnapSub')} onPress={() => router.push('/tools/snap' as never)} />;
+}
+
+/** Talk to Super Health from every screen: opens the hands-free voice sheet (mounted in the root layout). */
+export function TalkButton(p: CornerProps) {
+  const t = useT();
+  return <CornerButton {...p} sf="mic.fill" testID="talk-button" label={t('voice.fab')} hint={t('voice.fabHint')} onPress={openVoiceMode} />;
+}
+
+/** The top-right corner of a screen without a header: talk, Magic Snap, then "Emergency?". */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, style]}>
+      <TalkButton />
       <SnapButton />
       <EmergencyLink />
     </View>
@@ -60,6 +72,7 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
 export function HeaderActions() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+      <TalkButton compact />
       <SnapButton compact />
       <EmergencyLink compact />
     </View>

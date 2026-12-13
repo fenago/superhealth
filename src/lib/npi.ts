@@ -79,7 +79,7 @@ export function parseNppes(json: unknown): { matches: NpiMatch[]; error: string 
   return { matches, error: null };
 }
 
-export type NpiQuery = { npi?: string; first?: string; last?: string; org?: string; city?: string; state?: string; limit?: number };
+export type NpiQuery = { npi?: string; first?: string; last?: string; org?: string; city?: string; state?: string; zip?: string; limit?: number };
 
 /** Split "Maria Ruiz" / "Dr. Ruiz" into first and last name for the registry. */
 export function nameParts(full: string): { first: string; last: string } {
@@ -97,6 +97,7 @@ export function nppesUrl(qy: NpiQuery): string {
     if (qy.last) p.set('last_name', qy.last.trim());
     if (qy.city) p.set('city', qy.city.trim());
     if (qy.state) p.set('state', qy.state.trim().toUpperCase());
+    if (qy.zip) p.set('postal_code', `${qy.zip.trim().slice(0, 5)}*`);
   }
   return `${API}?${p.toString()}`;
 }
@@ -127,4 +128,62 @@ export async function findDoctor(name: string, where: { city?: string; state?: s
   if (!r.matches.length && /clinic|center|centro|medical|health|group|associates|pharmacy/i.test(name))
     r = await lookupNpi({ org: name, state: where.state, city: where.city, limit: 10 });
   return r.matches;
+}
+
+/**
+ * Pharmacy chains under the legal names the registry lists them by ("Walgreens" is "WALGREEN CO",
+ * Walmart is "WAL-MART…" or "WALMART…"). Checked against npiregistry.cms.hhs.gov 2026-12-13.
+ */
+const CHAINS: [RegExp, string[], string][] = [
+  [/walgreen/i, ['WALGREEN'], 'Walgreens'],
+  [/\bcvs\b|target/i, ['CVS'], 'CVS Pharmacy'],
+  [/rite\s*aid/i, ['RITE AID'], 'Rite Aid'],
+  [/wal-?\s*mart/i, ['WAL-MART', 'WALMART'], 'Walmart Pharmacy'],
+  [/publix/i, ['PUBLIX'], 'Publix Pharmacy'],
+  [/kroger/i, ['KROGER'], 'Kroger Pharmacy'],
+  [/costco/i, ['COSTCO'], 'Costco Pharmacy'],
+  [/sam'?s\s*club/i, ["SAM'S"], "Sam's Club Pharmacy"],
+  [/\bh-?\s*e-?\s*b\b/i, ['H E B', 'HEB'], 'H-E-B Pharmacy'],
+  [/safeway/i, ['SAFEWAY'], 'Safeway Pharmacy'],
+  [/albertsons/i, ['ALBERTSONS'], 'Albertsons Pharmacy'],
+  [/winn-?\s*dixie/i, ['WINN-DIXIE', 'WINN DIXIE'], 'Winn-Dixie Pharmacy'],
+  [/meijer/i, ['MEIJER'], 'Meijer Pharmacy'],
+  [/hy-?\s*vee/i, ['HY-VEE'], 'Hy-Vee Pharmacy'],
+];
+/** The registry names to search for a pharmacy the person typed ("my Walgreens" → ["WALGREEN"]). */
+export function pharmacyOrgNames(typed: string): string[] {
+  const hit = CHAINS.find(([re]) => re.test(typed));
+  if (hit) return hit[1];
+  const plain = typed.replace(/\b(my|the|pharmacy|farmacia|famasi)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return plain ? [plain] : [];
+}
+const isPharmacy = (m: NpiMatch) => m.org && /pharm/i.test(m.specialty);
+
+/** Find a pharmacy (a store, not a person) near a ZIP, city or state. Stores with a pharmacy listing come first. */
+export async function findPharmacy(typed: string, where: { city?: string; state?: string; zip?: string } = {}): Promise<NpiMatch[]> {
+  const digits = typed.replace(/\D/g, '');
+  if (digits.length === 10) return (await lookupNpi({ npi: digits })).matches;
+  const out: NpiMatch[] = [];
+  for (const org of pharmacyOrgNames(typed)) {
+    // Closest first: the ZIP, then the city, then the state.
+    const tries: NpiQuery[] = [];
+    if (where.zip) tries.push({ org, zip: where.zip, limit: 50 });
+    if (where.city || where.state) tries.push({ org, city: where.city, state: where.state, limit: 50 });
+    if (where.zip && where.zip.length >= 3) tries.push({ org, zip: where.zip.slice(0, 3), limit: 50 });
+    if (!tries.length) tries.push({ org, limit: 50 });
+    for (const q of tries) {
+      const r = await lookupNpi(q).catch(() => ({ matches: [] as NpiMatch[], error: null }));
+      if (r.matches.length) {
+        out.push(...r.matches);
+        break;
+      }
+    }
+  }
+  const seen = new Set<string>();
+  // The name people know ("Walgreens", not "Walgreen Co"); the legal name stays as the practice.
+  const brand = CHAINS.find(([re]) => re.test(typed))?.[2];
+  return out
+    .filter((m) => (seen.has(m.npi) ? false : (seen.add(m.npi), true)))
+    .map((m) => (brand ? { ...m, practice: m.name, name: brand } : m))
+    .sort((a, b) => Number(isPharmacy(b)) - Number(isPharmacy(a)));
 }

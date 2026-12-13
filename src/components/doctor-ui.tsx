@@ -80,6 +80,9 @@ type Option = { id: string; name: string; sub: MessageKey; url: string; night: b
  * Links verified Dec 12 2026. Re-check prices and links when PRICES_CHECKED changes.
  */
 const OPTIONS: Option[] = [
+  // Circle Medical first (Dr. Lee's pick): a regular primary care doctor by video. Checked 2026-12-13 on circlemedical.com:
+  // self-pay from $120, many plans accepted (about $35 average with insurance), 32 states, not Medicaid. Not open 24/7.
+  { id: 'circle', name: 'Circle Medical', sub: 'doctor.teleCircle', url: 'https://www.circlemedical.com/', night: false },
   { id: 'amazon', name: 'Amazon One Medical On-Demand Care', sub: 'doctor.teleAmazon', url: 'https://health.amazon.com/onemedical', night: true },
   { id: 'sesame', name: 'Sesame', sub: 'doctor.teleSesame', url: 'https://sesamecare.com/complaint/online-urgent-care', night: true },
   { id: 'mdlive', name: 'MDLIVE', sub: 'doctor.teleMdlive', url: 'https://www.mdlive.com/urgent-care', night: true },

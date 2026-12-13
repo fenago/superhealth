@@ -13,7 +13,7 @@ import { noticedValue, saveFactEdit } from '@/lib/noticed';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { doctorHistory, doctorLinks, fromRow, isStaff, setPrimary, splitAddress, updateDoctor, type DoctorHistory } from '@/lib/care-team';
+import { doctorHistory, doctorLinks, fromRow, isStaff, nameWithCredential, setPrimary, splitAddress, updateDoctor, type DoctorHistory } from '@/lib/care-team';
 import { usePeople } from '@/lib/people';
 import { enrichDoctor, hasPremiumSearch, SearchError, type DoctorExtra } from '@/lib/search';
 import { useCare } from '@/lib/use-care';
@@ -64,7 +64,8 @@ export default function DoctorScreen() {
   const isDoctor = m.kind !== 'pharmacy' && !staff;
   const role = roleLabel(t, m);
   const where = splitAddress(m.address);
-  const needsLookup = isDoctor && !m.lookedUpAt && !m.npi && !skipLookup;
+  const isPharm = m.kind === 'pharmacy' && !staff;
+  const needsLookup = (isDoctor || isPharm) && !m.lookedUpAt && !m.npi && !skipLookup;
   const links = doctorLinks(m);
 
   const findMore = async () => {
@@ -117,7 +118,7 @@ export default function DoctorScreen() {
       <GlassCard key="head" gap={10} testID="doctor-head">
         {m.isPrimary ? <Text style={{ color: c.primary, fontWeight: '800', fontSize: 13, textTransform: 'uppercase' }}>{isDoctor ? t('care.isPrimary') : t('care.myPharmacy')}</Text> : null}
         <Text accessibilityRole="header" style={[Type.title2, { color: c.text }]}>
-          {m.name}
+          {nameWithCredential(m)}
         </Text>
         {role || m.practice ? <Text style={[Type.body, { color: c.textSecondary }]}>{[role, m.specialty !== role ? m.specialty : '', m.practice].filter(Boolean).join(' · ')}</Text> : null}
         <ContactActions m={m} primary />
@@ -131,6 +132,7 @@ export default function DoctorScreen() {
       {needsLookup ? (
         <GlassCard key="lookup" gap={10} tint="primary">
           <DoctorLookup
+            pharmacy={isPharm}
             name={m.name}
             city={where.city}
             state={where.state}
@@ -138,6 +140,7 @@ export default function DoctorScreen() {
             onPick={(x) =>
               updateDoctor(active, m.id, {
                 specialty: x.specialty,
+                credential: m.credential || x.credential || undefined,
                 role: m.role ?? x.role,
                 practice: m.practice || x.practice,
                 address: x.address,
@@ -171,7 +174,7 @@ export default function DoctorScreen() {
         <FromSource sourceRef={m.relatedRef || m.sourceRef} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
           <ActionPill label={t('care.edit')} onPress={() => noticedValue({ table: 'care_contacts', id: m.id, kind: 'doctor', text: m.name }).then(setEditing)} />
-          {isDoctor && !needsLookup && !m.npi ? <ActionPill label={t('care.findDetails')} onPress={() => updateDoctor(active, m.id, { lookedUp: false }).then(() => setSkipLookup(false))} /> : null}
+          {(isDoctor || isPharm) && !needsLookup && !m.npi ? <ActionPill label={t('care.findDetails')} onPress={() => updateDoctor(active, m.id, { lookedUp: false }).then(() => setSkipLookup(false))} /> : null}
         </View>
       </GlassCard>
 

@@ -629,6 +629,7 @@ export function ensureCareTeamColumns(d: Conn) {
  * it; the registry below is what is applied.
  */
 export const CARE_TEAM_COLS: [string, string][] = [
+  ['credential', 'TEXT'], // MD, DO, NP, PA, RN… (typed, picked, or from the NPI Registry)
   ['specialty', 'TEXT'], // "Cardiovascular Disease" (NPPES taxonomy) or as typed
   ['role', 'TEXT'], // pcp | cardiology | endocrinology | dentist | eye | therapy | pharmacist | mail_order | lab_staff | caregiver | billing | other (care-team.ts ROLES)
   ['practice', 'TEXT'], // the practice or clinic name
