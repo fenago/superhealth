@@ -268,10 +268,36 @@ export type LabResultRow = RowBase &
     ref_high: number | null;
     observed_on: string | null; // YYYY-MM-DD; null for v1 imports with no date
     lab_id: string | null;
+    // Added by ensureLabSchema (lab report import). Null on rows typed or migrated before it.
+    name?: string | null; // test name as printed
+    panel?: string | null;
+    flag?: string | null; // H, L, A as printed
+    ref_text?: string | null; // reference range as printed
+    printed?: string | null; // value + unit as printed when converted to the app's unit
+    report_id?: string | null; // lab_reports.id
   };
 const labBase = makeRepo<LabResultRow>({
   table: 'lab_results',
-  cols: ['test_key', 'loinc', 'value', 'value_text', 'unit', 'ref_low', 'ref_high', 'observed_on', 'lab_id', 'status', 'source', 'source_ref'],
+  cols: [
+    'test_key',
+    'loinc',
+    'value',
+    'value_text',
+    'unit',
+    'ref_low',
+    'ref_high',
+    'observed_on',
+    'lab_id',
+    'name',
+    'panel',
+    'flag',
+    'ref_text',
+    'printed',
+    'report_id',
+    'status',
+    'source',
+    'source_ref',
+  ],
   hasStatus: true,
   order: "test_key, COALESCE(observed_on, '') DESC, created_at DESC",
 });
@@ -287,6 +313,22 @@ export const labResults = {
     return rows.filter((r) => !seen.has(r.test_key) && !!seen.add(r.test_key));
   },
 };
+
+// ---- Lab reports (one imported report: its date, lab, doctor and source files) -------------------
+export type LabReportRow = RowBase & {
+  collected_on: string | null; // YYYY-MM-DD
+  lab_name: string | null;
+  ordering_doctor: string | null;
+  file_kind: 'photo' | 'pdf' | 'docx' | null;
+  document_ids: string | null; // JSON array of documents.id
+  result_count: number;
+};
+export const labReports = makeRepo<LabReportRow>({
+  table: 'lab_reports',
+  cols: ['collected_on', 'lab_name', 'ordering_doctor', 'file_kind', 'document_ids', 'result_count', 'source', 'source_ref'],
+  hasStatus: false,
+  order: "COALESCE(collected_on, '') DESC, created_at DESC",
+});
 
 // ---- Documents (photos and files; the row holds the path, never the bytes) ----------------------
 export type DocumentRow = RowBase & {

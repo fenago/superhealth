@@ -97,6 +97,12 @@ export default function YouScreen() {
             onPress={() => router.push("/tools/emergency")}
           />
           <LinkRow
+            testID="you-lab-results"
+            title={t("labres.youLink")}
+            sub={t("labres.youLinkSub")}
+            onPress={() => router.push("/tools/lab-results" as never)}
+          />
+          <LinkRow
             testID="you-list"
             title={t("you.list")}
             sub={t("you.listSub")}

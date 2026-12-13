@@ -64,7 +64,7 @@ const KIND: Record<Kind, { emoji: string; label: string; next: string[]; ask: st
   lab_report: {
     emoji: '🧪',
     label: 'Lab report',
-    next: ['labphoto', 'insights', 'report'],
+    next: ['labphoto', 'labresults', 'insights'],
     ask: 'Explain each result in plain words, which ones are in or out of the usual range, and what they could mean for this person. Give 3 questions to ask their doctor. No diagnosis.',
   },
   insurance_card: {
@@ -105,29 +105,13 @@ const KIND: Record<Kind, { emoji: string; label: string; next: string[]; ask: st
   },
 };
 
-// Lab names → the health form's lab ids.
-const LAB_MAP: [RegExp, string][] = [
-  [/a1c|hemoglobin a|glycated/i, 'a1c'],
-  [/^(fasting )?glucose|blood sugar/i, 'glu'],
-  [/\bldl/i, 'ldl'],
-  [/\bhdl/i, 'hdl'],
-  [/triglyc/i, 'tg'],
-  [/apo ?b|apolipoprotein b/i, 'apob'],
-  [/lp\(?a\)?|lipoprotein ?\(?a/i, 'lpa'],
-  [/c.?reactive|crp/i, 'crp'],
-  [/testosterone/i, 'tt'],
-  [/\bpsa|prostate/i, 'psa'],
-  [/vitamin d|25.?oh/i, 'vitd'],
-  [/egfr|glomerular/i, 'egfr'],
-];
-
 const READ_PROMPT = `Look at this photo. Decide what it is and read what matters. Reply with ONLY JSON:
 {"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"menu"|"fridge"|"plate"|"other",
  "title": "a short name for what this is, like 'Metformin 500 mg' or 'Hospital bill from St. Mary's'",
  "data": {
    pill_bottle: "name", "strength", "directions", "refills"
    bill: "provider", "total" (number), "you_owe" (number), "due"
-   lab_report: "labs": [{"name","value" (number),"unit"}]
+   lab_report: nothing more (another screen reads it)
    insurance_card: "insurer", "plan", "plan_type" (HMO/PPO/Medicaid/Medicare…) — never copy member or group ID numbers
    meter: "kind" ("bp" or "glucose"), "sys", "dia", "pulse", "mgdl" (mmol/L × 18)
    menu, fridge, plate: "items": [up to 15 short names]
@@ -152,17 +136,6 @@ async function act(s: Snap): Promise<string[]> {
     if (owe) {
       await addFacts([{ kind: 'money', text: `Bill from ${d.provider ?? 'a provider'}: $${owe.toLocaleString('en-US')}${d.due ? `, due ${d.due}` : ''}` }], 'scan');
       did.push('Saved this bill to your money worries so the helper can follow up');
-    }
-  } else if (s.type === 'lab_report') {
-    const labs: Record<string, number> = {};
-    for (const l of d.labs ?? []) {
-      const v = num(l.value);
-      const hit = LAB_MAP.find(([re]) => re.test(l.name ?? ''));
-      if (hit && v != null && !(hit[1] in labs)) labs[hit[1]] = v;
-    }
-    if (Object.keys(labs).length) {
-      await applyProfile({ labs });
-      did.push(`Saved ${Object.keys(labs).length} lab result${Object.keys(labs).length > 1 ? 's' : ''} to your health form`);
     }
   } else if (s.type === 'insurance_card' && (d.insurer || d.plan)) {
     await addFacts([{ kind: 'insurance', text: [d.insurer, d.plan, d.plan_type].filter(Boolean).join(' · ') }], 'scan');
@@ -216,6 +189,12 @@ export default function MagicSnap() {
       );
       const s = parseJSON<Snap>(raw);
       if (!s?.type || !KIND[s.type]) throw new Error('unreadable');
+      // A lab report goes to the lab importer, which reads and saves every result (and takes more pages).
+      if (s.type === 'lab_report') {
+        setStage('idle');
+        router.push({ pathname: '/tools/lab-photo', params: { photo: p.uri } } as never);
+        return;
+      }
       setSnap(s);
       const done = await act(s);
       setDid(done);

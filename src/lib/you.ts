@@ -155,7 +155,7 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
       sub = str(r.reaction) || null;
       break;
     case "labs":
-      title = str(r.test_key);
+      title = str(r.name) || str(r.test_key);
       sub =
         [str(r.value_text) || str(r.value), str(r.unit), str(r.observed_on)]
           .filter(Boolean)

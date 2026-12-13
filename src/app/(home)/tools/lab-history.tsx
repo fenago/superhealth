@@ -1,0 +1,145 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
+
+import { RangeGauge } from '@/components/charts';
+import { dateText, seriesName, TrendChart, trendWords, valueText } from '@/components/lab-ui';
+import { Button, Muted, Screen } from '@/components/ui';
+import { Radius, Type } from '@/constants/theme';
+import { RANGES, type RangeKey } from '@/data/ranges';
+import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { tick } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
+import { documentUri, loadLabSeries, loadReport, usualRange, type LabSeries } from '@/lib/lab-store';
+import { usePeople } from '@/lib/people';
+import { labResults, type DocumentRow, type LabReportRow } from '@/lib/repo';
+
+type Rep = { report: LabReportRow; docs: DocumentRow[] };
+
+/** One test over time: where the newest value sits, the trend line, and every dated result with its source. */
+export default function LabHistory() {
+  const c = useTheme();
+  const t = useT();
+  const { lang } = useLang();
+  const { active } = usePeople();
+  const { key } = useLocalSearchParams<{ key?: string }>();
+  const [s, setS] = useState<LabSeries | null | undefined>(undefined);
+  const [reports, setReports] = useState<Record<string, Rep>>({});
+
+  const load = useCallback(async () => {
+    const all = await loadLabSeries(active).catch(() => []);
+    const one = all.find((x) => x.key === key) ?? null;
+    setS(one);
+    const ids = [...new Set((one?.points ?? []).map((p) => p.reportId).filter((x): x is string => !!x))];
+    const reps = await Promise.all(ids.map((id) => loadReport(id).catch(() => null)));
+    setReports(Object.fromEntries(reps.filter((r): r is Rep => !!r).map((r) => [r.report.id, r])));
+  }, [active, key]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const name = s ? seriesName(s, t, lang) : '';
+  const range = s ? usualRange(s.key, s.latest) : null;
+  const known = s && s.key in RANGES ? RANGES[s.key as RangeKey] : null;
+
+  const openDoc = async (d: DocumentRow) => {
+    const uri = documentUri(d);
+    if (!uri) return;
+    try {
+      const Sharing = require('expo-sharing') as typeof import('expo-sharing');
+      await Sharing.shareAsync(uri, { mimeType: d.mime ?? undefined, dialogTitle: t('labres.histOpen') });
+    } catch (e) {
+      console.warn('open report', e);
+    }
+  };
+
+  return (
+    <Screen noTopInset>
+      <Stack.Screen options={{ title: name || t('labres.youLink') }} />
+      {s === null ? <Muted>{t('labres.histGone')}</Muted> : null}
+      {s ? (
+        <>
+          {range && s.latest.value != null ? (
+            <RangeGauge
+              title={name}
+              value={s.latest.value}
+              unit={s.latest.unit ?? undefined}
+              usual={range}
+              min={known && !(s.latest.low != null && s.latest.high != null) ? known.min : undefined}
+              max={known && !(s.latest.low != null && s.latest.high != null) ? known.max : undefined}
+              source={s.latest.low != null && s.latest.high != null ? (reports[s.latest.reportId ?? '']?.report.lab_name ?? undefined) : known?.source}
+              testID="lab-history-gauge"
+            />
+          ) : (
+            <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{valueText(s.latest)}</Text>
+          )}
+          <TrendChart s={s} testID="lab-history-chart" />
+          {trendWords(s, t, lang).map((w) => (
+            <Text key={w} style={[Type.subheadline, { color: c.text }]}>
+              {w}
+            </Text>
+          ))}
+
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text, marginTop: 8 }]}>
+            {t('labres.histAll')}
+          </Text>
+          {[...s.points].reverse().map((p) => {
+            const rep = p.reportId ? reports[p.reportId] : undefined;
+            const photo = rep?.docs.find((d) => d.mime?.startsWith('image/'));
+            const photoUri = photo ? documentUri(photo) : null;
+            const file = rep?.docs[0];
+            return (
+              <View
+                key={p.id}
+                style={{ gap: 6, padding: 12, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[Type.footnote, { color: c.textSecondary }]}>{dateText(p.date, lang, t)}</Text>
+                    <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{valueText(p)}</Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('labres.histDelete', { date: dateText(p.date, lang, t) })}
+                    hitSlop={6}
+                    onPress={async () => {
+                      tick();
+                      await labResults.remove(p.id);
+                      load();
+                    }}
+                    style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: c.danger, fontSize: 20, fontWeight: '700' }} importantForAccessibility="no">
+                      ✕
+                    </Text>
+                  </Pressable>
+                </View>
+                {p.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.resFlagged', { flag: p.flag })}</Text> : null}
+                {p.refText ? <Muted style={{ fontSize: 13 }}>{t('labres.resRange', { range: p.refText })}</Muted> : null}
+                {p.printed ? <Muted style={{ fontSize: 13 }}>{t('labres.histPrinted', { value: p.printed })}</Muted> : null}
+                {rep ? (
+                  <Muted style={{ fontSize: 13 }}>{rep.report.lab_name ? t('labres.histFrom', { lab: rep.report.lab_name }) : t('labres.histFromReport')}</Muted>
+                ) : null}
+                {photoUri ? (
+                  <Image
+                    source={{ uri: photoUri }}
+                    style={{ width: 72, height: 96, borderRadius: Radius.md }}
+                    resizeMode="cover"
+                    accessible
+                    accessibilityLabel={t('labres.histFromReport')}
+                    accessibilityIgnoresInvertColors
+                  />
+                ) : null}
+                {file ? <Button title={t('labres.histOpen')} variant="ghost" onPress={() => openDoc(file)} /> : null}
+              </View>
+            );
+          })}
+          <Muted>{t('labres.resOneResult')}</Muted>
+        </>
+      ) : null}
+    </Screen>
+  );
+}

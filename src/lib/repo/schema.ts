@@ -171,6 +171,7 @@ export const HEALTH_TABLES = [
   'med_prices',
   'contact_events',
   'lab_results',
+  'lab_reports',
   'medications',
   'allergies',
   'conditions',
@@ -210,12 +211,48 @@ export const splitList = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
+/**
+ * Lab report import (tools/lab-photo.tsx): one row per imported report, plus extra columns on
+ * lab_results so every printed field is kept (name, panel, flag, printed range). Added in place
+ * (CREATE IF NOT EXISTS / ADD COLUMN when missing) rather than as a numbered migration, so it is
+ * safe on every open and never clashes with other schema work. Runs after the v2 migration.
+ */
+export const LAB_REPORTS_DDL = `
+  CREATE TABLE IF NOT EXISTS lab_reports (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    collected_on TEXT,
+    lab_name TEXT, ordering_doctor TEXT,
+    file_kind TEXT CHECK (file_kind IN ('photo','pdf','docx')),
+    document_ids TEXT,
+    result_count INTEGER NOT NULL DEFAULT 0,
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS lab_reports_person ON lab_reports (person_id, collected_on) WHERE deleted_at IS NULL;
+`;
+const LAB_RESULT_COLS: [string, string][] = [
+  ['name', 'TEXT'], // the test name as printed ("LDL Chol Calc (NIH)")
+  ['panel', 'TEXT'], // "Lipid Panel", "CBC With Differential/Platelet"
+  ['flag', 'TEXT'], // H, L, A as printed
+  ['ref_text', 'TEXT'], // the reference range exactly as printed
+  ['printed', 'TEXT'], // value and unit as printed, when we converted it ("3.4 mmol/L")
+  ['report_id', 'TEXT'], // lab_reports.id
+];
+export function ensureLabSchema(d: Conn) {
+  d.execSync(LAB_REPORTS_DDL);
+  const have = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(lab_results)').map((c) => c.name));
+  for (const [col, type] of LAB_RESULT_COLS) if (!have.has(col)) d.execSync(`ALTER TABLE lab_results ADD COLUMN ${col} ${type}`);
+  d.execSync('CREATE INDEX IF NOT EXISTS labs_person_test_date ON lab_results (person_id, test_key, observed_on, status) WHERE deleted_at IS NULL');
+}
+
 const PURGE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Hard-delete rows soft-deleted more than 7 days ago. Cheap; runs on open. */
 export function purgeSoftDeleted(d: Conn) {
   const cutoff = Date.now() - PURGE_AFTER_MS;
-  for (const t of [...HEALTH_TABLES, 'people']) d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+  for (const t of [...HEALTH_TABLES, 'people']) {
+    if (t === 'lab_reports' && !d.getFirstSync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lab_reports'")) continue;
+    d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+  }
 }
 
 /**

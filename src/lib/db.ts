@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
-import { migrateToV2, purgeSoftDeleted, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
+import { ensureLabSchema, migrateToV2, purgeSoftDeleted, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
 
 /**
  * Super Health's on-phone database (SQLite). One file inside the app's private folder: nothing in
@@ -52,6 +52,11 @@ export function getDB(): DB | null {
   if (v < 2) migrateToV2(d);
   // Future schema changes go here as `if (v < 3) { ... }`, each in one transaction.
   if (v > SCHEMA_VERSION) console.warn(`Database is v${v}, newer than this app (v${SCHEMA_VERSION}).`);
+  try {
+    ensureLabSchema(d);
+  } catch (e) {
+    console.warn('Lab schema update failed', e);
+  }
   try {
     purgeSoftDeleted(d);
   } catch (e) {
