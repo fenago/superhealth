@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { PriceCompare, type PriceItem } from '@/components/charts';
+import { FairPriceBar } from '@/components/rx-prices';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
@@ -185,6 +186,8 @@ function ItemCard({ row, photo, onChange }: { row: Row; photo: Photo | null; onC
         )
       ) : null}
       {best && !paid ? <Muted>{t('receipt.addPaid')}</Muted> : null}
+      {/* Fair price check from the bundled NADAC table: works offline, even when the lookup above can't. */}
+      {res !== undefined ? <FairPriceBar name={row.drug} strength={row.strength.trim() || undefined} qty={qty} charged={paid || undefined} /> : null}
       {res ? <Muted style={{ fontSize: 13 }}>{t('receipt.sourceNote')}</Muted> : null}
       {res?.costPlusUrl ? <GlassButton title={t('receipt.openCostPlus')} icon="arrow.up.right.square" variant="glass" onPress={() => openLink(res.costPlusUrl)} /> : null}
       {perFill > 0 && !done ? <GlassButton testID="receipt-switched" title={t('receipt.switched')} icon="checkmark.circle.fill" onPress={switched} /> : null}
