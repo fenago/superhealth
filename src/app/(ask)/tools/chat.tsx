@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
-import { AIAnswer, AIGate } from '@/components/ai-ui';
+import { AIAnswer, AIGate, FeatureChips, useStarters } from '@/components/ai-ui';
 import { GlassButton } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
 import { RedFlagCard } from '@/components/red-flag-card';
@@ -11,22 +11,21 @@ import { SafetyBar } from '@/components/safety-bar';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiReady, cloudProvider, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { aiReady, cloudProvider, DEVICE_MODELS, useAI, usingCloud } from '@/lib/ai';
+import { askAI } from '@/lib/ai-ask';
+import { forgetProfileBlock } from '@/lib/ai-profile';
 import { useChatLearning } from '@/lib/ai-learn';
 import { cloudAllows } from '@/lib/consent';
 import { NoticedInbox } from '@/components/noticed-inbox';
-import { graphContext } from '@/lib/graph';
 import { track } from '@/lib/progress';
-import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
+import { describeSuggestion, type Suggestion } from '@/lib/agent';
 import type { Feature } from '@/lib/features';
-import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
-import { chatSystem, currentPersona, usePersona } from '@/lib/persona';
+import { addFacts, applyProfile } from '@/lib/memory';
+import { currentPersona, usePersona } from '@/lib/persona';
 import { usePeople } from '@/lib/people';
 import { useLang } from '@/lib/i18n';
 import { useT } from '@/i18n';
-import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
-
-const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner idea', 'Explain how a deductible works', 'Tell me something interesting'];
+import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
 type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[] };
 
@@ -49,6 +48,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const [err, setErr] = useState('');
   const [checking, setChecking] = useState<string[]>([]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const starters = useStarters();
   const provider = cloudProvider(ai);
   const engineName = provider ? ai.engine : `${DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma 4'} on your phone`;
   // When this chat ends, unanswered "remember this?" items and a short summary go to the "I noticed" inbox.
@@ -59,6 +59,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     if (yes && m.memory) {
       if (m.memory.profile) await applyProfile(m.memory.profile);
       if (m.memory.facts.length) await addFacts(m.memory.facts, 'ai');
+      forgetProfileBlock();
     }
     setMsgs((all) => all.map((x, j) => (j === i ? { ...x, saved: yes ? 'yes' : 'no' } : x)));
   };
@@ -69,32 +70,15 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setQ('');
     setErr('');
     setHeardFlag(null);
-    // Checked by code first, so the 911/988 card shows before (and whatever) the AI answers.
+    // askAI checks emergency/crisis words by code first, so the 911/988 card shows whatever the AI says.
     const flag = detectRedFlags(t);
-    const history = msgs
-      .slice(-10)
-      .slice(-6)
-      .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
-      .join('\n');
+    const history = msgs.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setMsgs((m) => [...m, { role: 'me', text: t, flag: flag.level ? flag : undefined }]);
     track('chat');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
-      const ctx = useProfile
-        ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n${await graphContext(t)}\n\n`
-        : '';
-      const note = safetyNoteForAI(flag);
-      const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t) + (note ? `\n\n${note}` : '');
-      const checked: string[] = [];
-      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(lang), {
-        tools: true,
-        onTool: (tool) => {
-          if (!checked.includes(tool.label)) checked.push(tool.label);
-          setChecking([...checked]);
-        },
-      });
-      const r = parseReply(out);
-      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked }]);
+      const r = await askAI({ text: t, history, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
+      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
     } finally {
@@ -118,10 +102,10 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       <AIGate>
         {msgs.length === 0 ? (
           <View style={{ gap: 10 }}>
-            <Text style={[Type.title2, { color: c.text }]}>What’s on your mind?</Text>
-            <Muted>Talk about anything. Ask a question, get help writing something, or just chat.</Muted>
+            <Text style={[Type.title2, { color: c.text }]}>{tr('ai.chatEmptyTitle')}</Text>
+            <Muted>{tr('ai.chatEmptyBody')}</Muted>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              {STARTERS.map((s) => (
+              {starters.map((s) => (
                 <Chip key={s} label={s} onPress={() => send(s)} />
               ))}
             </View>
@@ -160,13 +144,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
                 </Text>
               ) : null}
               <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
-              {m.actions?.length ? (
-                <View style={{ gap: 6 }}>
-                  {m.actions.map((f) => (
-                    <GlassButton key={f.id} testID={`action-${f.id}`} title={`${f.icon} ${f.title}`} variant="glass" onPress={() => router.push(f.route as never)} />
-                  ))}
-                </View>
-              ) : null}
+              {m.actions?.length ? <FeatureChips features={m.actions} /> : null}
               {m.memory && !m.saved ? (
                 <View testID="remember-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
                   <Text style={[Type.headline, { color: c.text }]}>🧠 Remember this for {person.id === 'me' ? 'you' : person.name}?</Text>

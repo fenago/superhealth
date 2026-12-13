@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
 import { engineKind } from '@/lib/ai-engine';
 import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
+import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
@@ -348,6 +349,8 @@ export type RunOpts = {
   onTool?: (t: SensorTool) => void;
   /** Background work (deep memory, daily brief): waits until nobody is waiting on the AI, so it never slows what you're doing. */
   background?: boolean;
+  /** Add the person's profile block to the instructions (default true). The chat passes false when its "Use what Super Health knows" switch is off. */
+  profile?: boolean;
 };
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
@@ -394,12 +397,27 @@ async function redactForCloud(parts: Part[]): Promise<Part[]> {
   return parts.map((p) => (p.type === 'text' && p.text.includes(mem) ? { ...p, text: p.text.split(mem).join(NOT_SHARED) } : p));
 }
 
-async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+/**
+ * Every AI call, on every engine, gets the person's profile (ai-profile.ts) so answers name their own
+ * medicines and situation. A cloud model (own key) gets it only if the person allowed sending their
+ * saved list; otherwise only a note that it was withheld.
+ */
+async function withProfile(system: string, opts: RunOpts): Promise<string> {
+  if (opts.profile === false) return system;
+  const withheld = usingCloud(state) && !cloudAllows('list');
+  const block = withheld ? null : await profileBlock().catch(() => null);
+  return composeSystem(system, block, withheld);
+}
+
+async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, baseSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+  const system = await withProfile(baseSystem, opts);
   // Jobs the person didn't start (daily brief, deep memory) never go to the cloud without consent:
   // they use the AI on the phone if it's loaded, or are skipped.
   if (usingCloud(state) && opts.background && !cloudAllows('background')) {
     if (state.status !== 'ready') throw new Error('busy');
-    return ask(parts, onToken, system, opts);
+    // On the phone, the full profile is fine: nothing leaves it.
+    const onPhone = opts.profile === false ? baseSystem : composeSystem(baseSystem, await profileBlock().catch(() => null));
+    return ask(parts, onToken, onPhone, opts);
   }
   if (cloudProvider(state) === 'anthropic') {
     set({ busy: true });

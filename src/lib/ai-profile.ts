@@ -1,0 +1,159 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * The person's profile, as a short block added to the system prompt of EVERY AI call
+ * (runAI in ai.ts adds it for Gemma on the phone, the Google key and the Anthropic key, so every
+ * entry point gets it: the Ask tab, hub agents via askAI, the Home mic, lab and pill readers).
+ * Confirmed items are listed plainly; anything only suggested is marked "possible".
+ *
+ * Consent: when a cloud model (own key) is used and the person has not allowed sending their saved
+ * list, only the language is sent, plus a note telling the AI to say once that answers are general.
+ *
+ * formatProfile and composeSystem are pure (checked by scripts/ai-selftest.ts with bun).
+ * loadProfileSnapshot reads the phone's stores and is loaded lazily.
+ */
+
+export type ProfileSnapshot = {
+  name?: string;
+  /** Who the chat is about when it isn't the person themselves, e.g. "their mother Ana". */
+  about?: string;
+  lang?: 'en' | 'es' | 'ht';
+  age?: string;
+  sex?: string;
+  insurance?: string[];
+  area?: string;
+  conditions?: string[];
+  meds?: string[];
+  allergies?: string[];
+  careTeam?: string[];
+  caresFor?: string[];
+  readings?: string[];
+  labs?: string[];
+  money?: string[];
+  goals?: string[];
+  /** Suggested but not confirmed (from chat or "Possible:" facts). */
+  possible?: string[];
+};
+
+export const PROFILE_HEADER = 'About the person (private profile; use it so every answer fits them):';
+export const PROFILE_WITHHELD =
+  'About the person: their saved health profile is private and was NOT shared with this cloud AI (their choice in AI settings). Answer in general terms, and say once, briefly, that they can allow sharing in AI settings for answers that fit them.';
+
+const LANG_NAME = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' } as const;
+const list = (xs?: string[]) => (xs ?? []).map((x) => x.trim()).filter(Boolean);
+
+/** The compact profile block. Always starts with PROFILE_HEADER. */
+export function formatProfile(p: ProfileSnapshot): string {
+  const lines: string[] = [PROFILE_HEADER];
+  const row = (label: string, xs?: string[]) => {
+    const v = list(xs);
+    if (v.length) lines.push(`- ${label}: ${v.join('; ')}`);
+  };
+  if (p.name) lines.push(`- Name: ${p.name}`);
+  if (p.about) lines.push(`- This chat is about: ${p.about}`);
+  if (p.lang) lines.push(`- Language: ${LANG_NAME[p.lang]}`);
+  if (p.age || p.sex) lines.push(`- Age/sex: ${[p.age, p.sex].filter(Boolean).join(', ')}`);
+  row('Insurance', p.insurance && p.insurance.length ? p.insurance : ['not saved (ask gently if it matters; many users have none)']);
+  if (p.area) lines.push(`- Area: ${p.area}`);
+  row('Conditions', p.conditions);
+  row('Medicines', p.meds);
+  row('Allergies', p.allergies);
+  row('Care team', p.careTeam);
+  row('Cares for', p.caresFor);
+  row('Recent readings', p.readings);
+  row('Lab results', p.labs);
+  row('Money', p.money);
+  row('Goals', p.goals);
+  row('Possible (not confirmed, don’t treat as fact)', p.possible);
+  lines.push(
+    'Make every answer personal: name their own medicines, conditions and situation ("Your rosuvastatin…", "Since you don’t have insurance…"), use their area for places and prices, and never repeat the whole list back.',
+  );
+  return lines.join('\n');
+}
+
+/** Add the profile block to a system prompt. `withheld` = cloud model without consent to send the list. */
+export function composeSystem(base: string, profile: string | null, withheld = false): string {
+  if (withheld) return `${base}\n\n${PROFILE_WITHHELD}`;
+  return profile ? `${base}\n\n${profile}` : base;
+}
+
+const POSSIBLE = /^possible:\s*/i;
+
+/** Read the active person's profile from the phone. Never throws. */
+export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
+  const snap: ProfileSnapshot = {};
+  try {
+    const AsyncStorage = (require('@/lib/store') as typeof import('@/lib/store')).default;
+    const { peopleReady, activePerson } = require('@/lib/people') as typeof import('@/lib/people');
+    const { loadForm, toProfile } = require('@/lib/profile') as typeof import('@/lib/profile');
+    const { loadFacts, CHECKS, displayName } = require('@/lib/memory') as typeof import('@/lib/memory');
+    const { loadHousehold } = require('@/lib/household') as typeof import('@/lib/household');
+    const { loadReadings } = require('@/lib/readings') as typeof import('@/lib/readings');
+    const Engine = (require('@/lib/engine') as typeof import('@/lib/engine')).default;
+    await peopleReady;
+    const p = activePerson();
+    const [f, facts, lang, h, readings] = await Promise.all([
+      loadForm(p.id).catch(() => null),
+      loadFacts(p.id).catch(() => []),
+      AsyncStorage.getItem('hsl-lang').catch(() => null),
+      p.id === 'me' ? loadHousehold().catch(() => null) : Promise.resolve(null),
+      p.id === 'me' ? loadReadings().catch(() => []) : Promise.resolve([]),
+    ]);
+    snap.lang = lang === 'es' || lang === 'ht' ? lang : 'en';
+    if (p.id === 'me') {
+      const me = displayName();
+      if (me) snap.name = me;
+    } else snap.about = `${p.name} (their ${p.relation})`;
+    // The people they care for (family profiles), plus ZIP and insurance saved on the person, read the way people.ts does.
+    const { dbAvailable } = require('@/lib/db') as typeof import('@/lib/db');
+    let row: { zip: string | null; insurance: string | null; us_state: string | null } | null = null;
+    let others: { id: string; name: string; relation: string }[] = [];
+    if (dbAvailable) {
+      const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+      others = await repo.people.list().catch(() => []);
+      row = (await repo.people.get(p.id).catch(() => null)) ?? null;
+    } else others = JSON.parse((await AsyncStorage.getItem('hsl-people').catch(() => null)) ?? '[]');
+    others = others.filter((o) => o.id !== 'me' && o.id !== p.id);
+    if (others.length) snap.caresFor = others.map((o) => `${o.name} (${o.relation})`);
+    if (f) {
+      if (f.age) snap.age = String(f.age);
+      if (f.sex) snap.sex = f.sex === 'F' ? 'female' : 'male';
+      snap.conditions = f.on.map((x) => CHECKS[x]).filter(Boolean);
+      snap.meds = f.meds ? f.meds.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean) : [];
+      if (f.allergy) snap.allergies = [f.allergy];
+      const plan = Engine.plan(toProfile(f));
+      snap.labs = plan.labs.map((l: { name: string; val: string | number; label: string }) => `${l.name} ${l.val} (${l.label})`);
+    }
+    const by = (k: string) => facts.filter((x) => x.kind === k && !POSSIBLE.test(x.text)).map((x) => x.text);
+    snap.conditions = [...(snap.conditions ?? []), ...by('condition')];
+    snap.meds = [...new Set([...(snap.meds ?? []), ...by('med')])];
+    snap.allergies = [...new Set([...(snap.allergies ?? []), ...by('allergy')])];
+    const INS: Record<string, string> = { none: 'none (uninsured)', medicaid: 'Medicaid', medicare: 'Medicare', employer: 'through work', marketplace: 'Marketplace plan', other: 'other plan' };
+    snap.insurance = [...(row?.insurance && INS[row.insurance] ? [INS[row.insurance]] : []), ...by('insurance')];
+    snap.careTeam = by('care');
+    snap.money = by('money');
+    snap.goals = by('goal');
+    snap.possible = facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, ''));
+    const area = [row?.zip, row?.us_state ?? h?.state].filter(Boolean).join(', ');
+    if (area) snap.area = area;
+    if (h) {
+      if (h.income) snap.money = [...snap.money, `household of ${h.size}, about $${Number(h.income).toLocaleString('en-US')} a year`];
+    }
+    snap.readings = readings.slice(0, 3).map((r) =>
+      r.kind === 'bp' ? `BP ${r.sys}/${r.dia} on ${new Date(r.t).toLocaleDateString('en-US')}` : `sugar ${r.mgdl} mg/dL${r.fasting ? ' fasting' : ''} on ${new Date(r.t).toLocaleDateString('en-US')}`,
+    );
+  } catch {}
+  return snap;
+}
+
+let cache: { at: number; text: string } | null = null;
+/** The formatted block for the active person, cached for a few seconds so a chat turn doesn't reread every store. */
+export async function profileBlock(): Promise<string> {
+  if (cache && Date.now() - cache.at < 5000) return cache.text;
+  const text = formatProfile(await loadProfileSnapshot());
+  cache = { at: Date.now(), text };
+  return text;
+}
+/** Call after the profile changes (Save on a "Remember this?" card) so the next answer sees it. */
+export const forgetProfileBlock = () => {
+  cache = null;
+};

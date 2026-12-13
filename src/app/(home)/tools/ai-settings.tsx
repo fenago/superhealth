@@ -8,7 +8,7 @@ import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiDownloaded, aiSupported, chooseDeviceModel, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
-import { DEFAULT_ANTHROPIC_MODEL, engineKind } from '@/lib/ai-engine';
+import { ANTHROPIC_MODELS, engineKind } from '@/lib/ai-engine';
 import { ANTHROPIC_KEY_URL, clearAnthropicKey, getAnthropicKey, listAnthropicModels, setAnthropicKey, type AnthropicModel } from '@/lib/anthropic-ai';
 import { clearKey, getKey, KEY_URL, listModels, setKey, type CloudModel } from '@/lib/cloud-ai';
 import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind, type CloudProvider } from '@/lib/consent';
@@ -91,7 +91,7 @@ export default function AISettings() {
   const aConsent = useCloudConsent('anthropic');
   const [aKey, setAKeyText] = useState('');
   const [aSaved, setASaved] = useState(false);
-  const [aModels, setAModels] = useState<AnthropicModel[]>([]);
+  const [, setAModels] = useState<AnthropicModel[]>([]);
   const [aMsg, setAMsg] = useState('');
   const [aBusy, setABusy] = useState(false);
   const [key, setKeyText] = useState('');
@@ -216,11 +216,8 @@ export default function AISettings() {
       },
     ]);
 
-  // The default Anthropic model is listed first, even if the key's list doesn't name it.
-  const anthropicChoices: AnthropicModel[] = [
-    aModels.find((m) => m.id === DEFAULT_ANTHROPIC_MODEL) ?? { id: DEFAULT_ANTHROPIC_MODEL, label: 'Claude Sonnet 5.5' },
-    ...aModels.filter((m) => m.id !== DEFAULT_ANTHROPIC_MODEL),
-  ];
+  // The latest Anthropic models, Sonnet 5.5 (the default when Anthropic is chosen) first.
+  const anthropicChoices: AnthropicModel[] = ANTHROPIC_MODELS;
 
   const gemma = models.filter((m) => m.family === 'gemma');
   const gemini = models.filter((m) => m.family === 'gemini');

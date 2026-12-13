@@ -77,6 +77,22 @@ const en = {
   dlOffWifi: 'You left Wi-Fi. The download may use cellular data now. To stop it, close the app. It picks up where it left off next time.',
   e2bBlurb: 'Smaller and faster. Works on most iPhones.',
   e4bBlurb: '3.7 GB — best on newer Pro iPhones, Wi-Fi recommended',
+  // Ask tab: empty chat, sample questions and "Open <feature>" chips; mic (es/ht NEEDS NATIVE REVIEW)
+  chatEmptyTitle: 'What’s on your mind?',
+  chatEmptyBody: 'Ask about seeing a doctor, paying less for medicine, or lab tests. I know every part of Super Health and can open the right one.',
+  starterUninsured: 'I don’t have insurance and I feel sick. What can I do?',
+  starterOzempic: 'How can I pay less for my Ozempic?',
+  starterCholesterol: 'Can I get a cholesterol test without a doctor?',
+  starterLabs: 'Explain my lab results',
+  starterTelehealth: 'Help me get ready for a telehealth visit',
+  starterMyMed: 'How can I pay less for my {med}?',
+  starterMyCondition: 'What lab tests should I ask about for {condition}?',
+  openFeature: 'Open {name}',
+  suggestedFeatures: 'Suggested features',
+  micSpeak: 'Speak instead of typing',
+  micStop: 'Stop listening',
+  micListening: 'Listening…',
+  micHint: 'Go ahead, I’m listening. Your words show up here.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -146,6 +162,21 @@ const es: Partial<typeof en> = {
   dlOffWifi: 'Salió del Wi-Fi. La descarga puede usar datos celulares ahora. Para detenerla, cierre la app. Seguirá donde quedó la próxima vez.',
   e2bBlurb: 'Más pequeño y rápido. Funciona en la mayoría de los iPhone.',
   e4bBlurb: '3.7 GB — mejor en iPhone Pro más nuevos; se recomienda Wi-Fi',
+  chatEmptyTitle: '¿Qué tiene en mente?',
+  chatEmptyBody: 'Pregunte sobre ver a un médico, pagar menos por sus medicinas o hacerse análisis. Conozco toda la app Super Health y puedo abrir la parte correcta.',
+  starterUninsured: 'No tengo seguro y me siento enfermo. ¿Qué puedo hacer?',
+  starterOzempic: '¿Cómo puedo pagar menos por mi Ozempic?',
+  starterCholesterol: '¿Puedo hacerme un análisis de colesterol sin ir al médico?',
+  starterLabs: 'Explíqueme mis resultados de laboratorio',
+  starterTelehealth: 'Ayúdeme a prepararme para una consulta por video',
+  starterMyMed: '¿Cómo puedo pagar menos por mi {med}?',
+  starterMyCondition: '¿Qué análisis debo preguntar por {condition}?',
+  openFeature: 'Abrir {name}',
+  suggestedFeatures: 'Funciones sugeridas',
+  micSpeak: 'Hablar en vez de escribir',
+  micStop: 'Dejar de escuchar',
+  micListening: 'Escuchando…',
+  micHint: 'Adelante, le escucho. Sus palabras aparecen aquí.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -198,6 +229,21 @@ const ht: Partial<typeof en> = {
   dlOffWifi: 'Ou kite Wi-Fi. Telechajman an ka sèvi ak done selilè kounye a. Pou w kanpe l, fèmen aplikasyon an. L ap kontinye kote l te rive pwochen fwa.',
   e2bBlurb: 'Pi piti epi pi rapid. Mache sou pifò iPhone.',
   e4bBlurb: '3.7 GB — pi bon sou nouvo iPhone Pro yo, yo rekòmande Wi-Fi',
+  chatEmptyTitle: 'Kisa w ap panse?',
+  chatEmptyBody: 'Poze kesyon sou wè yon doktè, peye mwens pou medikaman, oswa fè tès laboratwa. Mwen konnen tout Super Health epi m ka louvri bon pati a.',
+  starterUninsured: 'Mwen pa gen asirans epi mwen malad. Kisa m ka fè?',
+  starterOzempic: 'Kijan m ka peye mwens pou Ozempic mwen?',
+  starterCholesterol: 'Èske m ka fè yon tès kolestewòl san doktè?',
+  starterLabs: 'Eksplike m rezilta laboratwa mwen yo',
+  starterTelehealth: 'Ede m pare pou yon vizit doktè sou videyo',
+  starterMyMed: 'Kijan m ka peye mwens pou {med} mwen?',
+  starterMyCondition: 'Ki tès laboratwa pou m mande pou {condition}?',
+  openFeature: 'Louvri {name}',
+  suggestedFeatures: 'Fonksyon yo sijere',
+  micSpeak: 'Pale olye ou ekri',
+  micStop: 'Sispann koute',
+  micListening: 'M ap koute…',
+  micHint: 'Ale, m ap koute w. Mo ou yo parèt la a.',
 };
 
 export default { en, es, ht };

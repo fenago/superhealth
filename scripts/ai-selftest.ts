@@ -7,6 +7,18 @@ import { enrichAnswer, looksLikeEmergency, polishAnswer, safetyPostCheck } from 
 import { buildAnthropicBody, DEFAULT_ANTHROPIC_MODEL, engineKind } from '@/lib/ai-engine';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
 import { CARE_COSTS } from '@/lib/care-costs';
+import { ANTHROPIC_MODELS } from '@/lib/ai-engine';
+import { APP_FEATURES, catalogPrompt, suggestFeatures } from '@/lib/app-features';
+import { composeSystem, formatProfile, PROFILE_HEADER, PROFILE_WITHHELD } from '@/lib/ai-profile';
+import { FEATURES } from '@/lib/features';
+// Bun runs this; node modules are required so the app's tsconfig (no Node types) still checks it.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { readdirSync, readFileSync, statSync } = require('node:fs') as {
+  readdirSync: (d: string) => string[];
+  readFileSync: (f: string, enc: 'utf8') => string;
+  statSync: (f: string) => { isDirectory: () => boolean };
+};
+const join = (...p: string[]) => p.join('/');
 
 let failed = 0;
 let passed = 0;
@@ -195,6 +207,52 @@ Next: Call your clinic today.`;
   const old = buildAnthropicBody('claude-haiku-4-5', 'S', [{ type: 'text', text: 'x' }]) as any;
   check('no effort or fallbacks on older models', !old.output_config && !old.fallbacks);
 }
+
+// ---------------------------------------------------------------- the AI knows the whole app
+{
+  const ids = FEATURES.filter((f) => f.tier !== 'dev' && f.id !== 'chat' && f.id !== 'ask').map((f) => f.id);
+  const cat = catalogPrompt();
+  check('catalog lists every feature', ids.every((id) => cat.includes(`- ${id}: `)), ids.filter((id) => !cat.includes(`- ${id}: `)));
+  check('every feature has a promise and a when line', APP_FEATURES.every((f) => f.promise && f.when.length > 5));
+  const agent = readFileSync('src/lib/agent.ts', 'utf8');
+  check('agent instructions carry the full catalog', /catalogPrompt\(/.test(agent) && /proactively recommend/.test(agent) && /Show, don't just tell/.test(agent));
+  const sug = (t: string, p = {}) => suggestFeatures(t, p);
+  check('no insurance + doctor → triage', sug('I don’t have insurance and need a doctor').includes('triage'), sug('I don’t have insurance and need a doctor'));
+  check('no insurance → coverage too', sug('I don’t have insurance and need a doctor').includes('coverage'));
+  check('Ozempic too expensive → cheaper', sug('my Ozempic is too expensive')[0] === 'cheaper', sug('my Ozempic is too expensive'));
+  check('saved med + cost → cheaper', sug('rosuvastatin costs too much for me', { meds: ['rosuvastatin 10 mg'] }).includes('cheaper'));
+  check('cholesterol test without doctor → labtests', sug('Can I get a cholesterol test without a doctor?').includes('labtests'));
+  check('explain lab results → labphoto', sug('Explain my lab results').includes('labphoto'));
+  check('Spanish speaker + doctor visit → translate', sug('Tengo una cita con el médico mañana', { lang: 'es' }).includes('translate'), sug('Tengo una cita con el médico mañana', { lang: 'es' }));
+  check('telehealth visit → visitprep', sug('Help me get ready for a telehealth visit').includes('visitprep'));
+  check('hospital bill → bill', sug('I got a huge hospital bill').includes('bill'));
+  check('at most 3 suggestions', sug('no insurance, sick, Ozempic too expensive, lab test, bill, denied').length <= 3);
+  check('small talk → no chips', sug('thanks!').length === 0);
+}
+// ---------------------------------------------------------------- the profile goes into every engine and entry point
+{
+  const block = formatProfile({ name: 'Rosa', lang: 'es', insurance: ['none (uninsured)'], area: '33101, FL', meds: ['rosuvastatin 10 mg'], conditions: ['high cholesterol'], possible: ['prediabetes'] });
+  check('profile block has header and items', block.startsWith(PROFILE_HEADER) && /Rosa/.test(block) && /Spanish/.test(block) && /rosuvastatin/.test(block) && /33101/.test(block));
+  check('suggested items marked possible', /Possible[^\n]*prediabetes/.test(block));
+  check('device/Google/Anthropic (allowed): profile in system', composeSystem('SYS', block).includes(PROFILE_HEADER));
+  check('cloud without consent: only the withheld note', composeSystem('SYS', block, true).includes(PROFILE_WITHHELD) && !composeSystem('SYS', block, true).includes('rosuvastatin'));
+  const ai = readFileSync('src/lib/ai.ts', 'utf8');
+  const run = ai.slice(ai.indexOf('async function runAINow'), ai.indexOf('/** Ask Gemma on the phone'));
+  check('runAINow adds the profile before choosing an engine', /const system = await withProfile\(baseSystem, opts\)/.test(run));
+  check('Anthropic, Google and device branches use the profiled system', /askAnthropic\(state\.engine,[\s\S]*system\)/.test(run) && /askCloud\([\s\S]*system,/.test(run) && /return ask\(parts, onToken, system, opts\)/.test(run));
+  check('withheld only for a cloud model without consent', /usingCloud\(state\) && !cloudAllows\('list'\)/.test(ai));
+  const askSrc = readFileSync('src/lib/ai-ask.ts', 'utf8');
+  check('askAI (hub agents, Ask tab) goes through runAI with the profile switch', /await runAI\(/.test(askSrc) && /profile: useProfile/.test(askSrc));
+  // Every other entry point (Home, lab and pill readers…) calls runAI, so it gets the profile; none turns it off.
+  const files: string[] = [];
+  const walk = (d: string) => readdirSync(d).forEach((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) && files.push(join(d, f))));
+  walk('src');
+  const off = files.filter((f) => f !== 'src/lib/ai-ask.ts' && /runAI\([\s\S]*?profile:\s*false/.test(readFileSync(f, 'utf8')));
+  check('no entry point turns the profile off', off.length === 0, off);
+  check('chat screen uses askAI', /askAI\(/.test(readFileSync('src/app/(ask)/tools/chat.tsx', 'utf8')));
+}
+// ---------------------------------------------------------------- Anthropic models under "Other options"
+check('Anthropic list: latest four, Sonnet 5.5 first', ANTHROPIC_MODELS.map((m) => m.id).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-fable-5-2');
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

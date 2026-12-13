@@ -1,0 +1,188 @@
+/**
+ * The AI's map of the whole app: every feature in src/lib/features.ts (the same list the Tools
+ * screen, src/app/(home)/tools/index.tsx, is built from), with when to suggest it and which promise
+ * it serves. Pure (no native modules), so scripts/ai-selftest.ts can check it with bun.
+ *
+ * - APP_FEATURES: the full catalog (id, route, what it does, when to suggest it, promise).
+ * - catalogPrompt(): the compact version put into every engine's system prompt (agent.ts).
+ * - suggestFeatures(text, profile): a code-side safety net. The small on-phone model sometimes
+ *   forgets its "actions" block, so the chat also adds chips for obvious intents
+ *   ("I don't have insurance and need a doctor" → Where to go now; "my Ozempic is too expensive" →
+ *   Pay less for your medicine), personalized by the profile (language, medicines).
+ */
+import { FEATURES, type Feature, type ToolPromise } from '@/lib/features';
+
+/** The three promises, plus Foundation (safety, you, settings) and Extra. Bills count under Doctor (cost of care). */
+export type Pillar = 'doctor' | 'medicine' | 'labs' | 'foundation' | 'extra';
+export type AppFeature = { id: string; route: string; title: string; what: string; when: string; promise: Pillar };
+
+const PILLAR: Record<ToolPromise, Pillar> = { doctor: 'doctor', bills: 'doctor', medicine: 'medicine', labs: 'labs', safety: 'foundation', you: 'foundation', extra: 'extra' };
+
+/** When the AI should suggest each feature. Every feature has a line; a missing one falls back to its tagline. */
+const WHEN: Record<string, string> = {
+  triage: 'feeling sick or hurt, no insurance, unsure where to go (video visit, urgent care, clinic, ER) or what it costs',
+  nearby: 'needs a clinic, low-cost or sliding-fee clinic, pharmacy or urgent care near them',
+  visitprep: 'has a doctor or telehealth visit coming up, wants questions ready',
+  translate: 'speaks Spanish or Haitian Creole and will talk with a doctor, nurse or pharmacist (live interpreter)',
+  call: 'needs to phone a clinic, hospital, insurer or pharmacy and wants exact words',
+  visit: 'wants to record and remember what the doctor said',
+  report: 'wants a one-page health summary to show a new doctor',
+  cheaper: 'any medicine costs too much (brand or generic, Ozempic, insulin, inhalers), no insurance for medicine',
+  pillscan: 'has a pill bottle and wants reminders and refills set up from a photo',
+  interactions: 'asks if medicines, supplements or alcohol are safe together',
+  refills: 'worried about running out of a medicine or refill timing',
+  reminders: 'forgets doses or checkups',
+  scan: 'has a medicine or supplement box and wants to know what it is',
+  label: 'cannot read or understand a pill bottle label',
+  took: 'not sure if they already took today’s dose',
+  pharmacy: 'going to the pharmacy and wants to ask for the lowest price',
+  labtests: 'wants a blood test or other lab test (cholesterol, A1C, thyroid) at a cash price, maybe without a doctor visit',
+  labphoto: 'has lab results on paper or screen and wants them explained',
+  insights: 'wants personal picks: which tests, questions and next steps fit them',
+  explain: 'has a confusing medical letter, form or notice',
+  coverage: 'no insurance, lost Medicaid, wants free or low-cost coverage',
+  bill: 'got a medical bill that looks wrong or too high',
+  aid: 'cannot pay a hospital bill (charity care, financial aid)',
+  appeal: 'insurance said no to a claim, test or medicine',
+  card: 'confused by their insurance card, deductible or copay',
+  emergency: 'wants an emergency card with allergies and medicines for paramedics',
+  alerts: 'heat, storms or bad air could affect their health',
+  fall: 'lives alone or worried about falls',
+  memory: 'wants to see or fix what the app knows about them',
+  interview: 'wants the app to know them better quickly',
+  family: 'cares for a child, parent or partner and wants a profile for them',
+  health: 'has an Apple Watch, cuff or scale to connect',
+  voice: 'would rather say their medicines than type them',
+  lock: 'wants the app locked with Face ID',
+  persona: 'wants the AI to talk in a different style',
+  aisettings: 'wants to change which AI answers or add their own key',
+  simple: 'needs bigger buttons and a simpler app (older adult, low vision)',
+  motion: 'wants to change the moving backgrounds',
+  widgets: 'wants Home Screen widgets or Siri',
+  progress: 'wants to see streaks and progress',
+  week: 'wants a weekly summary to share',
+  wrapped: 'wants their year in health',
+  wins: 'wants to see money saved and wins',
+  snap: 'has anything to photograph (pill, bill, meal, result) and isn’t sure which tool fits',
+  checkin: 'wants a quick daily check-in on how they feel',
+  history: 'wants to look back at what they logged',
+  meter: 'has a blood pressure or blood sugar reading to save',
+  steps: 'wants to walk more or see steps',
+  walktest: 'wants a 6-minute walk test for heart or lung fitness',
+  pulse: 'wants to check heart rate with the camera',
+  journal: 'has a rash, wound or skin change to track with photos',
+  mood: 'wants to track mood over time (not for a crisis: 988 first)',
+  night: 'worried about coughing or snoring at night',
+  hearing: 'wonders if they need a hearing test',
+  vision: 'wonders if their eyesight changed',
+  plate: 'wants to know how a meal fits their health',
+  menu: 'eating out and wants dishes that fit their health',
+  graph: 'wants to see how their health facts connect',
+  brief: 'wants a short daily brief',
+  headsup: 'wants proactive heads-ups',
+  sensors: 'asks a question where weather, steps or Apple Health matter',
+  lookups: 'asks about recalls, medicine names or finding a licensed doctor',
+};
+
+/** Not suggested as a chip: the chat itself. */
+const SELF = new Set(['chat', 'ask']);
+
+export const APP_FEATURES: AppFeature[] = FEATURES.filter((f) => f.tier !== 'dev' && !SELF.has(f.id)).map((f) => ({
+  id: f.id,
+  route: f.route,
+  title: f.title,
+  what: f.tagline,
+  when: WHEN[f.id] ?? f.tagline,
+  promise: PILLAR[f.promise],
+}));
+
+export const appFeature = (id: string) => APP_FEATURES.find((f) => f.id === id);
+
+const PILLAR_NAME: Record<Pillar, string> = {
+  doctor: 'Talk to a doctor (and the cost of care)',
+  medicine: 'Affordable medicine',
+  labs: 'Affordable lab tests',
+  foundation: 'Safety, profile and settings',
+  extra: 'Extras',
+};
+
+/** Every feature, grouped by promise, one short line each: "id: title — suggest when …". */
+export function catalogPrompt(focus?: 'doctor' | 'medicine' | 'labs'): string {
+  const order: Pillar[] = focus ? [focus, ...(['doctor', 'medicine', 'labs', 'foundation', 'extra'] as Pillar[]).filter((p) => p !== focus)] : ['doctor', 'medicine', 'labs', 'foundation', 'extra'];
+  return order
+    .map((p) => {
+      const xs = APP_FEATURES.filter((f) => f.promise === p);
+      return xs.length ? `${PILLAR_NAME[p]}:\n${xs.map((f) => `- ${f.id}: ${f.title} — ${f.when}`).join('\n')}` : '';
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+// ---- Code-side suggestions for obvious intents ----
+
+export type SuggestProfile = { lang?: 'en' | 'es' | 'ht'; meds?: string[]; uninsured?: boolean };
+
+const R = {
+  noIns: /\b(no|without|don.?t have|lost( my)?|can.?t afford)\b[^.?!]{0,20}\b(insurance|coverage|medicaid)\b|\buninsured\b|sin seguro|no tengo seguro|pa gen asirans|san asirans/i,
+  sick: /\b(sick|fever|hurts?|pain|cough|rash|infection|feel (bad|awful|terrible)|need (a|to see a) doctor|see a doctor|urgent care|telehealth|video visit|clinic)\b|enferm[oa]|me duele|fiebre|m(é|e)dico|cl(í|i)nica|malad|doktè|lafyèv/i,
+  visit: /\b(appointment|doctor.?s? visit|visit with|telehealth visit|video visit|check-?up|see my doctor)\b|\bcita\b|consulta|randevou|vizit/i,
+  medCost: /\b(expensive|afford|pay less|cheaper|cost|price|coupon|discount|too much)\b|caro|precio|pagar menos|cuesta|ch(è|e)|pri\b|peye mwens/i,
+  med: /\b(medicine|medication|meds?|pills?|prescription|rx|insulin|inhaler|ozempic|wegovy|mounjaro|eliquis|jardiance|statin|metformin|lisinopril|atorvastatin|rosuvastatin)\b|medicina|medicamento|pastilla|receta|medikaman|grenn/i,
+  labTest: /\b(lab tests?|blood tests?|blood work|cholesterol test|a1c|thyroid test|test without a doctor|get tested)\b|an(á|a)lisis|prueba de sangre|laboratorio|tès san|laboratwa/i,
+  labResult: /\b(lab results?|my results|explain my (labs?|results)|test results?)\b|resultados|rezilta/i,
+  bill: /\b(bill|charged|invoice|statement)\b|factura|cuenta del hospital|bòdwo/i,
+  denied: /\b(denied|denial|appeal|refused to cover|won.?t cover)\b|negaron|apelar|refize/i,
+  card: /\b(insurance card|deductible|copay|coinsurance|out-of-pocket)\b|deducible|copago/i,
+  interactions: /\b(together|mix|interact|interaction|with alcohol)\b|juntos|mezclar|ansanm/i,
+  refill: /\b(refill|run(ning)? out|ran out)\b|resurtir|se me acab/i,
+  remind: /\b(forget|forgot|remind)\b|olvid|bliye/i,
+  letter: /\b(letter|form|notice|paperwork)\b|carta|formulario|lèt|fòm/i,
+  reading: /\b(blood pressure reading|sugar reading|glucose reading|my (bp|blood pressure|sugar) (is|was))\b/i,
+  interpreter: /\b(interpreter|translate|translator|spanish|creole|my english)\b|int(é|e)rprete|traduc|entèprèt|tradui/i,
+  phone: /\b(call|phone)\b.{0,20}\b(clinic|hospital|insurance|pharmacy|office)\b|qu(é|e) decir|kisa pou m di/i,
+  pillBottle: /\b(pill bottle|bottle label)\b|frasco|bokal/i,
+};
+
+/**
+ * Feature ids to offer for a message, best first (up to 3). Used with the AI's own "actions" block:
+ * the AI's choices come first, these fill in. Personalized: Spanish/Creole speakers going to a doctor
+ * get the interpreter; someone with saved medicines asking about cost gets "Pay less".
+ */
+export function suggestFeatures(text: string, profile: SuggestProfile = {}): string[] {
+  const t = text.toLowerCase();
+  const out: string[] = [];
+  const add = (...ids: string[]) => ids.forEach((id) => !out.includes(id) && appFeature(id) && out.push(id));
+  const nonEnglish = profile.lang === 'es' || profile.lang === 'ht';
+  const aboutVisit = R.visit.test(t) || /\b(doctor|nurse)\b|m(é|e)dico|doktè/i.test(t);
+  if (R.sick.test(t) || (R.noIns.test(t) && /\b(doctor|care|clinic|sick)\b|m(é|e)dico|doktè/i.test(t))) add('triage');
+  if (R.medCost.test(t) && (R.med.test(t) || (profile.meds ?? []).some((m) => m && t.includes(m.toLowerCase().split(' ')[0])))) add('cheaper');
+  if (R.labResult.test(t)) add('labphoto');
+  if (R.labTest.test(t)) add('labtests');
+  if (R.visit.test(t)) add('visitprep');
+  if (nonEnglish && aboutVisit) add('translate');
+  if (R.interpreter.test(t)) add('translate');
+  if (R.denied.test(t)) add('appeal');
+  if (R.bill.test(t)) add('bill', 'aid');
+  if (R.card.test(t)) add('card');
+  if (R.noIns.test(t)) add('coverage');
+  if (R.interactions.test(t) && R.med.test(t)) add('interactions');
+  if (R.refill.test(t)) add('refills');
+  if (R.remind.test(t) && R.med.test(t)) add('reminders');
+  if (R.pillBottle.test(t)) add('pillscan');
+  if (R.letter.test(t)) add('explain');
+  if (R.reading.test(t)) add('meter');
+  if (R.phone.test(t)) add('call');
+  if (R.sick.test(t) && profile.uninsured) add('nearby');
+  return out.slice(0, 3);
+}
+
+/** Merge the AI's chosen features with the code-side ones: the AI's first, no repeats, at most 3. */
+export function mergeActions(fromAI: Feature[], ids: string[]): Feature[] {
+  const out = [...fromAI];
+  for (const id of ids) {
+    if (out.length >= 3) break;
+    const f = FEATURES.find((x) => x.id === id);
+    if (f && !out.some((x) => x.id === id)) out.push(f);
+  }
+  return out.slice(0, 3);
+}
