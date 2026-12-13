@@ -25,7 +25,7 @@ At the very end of your answer, after everything else, you may add up to two hid
 \`\`\`actions
 ["bill","aid"]
 \`\`\`
-2) When the person tells you NEW facts about their own health or life (a condition, medicine, allergy, goal, insurance, money worry, doctor, family situation, age), list them so the app can offer to remember them. Use only facts they stated, never guesses. Health form ids you may use in "on": ${CHECK_LIST}.
+2) When the person tells you NEW facts about their own health or life (a condition, medicine, allergy, goal, insurance, money worry, doctor, family situation, age), list them so the app can offer to remember them. Use only facts they stated, never guesses. Put a condition in "on" only when they say a doctor diagnosed it; if they say "might", "maybe" or "my doctor thinks", add it as a fact that starts with "Possible:" instead. Only add lab values they read from a report, never ones you worked out. Never save anything from a message about an emergency or a crisis. Health form ids you may use in "on": ${CHECK_LIST}.
 \`\`\`memory
 {"profile":{"age":52,"sex":"F","on":["c_bp"],"meds":["lisinopril 10 mg"],"allergy":"penicillin"},"facts":[{"kind":"goal","text":"Wants to lose 20 pounds"}]}
 \`\`\`

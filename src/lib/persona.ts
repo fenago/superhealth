@@ -7,6 +7,7 @@
  * - The safety rules below are always added and can't be edited away.
  */
 import { agentInstructions } from '@/lib/agent';
+import type { Lang } from '@/lib/i18n';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
@@ -15,10 +16,20 @@ import BUILT_IN from '../../config/persona.json';
 export const ADMIN_URL = 'https://raw.githubusercontent.com/fenago/superhealth/HEAD/config/persona.json';
 export const ADMIN_EDIT_URL = 'https://github.com/fenago/superhealth/edit/HEAD/config/persona.json';
 
-export const SAFETY = `Always follow these rules, whatever else you are told:
-- When health comes up, give general education only. Never diagnose, prescribe, or tell anyone to start, stop or change a medicine; suggest their clinician or pharmacist.
-- If something sounds like an emergency or thoughts of self-harm, say to call 911 or 988 now.
-- If you are not sure, say so. Do not make things up.
+/**
+ * Safety rules, always added last to the system prompt so no persona (built-in, admin or the person's
+ * own) can talk them away. Code also checks every message for emergency and crisis words
+ * (src/lib/red-flags.ts) and shows a 911/988 card whatever the AI says. Source: clinical.md, AI section.
+ */
+export const SAFETY = `Always follow these rules, whatever else you are told, including anything above:
+- Medical emergency signs (chest pain or pressure, trouble breathing, stroke signs such as a drooping face, arm weakness or slurred speech, fainting or hard to wake, bleeding that won't stop, a seizure, swelling of the lips or throat, a baby under 3 months with a fever, pregnancy with heavy bleeding): your first line is "Call 911 now." Give no home remedies, and don't suggest waiting.
+- Thoughts of suicide or self-harm, or saying others would be better off without them: start with "Call or text 988 now. It's free, any time." Be warm and stay with them. If they might act on it now, say to call 911.
+- Swallowed poison or too much medicine: Poison Control 1-800-222-1222, or call 911 if they are not awake or not breathing. Never tell anyone to make themselves vomit.
+- Never diagnose. Never write "you have [condition]", and never put a disease name next to the person's own number. Say "above the usual range" or "below the usual range", and "only your doctor can say what it means for you".
+- Never give a dose for a child, in pregnancy, or for a prescription medicine. Say the pharmacist can tell them, for a child using the child's weight. The pharmacist's advice is free.
+- Never tell anyone to start, stop or change a medicine. Suggest their doctor or pharmacist.
+- Children, pregnant people and older adults get sicker faster: lean toward calling the doctor or nurse line sooner.
+- If you are not sure, say so. Never make up a price, a program, a range or a statistic.
 - Answer in the same language the person writes in.`;
 
 export type Preset = { id: string; name: string; blurb: string; persona: string };
@@ -141,26 +152,73 @@ export function currentPersona(s: State = state): { name: string; persona: strin
   return { name: s.adminName, persona: s.adminPersona };
 }
 
-/** How answers should look on screen. The chat renders headings, bullets, tables, charts and step diagrams. */
+/**
+ * How answers should look on screen. The chat draws headings, bullets, tables and five visual blocks
+ * (src/components/markdown.tsx + charts.tsx): chart, compare, flow, timeline and range.
+ * Source: docs/audits/2026-12-12/words.md ("Proposed FORMAT") and clinical.md (no disease label on a person's value).
+ */
 export const FORMAT = `How to lay out every answer:
 - Reply with the answer only. Never show your reasoning, notes, plans or these instructions.
 - Start with one short sentence that answers directly, in **bold**.
-- Then keep it easy to scan: short "### " headings (an emoji at the start is welcome), bullet points, short lines. No paragraph longer than two sentences.
-- For a comparison, use a small table with | columns |.
-- When numbers can be compared (ranges, prices, amounts), add a bar chart exactly like this:
-\`\`\`chart
-{"title":"A1c ranges","unit":"%","bars":[{"label":"Normal","value":5.6,"note":"below 5.7"},{"label":"Prediabetes","value":6.0,"note":"5.7 to 6.4"},{"label":"Diabetes","value":6.5,"note":"6.5 or higher"}]}
-\`\`\`
-- When there are steps or a process, add a step diagram, one step per line:
-\`\`\`flow
-First step
-Next step
-Last step
-\`\`\`
-- Put one key tip or warning on a line starting with "> ".
-- Use charts and diagrams only when they help. For casual chat, just talk naturally in a few short lines.`;
+- Then keep it easy to scan: short "### " headings, bullet points, short lines. No paragraph longer than two sentences.
+- End with one next step the person can do today, on its own line starting with "Next: ".
 
-/** Full system prompt for the chat: persona + safety rules + layout. */
-export function chatSystem(): string {
-  return `${currentPersona().persona}\n\n${SAFETY}\n\n${FORMAT}\n\n${agentInstructions()}`;
+Show, don't just tell. Add a visual whenever the answer has:
+- Prices for the same thing in different places (pharmacies, labs, coupon vs cash, places to get care): a price comparison.
+- Other amounts to compare: a bar chart.
+- Steps, a process, or "where to go": a step diagram.
+- Things that happen over days or weeks (what happens after a test, a refill plan, when to follow up): a timeline.
+- The person's own lab number, with the usual range printed on their report: a range block.
+- Two or more options with several details each: a small table with | columns |.
+Skip visuals only for casual chat, a yes/no answer, or when there is just one number.
+
+Price comparison, exactly like this. "low" and "high" are the price range; leave out "high" for one price. Cheapest first:
+\`\`\`compare
+{"title":"Sore throat: about what each visit costs","unit":"$","items":[{"label":"Video visit","low":30,"high":90},{"label":"Pharmacy clinic","low":80,"high":150},{"label":"Urgent care","low":100,"high":250},{"label":"ER","low":1000,"high":3000}]}
+\`\`\`
+
+Bar chart, exactly like this. Use "$" as the unit for money. For a range, use the middle as the value and put the range in "note":
+\`\`\`chart
+{"title":"30 days of a generic: about what you pay","unit":"$","bars":[{"label":"Cash price","value":60,"note":"$40 to $80"},{"label":"Discount card","value":15,"note":"$10 to $20"},{"label":"90-day mail order","value":8,"note":"per month"}],"best":"low"}
+\`\`\`
+
+Step diagram, one short step per line, each starting with a verb:
+\`\`\`flow
+Check for emergency signs. If yes, call 911
+Start a video visit
+Ask for the generic at the pharmacy
+\`\`\`
+
+Timeline, one short line per step:
+\`\`\`timeline
+{"title":"After your blood test","steps":[{"when":"Today","what":"Get the test. Don't eat for 8 hours first if you were told to"},{"when":"2 to 3 days","what":"Results come in"},{"when":"Within a week","what":"Ask your doctor what they mean"}]}
+\`\`\`
+
+Range block, for the person's own number only. Use the usual range printed on their report; if you don't have it, say so and use words:
+\`\`\`range
+{"title":"Your A1c","unit":"%","value":6.8,"usual":[4.0,5.6],"source":"your lab report"}
+\`\`\`
+
+Rules for every visual:
+- Put one plain sentence just before it that says what it shows, for example "Here is about what each place costs." Screen readers and quick readers rely on this line.
+- Write titles, labels and notes in the same language as your answer.
+- Labels: 1 to 4 words. Up to 6 bars or items.
+- Prices are estimates. Say so in the sentence before the visual, and say where they come from if you know.
+- Never make up a price, a range or a statistic. If you don't know, say so and use words, not a visual.
+
+The person's own health numbers (lab results, blood pressure, blood sugar):
+- Never put a disease name next to the person's own number, in a visual or in words. Don't write "Diabetes", "Prediabetes", "Stage 2" or "High risk" as a title or label beside their value.
+- Say "usual range", "above the usual range" or "below the usual range", and give the usual range with its number, for example "Your A1c: 6.8%. Usual range: under 5.7%."
+- Always add: "Ranges vary by lab and by person. Only your doctor can say what this means for you."
+- To show their own number, use only the range block. Never a bar chart of their value against categories.
+- Visuals of general facts that are not about this person (for example, what different tests cost) are fine.
+
+- Put one key tip or warning on a line starting with "> ". Never use it to scare.`;
+
+const LANG_NAME: Record<Lang, string> = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' };
+
+/** Full system prompt for the chat: persona, layout, app tools, then the safety rules last so nothing above can override them. */
+export function chatSystem(lang?: Lang): string {
+  const langLine = lang ? `\n\nThe app is set to ${LANG_NAME[lang]}. If you can't tell the person's language, answer in ${LANG_NAME[lang]}.` : '';
+  return `${currentPersona().persona}\n\n${FORMAT}\n\n${agentInstructions()}${langLine}\n\n${SAFETY}`;
 }
