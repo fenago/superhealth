@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { AIAnswer } from '@/components/ai-ui';
+import { AIAnswer, FeatureChips } from '@/components/ai-ui';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
 import { RedFlagCard } from '@/components/red-flag-card';
@@ -10,7 +10,9 @@ import { Chip } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey, type TFn } from '@/i18n';
-import { aiReady, runAI, useAI } from '@/lib/ai';
+import { aiReady, useAI } from '@/lib/ai';
+import { askAI } from '@/lib/ai-ask';
+import type { Feature } from '@/lib/features';
 import { CARE_COSTS, costText, PRICES_CHECKED } from '@/lib/care-costs';
 import { useLang } from '@/lib/i18n';
 import { memoryContext } from '@/lib/memory';
@@ -78,6 +80,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [flag, setFlag] = useState<RedFlag | null>(null);
+  const [actions, setActions] = useState<Feature[]>([]);
 
   const send = async (text: string) => {
     const said = text.trim();
@@ -86,17 +89,15 @@ export function HubAgent({ hub }: { hub: HubId }) {
     setErr('');
     setAsked(said);
     setAnswer('');
+    setActions([]);
     const f = detectRedFlags(said);
     setFlag(f.level ? f : null);
     setBusy(true);
     try {
-      const mem = await memoryContext().catch(() => '');
-      const ctx = mem ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${mem}\n\n` : '';
-      const note = safetyNoteForAI(f);
-      const prompt = `${ctx}About this part of the app:\n${hubBrief(hub)}\n\nPerson: ${said}${note ? `\n\n${note}` : ''}`;
-      // TODO(hub-agent merge): switch to `askAI({ text: prompt, hub })` from src/lib/ai.ts once it lands (one line).
-      const out = await runAI([{ type: 'text', text: prompt }], setAnswer, undefined, chatSystem(lang), { tools: true });
-      setAnswer(out);
+      // askAI adds the person's profile, this hub's specialist focus, app features and visuals.
+      const out = await askAI({ text: said, hub, lang, onToken: setAnswer });
+      setAnswer(out.text);
+      setActions(out.actions);
     } catch {
       setErr(t('doctor.agentError'));
     } finally {
@@ -148,6 +149,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
           )}
           {flag ? <RedFlagCard flag={flag} /> : null}
           {asked ? <AIAnswer text={answer} busy={busy} /> : null}
+          {!busy && actions.length ? <FeatureChips features={actions} /> : null}
           {err ? <Text style={[Type.subheadline, { color: c.danger }]}>{err}</Text> : null}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
             <TextInput
