@@ -2,6 +2,7 @@ import { Text, View } from 'react-native';
 
 import { Disclosure, H, Pill } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import Engine, { type SysItem } from '@/lib/engine';
 
 function Items({ items, empty }: { items: SysItem[]; empty: string }) {
@@ -29,6 +30,7 @@ function Items({ items, empty }: { items: SysItem[]; empty: string }) {
 /** "Your body, system by system": built from the artifact's SYS table. */
 export function BodySystems() {
   const c = useTheme();
+  const t = useT();
   return (
     <View style={{ gap: 10 }}>
       {Engine.SYS.map((s) => (
@@ -38,13 +40,13 @@ export function BodySystems() {
           tone="card"
           title={s.name}
           sub={<Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{s.what}</Text>}>
-          <H level={4}>From the blood draw</H>
-          <Items items={s.blood} empty="Nothing in a blood panel covers this; see the tests beside it." />
-          <H level={4} style={{ marginTop: 6 }}>Scans and other tests</H>
-          <Items items={s.scans} empty="No scan needed. The blood draw covers it." />
+          <H level={4}>{t('screens.sysBlood')}</H>
+          <Items items={s.blood} empty={t('screens.sysBloodEmpty')} />
+          <H level={4} style={{ marginTop: 6 }}>{t('screens.sysScans')}</H>
+          <Items items={s.scans} empty={t('screens.sysScansEmpty')} />
           {s.care && s.care.length ? (
             <>
-              <H level={4} style={{ marginTop: 6 }}>Everyday care</H>
+              <H level={4} style={{ marginTop: 6 }}>{t('screens.sysCare')}</H>
               <Items items={s.care} empty="" />
             </>
           ) : null}

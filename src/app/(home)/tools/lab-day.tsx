@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { intlLocale, ttsLocale } from '@/lib/languages';
 import { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 
@@ -20,7 +21,6 @@ import { usePlan } from '@/lib/onboarding';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const TIMES = ['07:00', '08:00', '09:00', '10:00', '11:00', '14:00'];
-const LOCALE = { en: 'en-US', es: 'es-US', ht: 'fr-HT' } as const;
 
 /** Opens the phone's maps app searching near the person. The location only goes to the maps app. */
 function mapsUrl(q: string) {
@@ -79,7 +79,7 @@ export default function LabDay() {
       Array.from({ length: 10 }, (_, i) => {
         const d = new Date();
         d.setDate(d.getDate() + i);
-        return { id: iso(d), label: d.toLocaleDateString(LOCALE[lang], { weekday: 'short', month: 'short', day: 'numeric' }) };
+        return { id: iso(d), label: d.toLocaleDateString(intlLocale(lang), { weekday: 'short', month: 'short', day: 'numeric' }) };
       }),
     [lang],
   );
@@ -89,7 +89,7 @@ export default function LabDay() {
   const hours = fastingHours(draft);
   const stop = stopEatingAt(draft);
   const name = (id: LabTestId) => t(`labs.t_${id}` as MessageKey);
-  const clock = (ms: number) => new Date(ms).toLocaleString(LOCALE[lang], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const clock = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
   const toggle = (id: LabTestId) => setTests((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
 
@@ -185,7 +185,7 @@ export default function LabDay() {
         <H level={3}>{t('labday.timeH')}</H>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {TIMES.map((x) => (
-            <Chip key={x} label={new Date(`2000-01-01T${x}:00`).toLocaleTimeString(LOCALE[lang], { hour: 'numeric', minute: '2-digit' })} selected={time === x} onPress={() => setTime(x)} />
+            <Chip key={x} label={new Date(`2000-01-01T${x}:00`).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' })} selected={time === x} onPress={() => setTime(x)} />
           ))}
           <Chip label={t('labday.timeUnsure')} selected={time === null} onPress={() => setTime(null)} />
         </View>

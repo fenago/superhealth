@@ -160,14 +160,14 @@ export default function Home() {
             );
           })}
           {/* Two sibling buttons, so VoiceOver can reach the mic (it was nested inside "Ask"). */}
-          <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 4, paddingRight: 5, gap: 4 }}>
+          <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingStart: 4, paddingEnd: 5, gap: 4 }}>
             <PressableScale
               testID="home-ask"
               accessibilityRole="button"
               accessibilityLabel={t('home.askLabel')}
               haptic="selection"
               onPress={() => router.push('/tools/chat')}
-              style={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingLeft: 16 }}>
+              style={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingStart: 16 }}>
               <Text style={{ color: OnScene.soft, fontSize: 16 }}>{t('home.askQuestion')}</Text>
             </PressableScale>
             <PressableScale

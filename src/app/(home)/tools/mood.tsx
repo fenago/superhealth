@@ -17,6 +17,7 @@ import { success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 import { useTranscriber } from '@/lib/voice';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 /** Say how you are for 20 seconds a day. The AI scores mood and energy and watches for a slide over the weeks. */
 type Entry = { day: string; t: number; mood: number; energy: number; words: string[]; note: string };
@@ -86,20 +87,21 @@ export default function MoodScreen() {
       setErr('');
       return;
     }
-    if (words.length < 8) return setErr('Say or type a little more about how you are today.');
+    if (words.length < 8) return setErr(t('toolsb.moodMore'));
     setBusy(true);
     setErr('');
     try {
       const prompt = `Someone said this about their day, in their own words:\n"${words}"
 Rate their mood and their energy from 1 (very low) to 5 (very good), from what they said and how they said it. Pick up to 4 words or short phrases they used that show mood or energy.
 Set "crisis" to true if they say anything about wanting to die, not wanting to be here, hurting themselves, or that others would be better off without them.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "note": one warm, short sentence back to them, "crisis": true or false}`;
       const j = parseJSON<Omit<Entry, 'day' | 't'> & { crisis?: boolean }>(await runAI([{ type: 'text', text: prompt }]));
       if (j?.crisis === true) {
         setCrisis({ level: '988', reason: 'suicide', poison: false, crisis: true });
         return;
       }
-      if (!j?.mood) throw new Error('Couldn’t read that. Try again.');
+      if (!j?.mood) throw new Error(t('toolsb.moodCantRead'));
       const e: Entry = { day: today(), t: Date.now(), mood: clamp(j.mood), energy: clamp(j.energy), words: (j.words ?? []).slice(0, 4), note: j.note ?? '' };
       const next = [...list.filter((x) => x.day !== e.day), e].slice(-120);
       setList(next);
@@ -108,7 +110,7 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
       rec.setText('');
       success();
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('toolsb.lblWrong'));
     } finally {
       setBusy(false);
     }
@@ -123,8 +125,8 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
     <Screen noTopInset>
       {slide ? (
         <Card testID="mood-slide">
-          <H level={3}>You’ve sounded lower lately</H>
-          <Muted>Your mood words have dipped over the last week or so. That happens, and it’s worth noticing. Talking to someone you trust, getting outside and keeping to your sleep can help. If it lasts two weeks or more, tell your doctor.</Muted>
+          <H level={3}>{t('toolsb.moodLowerTitle')}</H>
+          <Muted>{t('toolsb.moodLowerBody')}</Muted>
           <Crisis988Buttons />
         </Card>
       ) : null}
@@ -132,26 +134,26 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
       <AIGate>
         {doneToday && latest ? (
           <Card testID="mood-today">
-            <H level={3}>Today</H>
+            <H level={3}>{t('toolsb.moodToday')}</H>
             <Text style={{ color: c.text, fontSize: 16 }}>
-              Mood {latest.mood}/5 · Energy {latest.energy}/5
+              {t('toolsb.moodScores', { mood: latest.mood, energy: latest.energy })}
             </Text>
-            {latest.words.length ? <Muted>Your words: {latest.words.join(', ')}</Muted> : null}
+            {latest.words.length ? <Muted>{t('toolsb.moodWords', { list: latest.words.join(', ') })}</Muted> : null}
             {latest.note ? <Muted>{latest.note}</Muted> : null}
           </Card>
         ) : null}
-        <Muted>{doneToday ? 'You can record again to replace today’s entry.' : 'Take 20 seconds and say how you are today: how you slept, how you feel, what’s on your mind.'}</Muted>
+        <Muted>{doneToday ? t('toolsb.moodAgain') : t('toolsb.moodPrompt')}</Muted>
         {rec.available ? (
           <View style={{ gap: 10 }}>
             {rec.listening ? (
-              <Button title={`Listening… ${left}s · tap to finish`} onPress={() => { if (timer.current) clearInterval(timer.current); rec.stop(); setLeft(0); }} testID="mood-stop" />
+              <Button title={t('toolsb.moodListening', { n: left })} onPress={() => { if (timer.current) clearInterval(timer.current); rec.stop(); setLeft(0); }} testID="mood-stop" />
             ) : (
-              <Button title="Talk for 20 seconds" onPress={startTalk} testID="mood-talk" />
+              <Button title={t('toolsb.moodTalk')} onPress={startTalk} testID="mood-talk" />
             )}
             {said ? <Muted>“{said}”</Muted> : null}
           </View>
         ) : (
-          <Field value={typed} onChangeText={setTyped} placeholder="How are you today?" multiline testID="mood-text" />
+          <Field value={typed} onChangeText={setTyped} placeholder={t('toolsb.moodPh')} multiline testID="mood-text" />
         )}
         {shownFlag ? (
           <View style={{ gap: 8 }}>
@@ -159,13 +161,13 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
             {crisis ? <Muted testID="mood-not-scored">{t('safety.moodNotScored')}</Muted> : null}
           </View>
         ) : null}
-        {words && !rec.listening ? <Button title={busy ? 'Saving…' : 'Save today'} onPress={save} testID="mood-save" /> : null}
+        {words && !rec.listening ? <Button title={busy ? t('toolsb.moodSaving') : t('toolsb.moodSave')} onPress={save} testID="mood-save" /> : null}
         {err || rec.error ? <Muted style={{ color: c.danger }}>{err || rec.error}</Muted> : null}
       </AIGate>
 
       {recent.length ? (
         <Card>
-          <H level={3}>Last {recent.length} days</H>
+          <H level={3}>{t('toolsb.moodLastDays', { count: recent.length })}</H>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 80 }}>
             {recent.map((e) => (
               <View key={e.day} style={{ flex: 1, gap: 2, alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -174,18 +176,18 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
             ))}
           </View>
           <Muted>
-            Mood average {avg(recent.map((e) => e.mood)).toFixed(1)} · Energy average {avg(recent.map((e) => e.energy)).toFixed(1)}
+            {t('toolsb.moodAvg', { mood: avg(recent.map((e) => e.mood)).toFixed(1), energy: avg(recent.map((e) => e.energy)).toFixed(1) })}
           </Muted>
         </Card>
       ) : (
-        <EmptyState sf="face.smiling" emoji="🙂" title="No days yet" body="Your first 20 seconds starts the picture. A few weeks in, you’ll see your trend here." />
+        <EmptyState sf="face.smiling" emoji="🙂" title={t('toolsb.moodEmpty')} body={t('toolsb.moodEmptyBody')} />
       )}
 
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-        Your words are turned into text on your phone and only the scores and a few words are kept. Not a mental health test. If you ever think about hurting yourself, call or text 988 now.
+        {t('toolsb.moodFooter')}
       </Text>
       <SafetyBar full />
-      {ai.busy && busy ? null : <Link href="/tools/checkin" style={{ color: c.textSecondary, fontSize: 13 }}>Prefer tapping? Use the daily check-in.</Link>}
+      {ai.busy && busy ? null : <Link href="/tools/checkin" style={{ color: c.textSecondary, fontSize: 13 }}>{t('toolsb.moodPreferTap')}</Link>}
       <NextSteps id="mood" />
     </Screen>
   );

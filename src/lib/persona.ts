@@ -15,6 +15,7 @@ import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import BUILT_IN from '../../config/persona.json';
+import { answerLanguageLine } from '@/lib/ai-language';
 
 export const ADMIN_URL = 'https://raw.githubusercontent.com/fenago/superhealth/HEAD/config/persona.json';
 export const ADMIN_EDIT_URL = 'https://github.com/fenago/superhealth/edit/HEAD/config/persona.json';
@@ -237,10 +238,9 @@ function careLine(): string {
     .join('; ');
 }
 
-const LANG_NAME: Record<Lang, string> = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' };
 
 /** Full system prompt for the chat: persona, layout, app tools, then the safety rules last so nothing above can override them. */
 export function chatSystem(lang?: Lang): string {
-  const langLine = lang ? `\n\nThe app is set to ${LANG_NAME[lang]}. If you can't tell the person's language, answer in ${LANG_NAME[lang]}.` : '';
+  const langLine = lang ? `\n\n${answerLanguageLine(lang)}` : '';
   return `${currentPersona().persona}\n\n${FORMAT}\n\n${agentInstructions()}${langLine}\n\n${SAFETY}`;
 }

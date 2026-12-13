@@ -209,7 +209,7 @@ export default function WeekReview() {
                             ) : null}
                           </View>
                         </View>
-                        <View style={{ paddingLeft: 44 }}>
+                        <View style={{ paddingStart: 44 }}>
                           <ScenePill testID={`week-action-${i}`} label={button} a11y={`${button}: ${title}`} onPress={() => router.push(a.route as never)} />
                         </View>
                       </View>

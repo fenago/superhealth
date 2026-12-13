@@ -27,7 +27,8 @@ export type PersonRow = {
   relation: Relation;
   birth_year: number | null;
   sex: 'F' | 'M' | 'X' | null;
-  lang: 'en' | 'es' | 'ht' | null;
+  /** Stored only for en/es/ht (an old CHECK); other languages are kept in the app setting, not here. */
+  lang: string | null;
   zip: string | null;
   insurance: Insurance | null;
   us_state: string | null;
@@ -78,6 +79,7 @@ export const people = {
   async add(input: PersonInput & { relation: Relation }): Promise<PersonRow> {
     const id = input.id ?? `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
     const t = now();
+    if (input.lang && !['en', 'es', 'ht'].includes(input.lang)) input = { ...input, lang: null };
     const keys = PERSON_COLS.filter((k) => input[k] !== undefined);
     const all = ['id', ...keys, 'created_at', 'updated_at'];
     await write(() =>
@@ -92,6 +94,7 @@ export const people = {
     return (await people.get(id))!;
   },
   async update(id: string, patch: PersonInput): Promise<void> {
+    if (patch.lang && !['en', 'es', 'ht'].includes(patch.lang)) patch = { ...patch, lang: null };
     const keys = PERSON_COLS.filter((k) => patch[k] !== undefined);
     if (!keys.length) return;
     await write(() =>

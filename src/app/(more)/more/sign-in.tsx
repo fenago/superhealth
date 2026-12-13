@@ -5,6 +5,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { Field } from "@/components/tool-ui";
 import { Button, Card, H, Hero, Muted, Screen } from "@/components/ui";
 import { useTheme } from "@/hooks/use-theme";
+import { useT } from "@/i18n";
 import {
   appleAvailable,
   authAvailable,
@@ -18,6 +19,7 @@ import {
 import { success } from "@/lib/haptics";
 
 function Last({ on }: { on: boolean }) {
+  const t = useT();
   if (!on) return null;
   return (
     <View
@@ -30,7 +32,7 @@ function Last({ on }: { on: boolean }) {
       }}
     >
       <Text style={{ color: "#0B0D14", fontSize: 11, fontWeight: "700" }}>
-        Last used
+        {t("screens.signInLastUsed")}
       </Text>
     </View>
   );
@@ -38,6 +40,7 @@ function Last({ on }: { on: boolean }) {
 
 export default function SignIn() {
   const c = useTheme();
+  const t = useT();
   const [apple, setApple] = useState(false);
   const [ways, setWays] = useState({
     google: false,
@@ -69,7 +72,7 @@ export default function SignIn() {
       }
     } catch (e: any) {
       if (e?.code !== "ERR_REQUEST_CANCELED")
-        setErr(e?.message ?? "That didn’t work. Please try again.");
+        setErr(e?.message ?? t("screens.signInFailed"));
     } finally {
       setBusy(false);
     }
@@ -78,14 +81,11 @@ export default function SignIn() {
   if (!authAvailable) {
     return (
       <Screen>
-        <Hero title="Sign in" subtitle="Coming soon" />
+        <Hero title={t("screens.signInTitle")} subtitle={t("screens.plusComingSoon")} />
         <Card>
-          <Muted>
-            Accounts are almost ready. You don’t need one: everything in Super
-            Health already works and stays on this phone.
-          </Muted>
+          <Muted>{t("screens.signInAlmostReady")}</Muted>
           <Button
-            title="Keep using without an account"
+            title={t("screens.signInSkip")}
             onPress={() => router.back()}
           />
         </Card>
@@ -96,8 +96,8 @@ export default function SignIn() {
   return (
     <Screen>
       <Hero
-        title="Sign in"
-        subtitle="Optional. Your plan and backups can follow you to a new phone."
+        title={t("screens.signInTitle")}
+        subtitle={t("screens.signInSubtitle")}
       />
       <Card>
         {apple ? (
@@ -105,7 +105,7 @@ export default function SignIn() {
             <Last on={last === "apple"} />
             <Button
               testID="signin-apple"
-              title=" Continue with Apple"
+              title={` ${t("screens.signInApple")}`}
               onPress={() => run(signInApple)}
             />
           </View>
@@ -115,7 +115,7 @@ export default function SignIn() {
             <Last on={last === "google"} />
             <Button
               testID="signin-google"
-              title="Continue with Google"
+              title={t("screens.signInGoogle")}
               variant="ghost"
               onPress={() => run(signInGoogle)}
             />
@@ -126,7 +126,7 @@ export default function SignIn() {
       {ways.email ? (
         <Card>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <H level={3}>Or use your email</H>
+            <H level={3}>{t("screens.signInOrEmail")}</H>
             <Last on={last === "email"} />
           </View>
           {!sent ? (
@@ -143,7 +143,7 @@ export default function SignIn() {
               />
               <Button
                 testID="signin-email-send"
-                title="Email me a sign-in link"
+                title={t("screens.signInEmailLink")}
                 variant="ghost"
                 onPress={() =>
                   email.includes("@")
@@ -152,20 +152,16 @@ export default function SignIn() {
                         setSent(true);
                         return false;
                       })
-                    : setErr("Please type your email.")
+                    : setErr(t("screens.signInTypeEmail"))
                 }
               />
             </>
           ) : (
             <>
-              <H level={3}>Check your email</H>
-              <Muted>
-                We sent a sign-in link to {email}. Open it on this phone and
-                tap the link. Super Health opens and you’re signed in. It can
-                take a minute; check your spam folder if you don’t see it.
-              </Muted>
+              <H level={3}>{t("screens.signInCheckEmail")}</H>
+              <Muted>{t("screens.signInSentTo", { email })}</Muted>
               <Button
-                title="Send the link again"
+                title={t("screens.signInSendAgain")}
                 variant="ghost"
                 onPress={() =>
                   run(async () => {
@@ -175,7 +171,7 @@ export default function SignIn() {
                 }
               />
               <Button
-                title="Use a different email"
+                title={t("screens.signInDifferentEmail")}
                 variant="ghost"
                 onPress={() => setSent(false)}
               />
@@ -189,13 +185,12 @@ export default function SignIn() {
       ) : null}
       <Button
         testID="signin-skip"
-        title="Keep using without an account"
+        title={t("screens.signInSkip")}
         variant="ghost"
         onPress={() => router.back()}
       />
       <Muted style={{ fontSize: 13, color: c.textSecondary }}>
-        Your health notes stay on this phone either way. Signing in never
-        uploads them.
+        {t("screens.signInLocalNote")}
       </Muted>
     </Screen>
   );

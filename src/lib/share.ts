@@ -8,6 +8,7 @@ import type { Lang } from '@/lib/i18n';
 import { positionWord, trendOf, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
 import { escapeHTML as esc } from '@/lib/pdf';
 import { money } from '@/lib/prices';
+import { localeOf } from '@/lib/format';
 
 /**
  * Sharing, on the phone: plain text and links through the system share sheet (React Native Share),
@@ -24,7 +25,7 @@ export const APP_LINK = 'https://superhealth.app';
 export type ShareResult = 'shared' | 'dismissed' | 'failed';
 
 const tr = (lang: Lang, key: MessageKey, vars?: Vars) => translate(key, lang, vars);
-const locale = (lang: Lang) => (lang === 'ht' ? 'fr' : lang === 'es' ? 'es-US' : 'en-US');
+const locale = (lang: Lang) => localeOf(lang);
 
 export function dateWord(d: number | string | Date | null | undefined, lang: Lang, time = false): string {
   if (d == null || d === '') return '';

@@ -10,6 +10,7 @@ import { Field } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { runAI } from '@/lib/ai';
 import { activeId } from '@/lib/people';
 import { track } from '@/lib/progress';
@@ -39,6 +40,7 @@ async function keep(uri: string): Promise<string> {
 /** A dated photo journal for a rash, wound, mole or swelling, with an AI side-by-side comparison. */
 export default function Journal() {
   const c = useTheme();
+  const tr = useT();
   const [list, setList] = useState<Entry[]>([]);
   const [note, setNote] = useState('');
   const [a, setA] = useState<number | null>(null);
@@ -68,7 +70,7 @@ export default function Journal() {
       setA(next[next.length - 2].t);
       setB(next[next.length - 1].t);
     }
-    celebrate('Photo saved to your journal', '📸');
+    celebrate(tr('toolsb.jrnSaved'), '📸');
     track('journal');
   };
 
@@ -128,23 +130,23 @@ Then list the warning signs that mean see a doctor soon (spreading redness, warm
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          📸 Skin and healing journal
+          {tr('toolsb.jrnTitle')}
         </Text>
         <Muted style={{ fontSize: 15.5 }}>
-          Take a photo of a rash, cut, wound, mole or swelling every day or two. See them side by side and let the AI point out what changed, so you can show your doctor the whole story.
+          {tr('toolsb.jrnIntro')}
         </Muted>
       </FadeIn>
 
       <GlassCard gap={10}>
-        <Field testID="journal-note" value={note} onChangeText={setNote} placeholder="A note (e.g. left arm, itchy, day 3 of cream)" />
-        <GlassButton testID="journal-camera" title="Take today’s photo" icon="camera.fill" onPress={() => add('camera')} />
-        <GlassButton title="Choose a photo" variant="glass" onPress={() => add('library')} />
-        <Muted style={{ fontSize: 12.5 }}>Use the same spot, distance and light each time. Photos stay in Super Health on this phone, not in your camera roll.</Muted>
+        <Field testID="journal-note" value={note} onChangeText={setNote} placeholder={tr('toolsb.jrnNotePh')} />
+        <GlassButton testID="journal-camera" title={tr('toolsb.jrnTake')} icon="camera.fill" onPress={() => add('camera')} />
+        <GlassButton title={tr('toolsb.jrnChoose')} variant="glass" onPress={() => add('library')} />
+        <Muted style={{ fontSize: 12.5 }}>{tr('toolsb.jrnTip')}</Muted>
       </GlassCard>
 
       {ea && eb ? (
         <GlassCard gap={10} tint="accent">
-          <Text style={[Type.headline, { color: c.text }]}>Side by side</Text>
+          <Text style={[Type.headline, { color: c.text }]}>{tr('toolsb.jrnSideBySide')}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[ea, eb].map((e) => (
               <View key={e.t} style={{ flex: 1, gap: 4 }}>
@@ -154,20 +156,20 @@ Then list the warning signs that mean see a doctor soon (spreading redness, warm
             ))}
           </View>
           <AIGate>
-            <GlassButton testID="journal-compare" title={busy ? 'Comparing…' : '✨ What changed?'} onPress={compare} disabled={busy} />
+            <GlassButton testID="journal-compare" title={busy ? tr('toolsb.jrnComparing') : tr('toolsb.jrnWhatChanged')} onPress={compare} disabled={busy} />
           </AIGate>
           {answer ? <Markdown text={answer} busy={busy} /> : null}
-          {answer && !busy ? <Muted style={{ fontSize: 12 }}>✨ AI-generated · education, not a diagnosis. Show these photos to your doctor.</Muted> : null}
+          {answer && !busy ? <Muted style={{ fontSize: 12 }}>{tr('toolsb.jrnAiNote')}</Muted> : null}
         </GlassCard>
       ) : null}
 
       {list.length ? (
         <GlassCard gap={8}>
-          <Text style={[Type.headline, { color: c.text }]}>All photos ({list.length})</Text>
-          <Muted style={{ fontSize: 13 }}>Tap two photos to compare them.</Muted>
+          <Text style={[Type.headline, { color: c.text }]}>{tr('toolsb.jrnAll', { n: list.length })}</Text>
+          <Muted style={{ fontSize: 13 }}>{tr('toolsb.jrnTapTwo')}</Muted>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[...list].reverse().map((e) => (
-              <Pressable key={e.t} onPress={() => pickSlot(e.t)} onLongPress={() => remove(e.t)} accessibilityRole="button" accessibilityLabel={`Photo from ${new Date(e.t).toLocaleDateString()}. Long press to delete.`}>
+              <Pressable key={e.t} onPress={() => pickSlot(e.t)} onLongPress={() => remove(e.t)} accessibilityRole="button" accessibilityLabel={tr('toolsb.jrnPhotoA11y', { date: new Date(e.t).toLocaleDateString() })}>
                 <Image
                   source={{ uri: e.uri }}
                   style={{ width: 96, height: 96, borderRadius: Radius.sm, borderWidth: a === e.t || b === e.t ? 3 : 0, borderColor: c.accent }}
@@ -177,7 +179,7 @@ Then list the warning signs that mean see a doctor soon (spreading redness, warm
               </Pressable>
             ))}
           </View>
-          <Muted style={{ fontSize: 12.5 }}>Long-press a photo to delete it.</Muted>
+          <Muted style={{ fontSize: 12.5 }}>{tr('toolsb.jrnLongPress')}</Muted>
         </GlassCard>
       ) : null}
     </Screen>

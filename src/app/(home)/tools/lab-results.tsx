@@ -14,6 +14,7 @@ import { useLang } from '@/lib/i18n';
 import { loadLabSeries, type LabSeries } from '@/lib/lab-store';
 import { usePeople } from '@/lib/people';
 import { labReports, type LabReportRow } from '@/lib/repo';
+import { fwd } from '@/lib/rtl';
 
 /**
  * "Your lab results" (Labs promise): every saved result for the chosen person, grouped by panel.
@@ -93,7 +94,7 @@ export default function LabResults() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={[Type.headline, { color: c.text, flex: 1 }]}>{name}</Text>
                     <TrendBadge s={s} />
-                    <Text style={{ color: c.textSecondary, fontSize: 22 }}>›</Text>
+                    <Text style={{ color: c.textSecondary, fontSize: 22 }}>{fwd()}</Text>
                   </View>
                   <Text style={{ color: c.text, fontSize: 20, fontWeight: '800' }}>
                     {t('labres.resLatest', { value: valueText(p), date: dateText(p.date, lang, t) })}

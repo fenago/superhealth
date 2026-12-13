@@ -1,5 +1,6 @@
 import AsyncStorage, { appendToList, removeFromList } from '@/lib/store';
 import { useSyncExternalStore } from 'react';
+import { fmtMoney } from '@/lib/format';
 
 /** Wins and money saved, kept on the phone, so the app can celebrate real progress. Each win is one row (entries, kind 'win'). */
 export type Win = { t: number; text: string; saved?: number; emoji?: string };
@@ -58,4 +59,4 @@ export function useWins() {
 
 export const totalSaved = (ws: Win[], sinceMs = 0) => ws.filter((w) => w.t >= sinceMs && w.saved).reduce((a, w) => a + (w.saved ?? 0), 0);
 export const startOfYear = () => new Date(new Date().getFullYear(), 0, 1).getTime();
-export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
+export const money = (n: number) => fmtMoney(Math.round(n), undefined, { cents: false });

@@ -17,7 +17,8 @@ import { GlassButton, GlassCard, PressableScale, Stagger, useGlassMode } from '@
 
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { LANGS, useLang } from '@/lib/i18n';
+import { LanguageRow } from '@/components/language-picker';
+import { fwd, rtl } from '@/lib/rtl';
 
 export function Screen({
   children,
@@ -197,7 +198,7 @@ export function Disclosure({
       style={[
         styles.disc,
         { borderColor: c.glassStroke, backgroundColor: c.glassFill },
-        edge && { borderLeftWidth: 4, borderLeftColor: edge },
+        edge && { borderStartWidth: 4, borderStartColor: edge },
       ]}>
       <Pressable
         testID={testID}
@@ -218,22 +219,16 @@ export function Disclosure({
             <Text style={{ color: c.textSecondary, fontSize: 12, fontWeight: '700' }}>{count}</Text>
           </View>
         ) : null}
-        <Text style={{ color: c.textSecondary, fontSize: 18, transform: [{ rotate: open ? '90deg' : '0deg' }] }}>›</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 18, transform: [{ rotate: open ? (rtl() ? '-90deg' : '90deg') : '0deg' }] }}>{fwd()}</Text>
       </Pressable>
       {open ? <View style={styles.discBody}>{children}</View> : null}
     </View>
   );
 }
 
+/** The language setting: the current language as a row that opens the full picker (any language, src/app/(more)/more/language.tsx). */
 export function LanguagePicker() {
-  const { lang, setLang } = useLang();
-  return (
-    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-      {LANGS.map((l) => (
-        <Chip key={l.id} label={l.label} selected={lang === l.id} onPress={() => setLang(l.id)} />
-      ))}
-    </View>
-  );
+  return <LanguageRow />;
 }
 
 const styles = StyleSheet.create({

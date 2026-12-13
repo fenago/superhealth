@@ -70,28 +70,28 @@ export default function Refills() {
 
   return (
     <Screen noTopInset>
-      <Muted>Running out of a medicine can be dangerous. Add each one and Super Health tells you when it runs out and reminds you before it does.</Muted>
+      <Muted>{t('toolsb.refIntro')}</Muted>
       {list.map((r) => {
         const d = daysLeft(r);
         return (
           <Card key={r.id} style={d <= 5 ? { borderColor: c.danger } : undefined}>
             <Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }}>{r.name}</Text>
             <Text style={{ color: d <= 5 ? c.danger : c.text, fontSize: 15 }}>
-              {d > 0 ? `About ${d} day${d === 1 ? '' : 's'} left · runs out ${new Date(runOut(r)).toLocaleDateString()}` : 'Should be out now. Refill today.'}
+              {d > 0 ? t('toolsb.refLeft', { count: d, date: new Date(runOut(r)).toLocaleDateString() }) : t('toolsb.refOut')}
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button title="I refilled it" variant="ghost" onPress={() => refilled(r)} />
+              <Button title={t('toolsb.refRefilled')} variant="ghost" onPress={() => refilled(r)} />
               <Button title={t('medicine.cheaperFor')} variant="ghost" onPress={() => router.push({ pathname: '/tools/cheaper', params: { q: r.name } })} />
-              <Button title="Remove" variant="ghost" onPress={() => remove(r)} />
+              <Button title={t('toolsb.refRemove')} variant="ghost" onPress={() => remove(r)} />
             </View>
             {d > 0 ? <AddToCalendar kind="refill" med={r.name} start={morningOf(runOut(r))} label={t('share.calAddRefill')} testID={`refill-cal-${r.id}`} /> : null}
           </Card>
         );
       })}
       <Card>
-        <Label>Medicine</Label>
+        <Label>{t('toolsb.refMedicine')}</Label>
         <Field value={name} onChangeText={setName} placeholder={t('medicine.refillPlaceholder')} />
-        <Label>How many pills (or doses) did you get?</Label>
+        <Label>{t('toolsb.refHowMany')}</Label>
         <Field value={count} onChangeText={(v) => setCount(v.replace(/\D/g, ''))} keyboardType="number-pad" style={{ width: 110 }} />
         <Label>{t('medicine.pillsPerDay')}</Label>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
@@ -99,25 +99,25 @@ export default function Refills() {
             <Chip key={n} label={n === 0.5 ? '½' : String(n)} selected={perDay === n} onPress={() => setPerDay(n)} />
           ))}
         </View>
-        <Label>When did you fill it?</Label>
+        <Label>{t('toolsb.refWhen')}</Label>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           {[
-            [0, 'Today'],
-            [7, 'A week ago'],
-            [14, '2 weeks ago'],
-            [21, '3 weeks ago'],
+            [0, t('toolsb.refToday')],
+            [7, t('toolsb.refWeekAgo')],
+            [14, t('toolsb.ref2WeeksAgo')],
+            [21, t('toolsb.ref3WeeksAgo')],
           ].map(([n, l]) => (
             <Chip key={n} label={String(l)} selected={ago === n} onPress={() => setAgo(Number(n))} />
           ))}
         </View>
-        <Label>Remind me</Label>
+        <Label>{t('toolsb.refRemindMe')}</Label>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           {[3, 5, 7, 10].map((n) => (
-            <Chip key={n} label={`${n} days before`} selected={warn === n} onPress={() => setWarn(n)} />
+            <Chip key={n} label={t('toolsb.refDaysBefore', { n })} selected={warn === n} onPress={() => setWarn(n)} />
           ))}
         </View>
-        <Button title="Add" onPress={add} testID="refill-add" />
-        <Muted>Ask your pharmacy about a 90-day supply and automatic refills. Many insurance plans let you refill a few days early.</Muted>
+        <Button title={t('toolsb.refAdd')} onPress={add} testID="refill-add" />
+        <Muted>{t('toolsb.refTip')}</Muted>
       </Card>
       <NextSteps id="refills" />
     </Screen>

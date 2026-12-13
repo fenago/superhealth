@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { intlLocale } from '@/lib/languages';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -124,7 +125,7 @@ export default function Health() {
             : 'Super Health can read steps, heart rate, sleep, blood pressure, weight and blood sugar from the Health app. It only reads, never writes, and nothing leaves your phone.'}
         </Muted>
         <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : t('steps.hConnect')} onPress={load} />
-        {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}
+        {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}
         {imported > 0 ? <Muted>{t('steps.hImported', { n: imported })}</Muted> : null}
       </Card>
       {fix && fix !== 'unsupported' ? <FixCard fix={fix} name={name} /> : null}

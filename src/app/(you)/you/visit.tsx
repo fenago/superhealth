@@ -24,6 +24,7 @@ import { learningAllowedNow } from "@/lib/learn-prefs";
 import { ActionPill, LearnedChip } from "@/components/care-ui";
 import { loadCareTeam, sameDoctor } from "@/lib/care-team";
 import { learnFromExchange } from "@/lib/learn-exchange";
+import { localeOf } from "@/lib/format";
 
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,7 +125,7 @@ export default function VisitSummaryScreen() {
       const v = result.visit;
       const fu = DATE_RE.test(followDate.trim()) ? followDate.trim() : undefined;
       const label = t("you.visitLabel", {
-        date: new Date(`${visitedOn}T12:00:00`).toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", {
+        date: new Date(`${visitedOn}T12:00:00`).toLocaleDateString(localeOf(lang), {
           month: "short",
           day: "numeric",
           year: "numeric",

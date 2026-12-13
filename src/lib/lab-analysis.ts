@@ -14,6 +14,7 @@
  *   numbers, ranges and trends as visuals (lab-ui.tsx); the AI only explains them.
  */
 import { qualStatus } from '@/data/lab-catalog';
+import { aiLanguageName } from '@/lib/languages';
 import { safetyPostCheck } from '@/lib/ai-format';
 import { dbAvailable } from '@/lib/db';
 import type { CloudProvider } from '@/lib/consent';
@@ -32,7 +33,7 @@ export const readAnalysis = (rep: Pick<LabReportRow, 'analysis'> | null | undefi
   }
 };
 
-const LANG_NAME: Record<Lang, string> = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' };
+const LANG_NAME = (lang: string) => aiLanguageName(lang);
 
 export const ANALYSIS_SYSTEM = `You explain a person's own lab report in plain words, at a 6th-grade reading level, warm and short.
 Rules:
@@ -96,7 +97,7 @@ export async function reportLines(personId: string, reportId: string, cloud = fa
 }
 
 export function analysisPrompt(lines: string[], date: string | null, lang: Lang): string {
-  return `Here is my lab report from ${date ?? 'an unknown date'}. Explain it for me in ${LANG_NAME[lang]}.
+  return `Here is my lab report from ${date ?? 'an unknown date'}. Explain it for me in ${LANG_NAME(lang)}.
 Write in this order, with these short headings:
 1. One or two sentences: the big picture.
 2. "Outside the usual range": one short bullet per test above or below its range (what the test is in a few words, its value, the range, and whether it went up or down since last time).

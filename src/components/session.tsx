@@ -13,8 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/calm';
 import { PressableScale } from '@/components/glass';
 import { Frost, OnScene, sceneShadow } from '@/components/scene';
+import { useT } from '@/i18n';
+import { fmtTime } from '@/lib/format';
 import { tick } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
 import { useSession } from '@/lib/session-store';
+import { fwd } from '@/lib/rtl';
 
 const TICK = 14; // px between ruler marks
 
@@ -127,7 +131,7 @@ export function SetupSheet({
                 <Text style={{ color: OnScene.text, fontSize: 15.5, fontWeight: '600', flex: 1 }} numberOfLines={1}>
                   {o.value}
                 </Text>
-                {o.onPress ? <Text style={{ color: OnScene.faint, fontSize: 16 }}>›</Text> : null}
+                {o.onPress ? <Text style={{ color: OnScene.faint, fontSize: 16 }}>{fwd()}</Text> : null}
               </View>
             </Pressable>
           ))}
@@ -197,20 +201,21 @@ export function RunningScene({
   );
 }
 
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 /** On Home, while a check is running: "Listening since 11:02 pm · Open". */
 export function DockedSession() {
   const s = useSession();
+  const t = useT();
+  const { lang } = useLang();
   if (!s) return null;
+  const since = fmtTime(s.since, lang);
   return (
-    <PressableScale testID="docked-session" accessibilityRole="button" accessibilityLabel={`${s.label} since ${clock(s.since)}. Open.`} haptic="selection" onPress={() => router.push(s.route as never)}>
+    <PressableScale testID="docked-session" accessibilityRole="button" accessibilityLabel={t('screens.sessionA11y', { label: s.label, time: since })} haptic="selection" onPress={() => router.push(s.route as never)}>
       <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16 }}>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF5CAD' }} />
         <Text style={{ flex: 1, color: OnScene.text, fontSize: 15, fontWeight: '500' }} numberOfLines={1}>
-          {s.label} since {clock(s.since)}
+          {t('screens.sessionSince', { label: s.label, time: since })}
         </Text>
-        <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600' }}>Open</Text>
+        <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600' }}>{t('screens.sessionOpen')}</Text>
       </Frost>
     </PressableScale>
   );

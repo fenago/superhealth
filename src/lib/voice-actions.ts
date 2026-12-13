@@ -5,6 +5,7 @@
  * language) and, where it fits, a screen to open. Nothing here saves or sends anything.
  */
 import { translate, type MessageKey, type Vars } from '@/i18n';
+import { intlLocale, ttsLocale } from '@/lib/languages';
 import { getBloodType } from '@/lib/blood-type';
 import { CARE_COSTS } from '@/lib/care-costs';
 import { loadCareTeam } from '@/lib/care-team';
@@ -17,14 +18,13 @@ import { costPlusPrice, costPlusTotal, STORE_LIST, storeListMatch } from '@/lib/
 import { normalize } from '@/lib/rx';
 import { dialable } from '@/lib/voice-intent';
 
-const LOCALE: Record<Lang, string> = { en: 'en-US', es: 'es-US', ht: 'fr-HT' };
 const tr = (lang: Lang) => (key: MessageKey, vars?: Vars) => translate(key, lang, vars);
 
-const timeOf = (d: Date, lang: Lang) => d.toLocaleTimeString(LOCALE[lang], { hour: 'numeric', minute: '2-digit' });
+const timeOf = (d: Date, lang: Lang) => d.toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' });
 const dateOf = (iso: string | null, lang: Lang) => {
   if (!iso) return '';
   const d = new Date(`${iso}T12:00:00`);
-  return isNaN(d.getTime()) ? iso : d.toLocaleDateString(LOCALE[lang], { month: 'long', day: 'numeric', year: 'numeric' });
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString(intlLocale(lang), { month: 'long', day: 'numeric', year: 'numeric' });
 };
 
 /** "Did I take my pill?": today's logged doses, then the next reminder. */

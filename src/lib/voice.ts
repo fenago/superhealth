@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { inExpoGo } from '@/lib/native';
+import { languageInfo, sttLocale } from '@/lib/languages';
 
 /** Speech-to-text, on the phone when the language allows it. Lazily loaded so Expo Go doesn't crash. */
 function mod(): any | null {
@@ -14,9 +15,8 @@ function mod(): any | null {
   }
 }
 
-const LOCALES: Record<string, string> = { en: 'en-US', es: 'es-US', ht: 'fr-FR' };
-/** A short app language (en/es/ht) or a full locale like vi-VN. */
-const localeOf = (lang: string) => LOCALES[lang] ?? (lang.includes('-') ? lang : 'en-US');
+/** An app language from src/lib/languages.ts ('vi', 'zh-Hans'…) or a full locale like vi-VN. */
+const localeOf = (lang: string) => (languageInfo(lang) ? sttLocale(lang) : lang.includes('-') ? lang : 'en-US');
 
 /** `onEnd`: called when listening stops (after the last words, on silence or on an error). */
 export function useDictation(onText: (text: string) => void, lang = 'en', onEnd?: () => void) {

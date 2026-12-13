@@ -16,6 +16,7 @@ import { analyzeReport, deepProviderName, readAnalysis, type ReportAnalysis } fr
 import type { PerformingLab, ReportDetails } from '@/lib/lab-import';
 import { loadLabSeries, positionWord, trendOf, usualRange, type LabSeries } from '@/lib/lab-store';
 import { labReports, type LabReportRow } from '@/lib/repo';
+import { dataWords, hasDataWords } from '@/data/words';
 
 /**
  * Shared pieces for a whole lab report: its printed details (IDs, times, doctor, performing lab)
@@ -343,7 +344,7 @@ export function RowExtras({ prev, prevDate, prevRange, calculated, note }: { pre
         <View
           accessible
           accessibilityLabel={`${t('labres.revNote')}: ${note}`}
-          style={{ gap: 2, padding: 8, borderRadius: Radius.md, borderLeftWidth: 3, borderLeftColor: c.glassStroke }}>
+          style={{ gap: 2, padding: 8, borderRadius: Radius.md, borderStartWidth: 3, borderStartColor: c.glassStroke }}>
           <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('labres.revNote')}</Text>
           <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>{note}</Text>
         </View>
@@ -368,12 +369,12 @@ export function TestAbout({ test, testID }: { test: LabTest | null; testID?: str
   return (
     <Disclosure title={t('labres.catWhat')} testID={testID}>
       <View style={{ gap: 8 }}>
-        {para(t('labres.catWhatIs'), test.whatIs)}
-        {para(t('labres.catHigh'), test.ifHigh)}
-        {para(t('labres.catLow'), test.ifLow)}
+        {para(t('labres.catWhatIs'), dataWords('lab-catalog', lang, test.id, 'whatIs', test.whatIs))}
+        {para(t('labres.catHigh'), dataWords('lab-catalog', lang, test.id, 'ifHigh', test.ifHigh))}
+        {para(t('labres.catLow'), dataWords('lab-catalog', lang, test.id, 'ifLow', test.ifLow))}
         {test.range.text ? <Muted style={{ fontSize: 13 }}>{t('labres.catTypical', { range: `${test.range.text}${test.unit ? ` ${test.unit}` : ''}` })}</Muted> : null}
         <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('labres.catAsk')}</Text>
-        {lang !== 'en' ? <Muted style={{ fontSize: 13 }}>{t('labres.catEnglish')}</Muted> : null}
+        {!hasDataWords('lab-catalog', lang) ? <Muted style={{ fontSize: 13 }}>{t('labres.catEnglish')}</Muted> : null}
       </View>
     </Disclosure>
   );

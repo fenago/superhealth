@@ -14,28 +14,31 @@ import { loadReadings, type Reading } from '@/lib/readings';
 import { track } from '@/lib/progress';
 import { toolByName } from '@/lib/sensor-tools';
 import { celebrate, money, totalSaved, useWins } from '@/lib/wins';
+import { fmtNumber } from '@/lib/format';
+import { useT, type MessageKey, type TFn } from '@/i18n';
 
 type Day = { day: string; steps: number };
 const WEEK = 7 * 86_400_000;
 const MILE = 2100; // steps in a mile, roughly
 
 /** Fun distance comparisons for walking milestones. */
-const PLACES: [number, string][] = [
-  [1, 'around a high-school track 4 times'],
-  [3, 'the length of Central Park, there and back'],
-  [5, 'across the Golden Gate Bridge 3 times'],
-  [10, 'a 10-mile race'],
-  [13.1, 'a half marathon'],
-  [26.2, 'a full marathon'],
-  [50, 'from Miami to Fort Lauderdale, and then some'],
+const PLACES: [number, MessageKey][] = [
+  [1, 'toolsc.weekPlace1'],
+  [3, 'toolsc.weekPlace3'],
+  [5, 'toolsc.weekPlace5'],
+  [10, 'toolsc.weekPlace10'],
+  [13.1, 'toolsc.weekPlace13'],
+  [26.2, 'toolsc.weekPlace26'],
+  [50, 'toolsc.weekPlace50'],
 ];
-export function milestone(miles: number) {
+export function milestone(miles: number, t: TFn) {
   const hit = [...PLACES].reverse().find(([m]) => miles >= m);
-  return hit ? `That’s like walking ${hit[1]}!` : 'Every step counts. Keep going!';
+  return hit ? t('toolsc.weekLikeWalking', { place: t(hit[1]) }) : t('toolsc.weekEveryStep');
 }
 
 /** "Your week in health": steps, milestones, readings, wins and money saved, ready to share. */
 export default function Week() {
+  const t = useT();
   const ai = useAI();
   useMemory();
   const wins = useWins();
@@ -67,14 +70,15 @@ export default function Week() {
   const bp = reads.filter((r) => r.kind === 'bp');
   const name = displayName();
 
+  const mi = fmtNumber(miles, undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const lines = [
-    `🌟 ${name ? `${name}’s` : 'My'} week in health`,
-    steps ? `👟 ${steps.toLocaleString('en-US')} steps (${miles.toFixed(1)} miles). ${milestone(miles)}` : '',
-    best.steps ? `🏅 Best day: ${best.day}, ${best.steps.toLocaleString('en-US')} steps` : '',
-    rhr?.thisWeek && rhr.lastWeek ? `❤️ Resting heart rate ${Math.round(rhr.thisWeek)} bpm (last week ${Math.round(rhr.lastWeek)})` : '',
-    bp.length ? `🩺 ${bp.length} blood pressure reading${bp.length > 1 ? 's' : ''} logged` : '',
-    weekWins.length ? `🏆 ${weekWins.length} win${weekWins.length > 1 ? 's' : ''}: ${weekWins.map((w) => w.text).slice(0, 3).join('; ')}` : '',
-    saved ? `💰 ${money(saved)} saved on health care` : '',
+    `🌟 ${name ? t('toolsc.weekTitleNamed', { name }) : t('toolsc.weekTitleMine')}`,
+    steps ? `👟 ${t('toolsc.weekStepsLine', { steps: fmtNumber(steps), miles: mi, milestone: milestone(miles, t) })}` : '',
+    best.steps ? `🏅 ${t('toolsc.weekBestLine', { day: best.day, steps: fmtNumber(best.steps) })}` : '',
+    rhr?.thisWeek && rhr.lastWeek ? `❤️ ${t('toolsc.weekRhrLine', { now: Math.round(rhr.thisWeek), last: Math.round(rhr.lastWeek) })}` : '',
+    bp.length ? `🩺 ${t('toolsc.weekBpLine', { count: bp.length })}` : '',
+    weekWins.length ? `🏆 ${t('toolsc.weekWinsLine', { count: weekWins.length, list: weekWins.map((w) => w.text).slice(0, 3).join('; ') })}` : '',
+    saved ? `💰 ${t('toolsc.weekSavedLine', { amount: money(saved) })}` : '',
   ].filter(Boolean);
 
   const cheer = async () => {
@@ -94,15 +98,15 @@ export default function Week() {
   };
 
   const share = async () => {
-    celebrate('Shared your week!', '📣');
+    celebrate(t('toolsc.weekShared'), '📣');
     track('share');
-    await Share.share({ message: [...lines, note ? `\n${note}` : '', '\nTracked with Super Health'].join('\n') });
+    await Share.share({ message: [...lines, note ? `\n${note}` : '', '\n' + t('toolsc.weekTracked')].join('\n') });
   };
 
   const stats = [
-    steps ? { label: 'miles', value: miles.toFixed(1) } : null,
-    best.steps ? { label: `best day (${best.day})`, value: best.steps.toLocaleString('en-US') } : null,
-    saved ? { label: 'saved on care', value: money(saved) } : weekWins.length ? { label: weekWins.length > 1 ? 'wins' : 'win', value: String(weekWins.length) } : null,
+    steps ? { label: t('toolsc.weekStatMiles'), value: mi } : null,
+    best.steps ? { label: t('toolsc.weekStatBest', { day: best.day }), value: fmtNumber(best.steps) } : null,
+    saved ? { label: t('toolsc.weekStatSaved'), value: money(saved) } : weekWins.length ? { label: t('toolsc.weekStatWins', { count: weekWins.length }), value: fmtNumber(weekWins.length) } : null,
   ].filter((x): x is { label: string; value: string } => !!x);
   const others = lines.slice(1).filter((l) => !l.startsWith('👟') && !l.startsWith('🏅'));
 
@@ -110,16 +114,16 @@ export default function Week() {
     <Screen noTopInset>
       <ReportHero
         testID="week-card"
-        label={`${name ? `${name}’s` : 'Your'} week · the last 7 days`}
-        value={steps ? steps.toLocaleString('en-US') : String(weekWins.length + bp.length)}
-        unit={steps ? 'steps' : weekWins.length + bp.length === 1 ? 'thing logged' : 'things logged'}
-        caption={steps ? milestone(miles) : `Turn on step counting (${healthName()} or motion) to see your steps here.`}
+        label={name ? t('toolsc.weekHeroNamed', { name }) : t('toolsc.weekHeroYour')}
+        value={steps ? fmtNumber(steps) : fmtNumber(weekWins.length + bp.length)}
+        unit={steps ? t('toolsc.weekUnitSteps') : t('toolsc.weekUnitThings', { count: weekWins.length + bp.length })}
+        caption={steps ? milestone(miles, t) : t('toolsc.weekNoSteps')}
         stats={stats}
       />
 
       {days.length ? (
-        <ReportCard title="Steps by day" index={1}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 110 }} accessibilityLabel={`Steps by day: ${days.map((d) => `${d.day} ${d.steps}`).join(', ')}`}>
+        <ReportCard title={t('toolsc.weekByDay')} index={1}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 110 }} accessibilityLabel={t('toolsc.weekByDayA11y', { list: days.map((d) => `${d.day} ${d.steps}`).join(', ') })}>
             {days.map((d, i) => (
               <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                 <View style={{ width: '100%', height: Math.max(4, (d.steps / max) * 90), borderRadius: 8, backgroundColor: d === best ? '#FF5CAD' : '#544AE9' }} />
@@ -131,7 +135,7 @@ export default function Week() {
       ) : null}
 
       {others.length || note ? (
-        <ReportCard title="This week" index={2}>
+        <ReportCard title={t('toolsc.weekThisWeek')} index={2}>
           {others.map((l) => (
             <Text key={l} style={{ fontSize: 15.5, lineHeight: 21, color: OnCard.text }}>
               {l}
@@ -141,9 +145,9 @@ export default function Week() {
         </ReportCard>
       ) : null}
 
-      {aiReady(ai) ? <GlassButton title={busy ? 'Writing…' : '✨ Add a note from my AI coach'} variant="glass" onPress={cheer} disabled={busy} /> : null}
-      <GlassButton testID="week-share" title="Share my week" icon="square.and.arrow.up" onPress={share} />
-      <Muted style={{ fontSize: 12.5 }}>Sharing sends only the lines you see on the card. Nothing else leaves your phone.</Muted>
+      {aiReady(ai) ? <GlassButton title={busy ? t('toolsc.weekWriting') : t('toolsc.weekAddNote')} variant="glass" onPress={cheer} disabled={busy} /> : null}
+      <GlassButton testID="week-share" title={t('toolsc.weekShare')} icon="square.and.arrow.up" onPress={share} />
+      <Muted style={{ fontSize: 12.5 }}>{t('toolsc.weekShareNote')}</Muted>
     </Screen>
   );
 }

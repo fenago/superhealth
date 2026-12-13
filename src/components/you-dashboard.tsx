@@ -187,7 +187,7 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
       <View style={{ gap: 8 }}>
         <SectionHead title={t('care.medicines')} count={meds.length || undefined} action={t('care.seeAll')} onAction={() => router.push('/you/meds' as never)} />
         {meds.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingEnd: 8 }}>
             {meds.slice(0, 8).map((m) => (
               <GlassCard key={m.id} padding={12} gap={6} testID={`you-med-${m.id}`}>
                 <View style={{ width: 170, gap: 4 }}>

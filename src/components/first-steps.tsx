@@ -211,7 +211,7 @@ export function FirstSteps({ facts: over, home }: { facts?: PlanFacts; home?: bo
             />
             {/* Once a lab or visit step is opened (and probably booked), offer to put it on the calendar. */}
             {(s.id === 'labs' || s.id === 'doctor') && plan.opened[s.id] && !plan.done[s.id] ? (
-              <View style={{ marginLeft: 56, marginTop: -6, marginBottom: 8 }}>
+              <View style={{ marginStart: 56, marginTop: -6, marginBottom: 8 }}>
                 <AddToCalendar kind={s.id === 'labs' ? 'lab' : 'video'} pickTime variant="link" color={OnScene.text} testID={`first-step-cal-${s.id}`} />
               </View>
             ) : null}
@@ -290,7 +290,7 @@ function StepRow({ n, step, done, opened, nextDone, onToggle, onOpen }: { n: num
         style={{ flex: 1, marginBottom: isLast ? 0 : 12 }}>
         <View style={{ position: 'relative', overflow: 'hidden', borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)' }}>
           {done ? <ReliefEdge color={accent} trigger={String(done)} width={4} /> : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingLeft: 14, paddingRight: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingStart: 14, paddingEnd: 10 }}>
             <View style={{ flex: 1, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon sf={p.sf} size={15} color={accent} />

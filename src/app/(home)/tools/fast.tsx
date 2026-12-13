@@ -6,6 +6,7 @@
  * Reached from triage, the emergency card, and Home's "Emergency?" sheet (2 taps).
  */
 import { Image } from 'expo-image';
+import { intlLocale, ttsLocale } from '@/lib/languages';
 import * as ImagePicker from 'expo-image-picker';
 import { Accelerometer } from 'expo-sensors';
 import * as Speech from 'expo-speech';
@@ -29,7 +30,6 @@ import { useDictation } from '@/lib/voice';
 
 const ARM_SECONDS = 10;
 const LW_KEY = 'hsl-fast-last-well';
-const LOCALE = { en: 'en-US', es: 'es-US', ht: 'fr-HT' } as const;
 const call911 = () => {
   press();
   Linking.openURL('tel:911').catch(() => {});
@@ -166,7 +166,7 @@ export default function FastCheck() {
     const sub = Accelerometer.addListener((m) => xs.push({ t: Date.now(), x: m.x, y: m.y, z: m.z }));
     setArmRunning(side);
     setArmLeftSecs(ARM_SECONDS);
-    Speech.speak(t('fast.closeEyes'), { language: LOCALE[lang] });
+    Speech.speak(t('fast.closeEyes'), { language: ttsLocale(lang) });
     const t0 = Date.now();
     const timer = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
@@ -185,7 +185,7 @@ export default function FastCheck() {
       stop();
       stopArm.current = null;
       setArmRunning(null);
-      Speech.speak(t('fast.openEyes'), { language: LOCALE[lang] });
+      Speech.speak(t('fast.openEyes'), { language: ttsLocale(lang) });
       const r = armDrift(xs);
       (side === 'left' ? setArmL : setArmR)(r);
       const sideName = t(side === 'left' ? 'fast.left' : 'fast.right');
@@ -195,7 +195,7 @@ export default function FastCheck() {
 
   const since = lastWell ? sinceText(lastWell, now) : null;
   const sinceWords = since ? (since.hours ? t('fast.sinceHM', { h: since.hours, m: since.mins }) : t('fast.sinceM', { m: since.minutes })) : '';
-  const lwClock = lastWell ? new Date(lastWell).toLocaleTimeString(LOCALE[lang], { hour: 'numeric', minute: '2-digit' }) : '';
+  const lwClock = lastWell ? new Date(lastWell).toLocaleTimeString(intlLocale(lang), { hour: 'numeric', minute: '2-digit' }) : '';
   const armLine = (side: 'left' | 'right', r: ArmResult | null) =>
     r ? (
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>

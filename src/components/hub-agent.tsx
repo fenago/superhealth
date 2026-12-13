@@ -23,8 +23,9 @@ import { memoryContext } from '@/lib/memory';
 import type { HubId } from '@/lib/needs';
 import { chatSystem } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
+import { fmtMoney } from '@/lib/format';
 
-const money = (n: number) => '$' + n.toLocaleString('en-US');
+const money = (n: number) => fmtMoney(n, undefined, { cents: false });
 
 /**
  * What each hub's specialist knows, in English for the model (it answers in the app's language).

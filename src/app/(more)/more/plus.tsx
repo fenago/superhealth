@@ -3,20 +3,16 @@ import { Alert, Text, View } from 'react-native';
 
 import { Button, Card, H, Hero, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT, type MessageKey } from '@/i18n';
 import { plusAvailable, restorePlus, showPaywall, usePlus } from '@/lib/plus';
 import { sceneShadow } from '@/components/scene';
 
-const FREE = ['Every safety tool, emergency card and 988 help', 'Money savers: coupons, coverage, pharmacy tips', 'On-device AI helper, private to your phone'];
-const EXTRA = [
-  'Family: look after more people in one place',
-  'Backup that follows you to a new phone',
-  'Monthly health report you can share with your doctor',
-  'Longer overnight sound checks and trends',
-];
-const STEPS: [string, string][] = [
-  ['Today', 'Everything in Plus opens up. Free for 7 days.'],
-  ['Day 5', 'We remind you the trial is ending.'],
-  ['Day 7', 'The plan starts, unless you cancel. Cancel any time in a few taps.'],
+const FREE: MessageKey[] = ['screens.plusFree1', 'screens.plusFree2', 'screens.plusFree3'];
+const EXTRA: MessageKey[] = ['screens.plusExtra1', 'screens.plusExtra2', 'screens.plusExtra3', 'screens.plusExtra4'];
+const STEPS: [MessageKey, MessageKey][] = [
+  ['screens.plusStepToday', 'screens.plusStepTodayBody'],
+  ['screens.plusStepDay5', 'screens.plusStepDay5Body'],
+  ['screens.plusStepDay7', 'screens.plusStepDay7Body'],
 ];
 
 function Dot({ color }: { color: string }) {
@@ -37,30 +33,31 @@ export default function Plus() {
 function PlusScreen() {
   const c = useTheme();
   const plus = usePlus();
+  const t = useT();
 
   const buy = async () => {
     if (!plusAvailable) {
-      Alert.alert('Coming soon', 'Plus isn’t open yet. Everything you use today stays free.');
+      Alert.alert(t('screens.plusComingSoon'), t('screens.plusNotOpen'));
       return;
     }
     try {
       if (await showPaywall()) router.back();
     } catch {
-      Alert.alert('Couldn’t open right now', 'Please try again in a moment.');
+      Alert.alert(t('screens.plusOpenFail'), t('screens.plusTryMoment'));
     }
   };
 
   return (
     <Screen>
-      <Hero title="Super Health Plus" subtitle="Extras for the whole family. The core stays free, always." />
+      <Hero title={t('screens.acctPlus')} subtitle={t('screens.plusSubtitle')} />
       {plus.plus ? (
         <Card>
-          <H level={3}>You have Plus</H>
-          <Muted>Thank you for supporting a family effort.</Muted>
+          <H level={3}>{t('screens.plusHave')}</H>
+          <Muted>{t('screens.plusThanks')}</Muted>
         </Card>
       ) : (
         <Card>
-          <H level={3}>How the free trial works</H>
+          <H level={3}>{t('screens.plusHowTrial')}</H>
           {STEPS.map(([when, what], i) => (
             <View key={when} style={{ flexDirection: 'row', gap: 12 }}>
               <View style={{ alignItems: 'center' }}>
@@ -68,39 +65,39 @@ function PlusScreen() {
                 {i < STEPS.length - 1 ? <View style={{ width: 2, flex: 1, backgroundColor: c.line, marginTop: 4 }} /> : null}
               </View>
               <View style={{ flex: 1, paddingBottom: 14 }}>
-                <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{when}</Text>
-                <Muted>{what}</Muted>
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t(when)}</Text>
+                <Muted>{t(what)}</Muted>
               </View>
             </View>
           ))}
-          <Button testID="plus-start" title={plusAvailable ? 'Start free trial' : 'Coming soon'} onPress={buy} />
+          <Button testID="plus-start" title={plusAvailable ? t('screens.plusStartTrial') : t('screens.plusComingSoon')} onPress={buy} />
         </Card>
       )}
       <Card>
-        <H level={3}>Plus adds</H>
-        {EXTRA.map((t) => (
-          <Text key={t} style={{ color: c.text, fontSize: 15.5 }}>
-            ✦ {t}
+        <H level={3}>{t('screens.plusAdds')}</H>
+        {EXTRA.map((k) => (
+          <Text key={k} style={{ color: c.text, fontSize: 15.5 }}>
+            ✦ {t(k)}
           </Text>
         ))}
       </Card>
       <Card>
-        <H level={3}>Always free</H>
-        {FREE.map((t) => (
-          <Text key={t} style={{ color: c.textSecondary, fontSize: 15 }}>
-            ✓ {t}
+        <H level={3}>{t('screens.plusAlwaysFree')}</H>
+        {FREE.map((k) => (
+          <Text key={k} style={{ color: c.textSecondary, fontSize: 15 }}>
+            ✓ {t(k)}
           </Text>
         ))}
       </Card>
       {plusAvailable && !plus.plus ? (
         <Button
-          title="Restore purchases"
+          title={t('screens.acctRestore')}
           variant="ghost"
           onPress={() => restorePlus().then((ok) => ok && router.back()).catch(() => {})}
         />
       ) : null}
       <Text style={[{ color: 'rgba(255,255,255,0.72)', fontSize: 12.5, textAlign: 'center' }, sceneShadow]}>
-        Billed through your Apple or Google account. Cancel any time in your phone’s subscription settings.
+        {t('screens.plusBilling')}
       </Text>
     </Screen>
   );

@@ -8,6 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { blocksText, sections } from '@/lib/content';
 import Engine from '@/lib/engine';
 import { t, useLang } from '@/lib/i18n';
+import { translateOr, useT } from '@/i18n';
 
 const INDEX = sections.map((s) => ({ s, text: (s.title + '\n' + s.sub + '\n' + blocksText(s.blocks)).replace(/\s+/g, ' ') }));
 const SYS_TEXT = Engine.SYS.map((s) => [s.name, s.what, ...[...s.blood, ...s.scans, ...(s.care ?? [])].flat()].join(' ')).join(' ');
@@ -22,6 +23,7 @@ function snippet(text: string, q: string) {
 export default function Search() {
   const c = useTheme();
   const { lang } = useLang();
+  const tr = useT();
   const params = useLocalSearchParams<{ q?: string }>();
   const [q, setQ] = useState(params.q ?? '');
   const needle = q.trim().toLowerCase();
@@ -50,8 +52,7 @@ export default function Search() {
       />
       {needle.length >= 2 ? (
         <Muted>
-          {secHits.length} topics · {rowHits.length}
-          {rowHits.length === 40 ? '+' : ''} list items
+          {tr('toolsc.searchCount', { topics: tr('toolsc.searchTopics', { count: secHits.length }), items: tr('toolsc.searchItems', { count: rowHits.length, plus: rowHits.length === 40 ? '+' : '' }) })}
         </Muted>
       ) : null}
       {secHits.map(({ s, snip }) => (
@@ -65,7 +66,7 @@ export default function Search() {
       ))}
       {rowHits.length ? (
         <View style={{ gap: 8 }}>
-          <Text style={{ color: c.textSecondary, fontWeight: '700', fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 }}>From the full list</Text>
+          <Text style={{ color: c.textSecondary, fontWeight: '700', fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 }}>{tr('toolsc.searchFromList')}</Text>
           {rowHits.map((r) => (
             <Pressable
               key={r[0] + r[1]}
@@ -73,14 +74,14 @@ export default function Search() {
               style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 12, gap: 4, opacity: pressed ? 0.75 : 1 })}>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{r[1]}</Text>
-                <Pill kind={'r-' + r[3]} label={r[3]} />
+                <Pill kind={'r-' + r[3]} label={translateOr(`toolsc.rating${r[3]}`, lang, r[3])} />
               </View>
               <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{r[2]}</Text>
             </Pressable>
           ))}
         </View>
       ) : null}
-      {needle.length >= 2 && !secHits.length && !rowHits.length ? <Muted>Nothing matches. Try another word.</Muted> : null}
+      {needle.length >= 2 && !secHits.length && !rowHits.length ? <Muted>{tr('toolsc.searchEmpty')}</Muted> : null}
     </Screen>
   );
 }

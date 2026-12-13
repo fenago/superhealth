@@ -75,7 +75,7 @@ export async function setUnderinsured(pid: string, on: boolean) {
 }
 
 /** Save the person's coverage and language (the people row). No-op on web. */
-export async function saveBasics(u: { insurance?: PersonRow['insurance']; lang?: PersonRow['lang'] }, id?: string) {
+export async function saveBasics(u: { insurance?: PersonRow['insurance']; lang?: string | null }, id?: string) {
   if (!dbAvailable) return;
   try {
     await peopleReady;
@@ -85,7 +85,9 @@ export async function saveBasics(u: { insurance?: PersonRow['insurance']; lang?:
     if (!p) return;
     const patch: Partial<Pick<PersonRow, 'insurance' | 'lang'>> = {};
     if (u.insurance !== undefined && u.insurance !== p.insurance) patch.insurance = u.insurance;
-    if (u.lang !== undefined && u.lang !== p.lang) patch.lang = u.lang;
+    // The people table only takes en/es/ht for now (schema CHECK in repo/schema.ts). Other languages live in
+    // the app setting (hsl-lang); leave the row as it is rather than fail the save.
+    if (u.lang !== undefined && (u.lang === null || u.lang === 'en' || u.lang === 'es' || u.lang === 'ht') && u.lang !== p.lang) patch.lang = u.lang;
     if (Object.keys(patch).length) await people.update(pid, patch);
   } catch (e) {
     console.warn('saveBasics failed', e);

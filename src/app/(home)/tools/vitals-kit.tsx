@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { intlLocale } from '@/lib/languages';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
@@ -81,7 +82,7 @@ function lineFor(j: VitalJudgement, k: Kit, t: TFn): string {
 }
 
 const when = (at: number, lang: string) =>
-  new Date(at).toLocaleString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  new Date(at).toLocaleString(intlLocale(lang), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Photos as data URLs for the PDF (read from this phone; nothing is uploaded). */
 async function photoData(p: KitPhoto): Promise<string | null> {

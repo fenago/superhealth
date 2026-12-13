@@ -9,18 +9,21 @@ import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { success } from '@/lib/haptics';
+import { fmtDate, fmtNumber } from '@/lib/format';
+import { useT } from '@/i18n';
 
 const GOAL_KEY = 'hsl-step-goal';
 const GOALS = [4000, 6000, 7000, 8000, 10000];
 const DAY = 24 * 60 * 60 * 1000;
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const fmt = (n: number) => n.toLocaleString('en-US');
+const fmt = (n: number) => fmtNumber(n);
 
 type State = 'loading' | 'ready' | 'unavailable' | 'denied';
 
 export default function Steps() {
   const c = useTheme();
+  const tr = useT();
   const [state, setState] = useState<State>('loading');
   const [base, setBase] = useState(0); // steps from midnight to when the screen opened
   const [live, setLive] = useState(0); // steps since the screen opened
@@ -44,7 +47,7 @@ export default function Steps() {
         const start = new Date(today.getTime() - (6 - i) * DAY);
         const end = i === 6 ? now : new Date(start.getTime() + DAY);
         const r = await Pedometer.getStepCountAsync(start, end).catch(() => ({ steps: 0 }));
-        return { label: start.toLocaleDateString('en-US', { weekday: 'short' }), steps: r.steps };
+        return { label: fmtDate(start, undefined, { weekday: 'short' }), steps: r.steps };
       }),
     );
     setWeek(days);
@@ -88,19 +91,19 @@ export default function Steps() {
     <Screen noTopInset>
       {state === 'unavailable' ? (
         <Card>
-          <H level={3}>Step counting isn’t available here</H>
-          <Muted>This needs a phone with a motion sensor. Simulators and computers don’t have one. Open the app on your iPhone to see your steps.</Muted>
+          <H level={3}>{tr('toolsc.stepsUnavailTitle')}</H>
+          <Muted>{tr('toolsc.stepsUnavailBody')}</Muted>
         </Card>
       ) : state === 'denied' ? (
         <Card>
-          <H level={3}>Motion access is off</H>
-          <Muted>To count steps, allow Motion & Fitness for this app in your phone’s Settings, then come back.</Muted>
-          <Button title="Try again" variant="ghost" onPress={load} />
+          <H level={3}>{tr('toolsc.stepsDeniedTitle')}</H>
+          <Muted>{tr('toolsc.stepsDeniedBody')}</Muted>
+          <Button title={tr('toolsc.stepsTryAgain')} variant="ghost" onPress={load} />
         </Card>
       ) : (
         <>
           <Card style={{ alignItems: 'center', gap: 10 }}>
-            <Muted>Steps today</Muted>
+            <Muted>{tr('toolsc.stepsToday')}</Muted>
             <Text testID="steps-today" style={{ color: c.text, fontSize: 48, fontWeight: '800', letterSpacing: -1 }}>
               {state === 'loading' ? '…' : fmt(today)}
             </Text>
@@ -108,19 +111,19 @@ export default function Steps() {
               <View style={{ width: `${pct * 100}%`, height: '100%', borderRadius: Radius.pill, backgroundColor: pct >= 1 ? c.strong : c.primary }} />
             </View>
             <Text style={{ color: c.textSecondary, fontSize: 14 }}>
-              {today >= goal ? `Goal reached. ${fmt(today - goal)} over your ${fmt(goal)} goal.` : `${fmt(goal - today)} to go to reach ${fmt(goal)}`}
+              {today >= goal ? tr('toolsc.stepsGoalReached', { over: fmt(today - goal), goal: fmt(goal) }) : tr('toolsc.stepsToGo', { left: fmt(goal - today), goal: fmt(goal) })}
             </Text>
           </Card>
 
           {week.length ? (
             <Card>
-              <H level={3}>Last 7 days</H>
+              <H level={3}>{tr('toolsc.stepsLast7')}</H>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 130 }}>
                 {week.map((d, i) => {
                   const steps = i === 6 ? today : d.steps;
                   return (
                     <View key={i} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                      <Text style={{ color: c.textSecondary, fontSize: 10 }}>{steps >= 1000 ? `${Math.round(steps / 100) / 10}k` : steps}</Text>
+                      <Text style={{ color: c.textSecondary, fontSize: 10 }}>{steps >= 1000 ? tr('toolsc.stepsThousands', { n: fmtNumber(Math.round(steps / 100) / 10) }) : fmt(steps)}</Text>
                       <View
                         style={{
                           width: '100%',
@@ -134,28 +137,26 @@ export default function Steps() {
                   );
                 })}
               </View>
-              <Muted style={{ fontSize: 13.5 }}>Daily average: {fmt(avg)} steps.</Muted>
+              <Muted style={{ fontSize: 13.5 }}>{tr('toolsc.stepsAvg', { count: avg, n: fmt(avg) })}</Muted>
             </Card>
           ) : null}
         </>
       )}
 
       <Card>
-        <H level={3}>Daily goal</H>
+        <H level={3}>{tr('toolsc.stepsDailyGoal')}</H>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           {GOALS.map((g) => (
             <Chip key={g} label={fmt(g)} selected={goal === g} onPress={() => pickGoal(g)} />
           ))}
         </View>
         <Muted style={{ fontSize: 13.5 }}>
-          Large studies link more daily steps with fewer heart problems and lower death rates, with most of the benefit by about 7,000 to
-          8,000 steps for adults. Start where you are and add a little each week. Check with your clinician if you have heart, lung or
-          joint problems.
+          {tr('toolsc.stepsEvidence')}
         </Muted>
       </Card>
 
-      <Button title="See exercise in my list" variant="ghost" onPress={() => router.push({ pathname: '/guide/full-list', params: { q: 'walk' } })} />
-      <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>Step counts come from your phone’s motion sensor and stay on this phone.</Muted>
+      <Button title={tr('toolsc.stepsSeeList')} variant="ghost" onPress={() => router.push({ pathname: '/guide/full-list', params: { q: 'walk' } })} />
+      <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>{tr('toolsc.stepsPrivacy')}</Muted>
       <NextSteps id="steps" />
     </Screen>
   );

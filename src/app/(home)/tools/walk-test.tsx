@@ -15,22 +15,25 @@ import { startSession, stopSession } from '@/lib/session-store';
 import { track } from '@/lib/progress';
 import { addWin } from '@/lib/wins';
 import { endWalk, startWalk, updateWalk } from '@/widgets/widgets';
+import { fmtNumber } from '@/lib/format';
+import { useT, type MessageKey } from '@/i18n';
 
 const SECONDS = 6 * 60;
-const KEY_PHRASES: Record<number, string> = {
-  0: 'Walk as far as you can in six minutes, back and forth along a flat hallway or path. Go at your own pace. You can slow down or rest if you need to. Starting now.',
-  60: 'You are doing well. Five minutes to go.',
-  120: 'Keep up the good work. Four minutes to go.',
-  180: 'You are doing well. You are halfway done.',
-  240: 'Keep up the good work. Only two minutes left.',
-  300: 'You are doing well. Only one minute left.',
-  345: 'In a moment, I will say stop. When I do, just stop where you are.',
-  360: 'Stop. Great job. You finished the six minute walk.',
+const KEY_PHRASES: Record<number, MessageKey> = {
+  0: 'toolsc.walkSay0',
+  60: 'toolsc.walkSay60',
+  120: 'toolsc.walkSay120',
+  180: 'toolsc.walkSay180',
+  240: 'toolsc.walkSay240',
+  300: 'toolsc.walkSay300',
+  345: 'toolsc.walkSay345',
+  360: 'toolsc.walkSay360',
 };
 
 /** Guided 6-minute walk test with a voice coach. Counts steps with the phone's motion chip. */
 export default function WalkTest() {
   const c = useTheme();
+  const t = useT();
   const [state, setState] = useState<'ready' | 'walking' | 'done'>('ready');
   const [left, setLeft] = useState(SECONDS);
   const [steps, setSteps] = useState(0);
@@ -59,7 +62,7 @@ export default function WalkTest() {
     sub.current?.remove();
     if (timer.current) clearInterval(timer.current);
     stopSession('walk');
-    endWalk({ endsAt: Date.now(), steps: n, meters: Math.round(n * strideFt * 0.3048), label: 'Walk test done' });
+    endWalk({ endsAt: Date.now(), steps: n, meters: Math.round(n * strideFt * 0.3048), label: t('toolsc.walkWidgetDone') });
     setState('done');
     track('walktest');
     const ft = Math.round(n * strideFt);
@@ -73,22 +76,22 @@ export default function WalkTest() {
     setSteps(0);
     setLeft(SECONDS);
     setState('walking');
-    Speech.speak(KEY_PHRASES[0], { rate: 0.95 });
+    Speech.speak(t(KEY_PHRASES[0]), { rate: 0.95 });
     let n = 0;
     sub.current = Pedometer.watchStepCount((r) => {
       n = r.steps;
       setSteps(r.steps);
     });
     const t0 = Date.now();
-    startSession({ kind: 'walk', label: 'Walk test', since: t0, route: '/tools/walk-test' });
-    const live = (k: number) => ({ endsAt: t0 + SECONDS * 1000, steps: k, meters: Math.round(k * strideFt * 0.3048), label: '6-minute walk test' });
+    startSession({ kind: 'walk', label: t('toolsc.walkSession'), since: t0, route: '/tools/walk-test' });
+    const live = (k: number) => ({ endsAt: t0 + SECONDS * 1000, steps: k, meters: Math.round(k * strideFt * 0.3048), label: t('toolsc.walkTitlePlain') });
     startWalk(live(0));
     timer.current = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
       setLeft(Math.max(0, SECONDS - el));
       if (el % 5 === 0) updateWalk(live(n));
       if (KEY_PHRASES[el] && el > 0) {
-        Speech.speak(KEY_PHRASES[el], { rate: 0.95 });
+        Speech.speak(t(KEY_PHRASES[el]), { rate: 0.95 });
         tick();
       }
       if (el >= SECONDS) finish(n);
@@ -107,49 +110,49 @@ export default function WalkTest() {
       {state !== 'walking' ? (
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          🚶 6-minute walk test
+          {t('toolsc.walkTitle')}
         </Text>
         <Muted style={{ fontSize: 15.5 }}>
-          The walk test doctors use to see how your heart and lungs handle everyday activity. A voice coach talks you through it and your phone counts the distance. Do it every few weeks to see your progress.
+          {t('toolsc.walkIntro')}
         </Muted>
       </FadeIn>
       ) : null}
 
       {avail === false ? (
         <GlassCard tint="danger">
-          <Text style={[Type.headline, { color: c.text }]}>Step counting isn’t available here</Text>
-          <Muted>Open the walk test on an iPhone and allow Motion & Fitness.</Muted>
+          <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.walkUnavailTitle')}</Text>
+          <Muted>{t('toolsc.walkUnavailBody')}</Muted>
         </GlassCard>
       ) : null}
 
       {state === 'ready' ? (
         <SetupSheet
           sf="figure.walk"
-          title="6-minute walk"
-          benefit="Find a flat, safe hallway or path, about 100 feet long. Hold your phone or put it in your pocket. A voice coach talks you through it."
-          value="6 min"
+          title={t('toolsc.walkSetupTitle')}
+          benefit={t('toolsc.walkSetupBenefit')}
+          value={t('toolsc.walkSetupValue')}
           options={[
-            { label: 'Coach', value: 'Voice on' },
-            { label: 'Counts', value: avail === false ? 'Not available' : 'Steps and distance' },
+            { label: t('toolsc.walkOptCoach'), value: t('toolsc.walkOptVoiceOn') },
+            { label: t('toolsc.walkOptCounts'), value: avail === false ? t('toolsc.walkOptNA') : t('toolsc.walkOptSteps') },
           ]}
-          startLabel="Start the walk"
+          startLabel={t('toolsc.walkStart')}
           onStart={start}
           disabled={avail === false}
           testID="walk-start">
-          <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>Your height in inches (for distance)</Text>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{t('toolsc.walkHeight')}</Text>
           <Field testID="walk-height" value={height} onChangeText={setHeight} keyboardType="number-pad" placeholder="66" />
-          <Muted>Stop right away if you feel chest pain, very short of breath, dizzy or faint, and call 911 if it doesn’t pass.</Muted>
+          <Muted>{t('toolsc.walkSafety')}</Muted>
         </SetupSheet>
       ) : null}
 
       {state === 'walking' ? (
         <RunningScene
-          label="6-minute walk test"
+          label={t('toolsc.walkTitlePlain')}
           big={`${mm}:${ss}`}
-          line={`${feet.toLocaleString('en-US')} feet · ${steps} steps`}
+          line={t('toolsc.walkLive', { feet: fmtNumber(feet), steps: t('toolsc.walkSteps', { count: steps, n: fmtNumber(steps) }) })}
           progress={(SECONDS - left) / SECONDS}
           onStop={stop}
-          stopLabel="Stop early"
+          stopLabel={t('toolsc.walkStopEarly')}
           testID="walk-stop"
         />
       ) : null}
@@ -159,17 +162,17 @@ export default function WalkTest() {
           <View style={{ alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 64, fontWeight: '800', color: c.text }}>🎉</Text>
             <Text style={[Type.title2, { color: c.text }]}>
-              {feet.toLocaleString('en-US')} feet · {meters} m
+              {t('toolsc.walkResult', { feet: fmtNumber(feet), meters: fmtNumber(meters) })}
             </Text>
-            <Muted>{steps} steps</Muted>
+            <Muted>{t('toolsc.walkSteps', { count: steps, n: fmtNumber(steps) })}</Muted>
           </View>
           <Muted>
-            Saved to your health memory. Healthy adults often walk 1,300–2,300 feet (400–700 m) in 6 minutes; it depends on age, height and health. What matters most is your own trend over time. Share the result with your doctor.
+            {t('toolsc.walkDoneBody')}
           </Muted>
-          <GlassButton title="Do it again" variant="glass" onPress={() => setState('ready')} />
+          <GlassButton title={t('toolsc.walkAgain')} variant="glass" onPress={() => setState('ready')} />
         </GlassCard>
       ) : null}
-      <Muted style={{ fontSize: 12.5 }}>Education, not a medical test. Distance from your phone is an estimate.</Muted>
+      <Muted style={{ fontSize: 12.5 }}>{t('toolsc.walkNote')}</Muted>
     </Screen>
   );
 }

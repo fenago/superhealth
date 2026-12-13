@@ -1,27 +1,46 @@
-import Constants from 'expo-constants';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Platform, Pressable, Switch, Text, View } from 'react-native';
+import Constants from "expo-constants";
+import { router } from "expo-router";
+import { useState } from "react";
+import { Alert, Platform, Pressable, Switch, Text, View } from "react-native";
 
-import { FirstRun } from '@/components/first-run';
-import { EmergencyLink } from '@/components/safety-bar';
-import { ShareButton } from '@/components/share-button';
-import { PressableScale } from '@/components/glass';
-import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components/ui';
-import { Radius } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { t, useLang } from '@/lib/i18n';
-import { authAvailable, displayName, useAuth } from '@/lib/auth';
-import { useLock } from '@/lib/lock';
-import { eraseEverything, restartApp } from '@/lib/privacy';
-import { clearForm } from '@/lib/profile';
-import { useT } from '@/i18n';
-import { setMotion, useMotion } from '@/lib/motion-pref';
-import { setVoicePrefs, useVoicePrefs } from '@/lib/voice-mode';
-import { setSimple, useSimple } from '@/lib/simple-mode';
-import { useThemePref, type ThemePref } from '@/lib/theme-pref';
+import { FirstRun } from "@/components/first-run";
+import { EmergencyLink } from "@/components/safety-bar";
+import { ShareButton } from "@/components/share-button";
+import { PressableScale } from "@/components/glass";
+import {
+  Card,
+  Chip,
+  H,
+  Hero,
+  LanguagePicker,
+  Muted,
+  Screen,
+} from "@/components/ui";
+import { Radius } from "@/constants/theme";
+import { useTheme } from "@/hooks/use-theme";
+import { t, useLang } from "@/lib/i18n";
+import { authAvailable, displayName, useAuth } from "@/lib/auth";
+import { useLock } from "@/lib/lock";
+import { eraseEverything, restartApp } from "@/lib/privacy";
+import { clearForm } from "@/lib/profile";
+import { useT } from "@/i18n";
+import { setMotion, useMotion } from "@/lib/motion-pref";
+import { setVoicePrefs, useVoicePrefs } from "@/lib/voice-mode";
+import { setSimple, useSimple } from "@/lib/simple-mode";
+import { useThemePref, type ThemePref } from "@/lib/theme-pref";
+import { fwd } from "@/lib/rtl";
 
-function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
+function Row({
+  title,
+  sub,
+  onPress,
+  testID,
+}: {
+  title: string;
+  sub?: string;
+  onPress: () => void;
+  testID?: string;
+}) {
   const c = useTheme();
   return (
     <PressableScale
@@ -29,12 +48,24 @@ function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onP
       accessibilityRole="button"
       haptic="selection"
       onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 14, minHeight: 52 }}>
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingVertical: 14,
+        paddingHorizontal: 14,
+        minHeight: 52,
+      }}
+    >
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{title}</Text>
-        {sub ? <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{sub}</Text> : null}
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: "600" }}>
+          {title}
+        </Text>
+        {sub ? (
+          <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{sub}</Text>
+        ) : null}
       </View>
-      <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+      <Text style={{ color: c.textSecondary, fontSize: 20 }}>{fwd()}</Text>
     </PressableScale>
   );
 }
@@ -51,32 +82,57 @@ export default function More() {
   const [taps, setTaps] = useState(0);
   const { session } = useAuth();
   const tr = useT();
-  const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
-  const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
+  const group = {
+    borderWidth: 0.5,
+    borderColor: c.glassStroke,
+    backgroundColor: c.glassFill,
+    borderRadius: Radius.card,
+    overflow: "hidden" as const,
+  };
+  const sep = (
+    <View style={{ height: 0.5, backgroundColor: c.line, marginStart: 14 }} />
+  );
   return (
     <Screen>
-      <EmergencyLink style={{ alignSelf: 'flex-end' }} />
-      <Hero title={tr('tools.tabMore')} subtitle={tr('tools.moreSub')} />
+      <EmergencyLink style={{ alignSelf: "flex-end" }} />
+      <Hero title={tr("tools.tabMore")} subtitle={tr("tools.moreSub")} />
       <View style={group}>
         <Row
           testID="more-account"
-          title={session ? displayName(session) : 'Account'}
-          sub={session ? 'Signed in' : authAvailable ? 'Optional. Sign in so your plan follows you.' : 'No account needed. Everything stays on this phone.'}
-          onPress={() => router.push('/more/account' as never)}
+          title={session ? displayName(session) : tr("screens.moreAccount")}
+          sub={
+            session
+              ? tr("screens.moreSignedIn")
+              : authAvailable
+                ? tr("screens.moreAccountOptional")
+                : tr("screens.moreAccountNone")
+          }
+          onPress={() => router.push("/more/account" as never)}
         />
         {/* Super Health Plus is hidden until it unlocks something real (App Review 3.1.2). */}
       </View>
       <Card>
-        <H level={3}>{t('language', lang)}</H>
+        <H level={3}>{t("language", lang)}</H>
         <LanguagePicker />
-        <Muted style={{ fontSize: 13 }}>Most guide sections are translated. Your list’s results are in English for now.</Muted>
+        <Muted style={{ fontSize: 13 }}>{tr("profile.languageNote")}</Muted>
       </Card>
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <H level={3}>Simple mode</H>
-          <Switch testID="more-simple" value={simple} onValueChange={setSimple} />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <H level={3}>{tr("screens.moreSimple")}</H>
+          <Switch
+            testID="more-simple"
+            value={simple}
+            onValueChange={setSimple}
+          />
         </View>
-        <Muted style={{ fontSize: 13 }}>Four big buttons with extra-large words, read out loud: Talk to me, I took my pills, Call family and Emergency. Great for grandparents. Set their emergency card first so “Call family” rings the right person.</Muted>
+        <Muted style={{ fontSize: 13 }}>{tr("screens.moreSimpleSub")}</Muted>
       </Card>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -91,51 +147,122 @@ export default function More() {
         <Muted style={{ fontSize: 13 }}>{tr('voice.slowSub')}</Muted>
       </Card>
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <H level={3}>Moving backgrounds</H>
-          <Switch testID="more-motion" value={motion} onValueChange={setMotion} />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <H level={3}>{tr("screens.moreMotion")}</H>
+          <Switch
+            testID="more-motion"
+            value={motion}
+            onValueChange={setMotion}
+          />
         </View>
-        <Muted style={{ fontSize: 13 }}>The calm scenery gently moves. Turn this off for still backgrounds, which can also save a little battery.</Muted>
+        <Muted style={{ fontSize: 13 }}>{tr("screens.moreMotionSub")}</Muted>
       </Card>
       <Card>
-        <H level={3}>{tr('tools.appearance')}</H>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+        <H level={3}>{tr("tools.appearance")}</H>
+        <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {(
             [
-              ['dark', tr('tools.appearanceDark')],
-              ['light', tr('tools.appearanceLight')],
-              ['system', tr('tools.appearanceSystem')],
+              ["dark", tr("tools.appearanceDark")],
+              ["light", tr("tools.appearanceLight")],
+              ["system", tr("tools.appearanceSystem")],
             ] as [ThemePref, string][]
           ).map(([id, label]) => (
-            <Chip key={id} label={label} selected={pref === id} onPress={() => pref !== id && setPref(id)} />
+            <Chip
+              key={id}
+              label={label}
+              selected={pref === id}
+              onPress={() => pref !== id && setPref(id)}
+            />
           ))}
         </View>
-        <Muted style={{ fontSize: 13 }}>{tr('tools.appearanceSub')}</Muted>
+        <Muted style={{ fontSize: 13 }}>{tr("tools.appearanceSub")}</Muted>
       </Card>
-      {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
+      {onboard !== null ? (
+        <FirstRun
+          forceOpen
+          startStep={onboard}
+          onClose={() => setOnboard(null)}
+        />
+      ) : null}
       <View style={group}>
-        <Row testID="more-learn" title={tr('tools.mLearn')} sub={tr('tools.mLearnSub')} onPress={() => router.push('/guide')} />
+        <Row
+          testID="more-learn"
+          title={tr("tools.mLearn")}
+          sub={tr("tools.mLearnSub")}
+          onPress={() => router.push("/guide")}
+        />
         {sep}
-        <Row testID="more-everything" title={tr('tools.mEverything')} sub={tr('tools.mEverythingSub')} onPress={() => router.push('/tools')} />
+        <Row
+          testID="more-everything"
+          title={tr("tools.mEverything")}
+          sub={tr("tools.mEverythingSub")}
+          onPress={() => router.push("/tools")}
+        />
       </View>
       <View style={group}>
-        <Row testID="more-memory" title={tr('tools.mYou')} sub={tr('tools.mYouSub')} onPress={() => router.push('/you' as never)} />
+        <Row
+          testID="more-memory"
+          title={tr("tools.mYou")}
+          sub={tr("tools.mYouSub")}
+          onPress={() => router.push("/you" as never)}
+        />
         {sep}
-        <Row testID="more-needs" title="Answer the get-to-know-you questions" sub="About 2 minutes. Tap or talk." onPress={() => router.push('/tools/interview' as never)} />
+        <Row
+          testID="more-needs"
+          title={tr("screens.moreNeeds")}
+          sub={tr("screens.moreNeedsSub")}
+          onPress={() => router.push("/tools/interview" as never)}
+        />
         {sep}
-        <Row testID="more-welcome" title="See the welcome screens again" sub={`Language, safety, AI helper and ${Platform.OS === 'android' ? 'Health Connect' : 'Apple Health'}`} onPress={() => setOnboard(0)} />
+        <Row
+          testID="more-welcome"
+          title={tr("screens.moreWelcome")}
+          sub={tr("screens.moreWelcomeSub")}
+          onPress={() => setOnboard(0)}
+        />
         {sep}
-        <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
+        <Row
+          testID="more-picks"
+          title={tr("screens.morePicks")}
+          sub={tr("screens.morePicksSub")}
+          onPress={() => router.push("/tools/insights" as never)}
+        />
         {sep}
-        <Row testID="more-health" title={tr('tools.mHealth')} sub={tr('tools.mHealthSub')} onPress={() => router.push('/tools/health' as never)} />
+        <Row
+          testID="more-health"
+          title={tr("tools.mHealth")}
+          sub={tr("tools.mHealthSub")}
+          onPress={() => router.push("/tools/health" as never)}
+        />
         {sep}
-        <Row testID="more-persona" title="AI personality" sub="How the chat talks to you" onPress={() => router.push('/tools/persona' as never)} />
+        <Row
+          testID="more-persona"
+          title={tr("screens.morePersona")}
+          sub={tr("screens.morePersonaSub")}
+          onPress={() => router.push("/tools/persona" as never)}
+        />
         {sep}
-        <Row title="Set up the AI helper" sub="Pick the on-phone model size, or use your own Google key" onPress={() => router.push('/tools/ai-settings')} />
+        <Row
+          title={tr("screens.moreAI")}
+          sub={tr("screens.moreAISub")}
+          onPress={() => router.push("/tools/ai-settings")}
+        />
         {sep}
         <Row testID="more-learn-about-me" title={tr('learn.title')} sub={tr('learn.moreSub')} onPress={() => router.push('/more/learn' as never)} />
         {sep}
-        <Row testID="more-premium-search" title={tr('care.premium')} sub={tr('care.premiumOff')} onPress={() => router.push('/you/premium-search' as never)} />
+        <Row
+          testID="more-premium-search"
+          title={tr("care.premium")}
+          sub={tr("care.premiumOff")}
+          onPress={() => router.push("/you/premium-search" as never)}
+        />
       </View>
       <View style={{ alignItems: 'flex-start' }}>
         <ShareButton kind="invite" variant="link" testID="more-invite" />
@@ -143,64 +270,140 @@ export default function More() {
       <View style={group}>
         <Row testID="more-about-app" title={tr('about.rowTitle')} sub={tr('about.rowSub')} onPress={() => router.push('/more/about-app' as never)} />
         {sep}
-        <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />
+        <Row
+          testID="more-about"
+          title={tr("screens.moreAbout")}
+          sub={tr("screens.moreAboutSub")}
+          onPress={() => router.push("/more/about")}
+        />
         {sep}
-        <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
+        <Row
+          title={tr("screens.moreTerms")}
+          onPress={() => router.push("/more/terms")}
+        />
         {sep}
-        <Row title="Privacy policy" sub="Account optional, no tracking, nothing sold" onPress={() => router.push('/more/privacy')} />
+        <Row
+          title={tr("screens.morePrivacy")}
+          sub={tr("screens.morePrivacySub")}
+          onPress={() => router.push("/more/privacy")}
+        />
         {sep}
-        <Row title="Main sources" sub="The studies and articles behind the list" onPress={() => router.push('/more/sources')} />
+        <Row
+          title={tr("screens.moreSources")}
+          sub={tr("screens.moreSourcesSub")}
+          onPress={() => router.push("/more/sources")}
+        />
         {sep}
-        <Row title="Report a mistake" sub="A wrong price, a broken link or something that doesn't sound right" onPress={() => router.push('/more/report')} />
+        <Row
+          title={tr("screens.moreReport")}
+          sub={tr("screens.moreReportSub")}
+          onPress={() => router.push("/more/report")}
+        />
       </View>
       <Card>
-        <H level={3}>Your privacy</H>
-        <Muted>
-          What you enter is saved on this phone. No account is needed. Your health details go to an AI company only if you add your own
-          Google key and turn that on yourself.
-        </Muted>
+        <H level={3}>{tr("screens.moreYourPrivacy")}</H>
+        <Muted>{tr("screens.moreYourPrivacyBody")}</Muted>
         {lock.supported ? (
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', marginRight: 4 }}>App lock ({lock.method})</Text>
-            <Chip label="Off" selected={!lock.enabled} onPress={() => lock.enabled && lock.setEnabled(false)} />
-            <Chip label="On" selected={lock.enabled} onPress={() => !lock.enabled && lock.setEnabled(true)} />
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 6,
+              alignItems: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <Text
+              style={{
+                color: c.text,
+                fontSize: 15,
+                fontWeight: "600",
+                marginEnd: 4,
+              }}
+            >
+              {tr("screens.moreAppLock", { method: lock.method })}
+            </Text>
+            <Chip
+              label={tr("screens.moreOff")}
+              selected={!lock.enabled}
+              onPress={() => lock.enabled && lock.setEnabled(false)}
+            />
+            <Chip
+              label={tr("screens.moreOn")}
+              selected={lock.enabled}
+              onPress={() => !lock.enabled && lock.setEnabled(true)}
+            />
           </View>
         ) : null}
         <Pressable
           testID="more-clear-list"
           accessibilityRole="button"
           onPress={() =>
-            Alert.alert(tr('profile.clearListTitle'), tr('profile.clearListBody'), [
-              { text: 'Cancel', style: 'cancel' },
-              { text: tr('profile.clearListConfirm'), style: 'destructive', onPress: () => clearForm() },
-            ])
-          }>
-          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 10 }}>{tr('profile.clearListButton')}</Text>
+            Alert.alert(
+              tr("profile.clearListTitle"),
+              tr("profile.clearListBody"),
+              [
+                { text: tr("screens.moreCancel"), style: "cancel" },
+                {
+                  text: tr("profile.clearListConfirm"),
+                  style: "destructive",
+                  onPress: () => clearForm(),
+                },
+              ],
+            )
+          }
+        >
+          <Text
+            style={{
+              color: c.danger,
+              fontWeight: "700",
+              fontSize: 15,
+              paddingVertical: 10,
+            }}
+          >
+            {tr("profile.clearListButton")}
+          </Text>
         </Pressable>
         <Pressable
           testID="more-erase"
           accessibilityRole="button"
           onPress={() =>
-            Alert.alert(tr('profile.eraseTitle'), tr('profile.eraseBody'), [
-              { text: 'Cancel', style: 'cancel' },
+            Alert.alert(tr("profile.eraseTitle"), tr("profile.eraseBody"), [
+              { text: tr("screens.moreCancel"), style: "cancel" },
               {
-                text: tr('profile.eraseConfirm'),
-                style: 'destructive',
+                text: tr("profile.eraseConfirm"),
+                style: "destructive",
                 onPress: async () => {
                   const ok = await eraseEverything();
-                  Alert.alert(ok ? tr('profile.erasedTitle') : tr('profile.eraseTitle'), ok ? tr('profile.erasedBody') : tr('profile.eraseFailed'), [
-                    { text: 'OK', onPress: () => ok && restartApp() },
-                  ]);
+                  Alert.alert(
+                    ok ? tr("profile.erasedTitle") : tr("profile.eraseTitle"),
+                    ok ? tr("profile.erasedBody") : tr("profile.eraseFailed"),
+                    [
+                      {
+                        text: tr("screens.moreOK"),
+                        onPress: () => ok && restartApp(),
+                      },
+                    ],
+                  );
                 },
               },
             ])
-          }>
-          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 10 }}>{tr('profile.eraseButton')}</Text>
+          }
+        >
+          <Text
+            style={{
+              color: c.danger,
+              fontWeight: "700",
+              fontSize: 15,
+              paddingVertical: 10,
+            }}
+          >
+            {tr("profile.eraseButton")}
+          </Text>
         </Pressable>
       </Card>
       <Pressable
         testID="version-line"
-        accessibilityLabel="App version"
+        accessibilityLabel={tr("screens.moreVersionLabel")}
         // The hidden admin screen exists only in development builds (App Review 2.3.1).
         disabled={!__DEV__}
         onPress={() => {
@@ -208,11 +411,14 @@ export default function More() {
           const n = taps + 1;
           if (n >= 5) {
             setTaps(0);
-            router.push('/tools/admin' as never);
+            router.push("/tools/admin" as never);
           } else setTaps(n);
-        }}>
-        <Muted style={{ textAlign: 'center', fontSize: 12.5 }}>
-          Super Health {Constants.expoConfig?.version ?? ''} · Education, not medical advice · Emergency? Call 911
+        }}
+      >
+        <Muted style={{ textAlign: "center", fontSize: 12.5 }}>
+          {tr("screens.moreVersion", {
+            version: Constants.expoConfig?.version ?? "",
+          })}
         </Muted>
       </Pressable>
     </Screen>

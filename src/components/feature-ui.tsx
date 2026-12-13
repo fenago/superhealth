@@ -13,6 +13,7 @@ import { translateOr, useT } from '@/i18n';
 import { getFeature, type Feature } from '@/lib/features';
 import { MATERIAL } from '@/lib/icons';
 import { useLang, type Lang } from '@/lib/i18n';
+import { mirrorIf } from '@/lib/rtl';
 
 /** A tool's name and one-line tagline in `lang` (falls back to the English in features.ts). */
 export const toolName = (f: Feature, lang: Lang) => translateOr(`tools.n_${f.id}`, lang, f.title);
@@ -37,6 +38,7 @@ export function IconBadge({ sf, emoji, tint = 'primary', size = 40 }: { sf?: str
           size={size * 0.5}
           weight="semibold"
           tintColor={fg}
+          style={mirrorIf(sf)}
           fallback={<Text style={{ fontSize: size * 0.5 }}>{emoji}</Text>}
         />
       ) : (

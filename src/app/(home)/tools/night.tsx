@@ -18,11 +18,12 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric
 
 /** Overnight cough, snore and breathing-pause counter. Sound is analysed live and never saved. */
 export default function NightScreen() {
+  const t = useT();
   if (!streamSupported) {
     return (
       <Screen noTopInset>
         <Card>
-          <Muted>The overnight check needs the full Super Health app (not the preview app). It works on iPhone and Android.</Muted>
+          <Muted>{t('toolsb.nightNeedsApp')}</Muted>
         </Card>
       </Screen>
     );
@@ -60,7 +61,7 @@ function NightCheck() {
     if (saved) {
       setNights(saved);
       success();
-    } else setErr('That was under 10 minutes, so it wasn’t saved.');
+    } else setErr(t('toolsb.nightTooShort'));
   };
 
   const week = nights.filter((n) => n.start > now0 - 8 * 86_400_000);
@@ -74,7 +75,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
     try {
       setReport(await runAI([{ type: 'text', text: prompt }], setReport));
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('toolsb.lblWrong'));
     }
   };
 
@@ -82,29 +83,29 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
     <Screen noTopInset>
       {running ? (
         <RunningScene
-          label={`Listening since ${clock(live.since)}`}
+          label={t('toolsb.nightSince', { time: clock(live.since) })}
           big={String(live.coughs)}
-          line={`coughs · ${mins(live.snoreSec)} min snoring · ${live.pauses} possible pauses`}
-          extra={<Button title="Dim the screen" variant="ghost" onPress={() => setDark(true)} />}
+          line={t('toolsb.nightLiveLine', { snore: mins(live.snoreSec), pauses: live.pauses })}
+          extra={<Button title={t('toolsb.nightDim')} variant="ghost" onPress={() => setDark(true)} />}
           onStop={stop}
-          stopLabel="I’m up. Stop and save"
+          stopLabel={t('toolsb.nightStop')}
           testID="night-stop"
         />
       ) : (
         <SetupSheet
           sf="moon.zzz"
-          title="Tonight’s check"
-          benefit="Plug in your phone and put it face up on the nightstand, within arm’s reach. It listens for coughs, snoring and possible pauses in breathing."
-          value="All night"
+          title={t('toolsb.nightTitle')}
+          benefit={t('toolsb.nightBenefit')}
+          value={t('toolsb.nightValue')}
           options={[
-            { label: 'Keeps', value: 'Counts only' },
-            { label: 'Screen', value: 'Stays on, dims' },
+            { label: t('toolsb.nightKeeps'), value: t('toolsb.nightKeepsVal') },
+            { label: t('toolsb.nightScreen'), value: t('toolsb.nightScreenVal') },
           ]}
-          startLabel="Start tonight’s check"
+          startLabel={t('toolsb.nightStart')}
           onStart={start}
           testID="night-start"
         >
-          <Muted>No sound is recorded or saved. Tap “I’m up” in the morning to save the night.</Muted>
+          <Muted>{t('toolsb.nightNoSound')}</Muted>
           <Muted style={{ fontWeight: '700' }}>{t('safety.nightNotMonitor')}</Muted>
         </SetupSheet>
       )}
@@ -112,17 +113,17 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
 
       {nights.length ? (
         <Card>
-          <H level={3}>Your nights</H>
+          <H level={3}>{t('toolsb.nightYour')}</H>
           {nights
             .slice(-7)
             .reverse()
             .map((n) => (
               <View key={n.id} style={{ gap: 1 }}>
                 <Text style={{ color: c.text, fontWeight: '600', fontSize: 15 }}>
-                  {fmtDay(n.start)} · {hoursOf(n).toFixed(1)} h
+                  {t('toolsb.nightRowTitle', { day: fmtDay(n.start), h: hoursOf(n).toFixed(1) })}
                 </Text>
                 <Text style={{ color: c.textSecondary, fontSize: 14 }}>
-                  {n.coughs} coughs · {mins(n.snoreSec)} min snoring · {n.pauses} possible pauses
+                  {t('toolsb.nightRow', { coughs: n.coughs, snore: mins(n.snoreSec), pauses: n.pauses })}
                 </Text>
               </View>
             ))}
@@ -131,20 +132,20 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
 
       {week.length ? (
         <AIGate>
-          <Button title="Write a note for my doctor" variant="ghost" onPress={write} testID="night-report" />
-          <AIAnswer text={report} busy={ai.busy && !report} title="For your doctor" />
-          {report && !ai.busy ? <Button title="Share the note" variant="ghost" onPress={() => Share.share({ message: report })} /> : null}
+          <Button title={t('toolsb.nightWrite')} variant="ghost" onPress={write} testID="night-report" />
+          <AIAnswer text={report} busy={ai.busy && !report} title={t('toolsb.nightForDoctor')} />
+          {report && !ai.busy ? <Button title={t('toolsb.nightShare')} variant="ghost" onPress={() => Share.share({ message: report })} /> : null}
         </AIGate>
       ) : null}
 
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-        {t('safety.nightNotMonitor')} A screening count from your phone’s microphone, not a sleep study. A partner, pet, fan or TV can be counted too. If someone has seen you stop breathing in your sleep, or you are very sleepy in the day, ask your doctor about a sleep test.
+        {t('safety.nightNotMonitor')} {t('toolsb.nightFooter')}
       </Text>
       <NextSteps id="night" />
 
       <Modal visible={dark} animationType="fade" statusBarTranslucent onRequestClose={() => setDark(false)}>
         <Pressable onPress={() => setDark(false)} style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }} testID="night-dark">
-          <Text style={{ color: '#3A3A3A', fontSize: 14 }}>Listening. Tap to see the counts.</Text>
+          <Text style={{ color: '#3A3A3A', fontSize: 14 }}>{t('toolsb.nightDark')}</Text>
         </Pressable>
       </Modal>
     </Screen>

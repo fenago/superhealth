@@ -23,10 +23,10 @@ export default function Fall() {
 
   return (
     <Screen noTopInset>
-      <Muted>If your phone feels a fall while Super Health is open, it asks “Are you OK?” out loud. No answer in 30 seconds, and it gets a text to your family ready with where you are, plus a big Call 911 button.</Muted>
+      <Muted>{t('toolsa.fallIntro')}</Muted>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Text style={{ color: c.text, fontSize: 19, fontWeight: '700', flexShrink: 1 }}>Fall check-in</Text>
+          <Text style={{ color: c.text, fontSize: 19, fontWeight: '700', flexShrink: 1 }}>{t('toolsa.fallTitle')}</Text>
           <Switch
             value={on}
             disabled={!fallSupported}
@@ -36,21 +36,21 @@ export default function Fall() {
             }}
           />
         </View>
-        <Muted>{on ? 'On while the app is open.' : 'Off.'}</Muted>
+        <Muted>{on ? t('toolsa.fallOn') : t('toolsa.fallOff')}</Muted>
         <Text testID="fall-limit" style={{ color: c.text, fontSize: 16, lineHeight: 23, fontWeight: '600' }}>
           {t('safety.fallLimit')}
         </Text>
       </Card>
       <Card>
-        <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Who gets the text</Text>
-        {who === null ? null : who.length ? <Text style={{ color: c.text, fontSize: 16 }}>{who.join(', ')}</Text> : <Muted>No one yet. Add family in your Emergency card.</Muted>}
-        <Button title={who?.length ? 'Edit emergency contacts' : 'Add emergency contacts'} variant="ghost" onPress={() => router.push('/tools/emergency')} />
+        <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('toolsa.fallWho')}</Text>
+        {who === null ? null : who.length ? <Text style={{ color: c.text, fontSize: 16 }}>{who.join(', ')}</Text> : <Muted>{t('toolsa.fallNoOne')}</Muted>}
+        <Button title={who?.length ? t('toolsa.fallEditContacts') : t('toolsa.fallAddContacts')} variant="ghost" onPress={() => router.push('/tools/emergency')} />
       </Card>
-      <Button title="Practice it now" onPress={testFall} />
+      <Button title={t('toolsa.fallPractice')} onPress={testFall} />
       <Card>
-        <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Good to know</Text>
-        <Muted>Phones only let apps feel motion reliably while the app is open, so keep Super Health on screen during a walk or a shower. For round-the-clock protection, Apple Watch and many Android watches have built-in fall detection that can call for help on their own.</Muted>
-        <Muted>Your phone won’t let any app send a text by itself. Super Health opens the message ready to go; tap Send.</Muted>
+        <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('toolsa.fallGoodToKnow')}</Text>
+        <Muted>{t('toolsa.fallMotionNote')}</Muted>
+        <Muted>{t('toolsa.fallTextNote')}</Muted>
       </Card>
       <NextSteps id="fall" />
     </Screen>

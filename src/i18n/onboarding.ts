@@ -23,7 +23,7 @@ const en = {
   // Welcome steps (More > See the welcome screens again)
   welcomeTitle: 'Welcome to Super Health',
   welcome: 'Help with doctors, medicines and lab tests. First, pick your language.',
-  moreLangs: 'More languages are coming. You can change this any time in More.',
+  moreLangs: 'Don’t see yours? Tap More languages: there are over 50. You can change this any time in More.',
   next: 'Next',
   close: 'Close',
   skipForNow: 'Skip for now',
@@ -249,7 +249,7 @@ const es: Partial<typeof en> = {
 
   welcomeTitle: 'Bienvenido a Super Health',
   welcome: 'Ayuda con médicos, medicinas y análisis. Primero, elija su idioma.',
-  moreLangs: 'Pronto habrá más idiomas. Puede cambiarlo cuando quiera en Más.',
+  moreLangs: '¿No ve el suyo? Toque Más idiomas: hay más de 50. Puede cambiarlo cuando quiera en Más.',
   next: 'Siguiente',
   close: 'Cerrar',
   skipForNow: 'Saltar por ahora',
@@ -471,7 +471,7 @@ const ht: Partial<typeof en> = {
 
   welcomeTitle: 'Byenveni nan Super Health',
   welcome: 'Èd pou doktè, medikaman ak tès laboratwa. Anvan, chwazi lang ou.',
-  moreLangs: 'Lòt lang ap vini. Ou ka chanje sa nenpòt ki lè nan Plis.',
+  moreLangs: 'Ou pa wè pa w la? Tape Plis lang: gen plis pase 50. Ou ka chanje sa nenpòt ki lè nan Plis.',
   next: 'Swivan',
   close: 'Fèmen',
   skipForNow: 'Sote pou kounye a',

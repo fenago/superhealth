@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { intlLocale } from '@/lib/languages';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
@@ -56,7 +57,7 @@ Reply with JSON only, no other words:
 {"size":"larger|smaller|same|unclear","color":"more_red|less_red|darker|lighter|changed|same|unclear","edges":"less_clear|clearer|same|unclear","shape":"changed|same|unclear"}
 Never name a condition or disease. If the angle, light or distance is too different to compare, use "unclear".`;
 
-const fmtDate = (at: number, lang: string) => new Date(at).toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { month: 'short', day: 'numeric' });
+const fmtDate = (at: number, lang: string) => new Date(at).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' });
 
 export default function SkinTimeline() {
   const c = useTheme();

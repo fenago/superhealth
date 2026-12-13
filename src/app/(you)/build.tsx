@@ -15,7 +15,7 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
 import Engine, { type LabResult, type MedMatch, type Plan, type PlanItem } from '@/lib/engine';
-import { t, useLang, type Lang } from '@/lib/i18n';
+import { baseLang, t, useLang, type Lang } from '@/lib/i18n';
 import { clearForm, EMPTY_FORM, loadForm, toProfile, type FormState } from '@/lib/profile';
 import { dbAvailable } from '@/lib/db';
 import { patchForm } from '@/lib/you';
@@ -23,7 +23,7 @@ import { useT } from '@/i18n';
 
 const PH = content.ui.placeholders as Record<string, Record<string, string>>;
 const ph = (en: string, lang: Lang) => (lang === 'en' ? en : PH[en]?.[lang] ?? en);
-const tr = (en: string, x: { es?: string; ht?: string } | undefined, lang: Lang) => (lang === 'en' ? en : x?.[lang] ?? en);
+const tr = (en: string, x: { es?: string; ht?: string } | undefined, lang: Lang) => (baseLang(lang) === 'en' ? en : x?.[baseLang(lang) as 'es' | 'ht'] ?? en);
 
 const LABEL: Record<string, string> = {};
 form.groups.forEach((g) => g.checks.forEach((ck) => (LABEL[ck.id] = ck.label)));
@@ -76,6 +76,7 @@ function Field(props: React.ComponentProps<typeof TextInput>) {
 // ---------- results ----------
 function ItemsList({ items, careful }: { items: PlanItem[]; careful?: boolean }) {
   const c = useTheme();
+  const tx = useT();
   return (
     <View style={{ gap: 12 }}>
       {items.map((it, i) => (
@@ -88,12 +89,12 @@ function ItemsList({ items, careful }: { items: PlanItem[]; careful?: boolean })
             </View>
             <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 20 }}>{it.r[2]}</Text>
             <Text style={{ color: careful ? c.danger : c.textSecondary, fontSize: 14, lineHeight: 20 }}>
-              <Text style={{ fontWeight: '700' }}>{careful ? 'Careful: ' : 'Why: '}</Text>
+              <Text style={{ fontWeight: '700' }}>{careful ? tx('screens.buildCareful') : tx('screens.buildWhy')}{' '}</Text>
               {it.why}
             </Text>
             {!careful ? (
               <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20 }}>
-                <Text style={{ fontWeight: '700' }}>Get it: </Text>
+                <Text style={{ fontWeight: '700' }}>{tx('screens.buildGetIt')}{' '}</Text>
                 {it.r[6]}
               </Text>
             ) : null}
@@ -121,9 +122,10 @@ function Tier({ title, sub, items, open, careful }: { title: string; sub: string
 
 function Labs({ R }: { R: LabResult[] }) {
   const c = useTheme();
+  const tx = useT();
   if (!R.length) return null;
   return (
-    <Disclosure tone="accent" initiallyOpen count={R.length} title="Your numbers, explained" sub={<Muted>What each result means for you. Your list below already accounts for them.</Muted>}>
+    <Disclosure tone="accent" initiallyOpen count={R.length} title={tx('screens.buildNumbersTitle')} sub={<Muted>{tx('screens.buildNumbersSub')}</Muted>}>
       {R.map((x, i) => (
         <View key={i} style={{ gap: 4, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
           <Text style={{ color: c.text, fontWeight: '700', fontSize: 15.5 }}>{x.name}</Text>
@@ -141,27 +143,26 @@ function Labs({ R }: { R: LabResult[] }) {
 function Meds({ mm }: { mm: MedMatch }) {
   const c = useTheme();
   const ack = useAck(ACK.meds);
+  const tx = useT();
   if (!mm.found.length && !mm.unknown.length) return null;
   const warning = (
-    <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 12, borderRadius: Radius.sm, gap: 6 }}>
-      <Text style={{ color: c.danger, fontSize: 16, fontWeight: '800' }}>Never stop, skip or cut a prescription because of anything here.</Text>
+    <View style={{ borderStartWidth: 4, borderStartColor: c.danger, backgroundColor: c.dangerSoft, padding: 12, borderRadius: Radius.sm, gap: 6 }}>
+      <Text style={{ color: c.danger, fontSize: 16, fontWeight: '800' }}>{tx('screens.buildNeverStop')}</Text>
       <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 21 }}>
-        Some of these medicines prevent heart attacks, strokes or seizures, and stopping suddenly can be dangerous. The ideas below are
-        add-ons that may work alongside your prescription, not replacements. Bring them to your prescriber or pharmacist before you
-        change anything, because some interact with medicines.
+        {tx('screens.buildNeverStopBody')}
       </Text>
     </View>
   );
   if (!ack.done) {
     return (
-      <Disclosure tone="accent" initiallyOpen count={mm.found.length} title="Add-ons to discuss with your prescriber">
+      <Disclosure tone="accent" initiallyOpen count={mm.found.length} title={tx('screens.buildAddonsTitle')}>
         {warning}
-        <Button testID="meds-ack" title="I understand. Show the add-ons" variant="ghost" onPress={ack.accept} />
+        <Button testID="meds-ack" title={tx('screens.buildAddonsAck')} variant="ghost" onPress={ack.accept} />
       </Disclosure>
     );
   }
   return (
-    <Disclosure tone="accent" initiallyOpen count={mm.found.length} title="Add-ons to discuss with your prescriber">
+    <Disclosure tone="accent" initiallyOpen count={mm.found.length} title={tx('screens.buildAddonsTitle')}>
       {warning}
       {mm.found.map((x, i) => {
         const M = Engine.MEDS[x.k];
@@ -182,7 +183,7 @@ function Meds({ mm }: { mm: MedMatch }) {
                       {r ? <Pill kind={'r-' + r[3]} label={r[3]} /> : null}
                     </View>
                     <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 20 }}>{a[1]}</Text>
-                    {r ? <Text style={{ color: c.textSecondary, fontSize: 14 }}>Get it: {r[6]}</Text> : null}
+                    {r ? <Text style={{ color: c.textSecondary, fontSize: 14 }}>{tx('screens.buildGetItLine', { how: r[6] })}</Text> : null}
                   </View>
                 </View>
               );
@@ -190,7 +191,7 @@ function Meds({ mm }: { mm: MedMatch }) {
             {M.bottom ? <Text style={{ color: c.textSecondary, fontSize: 14.5, lineHeight: 21 }}>{M.bottom}</Text> : null}
             {M.cash ? (
               <Text style={{ color: c.textSecondary, fontSize: 14.5, lineHeight: 21 }}>
-                <Text style={{ fontWeight: '700' }}>Paying cash: </Text>
+                <Text style={{ fontWeight: '700' }}>{tx('screens.buildPayingCash')}{' '}</Text>
                 {M.cash}
               </Text>
             ) : null}
@@ -198,7 +199,7 @@ function Meds({ mm }: { mm: MedMatch }) {
         );
       })}
       {mm.unknown.length ? (
-        <Muted>Not in this list yet: {mm.unknown.join(', ')}. Ask a pharmacist about add-ons and interactions for these.</Muted>
+        <Muted>{tx('screens.buildNotInList', { list: mm.unknown.join(', ') })}</Muted>
       ) : null}
     </Disclosure>
   );
@@ -261,6 +262,7 @@ function listText(p: any, o: Plan, t5: PlanItem[]) {
 export default function Build() {
   const c = useTheme();
   const { lang } = useLang();
+  const tx = useT();
   const [f, setF] = useState<FormState>(EMPTY_FORM);
   const [built, setBuilt] = useState<FormState | null>(null);
   const [copied, setCopied] = useState('');
@@ -313,10 +315,10 @@ export default function Build() {
   };
 
   const clearAll = () =>
-    Alert.alert('Clear my info?', 'This removes everything you entered from this phone.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tx('screens.buildClearQ'), tx('screens.buildClearBody'), [
+      { text: tx('screens.acctCancel'), style: 'cancel' },
       {
-        text: 'Clear',
+        text: tx('screens.buildClear'),
         style: 'destructive',
         onPress: () => {
           const pid = loaded.current?.pid ?? active;
@@ -342,14 +344,14 @@ export default function Build() {
   const hiS = p && ((p.lab.a1c >= 5.7) || (p.lab.glu >= 100));
   const readNext: { label: string; rest: string; href: string }[] = [];
   if (p) {
-    if (p.black) readNext.push({ label: 'Black health', rest: ': blood pressure, kidneys, prostate, sickle cell trait, lupus and pregnancy risks', href: '#black' });
-    if (p.sex === 'M') readNext.push({ label: "Men's health", rest: ': what to check and when', href: '#men' });
-    if (p.smoke) readNext.push({ label: 'Free help to quit', rest: ': free patches and coaching (1-877-U-CAN-NOW in Florida, 1-800-QUIT-NOW anywhere)', href: '#habits' });
-    if (p.alc) readNext.push({ label: 'Cutting back on alcohol', rest: ": don't stop suddenly if you drink heavily every day; get help to do it safely", href: '#habits' });
-    if (p.care) readNext.push({ label: 'Aging parents and caregiving', rest: ': Medicare help, memory, falls and planning ahead', href: '#aging' });
-    if (p.d.low || p.d.if || p.c.constip || p.m.glp1 || p.c.kidney) readNext.push({ label: 'Water', rest: ': how much to drink and how to make it easy', href: '#water' });
-    if (p.d.low || p.d.sugar || p.c.sugar || p.c.weight) readNext.push({ label: 'Eating on the go', rest: ': what to order at fast food places and gas stations', href: '#onthego' });
-    if (p.noins) readNext.push({ label: 'Food help and Paying for care', rest: '', href: '#food' });
+    if (p.black) readNext.push({ label: tx('screens.buildRnBlack'), rest: tx('screens.buildRnBlackRest'), href: '#black' });
+    if (p.sex === 'M') readNext.push({ label: tx('screens.buildRnMen'), rest: tx('screens.buildRnMenRest'), href: '#men' });
+    if (p.smoke) readNext.push({ label: tx('screens.buildRnQuit'), rest: tx('screens.buildRnQuitRest'), href: '#habits' });
+    if (p.alc) readNext.push({ label: tx('screens.buildRnAlcohol'), rest: tx('screens.buildRnAlcoholRest'), href: '#habits' });
+    if (p.care) readNext.push({ label: tx('screens.buildRnAging'), rest: tx('screens.buildRnAgingRest'), href: '#aging' });
+    if (p.d.low || p.d.if || p.c.constip || p.m.glp1 || p.c.kidney) readNext.push({ label: tx('screens.buildRnWater'), rest: tx('screens.buildRnWaterRest'), href: '#water' });
+    if (p.d.low || p.d.sugar || p.c.sugar || p.c.weight) readNext.push({ label: tx('screens.buildRnOnTheGo'), rest: tx('screens.buildRnOnTheGoRest'), href: '#onthego' });
+    if (p.noins) readNext.push({ label: tx('screens.buildRnFood'), rest: '', href: '#food' });
   }
   const n = o ? o.tests.length + o.start.length + o.rx.length + o.extra.length + o.pay.length : 0;
 
@@ -357,7 +359,7 @@ export default function Build() {
     <Screen scrollRef={scroll}>
       <Hero title={t('buildMyList', lang)} subtitle={form.intro} />
       <PersonSwitcher />
-      <GlassButton testID="open-insights" title="See personal picks" variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
+      <GlassButton testID="open-insights" title={tx('screens.buildPersonalPicks')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
       {lang !== 'en' ? <Muted style={{ fontStyle: 'italic' }}>{(content.ui as any)[lang]?.build}</Muted> : null}
 
       {form.groups.map((g) => (
@@ -365,10 +367,10 @@ export default function Build() {
           {g.id === 'g-about' ? (
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <Text style={{ color: c.text, fontWeight: '600' }}>Age</Text>
-                <Field testID="age" value={f.age} onChangeText={(v) => update({ age: v.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder="e.g. 52" style={{ width: 90 }} maxLength={3} />
-                <Chip label="Male" selected={f.sex === 'M'} onPress={() => update({ sex: f.sex === 'M' ? '' : 'M' })} />
-                <Chip label="Female" selected={f.sex === 'F'} onPress={() => update({ sex: f.sex === 'F' ? '' : 'F' })} />
+                <Text style={{ color: c.text, fontWeight: '600' }}>{tx('screens.buildAge')}</Text>
+                <Field testID="age" value={f.age} onChangeText={(v) => update({ age: v.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder={tx('screens.buildAgePh')} style={{ width: 90 }} maxLength={3} />
+                <Chip label={tx('screens.buildMale')} selected={f.sex === 'M'} onPress={() => update({ sex: f.sex === 'M' ? '' : 'M' })} />
+                <Chip label={tx('screens.buildFemale')} selected={f.sex === 'F'} onPress={() => update({ sex: f.sex === 'F' ? '' : 'F' })} />
               </View>
             </View>
           ) : null}
@@ -378,7 +380,7 @@ export default function Build() {
               <Check label={tr(ck.label, ck.tr, lang)} on={f.on.includes(ck.id)} onPress={() => toggle(ck.id)} />
               {g.id === 'g-about' && ck.id === 's_care' ? (
                 <View style={{ gap: 4, marginVertical: 6 }}>
-                  <Muted>Allergies to medicines or foods (optional)</Muted>
+                  <Muted>{tx('screens.buildAllergies')}</Muted>
                   {dbAvailable ? (
                     <EditInYou text={f.allergy} kind="allergies" />
                   ) : (
@@ -420,7 +422,7 @@ export default function Build() {
                           value={f.labs[id] ?? ''}
                           onChangeText={(v) => update({ labs: { ...f.labs, [id]: v.replace(/[^0-9.]/g, '') } })}
                           keyboardType="decimal-pad"
-                          placeholder={ids.length > 1 ? (j ? 'bottom' : 'top') : ''}
+                          placeholder={ids.length > 1 ? (j ? tx('screens.buildBottom') : tx('screens.buildTop')) : ''}
                           style={{ flex: 1 }}
                         />
                       ))}
@@ -441,35 +443,34 @@ export default function Build() {
 
       <View style={{ gap: 10 }}>
         <Button testID="build-btn" title={t('buildMyList', lang)} onPress={build} />
-        <Button title="Clear my info" variant="ghost" onPress={clearAll} />
-        <Muted style={{ textAlign: 'center', fontSize: 13 }}>Your answers stay on this phone. Nothing is sent anywhere.</Muted>
+        <Button title={tx('screens.buildClearInfo')} variant="ghost" onPress={clearAll} />
+        <Muted style={{ textAlign: 'center', fontSize: 13 }}>{tx('screens.buildStaysHere')}</Muted>
       </View>
 
       <View onLayout={(e) => (resultsY.current = e.nativeEvent.layout.y)} style={{ gap: 12 }} testID="results">
         {result && o?.minor ? (
           <Card>
-            <Text style={{ color: c.text }}>The full list is for adults 18 and older. For children and teens, see their personal picks and Kids and family.</Text>
-            <Button title="See personal picks" onPress={() => router.push('/tools/insights' as never)} />
-            <Button title="Kids and family" variant="ghost" onPress={() => router.push('/guide/kids')} />
+            <Text style={{ color: c.text }}>{tx('screens.buildAdultsOnly')}</Text>
+            <Button title={tx('screens.buildPersonalPicks')} onPress={() => router.push('/tools/insights' as never)} />
+            <Button title={tx('screens.buildKids')} variant="ghost" onPress={() => router.push('/guide/kids')} />
           </Card>
         ) : null}
         {result && o && !o.minor ? (
           <>
-            <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 12, borderRadius: Radius.sm }}>
+            <View style={{ borderStartWidth: 4, borderStartColor: c.danger, backgroundColor: c.dangerSoft, padding: 12, borderRadius: Radius.sm }}>
               <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 21 }}>
-                <Text style={{ fontWeight: '700' }}>This list is education, not a diagnosis or treatment plan.</Text> It is built from general
-                guidelines and what you entered. Only a clinician who examines you can tell you what is right for you. Emergency? Call 911.
+                <Text style={{ fontWeight: '700' }}>{tx('screens.buildEduBold')}</Text> {tx('screens.buildEduRest')}
               </Text>
             </View>
-            <GlassButton title="See personal picks: what to consider, ask and explore" icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
+            <GlassButton title={tx('screens.buildPicksLong')} icon="sparkles" onPress={() => router.push('/tools/insights' as never)} />
             <H level={3}>
-              Your list: {n} items{o.careful.length ? `, plus ${o.careful.length} to be careful with` : ''}
+              {o.careful.length ? tx('screens.buildYourListCareful', { count: n, careful: o.careful.length }) : tx('screens.buildYourList', { count: n })}
             </H>
-            {o.needAge ? <Muted>Add your age for screening tests matched to it.</Muted> : null}
+            {o.needAge ? <Muted>{tx('screens.buildNeedAge')}</Muted> : null}
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Button title="Share my list" onPress={() => Share.share({ message: result.text })} style={{ flexGrow: 1 }} />
+              <Button title={tx('screens.buildShareList')} onPress={() => Share.share({ message: result.text })} style={{ flexGrow: 1 }} />
               <Button
-                title={copied === 'list' ? 'Copied' : 'Copy my list'}
+                title={copied === 'list' ? tx('screens.buildCopied') : tx('screens.buildCopyList')}
                 variant="ghost"
                 onPress={async () => {
                   await Clipboard.setStringAsync(result.text);
@@ -479,50 +480,50 @@ export default function Build() {
               />
             </View>
 
-            <Tier title="Your top 5 to ask about first" sub="Educational picks based on what you entered. Talk them over with a doctor or pharmacist before you start anything." items={result.t5} open />
+            <Tier title={tx('screens.buildTop5')} sub={tx('screens.buildTop5Sub')} items={result.t5} open />
 
             {p.c.sugar || p.f.sugar || hiS ? (
               <RichText
                 style={{ color: c.textSecondary, fontSize: 14.5 }}
                 runs={[
-                  { t: 'Sugar matters most for you', b: 1 },
-                  { t: ` (${p.c.sugar ? 'your blood sugar' : hiS ? 'your lab result' : 'your family history of diabetes'}). Read ` },
-                  { t: 'Sugar and healthy eating', href: '#sugar' },
-                  { t: ': where sugar hides, which sweeteners to avoid, and swaps that keep the family recipes.' },
+                  { t: tx('screens.buildSugarMatters'), b: 1 },
+                  { t: tx('screens.buildSugarRead', { why: p.c.sugar ? tx('screens.buildSugarWhyBlood') : hiS ? tx('screens.buildSugarWhyLab') : tx('screens.buildSugarWhyFamily') }) },
+                  { t: tx('screens.buildSugarLink'), href: '#sugar' },
+                  { t: tx('screens.buildSugarRest') },
                 ]}
               />
             ) : p.d.sugar || p.d.low ? (
               <RichText
                 style={{ color: c.textSecondary, fontSize: 14.5 }}
-                runs={[{ t: 'You already avoid sugar. Check ' }, { t: 'which sweeteners to watch', href: '#sugar' }, { t: ': many monk fruit and stevia products are mostly erythritol.' }]}
+                runs={[{ t: tx('screens.buildAvoidSugar') }, { t: tx('screens.buildSweetenersLink'), href: '#sugar' }, { t: tx('screens.buildSweetenersRest') }]}
               />
             ) : null}
 
             {readNext.length ? (
               <Card style={{ gap: 6 }}>
-                <Text style={{ color: c.text, fontWeight: '700' }}>Read next, picked for you:</Text>
+                <Text style={{ color: c.text, fontWeight: '700' }}>{tx('screens.buildReadNext')}</Text>
                 {readNext.map((x) => (
                   <RichText key={x.label} runs={[{ t: '• ' }, { t: x.label, href: x.href } as Run, { t: x.rest }]} style={{ fontSize: 14.5 }} />
                 ))}
               </Card>
             ) : null}
-            {p.allergy.trim() ? <Muted>Allergies noted: {p.allergy}. The page checks common ones only; always tell the pharmacist.</Muted> : null}
+            {p.allergy.trim() ? <Muted>{tx('screens.buildAllergiesNoted', { allergy: p.allergy })}</Muted> : null}
 
             <Labs R={o.labs} />
             <Meds mm={p.meds} />
-            <Tier title="Getting care and medications without insurance" sub="No insurance does not mean no medication. These are the routes that work." items={o.pay} />
-            <Tier title="Habits and options to look into" sub="Good evidence, no prescription needed. Check with a pharmacist if you take medicines." items={o.start} open />
-            <Tier title="Tests and shots to ask about" sub="Most can be self-ordered or done at a pharmacy. A clinician can tell you which ones you need." items={o.tests} />
-            <Tier title="Ask a prescriber or dentist about" sub="These need a prescription, an order or a professional." items={o.rx} />
-            <Tier title="Also worth knowing" sub="Smaller benefits, tips and warning signs to watch for." items={o.extra} />
-            <Tier title="Be careful with these" sub="Not always off-limits. Read the note for each." items={o.careful} open={o.hardWarn} careful />
-            <Muted>Weak-evidence items and anything marked Skip are left out. Take this list to a prescriber or pharmacist before starting anything new.</Muted>
+            <Tier title={tx('screens.buildTierPay')} sub={tx('screens.buildTierPaySub')} items={o.pay} />
+            <Tier title={tx('screens.buildTierStart')} sub={tx('screens.buildTierStartSub')} items={o.start} open />
+            <Tier title={tx('screens.buildTierTests')} sub={tx('screens.buildTierTestsSub')} items={o.tests} />
+            <Tier title={tx('screens.buildTierRx')} sub={tx('screens.buildTierRxSub')} items={o.rx} />
+            <Tier title={tx('screens.buildTierExtra')} sub={tx('screens.buildTierExtraSub')} items={o.extra} />
+            <Tier title={tx('screens.buildTierCareful')} sub={tx('screens.buildTierCarefulSub')} items={o.careful} open={o.hardWarn} careful />
+            <Muted>{tx('screens.buildLeftOut')}</Muted>
 
-            <Disclosure tone="accent" title="Summary for my doctor" sub={<Muted>One page to show or send at your next visit.</Muted>}>
+            <Disclosure tone="accent" title={tx('screens.buildDocSummary')} sub={<Muted>{tx('screens.buildDocSummarySub')}</Muted>}>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <Button title="Share summary" onPress={() => Share.share({ message: result.doc })} style={{ flexGrow: 1 }} />
+                <Button title={tx('screens.buildShareSummary')} onPress={() => Share.share({ message: result.doc })} style={{ flexGrow: 1 }} />
                 <Button
-                  title={copied === 'doc' ? 'Copied' : 'Copy summary'}
+                  title={copied === 'doc' ? tx('screens.buildCopied') : tx('screens.buildCopySummary')}
                   variant="ghost"
                   onPress={async () => {
                     await Clipboard.setStringAsync(result.doc);

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Accelerometer, Gyroscope } from 'expo-sensors';
+import { intlLocale, ttsLocale } from '@/lib/languages';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
@@ -20,7 +21,6 @@ import { analyzeTremor, changeAfterMed, weeklyTrend, type MedChange, type Mode, 
 const SECONDS = 15;
 /** Ask for 100 samples a second: the most iOS gives, and well under Android 12's 200 Hz cap. */
 const INTERVAL_MS = 10;
-const LOCALE = { en: 'en-US', es: 'es-US', ht: 'fr-HT' } as const;
 
 async function medStarts(personId: string) {
   if (Platform.OS === 'web') return [];
@@ -85,7 +85,7 @@ export default function Steady() {
     const stamp = (ts: number | undefined) => (ts && ts > 0 ? ts * 1000 : Date.now());
     const a = Accelerometer.addListener((m) => acc.push({ t: stamp(m.timestamp), x: m.x, y: m.y, z: m.z }));
     const g = hasGyro ? Gyroscope.addListener((m) => gyr.push({ t: stamp(m.timestamp), x: m.x, y: m.y, z: m.z })) : null;
-    Speech.speak(t('steady.hold'), { language: LOCALE[lang] });
+    Speech.speak(t('steady.hold'), { language: ttsLocale(lang) });
     const t0 = Date.now();
     const timer = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
@@ -115,7 +115,7 @@ export default function Steady() {
       }
       setResults((x) => ({ ...x, [mode]: r }));
       tick();
-      Speech.speak(t('steady.saved'), { language: LOCALE[lang] });
+      Speech.speak(t('steady.saved'), { language: ttsLocale(lang) });
       await addSteadyCheck(activeId(), { at: Date.now(), mode, rmsMg: r.rmsMg, freqHz: r.freqHz, rateHz: r.rateHz, gyroDps: r.gyroDps }).catch(() => {});
       announce(t('steady.levelA11y', { mode: t(mode === 'rest' ? 'steady.rest' : 'steady.arm'), mg: r.rmsMg.toFixed(1) }));
       if (mode === 'arm') success();
@@ -130,7 +130,7 @@ export default function Steady() {
   };
 
   const trend = weeklyTrend(history);
-  const weekLabel = (w: string) => new Date(`${w}T12:00:00`).toLocaleDateString(LOCALE[lang], { month: 'short', day: 'numeric' });
+  const weekLabel = (w: string) => new Date(`${w}T12:00:00`).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' });
   const armBars = trend.filter((p) => p.arm != null).map((p) => ({ label: t('steady.weekOf', { date: weekLabel(p.week) }), value: Math.round(p.arm! * 10) / 10 }));
   const restBars = trend.filter((p) => p.rest != null).map((p) => ({ label: t('steady.weekOf', { date: weekLabel(p.week) }), value: Math.round(p.rest! * 10) / 10 }));
 

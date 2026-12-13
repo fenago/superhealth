@@ -426,6 +426,11 @@ export type RunOpts = {
    * allowed their saved list. Sensitive tests are left out by the caller (lab-analysis.ts reportLines).
    */
   cloudOnce?: { provider: CloudProvider; model: string };
+  /**
+   * Run on Gemma on the phone only, whatever engine is chosen, with the given system prompt as is (no profile):
+   * on-phone translation of the app's own words. Throws if Gemma isn't ready.
+   */
+  device?: boolean;
 };
 
 /** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
@@ -491,6 +496,8 @@ async function withProfile(system: string, opts: RunOpts): Promise<string> {
 }
 
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, baseSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+  // Translating the app's interface words: nothing about the person is needed, and nothing leaves the phone.
+  if (opts.device) return ask(parts, onToken, baseSystem, opts);
   const system = await withProfile(baseSystem, opts);
   // One call to the person's own Google or Anthropic model, after their consent (the deeper lab analysis).
   if (opts.cloudOnce) {

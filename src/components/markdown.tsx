@@ -229,14 +229,14 @@ export function Markdown({ text, busy }: { text: string; busy?: boolean }) {
             return <Inline key={i} text={b.text} />;
           case 'li':
             return (
-              <View key={i} style={{ flexDirection: 'row', gap: 8, paddingLeft: b.indent * 16, marginTop: -4 }}>
+              <View key={i} style={{ flexDirection: 'row', gap: 8, paddingStart: b.indent * 16, marginTop: -4 }}>
                 <Text style={{ color: c.primary, fontSize: 15.5, lineHeight: 23, fontWeight: '800', minWidth: b.n ? 20 : 10 }}>{b.n ? `${b.n}.` : '•'}</Text>
                 <Inline text={b.text} style={{ flex: 1 }} />
               </View>
             );
           case 'quote':
             return (
-              <View key={i} style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: Radius.control, backgroundColor: c.goodBg, borderLeftWidth: 4, borderLeftColor: c.good }}>
+              <View key={i} style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: Radius.control, backgroundColor: c.goodBg, borderStartWidth: 4, borderStartColor: c.good }}>
                 <Text accessibilityElementsHidden importantForAccessibility="no" style={{ fontSize: 16 }}>
                   💡
                 </Text>

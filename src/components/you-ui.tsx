@@ -30,6 +30,7 @@ import {
   type YouKind,
   type YouRow,
 } from "@/lib/you";
+import { localeOf } from "@/lib/format";
 
 /** A fact's display name: document kinds and contact types are translated, everything else is the person's own words. */
 export function useRowTitle() {
@@ -53,7 +54,7 @@ export function useSourceLine() {
       .filter((x, i, a) => a.indexOf(x) === i)
       .join(" · ");
     const date = new Date(r.createdAt).toLocaleDateString(
-      lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT",
+      localeOf(lang),
       { month: "short", day: "numeric", year: "numeric" },
     );
     return t("you.sourceOn", { source, date });

@@ -8,6 +8,7 @@ import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { success, tick } from '@/lib/haptics';
 import { addFacts } from '@/lib/memory';
 import { track } from '@/lib/progress';
@@ -21,6 +22,7 @@ type Saved = { t: number; bpm: number };
 export default function Pulse() {
   useKeepAwake();
   const c = useTheme();
+  const t = useT();
   const [state, setState] = useState<'ready' | 'measuring' | 'done' | 'failed'>('ready');
   const [err, setErr] = useState('');
   const [finger, setFinger] = useState(false);
@@ -64,7 +66,7 @@ export default function Pulse() {
     setErr('');
     const p = await Camera.requestCameraPermissionsAsync();
     if (!p.granted) {
-      setErr('Camera is off for Super Health. Turn it on in Settings to check your pulse.');
+      setErr(t('toolsb.pulseCamOff'));
       return;
     }
     samples.current = [];
@@ -102,7 +104,7 @@ export default function Pulse() {
         if (el >= SECONDS) finish(true);
       });
     } catch (e: any) {
-      setErr(e?.message ?? 'The camera could not start.');
+      setErr(e?.message ?? t('toolsb.pulseCamFail'));
       setState('ready');
     }
   };
@@ -115,14 +117,14 @@ export default function Pulse() {
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          Check my pulse
+          {t('toolsb.pulseTitle')}
         </Text>
-        <Muted style={{ fontSize: 15.5 }}>Rest your fingertip gently over the back camera and flashlight. Sit still and breathe normally for 30 seconds. The light will turn on.</Muted>
+        <Muted style={{ fontSize: 15.5 }}>{t('toolsb.pulseIntro')}</Muted>
       </FadeIn>
 
       {!pulseSupported ? (
         <GlassCard tint="danger">
-          <Muted>This needs the full Super Health app on an iPhone or Android phone.</Muted>
+          <Muted>{t('toolsb.pulseNeedsApp')}</Muted>
         </GlassCard>
       ) : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
@@ -131,9 +133,9 @@ export default function Pulse() {
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
-            <Text style={[Type.headline, { color: c.text }]}>{finger ? 'beats per minute' : 'Cover the camera and light with your fingertip'}</Text>
+            <Text style={[Type.headline, { color: c.text }]}>{finger ? t('toolsb.pulseBpm') : t('toolsb.pulseCover')}</Text>
           </View>
-          <View style={{ height: 70 }} accessibilityLabel="Pulse wave">
+          <View style={{ height: 70 }} accessibilityLabel={t('toolsb.pulseWave')}>
             {line.map((v, i) => (
               <View key={i} style={{ position: 'absolute', left: `${(i / 90) * 100}%`, top: 33 - (v / max) * 30, width: 4, height: 4, borderRadius: 2, backgroundColor: c.danger }} />
             ))}
@@ -141,48 +143,48 @@ export default function Pulse() {
           <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
             <View style={{ width: `${Math.min(100, (elapsed / SECONDS) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
           </View>
-          <GlassButton title="Stop" variant="glass" onPress={stop} />
+          <GlassButton title={t('toolsb.hearStop')} variant="glass" onPress={stop} />
         </GlassCard>
       ) : null}
 
       {state === 'done' && result ? (
         <GlassCard tint="primary" gap={8}>
           <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, textAlign: 'center' }}>{result.bpm}</Text>
-          <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>beats per minute</Text>
+          <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('toolsb.pulseBpm')}</Text>
           <Muted>
             {result.bpm < 50
-              ? 'That’s on the low side. It can be normal for very fit people or with some heart medicines. If you feel dizzy, weak or faint, call your doctor.'
+              ? t('toolsb.pulseLow')
               : result.bpm > 100
-                ? 'That’s above the usual resting range (60–100). Rest for 5 minutes and check again. If it stays high, or you have chest pain or trouble breathing, get care now.'
-                : 'That’s in the usual resting range for adults (60–100).'}
+                ? t('toolsb.pulseHigh')
+                : t('toolsb.pulseNormal')}
           </Muted>
-          <Muted>Saved to your health memory.</Muted>
+          <Muted>{t('toolsb.pulseSaved')}</Muted>
         </GlassCard>
       ) : null}
 
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={6}>
-          <Text style={[Type.headline, { color: c.text }]}>Couldn’t get a steady reading</Text>
-          <Muted>Cover both the camera and the light, press very lightly, keep your hand still and rest it on a table. Warm hands work best.</Muted>
+          <Text style={[Type.headline, { color: c.text }]}>{t('toolsb.pulseFailTitle')}</Text>
+          <Muted>{t('toolsb.pulseFailBody')}</Muted>
         </GlassCard>
       ) : null}
 
-      {state !== 'measuring' ? <GlassButton testID="pulse-start" title={state === 'ready' ? 'Start' : 'Check again'} icon="heart.fill" size="lg" onPress={start} disabled={!pulseSupported} /> : null}
+      {state !== 'measuring' ? <GlassButton testID="pulse-start" title={state === 'ready' ? t('toolsb.pulseStart') : t('toolsb.pulseAgain')} icon="heart.fill" size="lg" onPress={start} disabled={!pulseSupported} /> : null}
 
       {history.length ? (
         <GlassCard gap={6}>
-          <Text style={[Type.headline, { color: c.text }]}>Your recent checks{avg ? ` · average ${avg}` : ''}</Text>
+          <Text style={[Type.headline, { color: c.text }]}>{avg ? t('toolsb.pulseRecentAvg', { n: avg }) : t('toolsb.pulseRecent')}</Text>
           {history
             .slice(-5)
             .reverse()
             .map((h) => (
               <Muted key={h.t}>
-                {new Date(h.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: {h.bpm} bpm
+                {t('toolsb.pulseRow', { date: new Date(h.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), n: h.bpm })}
               </Muted>
             ))}
         </GlassCard>
       ) : null}
-      <Muted style={{ fontSize: 12.5 }}>A wellness check, not a medical device. It can’t detect heart rhythm problems. Call 911 for chest pain, fainting or trouble breathing.</Muted>
+      <Muted style={{ fontSize: 12.5 }}>{t('toolsb.pulseFooter')}</Muted>
     </Screen>
   );
 }

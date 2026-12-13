@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { aiLib, aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import { activeId } from '@/lib/people';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 /**
  * Deep memory: a small knowledge graph of one person's health, kept on the phone.
@@ -192,6 +193,7 @@ function link(g: Graph, a: GNode | null, rel: string, b: GNode | null) {
 type Extract = { entities?: { type: string; name: string }[]; links?: { from: string; rel: string; to: string }[] };
 
 const EXTRACT = `Read the note below about one person's health and list the things in it and how they connect.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY JSON: {"entities":[{"type":"condition|medicine|lab|doctor|visit|bill|symptom|goal|insurance|test|place|other","name":"short name, include values for labs like 'A1c 7.2%'"}],
 "links":[{"from":"entity name","rel":"treats|prescribed|measures|causes|side effect of|ordered|seen at|billed by|covers|worsens|improves|related to","to":"entity name"}]}
 Use at most 15 entities. Only what the note actually says. Never include ID numbers.`;

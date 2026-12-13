@@ -12,7 +12,7 @@
  * - text (required): what the person asked.
  * - hub: 'doctor' | 'medicine' | 'labs' adds a specialist focus and hub facts. Leave out for the general Ask tab.
  * - history: earlier turns [{ role: 'me' | 'ai', text }], newest last. The last 6 are used.
- * - lang: 'en' | 'es' | 'ht'. Defaults to the app language.
+ * - lang: any app language ('en', 'es', 'vi', 'zh-Hans'…, see languages.ts). Defaults to the app language.
  * - useProfile: default true. false = a private chat that ignores the saved profile.
  * - tools: let the AI check sensors (location, weather, Apple Health). Default true.
  * - onToken(soFar): live text while answering (streams on the phone; arrives whole from the cloud).
@@ -34,6 +34,7 @@ import type { Lang } from '@/lib/i18n';
 import { chatSystem } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
 import AsyncStorage from '@/lib/store';
+import { languageInfo } from '@/lib/languages';
 
 export type Hub = 'doctor' | 'medicine' | 'labs';
 export type AskAIInput = {
@@ -75,7 +76,7 @@ const HUB_START: Record<Hub, string> = { doctor: 'triage', medicine: 'cheaper', 
 
 async function appLang(): Promise<Lang> {
   const v = await AsyncStorage.getItem('hsl-lang').catch(() => null);
-  return v === 'es' || v === 'ht' ? v : 'en';
+  return languageInfo(v)?.code ?? 'en';
 }
 
 export async function askAI(input: AskAIInput): Promise<AskAIResult> {

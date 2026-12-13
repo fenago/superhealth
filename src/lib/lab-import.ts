@@ -12,6 +12,7 @@
 import { matchTest } from '@/data/lab-catalog';
 import { RANGES, readPrinted, roundTo, toCanonical, type RangeKey } from '@/data/ranges';
 import { norm } from '@/lib/repo/schema';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 /** One result as the AI copied it (all strings, exactly as printed). */
 export type RawResult = {
@@ -90,6 +91,7 @@ export type ReviewMeta = { collected: string; lab: string; doctor: string; detai
 
 export const EXTRACT_PROMPT = `You are reading a medical lab report. Copy out EVERY test result on it, one item per result line.
 Do not skip any result: include normal ones, results that are words (like "Negative" or "Clear"), and every line of every panel (for example every line of a CBC or metabolic panel).
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY one JSON object in exactly this shape, and nothing else:
 {"collected": "date the sample was collected, as printed", "lab": "lab company name", "doctor": "ordering doctor's name",
  "specimen_id": "specimen or accession ID as printed", "account_number": "account number as printed", "doctor_npi": "ordering doctor's NPI as printed",

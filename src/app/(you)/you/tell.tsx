@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { intlLocale } from '@/lib/languages';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, TextInput, View } from "react-native";
 
@@ -18,6 +19,7 @@ import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "
 import { useDictation } from "@/lib/voice";
 import { learningAllowedNow } from "@/lib/learn-prefs";
 import { markExtracted, saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
+import { localeOf } from "@/lib/format";
 
 /**
  * "Tell me about you" (/you/tell).
@@ -89,7 +91,7 @@ export default function TellScreen() {
     setBusy(true);
     setSavedFree(null);
     setProgress(t("you.tellThinking"));
-    const label = t("you.pasteLabel", { date: new Date().toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", { month: "short", day: "numeric", year: "numeric" }) });
+    const label = t("you.pasteLabel", { date: new Date().toLocaleDateString(intlLocale(lang), { month: "short", day: "numeric", year: "numeric" }) });
     const doc = await saveSourceText(active, a, label).catch(() => null);
     setDocId(doc);
     setSourceText(a);
@@ -125,7 +127,7 @@ export default function TellScreen() {
     if (!found) return;
     setBusy(true);
     try {
-      const d = new Date().toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", {
+      const d = new Date().toLocaleDateString(localeOf(lang), {
         month: "short",
         day: "numeric",
         year: "numeric",

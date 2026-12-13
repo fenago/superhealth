@@ -1,4 +1,5 @@
 import { useFocusEffect } from 'expo-router';
+import { intlLocale } from '@/lib/languages';
 import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 
@@ -42,7 +43,7 @@ export default function Learned() {
   useFocusEffect(load);
   useEffect(load, [load, v]);
 
-  const fmt = (ms: number) => new Date(ms).toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { month: 'short', day: 'numeric', year: 'numeric' });
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric', year: 'numeric' });
   const del = async (it: LearnedItem) => {
     await removeLearned(it);
     setUndo(it);

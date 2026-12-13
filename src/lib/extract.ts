@@ -2,6 +2,7 @@ import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
 import { contactsByRules, labsByRules, SIGNATURE_ROLE } from '@/lib/said-rules';
 import { parseBloodType } from '@/lib/blood-type';
 import { doctorsByRules, isLooseCategory } from '@/lib/care-parse';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -137,6 +138,7 @@ const today = () => {
 
 const PROMPT = (chunk: string, part: string) => `Read the text below about one person's health${part}. List every health fact it states about them. Do not guess, explain or add anything that is not in the text.
 Today is ${today()}. Write dates as YYYY-MM-DD, YYYY-MM or YYYY, only when the text gives one.
+${ANY_INPUT_LANGUAGE}
 Reply with JSON only, in this shape (leave out types you do not find):
 {"items":[
 {"t":"condition","name":"","since":""},
@@ -370,6 +372,7 @@ export type VisitSummary = {
 
 const VISIT_PROMPT = (text: string) => `Below is what a person said or wrote about a doctor visit (their own words; it may have mistakes).
 Today is ${today()}.
+${ANY_INPUT_LANGUAGE}
 Reply with JSON only:
 {"summary":"2 or 3 short, plain sentences","found":["what the doctor found or said is going on"],
 "med_changes":[{"name":"","change":"new|stop|dose change|keep","how":"how to take it, if said"}],
@@ -453,6 +456,7 @@ export async function summarizeVisit(text: string): Promise<{ visit: VisitSummar
 
 const EXCHANGE_PROMPT = (q: string, a: string) => `A person asked a health helper a question. Read what the PERSON said, and list only facts about themselves that the PERSON stated (not suggestions from the helper).
 Look especially for: their doctors (name, kind of doctor, practice, phone), medicines they take, health conditions, allergies, blood type, and appointments.
+${ANY_INPUT_LANGUAGE}
 Reply with JSON only (leave out what you do not find; an empty list is fine):
 {"items":[
 {"t":"provider","name":"doctor or clinic name as said","role":"like cardiologist or primary care","phone":""},

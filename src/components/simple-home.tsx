@@ -9,11 +9,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type TFn } from '@/i18n';
 import { loadIce } from '@/lib/emergency';
-import { useLang, type Lang } from '@/lib/i18n';
+import { useLang } from '@/lib/i18n';
 import { MATERIAL } from '@/lib/icons';
 import { displayName, useMemory } from '@/lib/memory';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
 import { setSimple } from '@/lib/simple-mode';
+import { ttsLocale } from '@/lib/languages';
 
 /** "Good evening, Rosa" in the app's language. */
 export function greetingT(t: TFn, name: string) {
@@ -22,7 +23,6 @@ export function greetingT(t: TFn, name: string) {
   return name ? t('home.greetName', { part, name }) : part;
 }
 
-const VOICE: Record<Lang, string> = { en: 'en-US', es: 'es-US', ht: 'fr-FR' };
 
 type Big = { label: string; say: string; sf: string; bg: string; fg: string; onPress: () => void };
 
@@ -40,7 +40,7 @@ export function SimpleHome() {
   const speak = (text: string) =>
     AccessibilityInfo.isScreenReaderEnabled()
       .then((sr) => {
-        if (!sr) Speech.speak(text, { rate: 0.9, language: VOICE[lang] });
+        if (!sr) Speech.speak(text, { rate: 0.9, language: ttsLocale(lang) });
       })
       .catch(() => {});
 

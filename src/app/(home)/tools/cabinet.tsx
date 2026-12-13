@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { intlLocale } from '@/lib/languages';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -135,7 +136,7 @@ export default function Cabinet() {
   const save = async () => {
     if (!items) return;
     setBusy(true);
-    const label = t('cabinet.sourceLabel', { date: new Date().toLocaleDateString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { month: 'short', day: 'numeric' }) });
+    const label = t('cabinet.sourceLabel', { date: new Date().toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' }) });
     const n = await saveFound(active, found, { source: 'photo', ref: 'cabinet', label, insurance: (x) => x ?? '' }).catch(() => 0);
     // Keep the photos with the medicines (You → Documents and photos). Not sensitive: pill labels.
     const names = items.map((b) => b.drug).join(', ');

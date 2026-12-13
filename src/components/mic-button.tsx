@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, 
 
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { useLang } from '@/lib/i18n';
 import { announce, press, success } from '@/lib/haptics';
 import { useMotion } from '@/lib/motion-pref';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
@@ -15,7 +16,7 @@ import { useDictation } from '@/lib/voice';
  *
  *   <MicButton onText={(said) => setQ(said)} lang={lang} />
  *
- * Props: onText(text) (required, each finished phrase), lang ('en' | 'es' | 'ht' or a locale),
+ * Props: onText(text) (required, each finished phrase), lang (an app language like 'vi' or a locale; default: the app's language),
  * autoStart, big (64 pt instead of 44), onRedFlag(flag, text), onLongPress (the Ask tab uses it to start
  * hands-free voice; VoiceOver users get it as the "long press" action).
  *
@@ -67,7 +68,8 @@ export function MicButton({
     [onText, onRedFlag, t],
   );
 
-  const d = useDictation(heard, lang);
+  const app = useLang().lang;
+  const d = useDictation(heard, lang ?? app);
   const started = useRef(false);
   const start = useCallback(() => {
     press();
@@ -146,8 +148,8 @@ export function MicButton({
           accessibilityViewIsModal
           style={{
             backgroundColor: c.background,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
+            borderTopStartRadius: 24,
+            borderTopEndRadius: 24,
             paddingTop: 24,
             paddingBottom: 40,
             paddingHorizontal: 24,

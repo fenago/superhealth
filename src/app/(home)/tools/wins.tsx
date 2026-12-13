@@ -9,12 +9,15 @@ import { Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addWin, money, removeWin, startOfYear, totalSaved, useWins } from '@/lib/wins';
+import { fmtDate } from '@/lib/format';
+import { useT, type MessageKey } from '@/i18n';
 
-const QUICK = ['Switched to a generic', 'Used a discount card', 'Bill was lowered', 'Got financial aid', 'Free clinic or screening', 'Medicaid or a plan I can afford'];
+const QUICK: MessageKey[] = ['toolsc.winsQuickGeneric', 'toolsc.winsQuickCard', 'toolsc.winsQuickBill', 'toolsc.winsQuickAid', 'toolsc.winsQuickClinic', 'toolsc.winsQuickPlan'];
 
 /** Every win and every dollar saved, so progress is easy to see and celebrate. */
 export default function Wins() {
   const c = useTheme();
+  const t = useT();
   const wins = useWins();
   const [what, setWhat] = useState('');
   const [amt, setAmt] = useState('');
@@ -33,32 +36,32 @@ export default function Wins() {
     <Screen noTopInset>
       <FadeIn index={0}>
         <GlassCard tint="primary" gap={6}>
-          <Text style={[Type.footnote, { color: c.textSecondary }]}>SAVED ON HEALTH CARE THIS YEAR</Text>
+          <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('toolsc.winsSavedYear')}</Text>
           <Text testID="saved-total" accessibilityRole="header" style={{ fontSize: 48, fontWeight: '800', color: c.text }}>
             {money(year)}
           </Text>
-          {all > year ? <Muted>{money(all)} in total since you started.</Muted> : null}
-          <Muted>Every generic switch, lowered bill and discount adds up. Log it here and Super Health celebrates with you.</Muted>
+          {all > year ? <Muted>{t('toolsc.winsTotal', { amount: money(all) })}</Muted> : null}
+          <Muted>{t('toolsc.winsIntro')}</Muted>
         </GlassCard>
       </FadeIn>
 
       <GlassCard gap={10}>
-        <Text style={[Type.headline, { color: c.text }]}>Log a win</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.winsLog')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {QUICK.map((q) => (
-            <Chip key={q} label={q} selected={what === q} onPress={() => setWhat(q)} />
+            <Chip key={q} label={t(q)} selected={what === t(q)} onPress={() => setWhat(t(q))} />
           ))}
         </View>
-        <Field testID="win-what" value={what} onChangeText={setWhat} placeholder="What happened? (e.g. walked every day this week)" />
-        <Field testID="win-amount" value={amt} onChangeText={setAmt} placeholder="Money saved, if any (e.g. 45)" keyboardType="decimal-pad" />
-        <GlassButton testID="win-save" title="Celebrate it 🎉" onPress={save} />
+        <Field testID="win-what" value={what} onChangeText={setWhat} placeholder={t('toolsc.winsWhatPh')} />
+        <Field testID="win-amount" value={amt} onChangeText={setAmt} placeholder={t('toolsc.winsAmtPh')} keyboardType="decimal-pad" />
+        <GlassButton testID="win-save" title={t('toolsc.winsSave')} onPress={save} />
       </GlassCard>
 
-      <GlassButton title="📅 See your week in health" variant="glass" onPress={() => router.push('/tools/week' as never)} />
+      <GlassButton title={t('toolsc.winsSeeWeek')} variant="glass" onPress={() => router.push('/tools/week' as never)} />
 
       {wins.length ? (
         <GlassCard gap={8}>
-          <Text style={[Type.headline, { color: c.text }]}>Your wins</Text>
+          <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.winsYours')}</Text>
           {[...wins].reverse().map((w) => (
             <View key={w.t} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={{ fontSize: 22 }}>{w.emoji ?? '🏆'}</Text>
@@ -67,9 +70,9 @@ export default function Wins() {
                   {w.text}
                   {w.saved ? <Text style={{ fontWeight: '800' }}> · {money(w.saved)}</Text> : null}
                 </Text>
-                <Text style={[Type.caption1, { color: c.textSecondary }]}>{new Date(w.t).toLocaleDateString()}</Text>
+                <Text style={[Type.caption1, { color: c.textSecondary }]}>{fmtDate(w.t)}</Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Remove" hitSlop={10} onPress={() => removeWin(w.t)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('toolsc.winsRemove')} hitSlop={10} onPress={() => removeWin(w.t)}>
                 <Text style={{ color: c.textSecondary, fontSize: 18 }}>×</Text>
               </Pressable>
             </View>
@@ -79,9 +82,9 @@ export default function Wins() {
         <EmptyState
           sf="rosette"
           emoji="🏅"
-          title="No wins yet"
-          body="Your first one is waiting: try Magic Snap on a medicine bottle to find a cheaper option."
-          action={{ title: 'Open Magic Snap', onPress: () => router.push('/tools/snap' as never) }}
+          title={t('toolsc.winsEmptyTitle')}
+          body={t('toolsc.winsEmptyBody')}
+          action={{ title: t('toolsc.winsOpenSnap'), onPress: () => router.push('/tools/snap' as never) }}
         />
       )}
     </Screen>

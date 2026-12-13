@@ -153,8 +153,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     paddingVertical: 14,
-    paddingLeft: 22,
-    paddingRight: 18,
+    paddingStart: 22,
+    paddingEnd: 18,
     gap: 4,
   },
 });

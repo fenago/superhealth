@@ -6,6 +6,7 @@ import { useReduceMotion } from '@/components/glass';
 import { Motion, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type TFn } from '@/i18n';
+import { fmtNumber } from '@/lib/format';
 
 /**
  * Charts and diagrams that explain at a glance, inside and outside chat (one visual language).
@@ -25,7 +26,7 @@ export const isMoney = (unit?: string) => !!unit && MONEY.has(unit.trim().toLowe
 
 const num = (n: number) => {
   const r = Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100;
-  return r.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return fmtNumber(r, undefined, { maximumFractionDigits: 2 });
 };
 
 /** "$30", "7.2%", "120 mg/dL". Money always puts the $ first (fixes "30$"). */
@@ -324,7 +325,7 @@ export function RangeGauge(p: RangeGaugeProps) {
           style={{
             position: 'absolute',
             left: `${dot}%`,
-            marginLeft: -12,
+            marginStart: -12,
             width: 24,
             height: 24,
             borderRadius: 12,

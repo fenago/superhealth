@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
 import { success, tick } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
+import { useT } from '@/i18n';
 import { clearTones, playTone, prepareTones } from '@/lib/tones';
 
 const FREQS = [500, 1000, 2000, 4000, 6000];
@@ -24,6 +25,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export default function HearingScreen() {
   const c = useTheme();
   const ai = useAI();
+  const t = useT();
   const [phase, setPhase] = useState<'intro' | 'test' | 'done'>('intro');
   const [now, setNow] = useState<{ ear: Ear; freq: number; step: number } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -87,24 +89,24 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
       {phase === 'intro' ? (
         <SetupSheet
           sf="ear"
-          title="Hearing screen"
-          benefit="Soft beeps in each ear. Tap the big button every time you hear one, even if it’s faint."
-          value="4 min"
+          title={t('toolsb.hearTitle')}
+          benefit={t('toolsb.hearBenefit')}
+          value={t('toolsb.hearValue')}
           options={[
-            { label: 'Headphones', value: 'Wired or Bluetooth' },
-            { label: 'Volume', value: 'About half' },
+            { label: t('toolsb.hearHeadphones'), value: t('toolsb.hearHeadphonesVal') },
+            { label: t('toolsb.hearVolume'), value: t('toolsb.hearVolumeVal') },
           ]}
-          startLabel="Start the hearing screen"
+          startLabel={t('toolsb.hearStart')}
           onStart={run}
           testID="hearing-start">
-          <Muted>Go somewhere quiet. Right ear first, then left. This is a screen, not a hearing test.</Muted>
+          <Muted>{t('toolsb.hearIntro')}</Muted>
         </SetupSheet>
       ) : null}
 
       {phase === 'test' && now ? (
         <View style={{ gap: 14 }}>
           <Muted>
-            {now.ear === 'right' ? 'Right' : 'Left'} ear · tone {FREQS.indexOf(now.freq) + 1} of {FREQS.length}
+            {t(now.ear === 'right' ? 'toolsb.hearRightTone' : 'toolsb.hearLeftTone', { n: FREQS.indexOf(now.freq) + 1, total: FREQS.length })}
           </Muted>
           <Pressable
             testID="hearing-heard"
@@ -121,10 +123,10 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
               borderWidth: 1,
               borderColor: 'rgba(255,255,255,0.3)',
             })}>
-            <Text style={{ color: c.text, fontSize: 26, fontWeight: '700' }}>I heard it</Text>
+            <Text style={{ color: c.text, fontSize: 26, fontWeight: '700' }}>{t('toolsb.hearHeardIt')}</Text>
           </Pressable>
           <Button
-            title="Stop"
+            title={t('toolsb.hearStop')}
             variant="ghost"
             onPress={() => {
               stop.current = true;
@@ -136,30 +138,30 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
 
       {phase === 'done' && result ? (
         <Card testID="hearing-result">
-          <H level={3}>Quietest tone you heard</H>
-          <Muted>More negative is better. “—” means not heard even at the loudest.</Muted>
+          <H level={3}>{t('toolsb.hearResultTitle')}</H>
+          <Muted>{t('toolsb.hearResultNote')}</Muted>
           {(['right', 'left'] as Ear[]).map((ear) => (
             <View key={ear} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-              <Text style={{ color: c.text, width: 44, fontWeight: '600' }}>{ear === 'right' ? 'Right' : 'Left'}</Text>
+              <Text style={{ color: c.text, width: 44, fontWeight: '600' }}>{ear === 'right' ? t('toolsb.hearRight') : t('toolsb.hearLeft')}</Text>
               {FREQS.map((f, i) => (
                 <View key={f} style={{ flex: 1, alignItems: 'center' }}>
-                  <Text style={{ color: c.textSecondary, fontSize: 11 }}>{f >= 1000 ? `${f / 1000}k` : f} Hz</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 11 }}>{t('toolsb.hearHz', { f: f >= 1000 ? `${f / 1000}k` : f })}</Text>
                   <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{cell(result[ear][i])}</Text>
                 </View>
               ))}
             </View>
           ))}
           <AIGate>
-            <Button title="Explain my result" variant="ghost" onPress={() => explain(result)} testID="hearing-explain" />
+            <Button title={t('toolsb.hearExplain')} variant="ghost" onPress={() => explain(result)} testID="hearing-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />
           </AIGate>
-          <Button title="Do it again" variant="ghost" onPress={run} />
+          <Button title={t('toolsb.hearAgain')} variant="ghost" onPress={run} />
         </Card>
       ) : null}
 
-      {past.length > 1 && phase !== 'test' ? <Muted>You’ve done this {past.length} times. Doing it every few months shows if anything changes.</Muted> : null}
+      {past.length > 1 && phase !== 'test' ? <Muted>{t('toolsb.hearTimes', { count: past.length })}</Muted> : null}
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-        A screen with an uncalibrated phone, not a hearing test. Sudden hearing loss in one ear is urgent: see a doctor within a few days. For a real test, ask for an audiologist; many hearing aid centers test for free.
+        {t('toolsb.hearDisclaimer')}
       </Text>
       <NextSteps id="hearing" />
     </Screen>

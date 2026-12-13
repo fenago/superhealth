@@ -1,3 +1,4 @@
+import { aiLanguageName, languageInfo } from '@/lib/languages';
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * The person's profile, as a short block added to the system prompt of EVERY AI call
@@ -16,7 +17,7 @@ export type ProfileSnapshot = {
   name?: string;
   /** Who the chat is about when it isn't the person themselves, e.g. "their mother Ana". */
   about?: string;
-  lang?: 'en' | 'es' | 'ht';
+  lang?: string;
   age?: string;
   sex?: string;
   insurance?: string[];
@@ -45,7 +46,6 @@ export const PROFILE_HEADER = 'About the person (private profile; use it so ever
 export const PROFILE_WITHHELD =
   'About the person: their saved health profile is private and was NOT shared with this cloud AI (their choice in AI settings). Answer in general terms, and say once, briefly, that they can allow sharing in AI settings for answers that fit them.';
 
-const LANG_NAME = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' } as const;
 const list = (xs?: string[]) => (xs ?? []).map((x) => x.trim()).filter(Boolean);
 
 /** The compact profile block. Always starts with PROFILE_HEADER. */
@@ -57,7 +57,7 @@ export function formatProfile(p: ProfileSnapshot): string {
   };
   if (p.name) lines.push(`- Name: ${p.name}`);
   if (p.about) lines.push(`- This chat is about: ${p.about}`);
-  if (p.lang) lines.push(`- Language: ${LANG_NAME[p.lang]}`);
+  if (p.lang) lines.push(`- Language: ${aiLanguageName(p.lang)}`);
   if (p.age || p.sex) lines.push(`- Age/sex: ${[p.age, p.sex].filter(Boolean).join(', ')}`);
   row('Insurance', p.insurance && p.insurance.length ? p.insurance : ['not saved (ask gently if it matters; many users have none)']);
   if (p.area) lines.push(`- Area: ${p.area}`);
@@ -110,7 +110,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       p.id === 'me' ? loadHousehold().catch(() => null) : Promise.resolve(null),
       p.id === 'me' ? loadReadings().catch(() => []) : Promise.resolve([]),
     ]);
-    snap.lang = lang === 'es' || lang === 'ht' ? lang : 'en';
+    snap.lang = languageInfo(lang)?.code ?? 'en';
     if (p.id === 'me') {
       const me = displayName();
       if (me) snap.name = me;
