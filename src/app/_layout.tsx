@@ -7,6 +7,7 @@ import AppTabs from '@/components/app-tabs';
 import { Celebrations } from '@/components/celebrate';
 import { FallWatcher } from '@/components/fall-watcher';
 import { FirstRun } from '@/components/first-run';
+import { VoiceModeHost } from '@/components/voice-mode';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
 import { LockProvider } from '@/lib/lock';
@@ -72,6 +73,7 @@ function Themed() {
         <Celebrations />
         <FallWatcher />
         <ShortcutHandler />
+        <VoiceModeHost />
       </LockProvider>
     </ThemeProvider>
   );

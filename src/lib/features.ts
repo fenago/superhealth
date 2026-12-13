@@ -1006,6 +1006,35 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     next: ['pillscan', 'interactions'],
     sf: 'building.columns',
   },
+  {
+    id: 'technique',
+    route: '/tools/technique',
+    title: 'How to use your inhaler, pen or drops',
+    tagline: 'Step by step, with timers, a voice and a breath check.',
+    icon: '🫁',
+    what: 'Pick your device: an inhaler (with or without a spacer), a dry-powder inhaler, an insulin pen, eye drops, a nasal spray or an epinephrine auto-injector. Super Health walks you through each step with a big drawing, reads it out loud and gives you timers: hold your breath 10 seconds, hold the needle 10 seconds, press the corner of your eye. For a press inhaler, it can listen to your breath and tell you "slower" or "good", and the spacer whistle means too fast. You can also turn on the front camera as a mirror to watch yourself. It ends with the common mistakes to avoid. Then ask your pharmacist to watch you once: it is free.',
+    source: 'Standard device steps from manufacturer leaflets and patient guides. NEEDS CLINICIAN REVIEW. Always follow the leaflet that came with your device and your pharmacist.',
+    privacy: 'The breath check only measures how loud the sound is, on your phone. The sound is deleted right away. The mirror is a live view only: nothing is recorded, saved or sent.',
+    needs: 'Microphone for the breath check and camera for the mirror, both optional. The breath check needs the full app.',
+    fullAppOnly: false,
+    group: 'meds',
+    next: ['refills', 'reminders', 'cheaper'],
+    sf: 'lungs',
+  },
+  {
+    id: 'handsfree',
+    route: '/more',
+    title: 'Hands-free voice',
+    tagline: 'Talk to the app, and it talks back.',
+    icon: '🎙️',
+    what: 'Turn it on in More. A big mic button floats on every screen (you can also press and hold the mic on the Ask tab). Say "Did I take my pill?", "Read my last results", "Find a cheaper price for metformin", "Call my doctor", "Book a video visit", "What’s my blood type?" or "Read this label", and Super Health answers out loud with big captions. Say "repeat" to hear it again or "slower" to slow down. It asks before it calls anyone, and nothing is sent or saved without your yes. Emergency words show the 911 or 988 card right away.',
+    source: 'Your phone’s speech recognition and voice, in English, Spanish or Haitian Creole (read with a French voice). Other questions go to your AI helper: Gemma on the phone first, then your own Google or Anthropic key if you added one.',
+    privacy: 'What you say is turned into text, on the phone when your language allows it. No sound is saved. With VoiceOver or TalkBack on, the screen reader speaks instead.',
+    needs: 'Microphone and Speech Recognition permission. Full app only.',
+    fullAppOnly: true,
+    group: 'app',
+    sf: 'mic.circle',
+  },
 ];
 
 /** Promise, tier and order for every feature. Anything missing here counts as an extra. */
@@ -1030,6 +1059,8 @@ const META: Record<string, ToolMeta> = {
   label: { promise: 'medicine', tier: 'extra', mergedInto: 'pillscan' },
   took: { promise: 'medicine', tier: 'extra', mergedInto: 'refills' },
   pharmacy: { promise: 'medicine', tier: 'extra', mergedInto: 'refills' },
+  // NEEDS CLINICIAN REVIEW: device coach (inhalers, pens, drops, sprays, auto-injectors).
+  technique: { promise: 'medicine', tier: 'core', order: 5 },
   // Get lab tests
   labtests: { promise: 'labs', tier: 'start' },
   labphoto: { promise: 'labs', tier: 'core', order: 1 },
@@ -1058,6 +1089,7 @@ const META: Record<string, ToolMeta> = {
   simple: { promise: 'you', tier: 'setting' },
   motion: { promise: 'you', tier: 'setting' },
   widgets: { promise: 'you', tier: 'setting' },
+  handsfree: { promise: 'you', tier: 'setting' },
   // More tools
   progress: { promise: 'extra', tier: 'extra', order: 1 },
   weekly: { promise: 'you', tier: 'extra', order: 0 },

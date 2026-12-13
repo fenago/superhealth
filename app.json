@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+        "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
         "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label, bill, meal or meter reading so the AI helper can read it. Photos are not saved by Super Health. They are read on your phone, or sent to Google only if you add your own Google AI key.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us.",
         "NSLocationAlwaysUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us."
@@ -106,8 +106,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Super Health uses the camera to scan medicine barcodes and to take photos of medicine labels, meals, meters, bills and lab reports so the AI helper can read them. Pictures are not saved. They are read on your phone, or sent to Google only if you add your own Google AI key.",
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+          "cameraPermission": "Super Health uses the camera to scan medicine barcodes and to take photos of medicine labels, meals, meters, bills and lab reports so the AI helper can read them, and as a live mirror in the inhaler coach. Pictures are not saved, and the mirror records nothing. They are read on your phone, or sent to Google only if you add your own Google AI key.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
           "recordAudioAndroid": false
         }
       ],
@@ -134,7 +134,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
           "enableBackgroundRecording": true,
           "enableBackgroundPlayback": false
         }
@@ -150,8 +150,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
-          "speechRecognitionPermission": "Super Health turns what you say into text for voice typing, doctor visit notes and the translator. Your iPhone does this on the phone when it can; otherwise Apple’s speech service does.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+          "speechRecognitionPermission": "Super Health turns what you say into text for voice typing, hands-free voice, doctor visit notes and the translator. Your iPhone does this on the phone when it can; otherwise Apple’s speech service does.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]

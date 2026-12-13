@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 
 import { DoseEditor, useDoseText } from "@/components/dose-times";
+import { TechniqueLink } from "@/components/technique-link";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { Chip } from "@/components/ui";
 import { Radius, Type } from "@/constants/theme";
@@ -11,6 +12,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { translateOr, useT } from "@/i18n";
 import { guessTimes, type DoseSchedule } from "@/lib/dose-times";
 import { useLang } from "@/lib/i18n";
+import { deviceFromText } from "@/lib/technique";
 import {
   addRow,
   completeness,
@@ -241,6 +243,8 @@ export function FactRow({
   const [big, setBig] = useState(false);
   const canEdit = FIELDS[row.kind].length > 0;
   const isMed = row.kind === "meds" && !row.stoppedOn;
+  // Inhalers, insulin, eye drops, nasal sprays, auto-injectors: link the how-to coach.
+  const device = isMed ? deviceFromText(`${row.title} ${row.values.raw_text ?? ""}`, `${row.values.form ?? ""} ${row.values.dose_text ?? ""}`) : null;
 
   if (editing)
     return (
@@ -355,6 +359,7 @@ export function FactRow({
           onDone={() => setDoseOpen(false)}
         />
       ) : null}
+      {device ? <TechniqueLink device={device} compact /> : null}
       <Text style={[Type.footnote, { color: c.textSecondary }]}>
         {sourceLine}
       </Text>

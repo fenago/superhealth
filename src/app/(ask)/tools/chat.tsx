@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-nati
 import { AIAnswer, AIGate, FeatureChips, useStarters } from '@/components/ai-ui';
 import { GlassButton } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
+import { openVoiceMode } from '@/lib/voice-mode';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { RouteBox, RouteChips } from '@/components/route-box';
 import { SafetyBar } from '@/components/safety-bar';
@@ -120,7 +121,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       {/* B-057: with no AI on, words still go to the right promise by keyword. The AI setup below is the side note. */}
       {!aiReady(ai) ? (
         <>
-          <RouteBox initial={params.q ?? ''} />
+          <RouteBox initial={params.q ?? ''} voiceLongPress />
           <Muted style={{ fontSize: 14 }}>{tr('steps.rAiNote')}</Muted>
         </>
       ) : null}
@@ -227,6 +228,8 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             autoStart={params.talk === '1'}
             onRedFlag={(f) => setHeardFlag(f)}
             onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))}
+            onLongPress={openVoiceMode}
+            longPressHint={tr('voice.micLongHint')}
           />
         </View>
         <GlassButton testID="chat-send" title={ai.busy ? 'Thinking…' : 'Send'} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />

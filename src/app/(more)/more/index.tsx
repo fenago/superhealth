@@ -16,6 +16,7 @@ import { eraseEverything, restartApp } from '@/lib/privacy';
 import { clearForm } from '@/lib/profile';
 import { useT } from '@/i18n';
 import { setMotion, useMotion } from '@/lib/motion-pref';
+import { setVoicePrefs, useVoicePrefs } from '@/lib/voice-mode';
 import { setSimple, useSimple } from '@/lib/simple-mode';
 import { useThemePref, type ThemePref } from '@/lib/theme-pref';
 
@@ -43,6 +44,7 @@ export default function More() {
   const lock = useLock();
   const simple = useSimple();
   const motion = useMotion();
+  const voice = useVoicePrefs();
   const { pref, setPref } = useThemePref();
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
@@ -74,6 +76,18 @@ export default function More() {
           <Switch testID="more-simple" value={simple} onValueChange={setSimple} />
         </View>
         <Muted style={{ fontSize: 13 }}>Four big buttons with extra-large words, read out loud: Talk to me, I took my pills, Call family and Emergency. Great for grandparents. Set their emergency card first so “Call family” rings the right person.</Muted>
+      </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <H level={3}>{tr('voice.title')}</H>
+          <Switch testID="more-voice" accessibilityLabel={tr('voice.title')} value={voice.on} onValueChange={(on) => setVoicePrefs({ on })} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr('voice.settingSub')}</Muted>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: '600', flex: 1 }}>{tr('voice.slowTitle')}</Text>
+          <Switch testID="more-voice-slow" accessibilityLabel={tr('voice.slowTitle')} value={voice.slow} onValueChange={(slow) => setVoicePrefs({ slow })} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr('voice.slowSub')}</Muted>
       </Card>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

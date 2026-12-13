@@ -16,7 +16,8 @@ import { useDictation } from '@/lib/voice';
  *   <MicButton onText={(said) => setQ(said)} lang={lang} />
  *
  * Props: onText(text) (required, each finished phrase), lang ('en' | 'es' | 'ht' or a locale),
- * autoStart, big (64 pt instead of 44), onRedFlag(flag, text).
+ * autoStart, big (64 pt instead of 44), onRedFlag(flag, text), onLongPress (the Ask tab uses it to start
+ * hands-free voice; VoiceOver users get it as the "long press" action).
  *
  * While listening: a haptic on start and stop, a pulsing ring around the mic (a still, bold ring when
  * Reduce Motion or "Moving backgrounds" is off), and a sheet with a live "Listening…" label, the words
@@ -32,12 +33,16 @@ export function MicButton({
   autoStart,
   big,
   onRedFlag,
+  onLongPress,
+  longPressHint,
 }: {
   onText: (t: string) => void;
   lang?: string;
   autoStart?: boolean;
   big?: boolean;
   onRedFlag?: (flag: RedFlag, text: string) => void;
+  onLongPress?: () => void;
+  longPressHint?: string;
 }) {
   const c = useTheme();
   const t = useT();
@@ -102,7 +107,23 @@ export function MicButton({
           accessibilityRole="button"
           accessibilityLabel={d.listening ? t('ai.micStop') : t('ai.micSpeak')}
           accessibilityState={{ selected: d.listening }}
+          accessibilityHint={onLongPress ? longPressHint : undefined}
+          accessibilityActions={onLongPress ? [{ name: 'activate' }, { name: 'longpress' }] : undefined}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'longpress') onLongPress?.();
+            else if (d.listening) stop();
+            else start();
+          }}
           onPress={d.listening ? stop : start}
+          onLongPress={
+            onLongPress
+              ? () => {
+                  if (d.listening) d.stop();
+                  press();
+                  onLongPress();
+                }
+              : undefined
+          }
           hitSlop={6}
           style={({ pressed }) => ({
             width: size,

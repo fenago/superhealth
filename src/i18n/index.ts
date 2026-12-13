@@ -6,6 +6,7 @@ import ai from './ai';
 import care from './care';
 import celebrate from './celebrate';
 import charts from './charts';
+import coach from './coach';
 import common from './common';
 import doctor from './doctor';
 import home from './home';
@@ -18,6 +19,7 @@ import safety from './safety';
 import share from './share';
 import steps from './steps';
 import tools from './tools';
+import voice from './voice';
 import weekly from './weekly';
 import you from './you';
 
@@ -31,7 +33,7 @@ import you from './you';
  *   Missing es/ht strings fall back to English. Outside React: `translate(key, lang, vars)`.
  * - Coverage: `node scripts/i18n-coverage.mjs` lists keys that still lack es or ht.
  */
-export const CATALOGS = { ai, care, common, safety, doctor, medicine, labs, labres, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly } as const;
+export const CATALOGS = { ai, care, common, safety, doctor, medicine, labs, labres, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

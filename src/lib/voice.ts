@@ -18,15 +18,18 @@ const LOCALES: Record<string, string> = { en: 'en-US', es: 'es-US', ht: 'fr-FR' 
 /** A short app language (en/es/ht) or a full locale like vi-VN. */
 const localeOf = (lang: string) => LOCALES[lang] ?? (lang.includes('-') ? lang : 'en-US');
 
-export function useDictation(onText: (text: string) => void, lang = 'en') {
+/** `onEnd`: called when listening stops (after the last words, on silence or on an error). */
+export function useDictation(onText: (text: string) => void, lang = 'en', onEnd?: () => void) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
   /** What has been heard so far in this phrase (live, before it is final). */
   const [partial, setPartial] = useState('');
   const cb = useRef(onText);
+  const endCb = useRef(onEnd);
   useEffect(() => {
     cb.current = onText;
-  }, [onText]);
+    endCb.current = onEnd;
+  }, [onText, onEnd]);
   const m = mod();
 
   useEffect(() => {
@@ -42,11 +45,13 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
       m.addListener('end', () => {
         setListening(false);
         setPartial('');
+        endCb.current?.();
       }),
       m.addListener('error', (e: any) => {
         setListening(false);
         setPartial('');
         if (e.error !== 'aborted') setError(e.message || 'Voice input stopped.');
+        endCb.current?.();
       }),
     ];
     return () => subs.forEach((s: any) => s.remove());
@@ -118,4 +123,32 @@ export function useTranscriber(lang = 'en') {
     setListening(false);
   };
   return { available: !!m, listening, text, partial, error, start, stop, setText };
+}
+
+/** Microphone + speech recognition permission, for the hands-free voice sheet. */
+export type SpeechPerm = 'granted' | 'ask' | 'blocked' | 'unavailable';
+
+const permOf = (p: { granted?: boolean; canAskAgain?: boolean } | null | undefined): SpeechPerm =>
+  p?.granted ? 'granted' : p?.canAskAgain === false ? 'blocked' : 'ask';
+
+/** Where permission stands now, without asking. */
+export async function speechPermission(): Promise<SpeechPerm> {
+  const m = mod();
+  if (!m) return 'unavailable';
+  try {
+    return permOf(await m.getPermissionsAsync());
+  } catch {
+    return 'ask';
+  }
+}
+
+/** Ask for the microphone and speech recognition (iOS asks for both; Android asks for the microphone). */
+export async function askSpeechPermission(): Promise<SpeechPerm> {
+  const m = mod();
+  if (!m) return 'unavailable';
+  try {
+    return permOf(await m.requestPermissionsAsync());
+  } catch {
+    return 'blocked';
+  }
 }

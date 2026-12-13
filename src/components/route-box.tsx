@@ -10,6 +10,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type TFn } from '@/i18n';
 import { useLang } from '@/lib/i18n';
+import { openVoiceMode } from '@/lib/voice-mode';
 import { useMemory } from '@/lib/memory';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 import { DOOR_ROUTES, routeWords, type WordRoute } from '@/lib/route-words';
@@ -55,7 +56,8 @@ export function RouteChips({ text, intro }: { text: string; intro?: string }) {
  * prices, lab words to Get lab tests, doctor words to a video visit. Works offline. Emergency and
  * crisis words show the 911/988 card first.
  */
-export function RouteBox({ initial = '', compact }: { initial?: string; compact?: boolean }) {
+/** `voiceLongPress`: holding the mic starts hands-free voice (the Ask tab). */
+export function RouteBox({ initial = '', compact, voiceLongPress }: { initial?: string; compact?: boolean; voiceLongPress?: boolean }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -114,6 +116,8 @@ export function RouteBox({ initial = '', compact }: { initial?: string; compact?
             setQ(said);
             go(said);
           }}
+          onLongPress={voiceLongPress ? openVoiceMode : undefined}
+          longPressHint={voiceLongPress ? t('voice.micLongHint') : undefined}
         />
       </View>
       <GlassButton testID="route-go" title={t('steps.rGo')} icon="arrow.right" onPress={() => go(q)} disabled={!q.trim()} />
