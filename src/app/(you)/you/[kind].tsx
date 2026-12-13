@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 
 import { DoseEditor } from "@/components/dose-times";
 import { GlassButton, GlassCard } from "@/components/glass";
+import { ShortageNote } from "@/components/rx-prices";
 import { Screen } from "@/components/ui";
 import { FactRow, RowForm, UndoBar } from "@/components/you-ui";
 import { Type } from "@/constants/theme";
@@ -110,6 +111,12 @@ export default function YouKindScreen() {
             ))}
           </GlassCard>
         ) : null}
+        {/* FDA shortage warnings, matched on the phone from the bundled daily list (nothing is sent). */}
+        {kind === "meds"
+          ? rows.map((r) => (
+              <ShortageNote key={`short-${r.id}`} name={r.values.raw_text || r.title} />
+            ))
+          : null}
         {canAdd ? (
           adding ? (
             <RowForm

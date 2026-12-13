@@ -57,6 +57,13 @@ export default function RootLayout() {
     }, 8000);
     return () => clearTimeout(id);
   }, []);
+  // Medicine price and shortage lists: load the newest saved copy, then refresh whole lists on Wi-Fi when due.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      import('@/lib/drug-refresh-run').then((m) => m.drugDataAtStartup()).catch((e) => console.warn('drug data', e));
+    }, 12000);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <ThemePrefProvider>
       <LanguageProvider>

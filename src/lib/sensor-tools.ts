@@ -15,6 +15,8 @@ import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
 import { conditions, nwsAlerts } from '@/lib/weather';
+import { shortageFor } from '@/lib/drug-data';
+import { fairPriceForAI, priceLookupForAI } from '@/lib/price-lookup';
 
 /**
  * Small functions the AI can call on its own to "check the room" before it answers:
@@ -40,6 +42,10 @@ export type ToolCtx = { cloud: boolean };
 const mayLocate = (ctx?: ToolCtx) => !ctx?.cloud || cloudAllows('location');
 
 const noArgs = { type: 'object' as const, properties: {} };
+const qtyOf = (v: unknown) => {
+  const n = Math.round(Number(v));
+  return n > 0 && n <= 1000 ? n : 30;
+};
 
 let lastFix: { at: number; lat: number; lon: number; city?: string; region?: string } | null = null;
 async function locate() {
@@ -218,6 +224,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
           return { name: x.typed, is: m?.label, for: m?.does, cheaper: m?.cash };
         }),
         unknown: mm.unknown,
+        // FDA shortage list, matched on the phone (drug-data.ts): plan refills early when one is listed.
+        shortages: mm.found.flatMap((x) => shortageFor(x.typed).map((sh) => `${x.typed}: FDA lists ${sh.name} as ${sh.availability || 'in shortage'} (updated ${sh.updated})`)),
         notes: facts.filter((x) => x.kind === 'med').map((x) => x.text),
         allergies: f?.allergy || undefined,
       };
@@ -275,6 +283,60 @@ export const SENSOR_TOOLS: SensorTool[] = [
       const { drugRecalls } = require('@/lib/health-apis');
       const r = await drugRecalls(String(a.medicine ?? ''));
       return r.length ? { recalls: r, note: 'Recalls usually affect specific lots or makers. Compare the maker and lot number on the bottle, and ask the pharmacist before stopping a medicine.' } : { recalls: [], result: 'No FDA recalls found for that name.' };
+    },
+  },
+  {
+    name: 'price_lookup',
+    label: '💲 Medicine prices',
+    description:
+      'Real prices for one medicine, read on the phone from bundled lists (nothing is sent): the Cost Plus Drugs price (mailed, with fee and shipping), store low-price generic lists, a fair cash price from what pharmacies pay (NADAC), any FDA shortage, and links to compare more (GoodRx, SingleCare, Amazon Pharmacy, Costco). Use for any question about what a medicine costs. Cite the source and date it gives. When it returns a visual, show it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        medicine: { type: 'string', description: 'Medicine name, e.g. "metformin"' },
+        strength: { type: 'string', description: 'e.g. "500 mg", if known' },
+        quantity: { type: 'number', description: 'Number of pills, default 30' },
+      },
+      required: ['medicine'],
+    },
+    run: async (a) => priceLookupForAI(String(a.medicine ?? ''), a.strength ? String(a.strength) : undefined, qtyOf(a.quantity)),
+  },
+  {
+    name: 'fair_price',
+    label: '⚖️ Fair price check',
+    description:
+      'Is a medicine price fair? Compares a price the person was charged or quoted (from a receipt, a bill or the pharmacy) with what US pharmacies pay for it (CMS NADAC, bundled on the phone) and a fair cash range. Use after a receipt snap or when someone asks "is $X a lot for ...". Cite the source and date it gives, and show its visual.',
+    parameters: {
+      type: 'object',
+      properties: {
+        medicine: { type: 'string', description: 'Medicine name' },
+        strength: { type: 'string', description: 'e.g. "20 mg"' },
+        quantity: { type: 'number', description: 'Number of pills, default 30' },
+        charged: { type: 'number', description: 'What they paid or were quoted, in dollars' },
+      },
+      required: ['medicine'],
+    },
+    run: async (a) => {
+      const charged = Number(String(a.charged ?? '').replace(/[$,\s]/g, ''));
+      return fairPriceForAI(String(a.medicine ?? ''), a.strength ? String(a.strength) : undefined, qtyOf(a.quantity), Number.isFinite(charged) && charged > 0 ? charged : undefined);
+    },
+  },
+  {
+    name: 'cheaper_in_family',
+    label: '👪 Same-family medicines',
+    description:
+      'Other medicines in the same family (RxClass, US National Library of Medicine) with their lowest Cost Plus prices, cheapest first. Only the medicine name is sent. Always present these as "ask your doctor whether one of these could work for you", never as "switch".',
+    parameters: { type: 'object', properties: { medicine: { type: 'string', description: 'The medicine they take' } }, required: ['medicine'] },
+    run: async (a) => {
+      const { familyPrices } = require('@/lib/rxclass');
+      const r = await familyPrices(String(a.medicine ?? ''));
+      if (!r) return { result: 'No medicine family found for that name.' };
+      return {
+        family: r.family.className,
+        options: r.options.slice(0, 6).map((o: { name: string; strength: string; total: number; current: boolean; cheaper: boolean }) => ({ name: o.name, lowestCostPlus: `$${o.total.toFixed(2)} for 30 (${o.strength})`, theirs: o.current || undefined, costsLess: o.cheaper || undefined })),
+        source: `RxClass (NLM) family; Cost Plus Drugs price list, checked ${r.checked}`,
+        say: 'Medicines in one family are not always interchangeable. Frame these only as questions to ask their doctor. Never tell them to switch or stop.',
+      };
     },
   },
   {

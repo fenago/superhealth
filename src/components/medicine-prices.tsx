@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { TelehealthOptions } from '@/components/doctor-ui';
+import { CostPlusLine, FamilyOptions, ShortageNote } from '@/components/rx-prices';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
 import { Type } from '@/constants/theme';
@@ -16,6 +17,7 @@ import { money } from '@/lib/prices';
 import {
   amazonPharmacyUrl,
   costPlusPrice,
+  costcoUrl,
   costPlusSearchUrl,
   goodRxUrl,
   RXPASS,
@@ -97,16 +99,22 @@ export function CouponLinks({ ingredient, product, qty, costPlus }: { ingredient
     ['singlecare', t('medicine.linkSingleCare'), singleCareUrl(ingredient)],
     ['amazon', t('medicine.linkAmazon'), amazonPharmacyUrl(ingredient, product)],
     ['costplus', t('medicine.linkCostPlus'), costPlus?.url ?? costPlusSearchUrl(ingredient)],
+    ['costco', t('rxprices.linkCostco'), costcoUrl(ingredient)],
   ];
   return (
     <View style={{ gap: 8 }}>
-      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>{t('medicine.couponLine')}</Text>
+      <Text accessibilityRole="header" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>
+        {t('rxprices.compareMore')}
+      </Text>
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('medicine.couponLine')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {links.map(([id, label, url]) => (
           <GlassButton key={id} testID={`compare-${id}`} title={label} variant="glass" icon="arrow.up.right.square" onPress={() => openLink(url)} />
         ))}
       </View>
-      <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>{t('medicine.couponHow')}</Text>
+      <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>
+        {t('medicine.couponHow')} {t('rxprices.compareMoreNote')} {t('rxprices.costcoNote')}
+      </Text>
     </View>
   );
 }
@@ -148,8 +156,12 @@ export function HubMedPrices() {
         return (
           <View key={m.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: c.line }}>
             <Text style={[Type.headline, { color: c.text }]}>{m.title}</Text>
+            {/* Bundled lists on the phone: works offline and sends nothing. */}
+            <ShortageNote name={m.raw} />
+            <CostPlusLine name={m.raw} />
             {/* The list covers plain pills only, not extended-release versions. */}
             <StoreListBadge m={/\b(er|xl|sr|dr|xr)\b|extended|delayed/i.test(m.raw) ? null : storeListMatch(ing)} />
+            <FamilyOptions name={ing} />
             <CouponLinks ingredient={ing} />
           </View>
         );

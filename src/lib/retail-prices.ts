@@ -9,6 +9,7 @@
  * - GoodRx, SingleCare, Amazon Pharmacy: no public price API without a signed agreement, so we only
  *   open their own search pages. We never show their prices as ours.
  */
+import { costPlusItems, costPlusTable, parseMed, type CostPlusItem } from './drug-data';
 import type { Product } from './rx';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -69,12 +70,16 @@ const slow = (s?: string) => /extend|delay|release|\b(er|xl|sr|dr|xr|ec)\b/i.tes
 
 /**
  * Cost Plus for one exact product. null when they don't list it (or we can't be sure it's the same one).
- * Throws when offline.
+ * Reads the bundled whole list first (works offline, sends nothing); the live search is only the
+ * fallback for medicines the bundled list can't place. Throws when offline and the list has no match.
  */
 export async function costPlusPrice(ingredient: string, p?: Product): Promise<CostPlusPrice | null> {
+  const local = bundledCostPlus(ingredient, p);
+  if (local) return local;
   const items = await cpdSearch(ingredient);
   const name = ingredient.toLowerCase();
-  const generic = items.filter((x) => (x.brand_generic ?? '').toLowerCase() !== 'brand');
+  // The API says "Generic" or "Branded".
+  const generic = items.filter((x) => !/^brand/i.test(x.brand_generic ?? ''));
   let match: CpdItem | undefined;
   if (p) {
     match = generic.find((x) => x.rxnorm_id && x.rxnorm_id === p.rxcui) ?? items.find((x) => x.rxnorm_id && x.rxnorm_id === p.rxcui);
@@ -100,6 +105,35 @@ export async function costPlusPrice(ingredient: string, p?: Product): Promise<Co
   };
 }
 
+/** The exact product from the bundled Cost Plus list (drug-data.ts), or null when it can't be sure. */
+export function bundledCostPlus(ingredient: string, p?: Product): CostPlusPrice | null {
+  if (!costPlusTable().rows.length) return null;
+  const q = parseMed(ingredient);
+  const all = costPlusItems({ name: q.name, slow: slow(p?.form) || q.slow });
+  if (!all.length) return null;
+  let match: CostPlusItem | undefined;
+  if (p) {
+    match = all.find((x) => x.rxcui && x.rxcui === p.rxcui && !x.brand);
+    if (!match && p.strength != null && isPill(p.form)) {
+      const want = norm(`${p.strength}${p.unit ?? ''}`);
+      match = all.find((x) => !x.brand && norm(x.strength) === want && isPill(x.form) && /capsule/i.test(x.form) === /capsule/i.test(p.form));
+    }
+    if (!match) return null; // a product we can't place: let the live search try
+  }
+  const page = match ?? all.find((x) => !x.brand) ?? all[0];
+  const priced = !!match && match.unit.toLowerCase() === 'ea' && isPill(match.form);
+  return {
+    name: page.name,
+    strength: page.strength,
+    form: page.form,
+    url: page.url,
+    perUnit: priced ? match!.perUnit : undefined,
+    fee: page.fee,
+    shipping: page.shipping,
+    inStock: page.inStock,
+  };
+}
+
 /** What Cost Plus charges for `qty` pills, mailed: drug + their pharmacy fee + standard shipping. */
 export const costPlusTotal = (c: CostPlusPrice, qty: number) =>
   c.perUnit == null ? null : Math.round((c.perUnit * qty + c.fee + c.shipping) * 100) / 100;
@@ -117,6 +151,13 @@ export const singleCareUrl = (ingredient: string) => `https://www.singlecare.com
 /** Amazon Pharmacy search (pharmacy.amazon.com/s redirects to Amazon's pharmacy search; checked 2026-12-13). */
 export const amazonPharmacyUrl = (ingredient: string, p?: Product) =>
   `https://pharmacy.amazon.com/s?k=${encodeURIComponent([ingredient, p?.strength != null ? `${p.strength} ${p.unit ?? ''}` : ''].join(' ').trim())}`;
+
+/**
+ * Costco Pharmacy member pricing page (rx.costco.com/member-value-pricing, checked 2026-12-13). Costco has
+ * no drug-search link we could verify, so this opens their pricing page and the person searches there.
+ */
+export const COSTCO_PHARMACY_URL = 'https://rx.costco.com/member-value-pricing';
+export const costcoUrl = (_ingredient?: string) => COSTCO_PHARMACY_URL;
 
 /** Amazon RxPass: a flat monthly fee for a list of generics (checked 2026-12-13, pharmacy.amazon.com/rxpass). */
 export const RXPASS = { url: 'https://pharmacy.amazon.com/rxpass', perMonth: 5, checked: '2026-12-13' };
@@ -186,6 +227,21 @@ export const STORE_GENERICS: Record<string, ListRow> = {
   // One inhaler, not 30 days.
   albuterol: { price30: 24, strengths: ['90mcg', '0.09mg'], note: 'inhaler' },
 };
+
+/**
+ * Every store's low-price generic list we bundle. Only lists we could read on the store's own public
+ * page go here, with the list's effective date; never invented. Checked 2026-12-13:
+ * - Walmart: bundled above.
+ * - Kroger, Publix, Meijer: no current public list we could open and verify (Publix ended its free
+ *   program in 2022; Kroger's is reported ended; meijer.com refused our check). Left empty, ready.
+ */
+export type StoreList = { store: string; url: string; effective: string; checked: string; rows: Record<string, ListRow> };
+export const STORE_LISTS: StoreList[] = [
+  { ...STORE_LIST, rows: STORE_GENERICS },
+  { store: 'Kroger', url: '', effective: '', checked: '2026-12-13', rows: {} },
+  { store: 'Publix', url: '', effective: '', checked: '2026-12-13', rows: {} },
+  { store: 'Meijer', url: '', effective: '', checked: '2026-12-13', rows: {} },
+];
 
 export type StoreMatch = {
   price30: number;
