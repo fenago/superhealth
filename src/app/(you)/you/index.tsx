@@ -1,3 +1,4 @@
+import { EmergencyLink } from '@/components/safety-bar';
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 
@@ -32,6 +33,7 @@ export default function YouScreen() {
 
   return (
     <Screen>
+      <EmergencyLink style={{ alignSelf: 'flex-end' }} />
       <Hero
         key="hero"
         title={person && person.id !== "me" ? person.name : t("you.title")}
