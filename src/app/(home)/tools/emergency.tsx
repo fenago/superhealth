@@ -1,35 +1,26 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Share, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { makeQr, QrCode } from '@/components/qr';
 import { openLink } from '@/components/rich-text';
 import { SafetyBar } from '@/components/safety-bar';
+import { ShareButton } from '@/components/share-button';
 import { Field, Label } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { draftIce, EMPTY_ICE, ICE_FROM_RECORD, iceText, loadIce, saveIce, type Contact, type EmergencyInfo } from '@/lib/emergency';
+import { draftIce, EMPTY_ICE, ICE_FIELDS, ICE_FROM_RECORD, ICE_LABELS, iceText, loadIce, saveIce, type Contact, type EmergencyInfo } from '@/lib/emergency';
 import { success } from '@/lib/haptics';
-import { escapeHTML, PDF_CSS, savePDF } from '@/lib/pdf';
+import { useLang } from '@/lib/i18n';
+import { savePDF } from '@/lib/pdf';
+import { emergencyHTML } from '@/lib/share';
 import { usePeople } from '@/lib/people';
 
-// English / Spanish labels, so ER staff and family can both read the card.
-const L: Record<string, string> = {
-  allergies: 'Allergies · Alergias',
-  conditions: 'Conditions · Condiciones',
-  meds: 'Medicines · Medicamentos',
-  devices: 'Devices · Dispositivos',
-  blood: 'Blood type · Tipo de sangre',
-  language: 'Speaks · Habla',
-  birth: 'Born · Nacimiento',
-  doctor: 'Doctor · Médico',
-  insurance: 'Insurance · Seguro',
-  notes: 'Notes · Notas',
-};
-const FIELDS: (keyof EmergencyInfo)[] = ['allergies', 'conditions', 'meds', 'devices', 'blood', 'language', 'birth', 'doctor', 'insurance', 'notes'];
+const L = ICE_LABELS;
+const FIELDS = ICE_FIELDS;
 // On a phone these come live from the person's record in You, so they are shown, not typed again.
 const FROM_RECORD: Partial<Record<keyof EmergencyInfo, string>> = ICE_FROM_RECORD ? { allergies: '/you/allergies', conditions: '/you/conditions', meds: '/you/meds' } : {};
 
@@ -38,6 +29,7 @@ export default function Emergency() {
   const c = useTheme();
   const t = useT();
   const { active } = usePeople();
+  const { lang } = useLang();
   const [info, setInfo] = useState<EmergencyInfo | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<EmergencyInfo>(EMPTY_ICE);
@@ -73,15 +65,7 @@ export default function Emergency() {
     setDraft((d) => ({ ...d, contacts: d.contacts.map((x, j) => (j === i ? { ...x, [k]: val } : x)) }));
 
   const printCard = async (v: EmergencyInfo) => {
-    const qr = makeQr(iceText(v)).createDataURL(4, 2);
-    const rows = FIELDS.filter((k) => v[k])
-      .map((k) => `<tr><th>${escapeHTML(L[k])}</th><td>${escapeHTML(String(v[k]))}</td></tr>`)
-      .join('');
-    const calls = v.contacts.map((x) => `<tr><th>Call · Llamar</th><td>${escapeHTML(`${x.name}${x.relation ? ` (${x.relation})` : ''} ${x.phone}`)}</td></tr>`).join('');
-    const html = `<html><head><meta charset="utf-8"><style>${PDF_CSS}.card{border:3px solid #B42318;border-radius:12px;padding:14px;width:560px}.top{display:flex;justify-content:space-between;align-items:flex-start}h1{color:#B42318}</style></head><body>
-<div class="card"><div class="top"><div><h1>EMERGENCY · EMERGENCIA</h1><div style="font-size:16px;font-weight:700">${escapeHTML(v.name)}</div></div><img src="${qr}" width="140" height="140"/></div>
-<table>${rows}${calls}</table><p><small>Scan the code with any phone camera to read this card. Cut out, fold and keep in your wallet.</small></p></div></body></html>`;
-    await savePDF(html, 'Emergency card');
+    await savePDF(emergencyHTML(v, lang, makeQr(iceText(v)).createDataURL(4, 2)), 'Emergency card');
   };
 
   // First thing on the card in both states: people reach this screen from Simple mode's big Emergency button.
@@ -185,7 +169,7 @@ export default function Emergency() {
       </View>
 
       <GlassButton title="Print a wallet card" icon="printer" variant="glass" onPress={() => printCard(info)} />
-      <GlassButton title="Share with family" icon="square.and.arrow.up" variant="glass" onPress={() => Share.share({ message: iceText(info) })} />
+      <ShareButton kind="emergency" info={info} label="Share with family" />
       <GlassButton title="Edit" icon="pencil" variant="glass" onPress={() => {
         setDraft(info);
         setEditing(true);

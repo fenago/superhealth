@@ -29,6 +29,21 @@ export type EmergencyInfo = {
   showOnLock: boolean;
 };
 
+// English / Spanish labels, so ER staff and family can both read the card (screen, PDF and share).
+export const ICE_LABELS: Record<string, string> = {
+  allergies: 'Allergies · Alergias',
+  conditions: 'Conditions · Condiciones',
+  meds: 'Medicines · Medicamentos',
+  devices: 'Devices · Dispositivos',
+  blood: 'Blood type · Tipo de sangre',
+  language: 'Speaks · Habla',
+  birth: 'Born · Nacimiento',
+  doctor: 'Doctor · Médico',
+  insurance: 'Insurance · Seguro',
+  notes: 'Notes · Notas',
+};
+export const ICE_FIELDS: (keyof EmergencyInfo)[] = ['allergies', 'conditions', 'meds', 'devices', 'blood', 'language', 'birth', 'doctor', 'insurance', 'notes'];
+
 export const EMPTY_ICE: EmergencyInfo = {
   name: '',
   birth: '',

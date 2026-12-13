@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { AddToCalendar } from '@/components/add-to-calendar';
 import { Icon } from '@/components/calm';
 import { ReliefEdge } from '@/components/celebrate';
 import { PressableScale, useReduceMotion } from '@/components/glass';
@@ -195,8 +196,8 @@ export function FirstSteps({ facts: over, home }: { facts?: PlanFacts; home?: bo
         {!planComplete(plan) ? <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('steps.planWhy')}</Text> : null}
         <View>
           {steps.map((s, i) => (
+            <Fragment key={s.id}>
             <StepRow
-              key={s.id}
               n={i + 1}
               step={s}
               done={!!plan.done[s.id]}
@@ -208,6 +209,13 @@ export function FirstSteps({ facts: over, home }: { facts?: PlanFacts; home?: bo
                 router.push(s.href as never);
               }}
             />
+            {/* Once a lab or visit step is opened (and probably booked), offer to put it on the calendar. */}
+            {(s.id === 'labs' || s.id === 'doctor') && plan.opened[s.id] && !plan.done[s.id] ? (
+              <View style={{ marginLeft: 56, marginTop: -6, marginBottom: 8 }}>
+                <AddToCalendar kind={s.id === 'labs' ? 'lab' : 'video'} pickTime variant="link" color={OnScene.text} testID={`first-step-cal-${s.id}`} />
+              </View>
+            ) : null}
+            </Fragment>
           ))}
         </View>
         {home ? (

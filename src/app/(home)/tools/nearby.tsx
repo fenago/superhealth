@@ -6,6 +6,7 @@ import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
+import { ShareButton } from '@/components/share-button';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -133,14 +134,14 @@ export default function Nearby() {
           const er = p.care === 'er';
           const label = t(p.label);
           return (
+            <View key={p.q} style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, flexDirection: 'row', alignItems: 'flex-start' }}>
             <Pressable
-              key={p.q}
               testID={`nearby-${p.care ?? p.q.split(' ')[0].toLowerCase()}`}
               accessibilityRole="button"
               accessibilityLabel={t('steps.nMapsLabel', { place: label, price, open: t(isOpen ? 'steps.nOpen' : 'steps.nClosed') })}
               accessibilityHint={t(p.sub)}
               onPress={() => open(p)}
-              style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: Radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
+              style={({ pressed }) => ({ flex: 1, padding: 14, paddingRight: 4, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
               <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: er ? c.danger : c.primary }} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{label}</Text>
@@ -155,6 +156,17 @@ export default function Nearby() {
                 </View>
               </View>
             </Pressable>
+            {/* Share the kind of place (and the town, never the exact location) so family can find one too. */}
+            <View style={{ paddingTop: 6, paddingRight: 6 }}>
+              <ShareButton
+                kind="place"
+                variant="icon"
+                label={`${t('share.sharePlace')}: ${label}`}
+                place={{ name: label, note: price, mapsQuery: where ? `${p.q} near ${where}` : p.q }}
+                testID={`nearby-share-${p.care ?? p.q.split(' ')[0].toLowerCase()}`}
+              />
+            </View>
+            </View>
           );
         })}
       </View>

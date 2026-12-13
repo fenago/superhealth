@@ -3,6 +3,7 @@ import { forwardRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, type View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddToCalendar } from '@/components/add-to-calendar';
 import { openLink } from '@/components/rich-text';
 import { SafetyBar } from '@/components/safety-bar';
 import { BottomTabInset, Radius } from '@/constants/theme';
@@ -126,6 +127,8 @@ export function TelehealthOptions({ night, baby, insured }: { night: boolean; ba
         );
       })}
       {night ? <Text style={{ color: c.text, fontSize: 15 }}>{t('doctor.teleChcNight')}</Text> : null}
+      {/* After they open a site (and book), put the visit on their calendar. */}
+      {opened ? <AddToCalendar kind="video" pickTime label={t('share.calAddVisit')} testID="tele-add-calendar" /> : null}
       <Pressable
         testID="tele-after-visit"
         accessibilityRole="button"

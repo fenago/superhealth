@@ -7,6 +7,7 @@ import { PriceCompare, type PriceItem } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
 import { CouponLinks, RxPassNote, StoreListBadge, storePriceFor, useRetail } from '@/components/medicine-prices';
 import { openLink } from '@/components/rich-text';
+import { ShareButton } from '@/components/share-button';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -206,6 +207,14 @@ function MedResult({ raw }: { raw: string }) {
           items={items}
           accent={accent}
           testID="price-compare"
+        />
+      ) : null}
+      {pick && items.length ? (
+        <ShareButton
+          kind="prices"
+          title={!pill ? t('medicine.priceTitleOne', { name: `${ing} ${pick.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick.short}`, qty: n })}
+          items={items}
+          testID="share-prices"
         />
       ) : null}
       {retail.costPlus && cpTotal != null ? (

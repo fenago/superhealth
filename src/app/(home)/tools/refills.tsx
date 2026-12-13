@@ -3,11 +3,13 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { AddToCalendar } from '@/components/add-to-calendar';
 import { NextSteps } from '@/components/feature-ui';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { morningOf } from '@/lib/calendar';
 import { success } from '@/lib/haptics';
 import { addReminder, askPermission, removeReminder, supported } from '@/lib/reminders';
 
@@ -82,6 +84,7 @@ export default function Refills() {
               <Button title={t('medicine.cheaperFor')} variant="ghost" onPress={() => router.push({ pathname: '/tools/cheaper', params: { q: r.name } })} />
               <Button title="Remove" variant="ghost" onPress={() => remove(r)} />
             </View>
+            {d > 0 ? <AddToCalendar kind="refill" med={r.name} start={morningOf(runOut(r))} label={t('share.calAddRefill')} testID={`refill-cal-${r.id}`} /> : null}
           </Card>
         );
       })}

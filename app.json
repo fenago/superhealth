@@ -214,7 +214,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Super Health looks for doctor appointments on your calendar so it can help you prepare the night before. Your calendar is read on your phone and not sent to us.",
+          "calendarPermission": "Super Health adds the visits, lab tests and refill dates you choose to your calendar, and looks for doctor appointments so it can help you prepare the night before. Your calendar stays on your phone and is not sent to us.",
           "remindersPermission": false
         }
       ],
