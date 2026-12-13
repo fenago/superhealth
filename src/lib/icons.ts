@@ -84,6 +84,7 @@ export const MATERIAL: Record<string, string> = {
   'mic.fill': 'mic',
   keyboard: 'keyboard',
   'stop.fill': 'stop',
+  'arrow.up': 'arrow_upward',
   magnifyingglass: 'search',
   'square.grid.2x2': 'grid_view',
   'moon.stars': 'bedtime',

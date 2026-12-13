@@ -5,6 +5,8 @@ import type { MessageKey, TFn } from '@/i18n';
  * cost chart agree (clinical.md: "Keep one shared price table with a checked date").
  * These are rough ranges, not quotes. Someone accountable should re-check them each year.
  */
+const money = (n: number) => '$' + n.toLocaleString('en-US');
+
 export type CareId = 'pharm' | 'chc' | 'tele' | 'retail' | 'urgent' | 'er';
 
 export type CareCost = {
@@ -16,7 +18,23 @@ export type CareCost = {
   night: boolean;
 };
 
-export const PRICES_CHECKED = 'Dec 2026';
+/** "Dec 2026": month of the price file in use (lib/price-file.ts sets it when a newer file arrives). */
+export let PRICES_CHECKED = 'Dec 2026';
+export function setPricesChecked(isoDate: string) {
+  const d = new Date(isoDate + 'T12:00:00Z');
+  if (!isNaN(d.getTime())) PRICES_CHECKED = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * Video-visit prices shown in the doctor hub and its video-visit list. Read each week from the sellers'
+ * own pages by scripts/update-prices.ts and downloaded by the phone (lib/price-file.ts), so no new build is
+ * needed when they change. The sentences use them as {circleSelf}, {amazonVideo}…
+ */
+export type TelePrices = { circleSelf: number; circleIns: number; amazonVideo: number; amazonMsg: number; sesame: number; mdlive: number };
+export const TELE: TelePrices = { circleSelf: 120, circleIns: 35, amazonVideo: 49, amazonMsg: 29, sesame: 39, mdlive: 89 };
+
+/** The {placeholders} for the video-visit sentences, as "$120". */
+export const teleVars = () => Object.fromEntries(Object.entries(TELE).map(([k, v]) => [k, money(v)])) as Record<keyof TelePrices, string>;
 
 export const CARE_COSTS: Record<CareId, CareCost> = {
   pharm: { id: 'pharm', low: 0, high: 0, night: false },
@@ -35,8 +53,6 @@ export const isNight = (d = new Date()) => d.getHours() >= 20 || d.getHours() < 
 
 /** Is this kind of place usually open right now? */
 export const openNow = (id: CareId, d = new Date()) => !isNight(d) || CARE_COSTS[id].night;
-
-const money = (n: number) => '$' + n.toLocaleString('en-US');
 
 /** Each problem and the places that fit it, best first. CLINICAL REVIEW: the mapping is unchanged from before. */
 export const PROBLEMS: { id: string; label: MessageKey; places: CareId[] }[] = [

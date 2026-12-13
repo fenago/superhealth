@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { AIAnswer, FeatureChips } from '@/components/ai-ui';
-import { GlassButton, GlassCard } from '@/components/glass';
+import { Icon } from '@/components/calm';
+import { GlassCard } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
 import { RouteBox, RouteChips } from '@/components/route-box';
 import { RedFlagCard } from '@/components/red-flag-card';
-import { Chip } from '@/components/ui';
+import { Chip, Disclosure } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey, type TFn } from '@/i18n';
@@ -17,7 +18,7 @@ import { LearnedChip } from '@/components/care-ui';
 import { learnFromExchange } from '@/lib/learn-exchange';
 import { usePeople } from '@/lib/people';
 import type { Feature } from '@/lib/features';
-import { CARE_COSTS, costText, PRICES_CHECKED } from '@/lib/care-costs';
+import { CARE_COSTS, costText, PRICES_CHECKED, TELE } from '@/lib/care-costs';
 import { useLang } from '@/lib/i18n';
 import { memoryContext } from '@/lib/memory';
 import type { HubId } from '@/lib/needs';
@@ -37,7 +38,7 @@ function hubBrief(hub: HubId): string {
     return [
       'You are the "See a doctor" helper. The person likely has no insurance or too little.',
       `Best first answer for most non-emergency problems: a video visit (telehealth), about ${money(c.tele.low)}–${money(c.tele.high)}, often open day and night (Amazon One Medical, Sesame, MDLIVE).`,
-      `For a regular doctor by video, name Circle Medical first: from $120 without insurance, takes many insurance plans (about $35 a visit on average), not Medicaid, 32 states.`,
+      `For a regular doctor by video, name Circle Medical first: from $${TELE.circleSelf} without insurance, takes many insurance plans (about $${TELE.circleIns} a visit on average), not Medicaid, 32 states.`,
       `Other options, cheaper to costlier: pharmacy advice (free); community health center ${money(c.chc.low)}–${money(c.chc.high)}, charges by income (sliding scale), weekdays; drugstore clinic ${money(c.retail.low)}–${money(c.retail.high)}; urgent care ${money(c.urgent.low)}–${money(c.urgent.high)}; ER ${money(c.er.low)} or more.`,
       `Prices are typical self-pay, checked ${PRICES_CHECKED}. In the app: "Find where to go" (triage) and "Care near me".`,
       'Emergency signs (chest pain, trouble breathing, stroke signs) always mean call 911. Never diagnose.',
@@ -118,27 +119,28 @@ export function HubAgent({ hub }: { hub: HubId }) {
   };
 
   return (
-    <GlassCard testID={`hub-agent-${hub}`} gap={12}>
-      <View style={{ gap: 2 }}>
-        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-          {t(key(hub, 'agentTitle'))}
-        </Text>
-        <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(key(hub, 'agentHint'))}</Text>
-      </View>
+    // Compact: the mic at the top of every screen is the main way to ask. This box keeps the page's own
+    // starter questions and one line to ask anything (not only this topic).
+    <GlassCard testID={`hub-agent-${hub}`} gap={10}>
+      <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+        {t(key(hub, 'agentTitle'))}
+      </Text>
 
       {!ready ? (
         <View style={{ gap: 10 }} testID="hub-agent-off">
           {/* B-057: no AI on, so the words go to the right place by keyword (works offline). */}
           <RouteBox compact />
-          <Text style={[Type.headline, { color: c.text }]}>{t('doctor.agentOffTitle')}</Text>
-          {facts(hub, t).map((f) => (
-            <View key={f} style={{ flexDirection: 'row', gap: 8 }}>
-              <Text accessible={false} style={[Type.body, { color: c.textSecondary }]}>
-                •
-              </Text>
-              <Text style={[Type.body, { color: c.text, flex: 1 }]}>{f}</Text>
-            </View>
-          ))}
+          {/* Folded, so the box stays small: tap to read. */}
+          <Disclosure title={t('doctor.agentOffTitle')} testID="hub-agent-facts">
+            {facts(hub, t).map((f) => (
+              <View key={f} style={{ flexDirection: 'row', gap: 8 }}>
+                <Text accessible={false} style={[Type.body, { color: c.textSecondary }]}>
+                  •
+                </Text>
+                <Text style={[Type.body, { color: c.text, flex: 1 }]}>{f}</Text>
+              </View>
+            ))}
+          </Disclosure>
           <Pressable
             testID="hub-agent-turn-on"
             accessibilityRole="link"
@@ -172,7 +174,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
               testID="hub-agent-input"
               value={q}
               onChangeText={setQ}
-              placeholder={t('doctor.agentPlaceholder')}
+              placeholder={t('doctor.agentAskAnything')}
               placeholderTextColor={c.textSecondary}
               accessibilityLabel={t(key(hub, 'agentTitle'))}
               multiline
@@ -194,15 +196,21 @@ export function HubAgent({ hub }: { hub: HubId }) {
                 fontSize: 17,
               }}
             />
-            <MicButton lang={lang} onText={(said) => send(said)} onRedFlag={(f) => setFlag(f)} />
+            {q.trim() ? (
+              <Pressable
+                testID="hub-agent-send"
+                accessibilityRole="button"
+                accessibilityLabel={t('doctor.agentSend')}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => send(q)}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, opacity: busy ? 0.5 : 1 }}>
+                <Icon sf="arrow.up" size={20} color={c.onPrimary} />
+              </Pressable>
+            ) : (
+              <MicButton lang={lang} onText={(said) => send(said)} onRedFlag={(f) => setFlag(f)} />
+            )}
           </View>
-          <GlassButton
-            testID="hub-agent-send"
-            title={t('doctor.agentSend')}
-            onPress={() => send(q)}
-            disabled={!q.trim() || busy}
-            loading={busy}
-          />
         </View>
       )}
     </GlassCard>

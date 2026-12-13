@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "updated": "2026-12-13",
+  "labs": [
+    {
+      "id": "a1c",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Hemoglobin A1c",
+          "price": 33,
+          "url": "https://www.jasonhealth.com/test/496-hemoglobin-a1c"
+        },
+        {
+          "lab": "quest",
+          "name": "Hemoglobin A1c (HbA1c) Test",
+          "price": 39,
+          "url": "https://www.questhealth.com/product/hemoglobin-a1c-hba1c-test/496.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Diabetes Risk (HbA1c) Test",
+          "price": 39,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/diabetes-risk-hbA1c-test"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "a1c"
+      ]
+    },
+    {
+      "id": "lipid",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Lipid Panel, Standard",
+          "price": 28,
+          "url": "https://www.jasonhealth.com/test/7600-lipid-panel-standard"
+        },
+        {
+          "lab": "quest",
+          "name": "Cholesterol (Lipid) Panel",
+          "price": 59,
+          "url": "https://www.questhealth.com/product/cholesterol-lipid-panel/94355.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Cholesterol and Lipid Panel Test",
+          "price": 59,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/cholesterol-test-lipid-panel"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "ldl",
+        "chol",
+        "hdl",
+        "tg"
+      ]
+    },
+    {
+      "id": "cmp",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Comprehensive Metabolic Panel",
+          "price": 26,
+          "url": "https://www.jasonhealth.com/test/10231-comprehensive-metabolic-panel"
+        },
+        {
+          "lab": "quest",
+          "name": "Comprehensive Metabolic Panel (CMP) Test",
+          "price": 49,
+          "url": "https://www.questhealth.com/product/comprehensive-metabolic-panel-cmp/10231.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Comprehensive Metabolic Panel (CMP)",
+          "price": 49,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/comprehensive-metabolic-panel"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "glu",
+        "k",
+        "na",
+        "egfr"
+      ]
+    },
+    {
+      "id": "cbc",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "CBC (includes Differential and Platelets)",
+          "price": 23,
+          "url": "https://www.jasonhealth.com/test/6399-cbc-includes-differential-and-platelets"
+        },
+        {
+          "lab": "quest",
+          "name": "Complete Blood Count (CBC) Test",
+          "price": 29,
+          "url": "https://www.questhealth.com/product/complete-blood-count-cbc/6399.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Complete Blood Count (CBC) Test",
+          "price": 29,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/complete-blood-count"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "hgb"
+      ]
+    },
+    {
+      "id": "tsh",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "TSH",
+          "price": 28,
+          "url": "https://www.jasonhealth.com/test/899-tsh"
+        },
+        {
+          "lab": "quest",
+          "name": "Thyroid TSH Function Test",
+          "price": 49,
+          "url": "https://www.questhealth.com/product/thyroid-tsh-function-test/36127.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Thyroid Stimulating Hormone (TSH) Test",
+          "price": 49,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/thyroid-stimulating-hormone-tsh-test"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "tsh"
+      ]
+    },
+    {
+      "id": "vitd",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Vitamin D, 25-Hydroxy, Total",
+          "price": 63,
+          "url": "https://www.jasonhealth.com/test/17306-vitamin-d-25-hydroxy-total-immunoassay"
+        },
+        {
+          "lab": "quest",
+          "name": "Vitamin D Test",
+          "price": 75,
+          "url": "https://www.questhealth.com/product/vitamin-d-test/17306.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Vitamin D Test",
+          "price": 99,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/vitamin-d-test"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "vitd"
+      ]
+    },
+    {
+      "id": "b12",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Vitamin B12 (Cobalamin)",
+          "price": 33,
+          "url": "https://www.jasonhealth.com/test/927-vitamin-b12-cobalamin"
+        },
+        {
+          "lab": "quest",
+          "name": "Vitamin B12 Test",
+          "price": 49,
+          "url": "https://www.questhealth.com/product/vitamin-b12-test/927.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Vitamin B12 Test",
+          "price": 49,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/vitamin-b12-test"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": [
+        "b12"
+      ]
+    },
+    {
+      "id": "urine",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Urinalysis, Complete",
+          "price": 28,
+          "url": "https://www.jasonhealth.com/test/5463-urinalysis-complete"
+        },
+        {
+          "lab": "quest",
+          "name": "Urinalysis / Urinary Tract Infection (UTI) Test",
+          "price": 40,
+          "url": "https://www.questhealth.com/product/urinalysis-urinary-tract-infection-uti-test/5463.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Urine Analysis Test",
+          "price": 49,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/urine-analysis"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": []
+    },
+    {
+      "id": "sti",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Full STD Panel (HIV 1 & 2, chlamydia, gonorrhea, syphilis)",
+          "price": 108,
+          "url": "https://www.jasonhealth.com/l/std-testing-5"
+        },
+        {
+          "lab": "quest",
+          "name": "STD Screening Test Panel — Basic (4 infections)",
+          "price": 149,
+          "url": "https://www.questhealth.com/product/std-screening-panel-basic/37327.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Chlamydia, Gonorrhea, Trichomoniasis Test",
+          "price": 189,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/sti-test-chlamydia-gonorrhea-trichomoniasis"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": []
+    },
+    {
+      "id": "pregnancy",
+      "offers": [
+        {
+          "lab": "jason",
+          "name": "Pregnancy Blood Test (hCG, Total, Quantitative)",
+          "price": 38,
+          "url": "https://www.jasonhealth.com/test/8396-pregnancy-blood-test-hcg-total-quantitative"
+        },
+        {
+          "lab": "quest",
+          "name": "Pregnancy Test — Quantitative hCG",
+          "price": 55,
+          "url": "https://www.questhealth.com/product/pregnancy-test-quantitative-hcg/8396.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "Quantitative hCG Pregnancy Test",
+          "price": 49,
+          "url": "https://www.ondemand.labcorp.com/lab-tests/pregnancy-test-hcg-quantitative"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": []
+    },
+    {
+      "id": "fit",
+      "name": "Colon cancer screening kit (FIT, at home)",
+      "offers": [
+        {
+          "lab": "quest",
+          "name": "Colorectal Screening (FIT) Test Home Collection Kit",
+          "price": 79,
+          "url": "https://www.questhealth.com/product/colorectal-screening-fit-home-collection-kit/11290M.html"
+        },
+        {
+          "lab": "labcorp",
+          "name": "ColoFIT Home Collection Test",
+          "price": 89,
+          "url": "https://www.ondemand.labcorp.com/at-home-test-kits/colofit-colon-cancer-test"
+        }
+      ],
+      "noDoctorOrder": true,
+      "checked": "2026-12-13",
+      "results": []
+    }
+  ],
+  "tele": {
+    "circleSelf": 120,
+    "circleIns": 35,
+    "amazonVideo": 49,
+    "amazonMsg": 29,
+    "sesame": 39,
+    "mdlive": 89
+  },
+  "care": {
+    "pharm": {
+      "low": 0,
+      "high": 0
+    },
+    "chc": {
+      "low": 20,
+      "high": 50
+    },
+    "tele": {
+      "low": 30,
+      "high": 90
+    },
+    "retail": {
+      "low": 80,
+      "high": 150
+    },
+    "urgent": {
+      "low": 100,
+      "high": 250
+    },
+    "er": {
+      "low": 1000,
+      "high": 3000
+    }
+  }
+}

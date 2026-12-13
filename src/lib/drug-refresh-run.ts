@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import AsyncStorage from '@/lib/store';
 import { loadStoredDrugData, refreshDrugData } from '@/lib/drug-refresh';
+import { loadStoredPrices, refreshPrices } from '@/lib/price-file';
 import { setRxClassStore } from '@/lib/rxclass';
 
 /**
@@ -21,5 +22,10 @@ async function onWifi(): Promise<boolean> {
 export async function drugDataAtStartup(): Promise<void> {
   setRxClassStore(AsyncStorage);
   await loadStoredDrugData(AsyncStorage);
-  if (await onWifi()) await refreshDrugData(AsyncStorage);
+  // The weekly lab, video-visit and care price file (small, one file for everyone).
+  await loadStoredPrices(AsyncStorage);
+  if (await onWifi()) {
+    await refreshPrices(AsyncStorage);
+    await refreshDrugData(AsyncStorage);
+  }
 }

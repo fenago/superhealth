@@ -23,6 +23,7 @@ const en = {
   t_urine: 'Urine test',
   t_sti: 'STI test',
   t_pregnancy: 'Pregnancy (blood test)',
+  t_fit: 'Colon cancer kit (stool, at home)',
   w_a1c: 'Your average blood sugar over the last 2 to 3 months.',
   w_lipid: 'Cholesterol and triglycerides, for heart health.',
   w_cmp: 'Kidneys, liver, blood sugar and salts like potassium. The basic panel (BMP) is part of it.',
@@ -33,6 +34,7 @@ const en = {
   w_urine: 'Checks your urine for signs of infection, sugar or protein.',
   w_sti: 'Checks for common sexually transmitted infections.',
   w_pregnancy: 'Measures the pregnancy hormone (hCG) in your blood.',
+  w_fit: 'A kit mailed to your home. You take a tiny stool sample and mail it back. It checks for hidden blood, a sign of colon cancer.',
 
   // Price card
   priceHeadline: '{test}: about {range} if you order it yourself.',
@@ -170,6 +172,7 @@ const es: Partial<typeof en> = {
   t_urine: 'Análisis de orina',
   t_sti: 'Prueba de ITS',
   t_pregnancy: 'Embarazo (análisis de sangre)',
+  t_fit: 'Kit de cáncer de colon (heces, en casa)',
   w_a1c: 'Su promedio de azúcar en la sangre de los últimos 2 a 3 meses.',
   w_lipid: 'Colesterol y triglicéridos, para la salud del corazón.',
   w_cmp: 'Riñones, hígado, azúcar y sales como el potasio. El panel básico (BMP) es parte de este.',
@@ -180,6 +183,7 @@ const es: Partial<typeof en> = {
   w_urine: 'Revisa su orina para ver señales de infección, azúcar o proteína.',
   w_sti: 'Revisa infecciones de transmisión sexual comunes.',
   w_pregnancy: 'Mide la hormona del embarazo (hCG) en la sangre.',
+  w_fit: 'Un kit que le llega a su casa. Toma una muestra pequeña de heces y la devuelve por correo. Busca sangre escondida, una señal de cáncer de colon.',
 
   priceHeadline: '{test}: unos {range} si lo pide usted mismo.',
   priceOne: '{test}: unos {price} si lo pide usted mismo.',
@@ -309,6 +313,7 @@ const ht: Partial<typeof en> = {
   t_urine: 'Tès pipi',
   t_sti: 'Tès MST',
   t_pregnancy: 'Gwosès (tès san)',
+  t_fit: 'Twous kansè kolon (poupou, lakay)',
   w_a1c: 'Mwayèn sik nan san w pandan 2 a 3 dènye mwa yo.',
   w_lipid: 'Kolestewòl ak trigliserid, pou sante kè w.',
   w_cmp: 'Ren, fwa, sik ak sèl tankou potasyòm. Panèl debaz la (BMP) fè pati l.',
@@ -319,6 +324,7 @@ const ht: Partial<typeof en> = {
   w_urine: 'Tcheke pipi w pou siy enfeksyon, sik oswa pwoteyin.',
   w_sti: 'Tcheke enfeksyon ki transmèt pa relasyon seksyèl ki komen.',
   w_pregnancy: 'Mezire òmòn gwosès la (hCG) nan san w.',
+  w_fit: 'Yon twous yo voye lakay ou. Ou pran yon ti echantiyon poupou epi voye l tounen pa lapòs. Li chèche san ki kache, yon siy kansè kolon.',
 
   priceHeadline: '{test}: anviwon {range} si w kòmande l tèt ou.',
   priceOne: '{test}: anviwon {price} si w kòmande l tèt ou.',

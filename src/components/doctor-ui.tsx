@@ -9,7 +9,7 @@ import { SafetyBar } from '@/components/safety-bar';
 import { BottomTabInset, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { PRICES_CHECKED } from '@/lib/care-costs';
+import { PRICES_CHECKED, teleVars } from '@/lib/care-costs';
 import { tick } from '@/lib/haptics';
 
 /**
@@ -121,7 +121,7 @@ export function TelehealthOptions({ night, baby, insured, kitLink = true }: { ni
             key={o.id}
             testID={`tele-${o.id}`}
             accessibilityRole="link"
-            accessibilityLabel={`${name}. ${t(o.sub)}`}
+            accessibilityLabel={`${name}. ${t(o.sub, teleVars())}`}
             accessibilityHint={t('doctor.opensSite')}
             onPress={() => {
               setOpened(true);
@@ -136,7 +136,7 @@ export function TelehealthOptions({ night, baby, insured, kitLink = true }: { ni
               opacity: pressed ? 0.8 : 1,
             })}>
             <Text style={{ color: c.link, fontSize: 17, fontWeight: '700' }}>{name}</Text>
-            <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t(o.sub)}</Text>
+            <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t(o.sub, teleVars())}</Text>
           </Pressable>
         );
       })}

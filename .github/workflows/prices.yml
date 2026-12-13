@@ -1,0 +1,27 @@
+# Every Monday: read the sellers' pages and update public-data/prices.json, which phones download
+# (src/lib/price-file.ts). Prices change without a new app build. Run it by hand from the Actions tab too.
+name: Weekly prices
+on:
+  schedule:
+    - cron: '17 11 * * 1' # Mondays, 11:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: prices
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Check prices
+        run: bun scripts/update-prices.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save the new file
+        run: |
+          if git diff --quiet -- public-data/prices.json; then echo "No change"; exit 0; fi
+          git config user.name "Super Health prices"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public-data/prices.json
+          git commit -m "Weekly prices $(date -u +%F)"
+          git push

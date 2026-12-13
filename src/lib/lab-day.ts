@@ -34,6 +34,7 @@ export const FASTING_HOURS: Record<LabTestId, number> = {
   urine: 0,
   sti: 0,
   pregnancy: 0,
+  fit: 0,
 };
 
 /** Tests whose names never go on the Lock Screen. */

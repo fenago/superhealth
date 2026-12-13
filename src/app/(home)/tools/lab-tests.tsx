@@ -49,7 +49,8 @@ const dateText = (iso: string | number, lang: Lang) => {
   return d.toLocaleDateString(locale(lang), { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
-const testName = (t: TFn, id: LabTest['id']) => t(`labs.t_${id}` as MessageKey);
+// A test added by the weekly price file may have no translated name in this build: use its English name.
+const testName = (t: TFn, id: LabTest['id']) => t(`labs.t_${id}` as MessageKey) || getLabTest(id)?.name || id;
 const resultName = (t: TFn, k: RangeKey) => t(`labs.r_${k}` as MessageKey);
 
 function mapsUrl(q: string, at?: { latitude: number; longitude: number }) {

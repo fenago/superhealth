@@ -3,9 +3,9 @@ import type { RangeKey } from '@/data/ranges';
 /**
  * Common lab tests a person can order themselves, with cash prices from the labs' own public pages.
  *
- * Every price was read from the lab's public test page on `checked` and must be re-checked every
- * quarter (prices and sales change). Use list prices, not sale prices. Each `url` opens that exact
- * test's page, not the lab's homepage.
+ * These are the prices built into the app. Every week scripts/update-prices.ts (a GitHub job) reads
+ * each `url`, updates public-data/prices.json, and phones download it (lib/price-file.ts), so prices and
+ * new tests arrive without a new build. Each `url` opens that exact test's page, not the lab's homepage.
  *
  * All three: a doctor working with the seller orders the test, so the person doesn't need their own
  * doctor's order. Quest adds a doctor-review fee (from $6) at checkout.
@@ -26,10 +26,12 @@ export type LabOffer = {
   url: string;
 };
 
-export type LabTestId = 'a1c' | 'lipid' | 'cmp' | 'cbc' | 'tsh' | 'vitd' | 'b12' | 'urine' | 'sti' | 'pregnancy';
+export type LabTestId = 'a1c' | 'lipid' | 'cmp' | 'cbc' | 'tsh' | 'vitd' | 'b12' | 'urine' | 'sti' | 'pregnancy' | 'fit';
 
 export type LabTest = {
   id: LabTestId;
+  /** English name, for a test added by the weekly price file that has no translated name in this build. */
+  name?: string;
   offers: LabOffer[];
   /** No order from your own doctor needed (the lab's partner doctor orders it). */
   noDoctorOrder: boolean;
@@ -157,6 +159,18 @@ export const LAB_TESTS: LabTest[] = [
       { lab: 'jason', name: 'Pregnancy Blood Test (hCG, Total, Quantitative)', price: 38, url: `${J}test/8396-pregnancy-blood-test-hcg-total-quantitative` },
       { lab: 'quest', name: 'Pregnancy Test — Quantitative hCG', price: 55, url: `${Q}pregnancy-test-quantitative-hcg/8396.html` },
       { lab: 'labcorp', name: 'Quantitative hCG Pregnancy Test', price: 49, url: `${L}pregnancy-test-hcg-quantitative` },
+    ],
+    noDoctorOrder: true,
+    checked: CHECKED,
+    results: [],
+  },
+  {
+    // At-home stool kit for colon cancer screening (FIT): mailed to you, mailed back. Jason Health doesn't sell one.
+    id: 'fit',
+    name: 'Colon cancer screening kit (FIT, at home)',
+    offers: [
+      { lab: 'quest', name: 'Colorectal Screening (FIT) Test Home Collection Kit', price: 79, url: `${Q}colorectal-screening-fit-home-collection-kit/11290M.html` },
+      { lab: 'labcorp', name: 'ColoFIT Home Collection Test', price: 89, url: 'https://www.ondemand.labcorp.com/at-home-test-kits/colofit-colon-cancer-test' },
     ],
     noDoctorOrder: true,
     checked: CHECKED,

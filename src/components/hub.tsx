@@ -22,7 +22,7 @@ import { Disclosure, Screen } from "@/components/ui";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { translateOr, useT, type TFn } from "@/i18n";
-import { costText, isNight } from "@/lib/care-costs";
+import { costText, isNight, teleVars } from "@/lib/care-costs";
 import { content, getSection, plain, type Block } from "@/lib/content";
 import { dbAvailable } from "@/lib/db";
 import Engine from "@/lib/engine";
@@ -312,7 +312,7 @@ export function Hub({ id }: { id: HubId }) {
               onPress={() => openLink(CIRCLE_URL)}
             />
             <Text style={[Type.footnote, { color: c.textSecondary }]}>
-              {t("doctor.teleCircleNote")}
+              {t("doctor.teleCircleNote", teleVars())}
             </Text>
             <GlassButton
               testID="hub-tele-start"
