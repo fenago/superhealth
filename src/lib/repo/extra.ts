@@ -7,11 +7,11 @@ import { db, makeRepo, now, sameText, withStatus, write, type RowBase, type With
  */
 
 // ---- Loose facts (anything worth remembering, with a date and where it came from) ---------------
-export type LooseFactRow = RowBase & WithStatus & { text: string; happened_on: string | null; source_label: string | null };
+export type LooseFactRow = RowBase & WithStatus & { text: string; happened_on: string | null; source_label: string | null; category?: string | null };
 export const looseFacts = withStatus(
   makeRepo<LooseFactRow>({
     table: 'loose_facts',
-    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_ref'],
+    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_ref', 'category'],
     hasStatus: true,
     order: 'created_at DESC, id',
   }),

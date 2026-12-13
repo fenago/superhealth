@@ -58,7 +58,9 @@ const LIVE: (keyof EmergencyInfo)[] = ['allergies', 'meds', 'conditions', 'conta
 
 async function fromRecord(id: string): Promise<Pick<EmergencyInfo, 'allergies' | 'meds' | 'conditions' | 'doctor' | 'contacts'>> {
   const [alls, meds, conds, contacts] = await Promise.all([allergies.list(id), medications.list(id), conditions.list(id), careContacts.list(id)]);
-  const doc = contacts.find((c) => c.kind === 'doctor');
+  // The primary doctor first (care team), then any doctor.
+  const docs = contacts.filter((c) => c.kind === 'doctor' && c.status !== 'rejected' && c.role !== 'staff');
+  const doc = docs.find((c) => c.is_primary) ?? docs[0];
   return {
     allergies: alls.map((a) => a.substance + (a.reaction ? ` (${a.reaction})` : '')).join(', '),
     meds: meds.map((m) => [m.display || m.raw_text, m.dose_text].filter(Boolean).join(' ')).join(', '),
@@ -75,9 +77,13 @@ export async function loadIce(id = activeId()): Promise<EmergencyInfo | null> {
     if (!dbAvailable) return blob;
     const live = await fromRecord(id);
     const hasLive = !!(live.allergies || live.meds || live.conditions || live.doctor || live.contacts.length);
-    if (!blob && !hasLive) return null;
+    // Blood type saved on the profile (You tab, check-in, lab report) fills an empty card field.
+    const { getBloodType } = await import('@/lib/blood-type');
+    const b = await getBloodType(id).catch(() => null);
+    const profileBlood = b && b !== 'unknown' ? b : '';
+    if (!blob && !hasLive && !profileBlood) return null;
     // A doctor typed into the card (not in the record yet) still shows.
-    return { ...(blob ?? EMPTY_ICE), ...live, doctor: live.doctor || blob?.doctor || '' };
+    return { ...(blob ?? EMPTY_ICE), ...live, doctor: live.doctor || blob?.doctor || '', blood: blob?.blood || profileBlood };
   } catch {
     return null;
   }

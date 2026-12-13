@@ -358,6 +358,7 @@ export function FactRow({
       <Text style={[Type.footnote, { color: c.textSecondary }]}>
         {sourceLine}
       </Text>
+      <FromSource sourceRef={row.sourceRef} />
       <View style={{ flexDirection: "row", gap: 18 }}>
         {canEdit ? (
           <Text
@@ -488,6 +489,7 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
           <Text style={[Type.footnote, { color: c.textSecondary }]}>
             {sourceLine(r)}
           </Text>
+          <FromSource sourceRef={r.sourceRef} />
           <View style={{ flexDirection: "row", gap: 10 }}>
             <GlassButton
               testID={`you-confirm-${r.id}`}
@@ -679,5 +681,27 @@ export function YouHeader({ data, personId }: { data: YouData; personId?: string
         </View>
       ) : null}
     </GlassCard>
+  );
+}
+
+/** The document id in a source_ref like "doc:abc" or "said|doc:abc", or null. */
+export const docIdOf = (ref: string | null | undefined) => /(?:^|\|)doc:([A-Za-z0-9_-]+)/.exec(ref ?? "")?.[1] ?? null;
+
+/** "From this message ›": opens the original pasted email or text a fact was taken from. */
+export function FromSource({ sourceRef }: { sourceRef: string | null | undefined }) {
+  const c = useTheme();
+  const t = useT();
+  const id = docIdOf(sourceRef);
+  if (!id) return null;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={t("care.fromThis")}
+      hitSlop={8}
+      onPress={() => router.push(`/you/source/${id}` as never)}
+      style={{ minHeight: 32, justifyContent: "center", alignSelf: "flex-start" }}
+    >
+      <Text style={[Type.footnote, { color: c.link, fontWeight: "700" }]}>{t("care.fromThis")} ›</Text>
+    </Pressable>
   );
 }

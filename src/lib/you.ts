@@ -11,6 +11,8 @@ import {
   syncDoseSchedules,
   type DoseSchedule,
 } from "@/lib/dose-times";
+import { classifyLooseFact, doctorLinks, isLooseCategory, roleFromText } from "@/lib/care-parse";
+import { labKeyOrSlug } from "@/lib/lab-name";
 import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
@@ -98,7 +100,14 @@ export const FIELDS: Record<YouKind, FieldSpec[]> = {
   ],
   contacts: [
     { key: "name", required: true },
+    { key: "specialty" },
+    { key: "practice" },
     { key: "phone" },
+    { key: "fax" },
+    { key: "email" },
+    { key: "address" },
+    { key: "url" },
+    { key: "npi" },
     { key: "notes", multiline: true },
   ],
   documents: [],
@@ -196,9 +205,20 @@ type AnyRow = {
 const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
+/** Columns copied into YouRow.values besides the editable FIELDS (care-team.ts, cues.ts). */
+const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
+  contacts: ["role", "is_primary", "hours", "reviews_summary", "reviews_url", "maps_url", "links", "looked_up_at", "organization", "department", "phone_ext", "related_ref"],
+  labs: ["flag", "name", "ref_text"],
+  documents: ["extracted_text", "mime"],
+  visits: ["follow_up", "follow_up_on"],
+  loose: ["category"],
+};
+
 function toRow(kind: YouKind, r: AnyRow): YouRow {
   const values: Record<string, string> = {};
   for (const f of FIELDS[kind]) values[f.key] = str(r[f.key]);
+  // Read-only extras other screens use (care team, cues): not edited through the row form.
+  for (const k of EXTRA_VALUES[kind] ?? []) values[k] = str(r[k]);
   let title = "";
   let sub: string | null = null;
   switch (kind) {
@@ -1051,12 +1071,54 @@ export async function saveFound(
           await addRow(
             "contacts",
             personId,
-            { name: f.name, phone: f.phone ?? "", notes: f.detail ?? "" },
-            { ...base, kind: contactKindOf(f.name, f.detail) },
+            { name: f.name, phone: f.phone ?? "", specialty: f.detail ?? "" },
+            {
+              ...base,
+              kind: contactKindOf(f.name, f.detail),
+              role: roleFromText(f.detail),
+              links: JSON.stringify(doctorLinks({ name: f.name, practice: "", address: "", npi: "", specialty: f.detail ?? "" })),
+            },
             true,
           );
           n++;
           break;
+        case "lab": {
+          // Said or pasted ("my A1c was 7.0 last July", "hep C negative"): the name as said, matched to a test.
+          if (!f.value) break;
+          const test = labKeyOrSlug(f.name);
+          if (cur.labs.some((r) => r.values.test_key === test && (r.values.value_text ?? "") === f.value && (r.values.observed_on ?? "") === (f.date ?? ""))) break;
+          await addRow(
+            "labs",
+            personId,
+            { test_key: test, value_text: f.value, unit: f.detail ?? "", observed_on: f.date ?? "" },
+            // "said" is kept in source_ref: the source column only allows the original set of values.
+            { ...base, source_ref: `said|${opts.ref}`.slice(0, 120), name: f.name.slice(0, 120) },
+            true,
+          );
+          n++;
+          break;
+        }
+        case "contact": {
+          if (cur.contacts.some((r) => loose(r.values.name) === loose(f.name) && loose(r.values.organization) === loose(f.org))) break;
+          const s2 = `${f.org ?? ""} ${f.detail ?? ""}`;
+          await addRow(
+            "contacts",
+            personId,
+            { name: f.name, phone: f.phone ?? "", email: f.email ?? "", specialty: f.detail ?? "", notes: opts.label },
+            {
+              ...base,
+              kind: /pharmac|cvs|walgreens/i.test(s2) ? "pharmacy" : /\blab|quest|labcorp/i.test(s2) ? "lab" : /clinic|cl[ií]nica/i.test(s2) ? "clinic" : "other",
+              role: "staff",
+              organization: f.org ?? null,
+              department: f.dept ?? null,
+              phone_ext: f.ext ?? null,
+              related_ref: opts.ref.startsWith("doc:") ? opts.ref : null,
+            },
+            true,
+          );
+          n++;
+          break;
+        }
         case "insurance": {
           const none = /^(none|no|no insurance|uninsured|ninguno|ninguna|okenn)$/i.test(f.name.trim());
           const text = opts.insurance(none ? null : f.name);
@@ -1079,7 +1141,17 @@ export async function saveFound(
         }
         case "fact":
           if (known("loose", f.name)) break;
-          await addRow("loose", personId, { text: f.name, happened_on: f.date ?? "" }, { ...base, source_label: opts.label.slice(0, 120) }, true);
+          await addRow(
+            "loose",
+            personId,
+            { text: f.name, happened_on: f.date ?? "" },
+            {
+              ...base,
+              source_label: opts.label.slice(0, 120),
+              category: isLooseCategory(f.detail) ? f.detail : classifyLooseFact(f.name),
+            },
+            true,
+          );
           n++;
           break;
       }
@@ -1166,4 +1238,44 @@ export async function saveVisit(
     },
   );
   return id;
+}
+
+
+/* ---------------- The original pasted or shared text ---------------- */
+
+/** "From: Jane Doe <jane@labcorp.com>" / "Date: Dec 3, 2026" lines of a pasted email, if any. */
+export function emailHeader(text: string): { sender: string | null; sentOn: string | null; subject: string | null } {
+  const line = (k: string) => new RegExp(`^\\s*${k}\\s*:\\s*(.+)$`, "im").exec(text)?.[1]?.trim().slice(0, 160) ?? null;
+  return { sender: line("(?:from|de|sender)"), sentOn: line("(?:date|sent|fecha|enviado)"), subject: line("(?:subject|asunto)") };
+}
+
+/**
+ * Keep the original words of a paste or shared email/text as a document, so nothing is lost and every
+ * fact taken from it can say "From this message". Returns the document id (null on failure). Saved
+ * once per text (same words → same document).
+ */
+export async function saveSourceText(personId: string, text: string, label: string): Promise<string | null> {
+  const raw = text.trim();
+  if (raw.length < 20) return null;
+  const cur = await loadYou(personId).catch(() => EMPTY);
+  const same = cur.documents.find((d) => (d.values.extracted_text ?? "") === raw.slice(0, 20000));
+  if (same) return same.id;
+  const h = emailHeader(raw);
+  const kind = /^\s*(from|de|subject|asunto)\s*:/im.test(raw) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(raw) ? "email" : "text";
+  return addRow(
+    "documents",
+    personId,
+    {},
+    {
+      kind: "other",
+      file_path: "",
+      mime: kind === "email" ? "message/rfc822" : "text/plain",
+      extracted_text: raw.slice(0, 20000),
+      keep_file: 0,
+      source: "typed",
+      // Who sent it and when, if the paste says so; the label says when it was saved.
+      source_ref: JSON.stringify({ kind, label: label.slice(0, 80), sender: h.sender, sentOn: h.sentOn, subject: h.subject }).slice(0, 400),
+    },
+    true,
+  );
 }

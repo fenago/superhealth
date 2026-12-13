@@ -1,0 +1,277 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+
+import { ActionPill, ContactActions, CopyButton, roleLabel, useFmtDate } from '@/components/care-ui';
+import { DoctorLookup } from '@/components/doctor-lookup';
+import { GlassButton, GlassCard } from '@/components/glass';
+import { Screen } from '@/components/ui';
+import { FromSource } from '@/components/you-ui';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useT, type MessageKey } from '@/i18n';
+import { doctorHistory, doctorLinks, fromRow, isStaff, setPrimary, splitAddress, updateDoctor, type DoctorHistory } from '@/lib/care-team';
+import { usePeople } from '@/lib/people';
+import { enrichDoctor, hasPremiumSearch, SearchError, type DoctorExtra } from '@/lib/search';
+import { useCare } from '@/lib/use-care';
+import { removeRow } from '@/lib/you';
+
+/**
+ * One doctor (or pharmacy) on the care team: how to reach them, "my primary doctor", the free NPI
+ * Registry check ("Is this your doctor?" runs by itself for a doctor not looked up yet), Premium
+ * search with the person's own Firecrawl key, links to maps and reviews, and their history (visits
+ * and the lab reports they ordered).
+ */
+export default function DoctorScreen() {
+  const c = useTheme();
+  const t = useT();
+  const fmt = useFmtDate();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { active } = usePeople();
+  const { data } = useCare(active);
+  const row = data?.contacts.find((r) => r.id === id || r.ids.includes(id));
+  const m = row ? fromRow(row) : null;
+  const [history, setHistory] = useState<DoctorHistory | null>(null);
+  const [premium, setPremium] = useState(false);
+  const [extra, setExtra] = useState<DoctorExtra | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState('');
+  const [skipLookup, setSkipLookup] = useState(false);
+
+  useEffect(() => {
+    hasPremiumSearch().then(setPremium);
+  }, []);
+  useEffect(() => {
+    if (m && data) doctorHistory(active, m, data).then(setHistory).catch(() => setHistory(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, id]);
+
+  if (!data) return <Screen noTopInset>{[<ActivityIndicator key="l" />]}</Screen>;
+  if (!m)
+    return (
+      <Screen noTopInset>
+        <Text key="none" style={[Type.body, { color: c.textSecondary }]}>
+          {t('care.notFound')}
+        </Text>
+      </Screen>
+    );
+
+  const staff = isStaff(m);
+  const isDoctor = m.kind !== 'pharmacy' && !staff;
+  const role = roleLabel(t, m);
+  const where = splitAddress(m.address);
+  const needsLookup = isDoctor && !m.lookedUpAt && !m.npi && !skipLookup;
+  const links = doctorLinks(m);
+
+  const findMore = async () => {
+    setSearching(true);
+    setSearchErr('');
+    try {
+      setExtra(await enrichDoctor(m));
+    } catch (e) {
+      setSearchErr(t(`care.err_${e instanceof SearchError ? e.code : 'other'}` as MessageKey));
+    } finally {
+      setSearching(false);
+    }
+  };
+  const saveExtra = async () => {
+    if (!extra) return;
+    await updateDoctor(active, m.id, {
+      email: m.email || extra.email,
+      url: m.url || extra.website,
+      hours: m.hours || extra.hours,
+      phone: m.phone || extra.phone,
+      reviewsSummary: [extra.rating ? t('care.premiumRating', { rating: extra.rating }) : '', extra.reviewsSummary ?? ''].filter(Boolean).join('. ') || undefined,
+      reviewsUrl: extra.reviewsUrl,
+      lookedUp: true,
+    });
+    setExtra(null);
+  };
+
+  const detail = (label: string, value: string, opts: { copy?: boolean; url?: string } = {}) =>
+    value ? (
+      <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={[Type.footnote, { color: c.textSecondary }]}>{label}</Text>
+          {opts.url ? (
+            <Text accessibilityRole="link" onPress={() => Linking.openURL(opts.url!).catch(() => {})} style={[Type.body, { color: c.link }]}>
+              {value}
+            </Text>
+          ) : (
+            <Text selectable style={[Type.body, { color: c.text }]}>
+              {value}
+            </Text>
+          )}
+        </View>
+        {opts.copy ? <CopyButton text={value} label={t('care.copy')} /> : null}
+      </View>
+    ) : null;
+
+  return (
+    <Screen noTopInset>
+      <Stack.Screen key="opts" options={{ title: m.name }} />
+      <GlassCard key="head" gap={10} testID="doctor-head">
+        {m.isPrimary ? <Text style={{ color: c.primary, fontWeight: '800', fontSize: 13, textTransform: 'uppercase' }}>{isDoctor ? t('care.isPrimary') : t('care.myPharmacy')}</Text> : null}
+        <Text accessibilityRole="header" style={[Type.title2, { color: c.text }]}>
+          {m.name}
+        </Text>
+        {role || m.practice ? <Text style={[Type.body, { color: c.textSecondary }]}>{[role, m.specialty !== role ? m.specialty : '', m.practice].filter(Boolean).join(' · ')}</Text> : null}
+        <ContactActions m={m} primary />
+        {!m.isPrimary && !staff ? (
+          <View style={{ flexDirection: 'row' }}>
+            <ActionPill testID="make-primary" label={isDoctor ? t('care.makePrimary') : t('care.makePrimaryPharmacy')} onPress={() => setPrimary(active, m.id)} />
+          </View>
+        ) : null}
+      </GlassCard>
+
+      {needsLookup ? (
+        <GlassCard key="lookup" gap={10} tint="primary">
+          <DoctorLookup
+            name={m.name}
+            city={where.city}
+            state={where.state}
+            auto
+            onPick={(x) =>
+              updateDoctor(active, m.id, {
+                specialty: x.specialty,
+                role: m.role ?? x.role,
+                practice: m.practice || x.practice,
+                address: x.address,
+                phone: m.phone || x.phone,
+                fax: m.fax || x.fax,
+                npi: x.npi,
+                lookedUp: true,
+              })
+            }
+            onNone={() => {
+              setSkipLookup(true);
+              updateDoctor(active, m.id, { lookedUp: true });
+            }}
+          />
+        </GlassCard>
+      ) : null}
+
+      <GlassCard key="details" gap={2}>
+        <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+          {t('care.details')}
+        </Text>
+        {detail(t('care.organization'), [m.organization, m.department].filter(Boolean).join(' · '))}
+        {detail(t('you.f_phone'), m.phoneExt ? `${m.phone} ext. ${m.phoneExt}` : m.phone, { copy: true })}
+        {detail(t('you.f_fax'), m.fax, { copy: true })}
+        {detail(t('you.f_email'), m.email, { url: m.email ? `mailto:${m.email}` : undefined })}
+        {detail(t('you.f_address'), m.address, { copy: true })}
+        {detail(t('you.f_url'), m.url, { url: m.url ? (/^https?:/i.test(m.url) ? m.url : `https://${m.url}`) : undefined })}
+        {detail(t('care.hours'), m.hours)}
+        {detail(t('care.premiumReviews'), m.reviewsSummary, { url: m.reviewsUrl || undefined })}
+        {detail('NPI', m.npi, { copy: true })}
+        <FromSource sourceRef={m.relatedRef || m.sourceRef} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+          <ActionPill label={t('care.edit')} onPress={() => router.push('/you/contacts' as never)} />
+          {isDoctor && !needsLookup && !m.npi ? <ActionPill label={t('care.findDetails')} onPress={() => updateDoctor(active, m.id, { lookedUp: false }).then(() => setSkipLookup(false))} /> : null}
+        </View>
+      </GlassCard>
+
+      {!staff ? <GlassCard key="premium" gap={10}>
+        <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+          {t('care.premium')}
+        </Text>
+        {premium ? (
+          <>
+            <GlassButton testID="premium-find" title={searching ? t('care.premiumBusy') : t('care.premiumFind')} icon="sparkles" variant="glass" loading={searching} onPress={findMore} />
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.premiumPrivacy')}</Text>
+          </>
+        ) : (
+          <>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.premiumOff')}</Text>
+            <View style={{ flexDirection: 'row' }}>
+              <ActionPill label={t('care.premiumSetUp')} onPress={() => router.push('/you/premium-search' as never)} />
+            </View>
+          </>
+        )}
+        {searchErr ? <Text style={[Type.subheadline, { color: c.danger }]}>{searchErr}</Text> : null}
+        {extra ? (
+          <View style={{ gap: 6 }} testID="premium-found">
+            {!extra.website && !extra.email && !extra.hours && !extra.reviewsSummary ? (
+              <Text style={[Type.body, { color: c.textSecondary }]}>{t('care.premiumNone')}</Text>
+            ) : (
+              <>
+                <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.premiumFound')}</Text>
+                {detail(t('you.f_url'), extra.website ?? '', { url: extra.website })}
+                {detail(t('you.f_email'), extra.email ?? '')}
+                {detail(t('you.f_phone'), extra.phone ?? '')}
+                {detail(t('care.hours'), extra.hours ?? '')}
+                {extra.rating ? detail(t('care.premiumReviews'), t('care.premiumRating', { rating: extra.rating })) : null}
+                {detail(t('care.premiumReviews'), extra.reviewsSummary ?? '', { url: extra.reviewsUrl })}
+                <GlassButton title={t('care.premiumSaveFound')} onPress={saveExtra} />
+              </>
+            )}
+            {extra.sources.length ? <Text style={[Type.caption1, { color: c.textSecondary }]}>{`${t('care.premiumSources')}: ${extra.sources.map((u) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]).join(', ')}`}</Text> : null}
+          </View>
+        ) : null}
+      </GlassCard> : null}
+
+      {isDoctor ? (
+        <GlassCard key="history" gap={8} testID="doctor-history">
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+            {t('care.history')}
+          </Text>
+          {history?.firstSeen ? (
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+              {[t('care.firstSeen', { date: fmt(history.firstSeen) }), history.lastSeen ? t('care.lastSeen', { date: fmt(history.lastSeen) }) : ''].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+          {history?.items.length ? (
+            history.items.slice(0, 8).map((h) => (
+              <Pressable
+                key={`${h.kind}:${h.id}`}
+                accessibilityRole="button"
+                onPress={() => router.push((h.kind === 'visit' ? '/you/visits' : '/tools/lab-history') as never)}
+                style={{ paddingVertical: 8, borderTopWidth: 0.5, borderTopColor: c.line, minHeight: 44 }}>
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                  {fmt(h.date)} · {h.kind === 'visit' ? t('care.histVisit') : t('care.histLabs')}
+                </Text>
+                {h.text ? (
+                  <Text numberOfLines={2} style={[Type.body, { color: c.text }]}>
+                    {h.text}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))
+          ) : (
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noHistory')}</Text>
+          )}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <ActionPill label={t('care.tellVisit')} onPress={() => router.push('/you/visit' as never)} />
+            <ActionPill label={t('care.requestLabsHere')} onPress={() => router.push(`/you/request-labs?doctor=${m.id}` as never)} />
+          </View>
+        </GlassCard>
+      ) : null}
+
+      {!staff ? <GlassCard key="links" gap={4}>
+        <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+          {t('care.links')}
+        </Text>
+        {links.map((l) => (
+          <Pressable
+            key={l.id}
+            accessibilityRole="link"
+            accessibilityLabel={t(`care.link_${l.id}` as MessageKey)}
+            onPress={() => Linking.openURL(l.url).catch(() => {})}
+            style={{ minHeight: 44, justifyContent: 'center', borderTopWidth: 0.5, borderTopColor: c.line }}>
+            <Text style={[Type.body, { color: c.link }]}>{t(`care.link_${l.id}` as MessageKey)} ›</Text>
+          </Pressable>
+        ))}
+      </GlassCard> : null}
+
+      <View key="remove" style={{ alignItems: 'center' }}>
+        <ActionPill
+          label={t('care.remove')}
+          onPress={async () => {
+            await removeRow('contacts', m.id);
+            router.back();
+          }}
+        />
+      </View>
+    </Screen>
+  );
+}

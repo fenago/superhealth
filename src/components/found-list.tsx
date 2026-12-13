@@ -24,6 +24,10 @@ export function useFoundText() {
         return { main: f.name, sub: f.relation ?? "" };
       case "provider":
         return { main: f.name, sub: join(f.detail, f.phone) };
+      case "lab":
+        return { main: `${f.name}: ${[f.value, f.detail].filter(Boolean).join(" ")}`, sub: f.date ?? "" };
+      case "contact":
+        return { main: join(f.name, f.org), sub: join(f.detail, f.phone && (f.ext ? `${f.phone} ext. ${f.ext}` : f.phone), f.email) };
       default:
         return { main: f.name, sub: f.date ?? "" };
     }

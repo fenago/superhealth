@@ -16,7 +16,7 @@ import { usePeople } from "@/lib/people";
 import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "@/lib/tell";
 import { useDictation } from "@/lib/voice";
-import { saveFound, setNone, suggestRows } from "@/lib/you";
+import { saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
 
 /**
  * "Tell me about you" (/you/tell).
@@ -46,6 +46,8 @@ export default function TellScreen() {
   );
   /** Paste or talk: what was found, waiting for "Save". */
   const [found, setFound] = useState<{ items: Found[]; usedAI: boolean } | null>(null);
+  // The words they pasted or said, kept as a document so every fact can point back to them.
+  const [sourceText, setSourceText] = useState("");
   const [savedFree, setSavedFree] = useState<number | null>(null);
   const [saved, setSaved] = useState(0);
   const [flag, setFlag] = useState<RedFlag | null>(null);
@@ -88,6 +90,7 @@ export default function TellScreen() {
         onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
       });
       setFound({ items: r.items, usedAI: r.usedAI });
+      setSourceText(a);
       announce(r.items.length ? t("you.foundTitle") : t("you.foundEmpty"));
       if (r.items.length) success();
     } catch (e) {
@@ -108,10 +111,12 @@ export default function TellScreen() {
         day: "numeric",
         year: "numeric",
       });
+      const label = t("you.pasteLabel", { date: d });
+      const docId = sourceText ? await saveSourceText(active, sourceText, label).catch(() => null) : null;
       const n = await saveFound(active, found.items, {
         source: "interview",
-        ref: "tell:paste",
-        label: t("you.pasteLabel", { date: d }),
+        ref: docId ? `doc:${docId}` : "tell:paste",
+        label,
         insurance: (name) => (name ? t("you.tellInsHas", { text: name }) : t("you.tellInsNone")),
       });
       setSavedFree(n);

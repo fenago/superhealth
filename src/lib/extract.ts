@@ -1,4 +1,7 @@
 import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
+import { contactsByRules, labsByRules, SIGNATURE_ROLE } from '@/lib/said-rules';
+import { parseBloodType } from '@/lib/blood-type';
+import { doctorsByRules, isLooseCategory } from '@/lib/care-parse';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -24,7 +27,11 @@ export type FoundType =
   | 'family'
   | 'vital'
   | 'fact'
-  | 'none';
+  | 'none'
+  // A lab result said or pasted ("my A1c was 7.0 last July", "hep C test negative") → lab_results.
+  | 'lab'
+  // Someone who isn't a doctor: a lab's patient services rep, billing, front desk → care_contacts.
+  | 'contact';
 export const FOUND_ORDER: FoundType[] = [
   'none',
   'medication',
@@ -33,8 +40,10 @@ export const FOUND_ORDER: FoundType[] = [
   'procedure',
   'vaccine',
   'vital',
+  'lab',
   'family',
   'provider',
+  'contact',
   'insurance',
   'fact',
 ];
@@ -57,6 +66,11 @@ export type Found = {
   /** Vitals: the reading ("128/82"). */
   value?: string;
   phone?: string;
+  /** Contacts: the company ("Labcorp"), department, phone extension and email. */
+  org?: string;
+  dept?: string;
+  ext?: string;
+  email?: string;
   /** For type 'none'. */
   none?: NoneWhat;
   /** Switched on in the confirm list. */
@@ -125,12 +139,16 @@ Reply with JSON only, in this shape (leave out types you do not find):
 {"t":"no_allergies"},{"t":"no_medications"},{"t":"no_conditions"},
 {"t":"procedure","name":"surgery or procedure","date":""},
 {"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":""},
+{"t":"contact","name":"a person who is not a doctor (lab patient services, billing, front desk, insurance agent)","role":"their job","org":"company like Labcorp","dept":"","phone":"","ext":"","email":""},
+{"t":"lab","name":"test name as written","value":"the number, or a word like negative or low","unit":"","date":""},
 {"t":"insurance","name":"plan name, or none"},
 {"t":"vaccine","name":"","date":""},
 {"t":"family","relation":"like mother","name":"their condition"},
 {"t":"vital","name":"like blood pressure or weight","value":"","unit":"","date":""},
-{"t":"fact","text":"anything else worth remembering about their health or care, one short sentence","date":""}
+{"t":"blood_type","value":"like O+ or A-"},
+{"t":"fact","text":"anything else worth remembering about their health or care, one short sentence","category":"fear|preference|lifestyle|caregiving|access|goal|other","date":""}
 ]}
+Facts include personal things that change how to help them: fears (like needles), preferences (a woman doctor, language, video or in person, mornings), lifestyle (works nights, diet, smoking), caring for family, access (no car, money is tight, no internet, disability) and goals.
 Use no_allergies, no_medications or no_conditions only when the text says they have none.
 Text:
 """
@@ -173,6 +191,26 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
       return name ? { type: 'provider', name, detail: clip(x.role, 80) || undefined, phone: clip(x.phone, 30) || undefined } : null;
     case 'insurance':
       return name ? { type: 'insurance', name } : null;
+    case 'contact': {
+      const email = clip(x.email, 80).toLowerCase();
+      return name || clip(x.org, 80)
+        ? {
+            type: 'contact',
+            name: name || clip(x.org, 80),
+            detail: clip(x.role, 80) || undefined,
+            org: clip(x.org, 80) || undefined,
+            dept: clip(x.dept, 80) || undefined,
+            phone: clip(x.phone, 30) || undefined,
+            ext: clip(x.ext, 10).replace(/\D/g, '') || undefined,
+            email: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email) ? email : undefined,
+          }
+        : null;
+    }
+    case 'lab':
+    case 'lab_result': {
+      const value = clip(x.value, 40);
+      return name && value ? { type: 'lab', name, value, detail: clip(x.unit, 20) || undefined, date: cleanDate(x.date) } : null;
+    }
     case 'vaccine':
       return name ? { type: 'vaccine', name, date: cleanDate(x.date) } : null;
     case 'family':
@@ -181,12 +219,22 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
       const value = clip(x.value, 40);
       return name && value ? { type: 'vital', name, value, detail: clip(x.unit, 20) || undefined, date: cleanDate(x.date) } : null;
     }
-    case 'fact':
-      return name ? { type: 'fact', name, date: cleanDate(x.date) } : null;
+    case 'blood_type':
+    case 'blood': {
+      const b = parseBloodType(`blood type ${clip(x.value ?? x.name, 20)}`);
+      return b ? { type: 'vital', name: BLOOD_NAME, value: b } : null;
+    }
+    case 'fact': {
+      const cat = clip(x.category, 20).toLowerCase();
+      return name ? { type: 'fact', name, date: cleanDate(x.date), detail: isLooseCategory(cat) ? cat : undefined } : null;
+    }
     default:
       return null;
   }
 }
+
+/** A blood type is found as a vital with this name; saveFound moves it to the profile field. */
+export const BLOOD_NAME = 'Blood type';
 
 /* ---------------- without the AI: simple, safe rules ---------------- */
 
@@ -207,7 +255,10 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   }
   for (const m of text.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
     out.push({ type: 'vital', name: 'Blood pressure', value: m[1].replace(/\s+/g, ''), detail: 'mmHg' });
-  for (const m of text.matchAll(/\b(?:a1c|hba1c)\b[^0-9\n]{0,15}(\d{1,2}(?:\.\d)?)\s*%?/gi)) out.push({ type: 'vital', name: 'A1C', value: m[1], detail: '%' });
+  const blood = parseBloodType(text);
+  if (blood) out.push({ type: 'vital', name: BLOOD_NAME, value: blood });
+  out.push(...labsByRules(text));
+  out.push(...contactsByRules(text));
   // Every other sentence that says something is offered as a loose fact (the person picks).
   const caught = out.length;
   const sentences = protect(text)
@@ -218,7 +269,11 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   for (const s of sentences.slice(0, 40)) {
     // Already caught above as a "none", an allergy or a reading: don't offer it twice.
     if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
-    if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}|\b(a1c|hba1c)\b/i.test(s)) continue;
+    if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}/i.test(s) || labsByRules(s).length) continue;
+    if (blood && parseBloodType(s)) continue;
+    // Email headers, signatures, phones and addresses are kept with the original message, not as facts.
+    if (/^\s*(from|to|cc|subject|date|sent|de|para|asunto|fecha)\s*:/i.test(s) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(s) || /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.test(s)) continue;
+    if (/^(thanks|thank you|best|regards|sincerely|hi|hello|dear)\b/i.test(s) || SIGNATURE_ROLE.test(s)) continue;
     out.push({ type: 'fact', name: s });
   }
   return out;
@@ -234,7 +289,7 @@ function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
     const k = keyOf(it);
     const had = map.get(k);
     if (had) {
-      for (const f of ['detail', 'how', 'date', 'phone'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email'] as const) if (!had[f] && it[f]) had[f] = it[f];
       continue;
     }
     map.set(k, { ...it, key: `${map.size}-${k}`.slice(0, 120), on: true });
@@ -386,4 +441,59 @@ export async function summarizeVisit(text: string): Promise<{ visit: VisitSummar
     console.warn('visit summary failed', e);
     return { visit: fallback, usedAI: false };
   }
+}
+
+/* ---------------- after each AI answer: a light pass ---------------- */
+
+const EXCHANGE_PROMPT = (q: string, a: string) => `A person asked a health helper a question. Read what the PERSON said, and list only facts about themselves that the PERSON stated (not suggestions from the helper).
+Look especially for: their doctors (name, kind of doctor, practice, phone), medicines they take, health conditions, allergies, blood type, and appointments.
+Reply with JSON only (leave out what you do not find; an empty list is fine):
+{"items":[
+{"t":"provider","name":"doctor or clinic name as said","role":"like cardiologist or primary care","phone":""},
+{"t":"medication","name":"","strength":"","how":""},
+{"t":"condition","name":""},
+{"t":"allergy","name":"","reaction":""},
+{"t":"blood_type","value":"like O+"},
+{"t":"lab","name":"a lab test they mention","value":"the number, or a word like negative or low","unit":"","date":"YYYY-MM-DD, YYYY-MM or YYYY if said"},
+{"t":"contact","name":"a person who is not a doctor (lab, billing, front desk)","role":"","org":"","phone":"","ext":"","email":""},
+{"t":"fact","text":"an appointment, or a personal thing that changes how to help them (a fear, a preference, work schedule, diet, caring for family, no car, money is tight, a goal), one short sentence","category":"fear|preference|lifestyle|caregiving|access|goal|other","date":""}
+]}
+The person said:
+"""
+${q.slice(0, 1500)}
+"""
+The helper answered (for context only; never list the helper's ideas as facts):
+"""
+${a.slice(0, 700)}
+"""`;
+
+/**
+ * The light pass after each answer (learn-exchange.ts): the person's message, with the answer as
+ * context. Rules always run (doctors, blood type, "no allergies"); the AI adds medicines,
+ * conditions and appointments when it is ready. Nothing is saved here.
+ */
+export async function extractExchange(question: string, answer: string, opts: { useAI: boolean }): Promise<Found[]> {
+  const q = question.trim();
+  if (!q) return [];
+  const items: Omit<Found, 'key' | 'on'>[] = [...doctorsByRules(q), ...labsByRules(q), ...contactsByRules(q)];
+  const blood = parseBloodType(q);
+  if (blood) items.push({ type: 'vital', name: BLOOD_NAME, value: blood });
+  if (opts.useAI && aiReady(aiState())) {
+    try {
+      const cloud = usingCloud(aiState());
+      const out = await withTimeout(
+        runAI([{ type: 'text', text: EXCHANGE_PROMPT(q, answer) }], undefined, undefined, SYSTEM, { profile: true, tools: false }),
+        cloud ? 30_000 : 60_000,
+      );
+      const j = parseJSON<{ items?: unknown }>(out);
+      if (j && Array.isArray(j.items))
+        for (const x of j.items) {
+          const f = x && typeof x === 'object' ? fromAI(x as RawItem) : null;
+          if (f) items.push(f);
+        }
+    } catch (e) {
+      console.warn('exchange extract failed', e);
+    }
+  }
+  return mergeItems(items);
 }

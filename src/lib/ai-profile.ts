@@ -26,6 +26,13 @@ export type ProfileSnapshot = {
   allergies?: string[];
   careTeam?: string[];
   caresFor?: string[];
+  /** Preferred pharmacy, last doctor visit and follow-up, blood type. */
+  pharmacy?: string;
+  lastVisit?: string;
+  blood?: string;
+  /** Personal facts by category ("fear: scared of needles") and how to adapt answers to them. */
+  personal?: string[];
+  adapt?: string[];
   readings?: string[];
   labs?: string[];
   money?: string[];
@@ -58,12 +65,17 @@ export function formatProfile(p: ProfileSnapshot): string {
   row('Medicines', p.meds);
   row('Allergies', p.allergies);
   row('Care team', p.careTeam);
+  if (p.pharmacy) lines.push(`- Pharmacy: ${p.pharmacy}`);
+  if (p.lastVisit) lines.push(`- Last doctor visit: ${p.lastVisit}`);
+  if (p.blood) lines.push(`- ${p.blood}`);
+  row('About them', p.personal);
   row('Cares for', p.caresFor);
   row('Recent readings', p.readings);
   row('Lab results', p.labs);
   row('Money', p.money);
   row('Goals', p.goals);
   row('Possible (not confirmed, don’t treat as fact)', p.possible);
+  for (const a of list(p.adapt)) lines.push(`- Adapt: ${a}`);
   lines.push(
     'Make every answer personal: name their own medicines, conditions and situation ("Your rosuvastatin…", "Since you don’t have insurance…"), use their area for places and prices, and never repeat the whole list back.',
   );
@@ -136,6 +148,33 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
     const INS: Record<string, string> = { none: 'none (uninsured)', medicaid: 'Medicaid', medicare: 'Medicare', employer: 'through work', marketplace: 'Marketplace plan', other: 'other plan' };
     snap.insurance = [...(row?.insurance && INS[row.insurance] ? [INS[row.insurance]] : []), ...by('insurance')];
     snap.careTeam = by('care');
+    // The care team, pharmacy, last visit, blood type and personal facts from the record (You tab).
+    try {
+      const { loadYou } = require('@/lib/you') as typeof import('@/lib/you');
+      const { careTeamOf, pharmaciesOf, staffByOrg, lastVisit } = require('@/lib/care-team') as typeof import('@/lib/care-team');
+      const { LOOSE_ADAPT } = require('@/lib/care-parse') as typeof import('@/lib/care-parse');
+      const { getBloodType } = require('@/lib/blood-type') as typeof import('@/lib/blood-type');
+      const { bloodProfileLine } = require('@/data/blood-types') as typeof import('@/data/blood-types');
+      const [d, blood] = await Promise.all([loadYou(p.id).catch(() => null), getBloodType(p.id).catch(() => null)]);
+      if (d) {
+        const team = careTeamOf(d).map((m) => [m.isPrimary ? 'primary: ' : '', m.name, m.role && m.role !== 'other' ? ` (${m.role})` : m.specialty ? ` (${m.specialty})` : '', m.practice ? `, ${m.practice}` : ''].join(''));
+        const staff = staffByOrg(d).flatMap((o) => o.people.map((m) => `${m.name}${o.org ? ` at ${o.org}` : ''}${m.specialty ? ` (${m.specialty})` : ''}`));
+        snap.careTeam = [...team, ...staff, ...snap.careTeam].slice(0, 10);
+        const ph = pharmaciesOf(d)[0];
+        if (ph) snap.pharmacy = ph.name;
+        const v = lastVisit(d);
+        if (v) snap.lastVisit = [v.date, v.doctor ? `with ${v.doctor}` : '', v.followUpOn ? `follow-up due ${v.followUpOn}` : ''].filter(Boolean).join(', ');
+        const cats = new Set<string>();
+        snap.personal = d.loose.slice(0, 12).map((r) => {
+          const cat = r.values.category || 'other';
+          cats.add(cat);
+          return cat === 'other' ? r.title : `${cat}: ${r.title}`;
+        });
+        snap.adapt = [...cats].map((c) => (LOOSE_ADAPT as Record<string, string>)[c]).filter(Boolean);
+      }
+      const bl = bloodProfileLine(blood as never);
+      if (bl) snap.blood = bl;
+    } catch {}
     snap.money = by('money');
     snap.goals = by('goal');
     snap.possible = facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, ''));

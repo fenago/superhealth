@@ -88,14 +88,26 @@ const WHEN: Record<string, string> = {
 /** Not suggested as a chip: the chat itself. */
 const SELF = new Set(['chat', 'ask']);
 
-export const APP_FEATURES: AppFeature[] = FEATURES.filter((f) => f.tier !== 'dev' && !SELF.has(f.id)).map((f) => ({
-  id: f.id,
-  route: f.route,
-  title: f.title,
-  what: f.tagline,
-  when: WHEN[f.id] ?? f.tagline,
-  promise: PILLAR[f.promise],
-}));
+/** Care team, lab-results request, profile check-in and Premium search (You tab screens). */
+const CARE_FEATURES: AppFeature[] = [
+  { id: 'requestlabs', route: '/you/request-labs', title: 'Request my lab results', what: 'A ready message asking the doctor’s office for all past results, with the full PDF reports', when: 'has had blood work before, or asks about past results, or their results aren’t in the app yet', promise: 'labs' },
+  { id: 'careteam', route: '/you/care-team', title: 'My care team', what: 'Doctors, pharmacy and other contacts with call, email and directions', when: 'mentions their doctor, a specialist, a pharmacy, or a lab or billing contact', promise: 'doctor' },
+  { id: 'adddoctor', route: '/you/doctor-add', title: 'Add my doctor', what: 'Find your doctor in the free NPI Registry and save their details', when: 'names a doctor who isn’t saved yet, or wants a doctor’s phone, fax or address', promise: 'doctor' },
+  { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'A few questions to keep the profile up to date', when: 'wants answers that fit them better, or their profile looks out of date', promise: 'foundation' },
+  { id: 'premiumsearch', route: '/you/premium-search', title: 'Premium search', what: 'Use your own Firecrawl key for doctor reviews, hours and price ranges', when: 'wants doctor reviews, a website or hours, or a specialist nearby', promise: 'foundation' },
+];
+
+export const APP_FEATURES: AppFeature[] = [
+  ...FEATURES.filter((f) => f.tier !== 'dev' && !SELF.has(f.id)).map((f) => ({
+    id: f.id,
+    route: f.route,
+    title: f.title,
+    what: f.tagline,
+    when: WHEN[f.id] ?? f.tagline,
+    promise: PILLAR[f.promise],
+  })),
+  ...CARE_FEATURES,
+];
 
 export const appFeature = (id: string) => APP_FEATURES.find((f) => f.id === id);
 

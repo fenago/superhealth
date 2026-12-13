@@ -1,0 +1,144 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { getBloodType, type BloodAnswer } from '@/lib/blood-type';
+import { CARE_COSTS } from '@/lib/care-costs';
+import { careTeamOf, lastVisit, pharmaciesOf, type CareMember } from '@/lib/care-team';
+import { buildCues, OUT_FLAG, type Cue, type CueInput } from '@/lib/cues';
+import { loadPharmacy, type Pharmacy } from '@/lib/pharmacy';
+import { buildCandidates, isDue, loadCheckIn, pickQuestions, type CheckInInput, type CheckInState, type CheckQ } from '@/lib/profile-checkin';
+import AsyncStorage from '@/lib/store';
+import { doseOf, loadYou, useYou, type YouData } from '@/lib/you';
+
+/**
+ * Everything the You dashboard, Home's For-you and the check-in need about the person's care, built
+ * from the record: care team, preferred pharmacy, last visit, cues (cues.ts) and check-in questions
+ * (profile-checkin.ts). Reads only this phone.
+ */
+export const todayLocal = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+type Extras = { blood: BloodAnswer | null; lowMeds: { name: string; daysLeft: number }[]; kvPharmacy: Pharmacy | null; checkIn: CheckInState | null };
+const NO_EXTRAS: Extras = { blood: null, lowMeds: [], kvPharmacy: null, checkIn: null };
+
+async function loadExtras(personId: string): Promise<Extras> {
+  const [blood, refills, kvPharmacy, checkIn] = await Promise.all([
+    getBloodType(personId),
+    AsyncStorage.getItem('hsl-refills').catch(() => null),
+    personId === 'me' ? loadPharmacy().catch(() => null) : Promise.resolve(null),
+    loadCheckIn(personId),
+  ]);
+  let lowMeds: Extras['lowMeds'] = [];
+  try {
+    // The refill tracker (tools/refills.tsx): runs out at filled + floor(count / perDay) days.
+    const list = JSON.parse(refills ?? '[]') as { name: string; count: number; perDay: number; filled: number }[];
+    if (personId === 'me')
+      lowMeds = list
+        .filter((r) => r.perDay > 0)
+        .map((r) => ({ name: r.name, daysLeft: Math.ceil((r.filled + Math.floor(r.count / r.perDay) * 86_400_000 - Date.now()) / 86_400_000) }));
+  } catch {}
+  return { blood, lowMeds, kvPharmacy, checkIn };
+}
+
+export type CareSummary = {
+  doctors: CareMember[];
+  pharmacy: CareMember | null;
+  /** The pharmacy saved on the arrival-tip screen (tools/pharmacy), when none is in the record. */
+  kvPharmacy: Pharmacy | null;
+  lastVisit: ReturnType<typeof lastVisit>;
+  cues: Cue[];
+  blood: BloodAnswer | null;
+  questions: CheckQ[];
+  checkInDue: boolean;
+};
+
+function followUps(d: YouData) {
+  return d.visits
+    .filter((v) => v.values.follow_up_on)
+    .map((v) => ({ on: v.values.follow_up_on, what: v.values.follow_up ?? '', doctor: v.values.doctor ?? '' }));
+}
+
+export function cueInputFrom(d: YouData, x: Extras, today = todayLocal()): CueInput {
+  return {
+    today,
+    doctors: careTeamOf(d).map((m) => ({ name: m.name, isPrimary: m.isPrimary })),
+    hasPharmacy: pharmaciesOf(d).length > 0 || !!x.kvPharmacy,
+    lastVisitOn: lastVisit(d)?.date ?? null,
+    followUps: followUps(d),
+    labsOut: d.labs.filter((l) => OUT_FLAG.test((l.values.flag ?? '').trim())).map((l) => ({ test: l.values.name || l.values.test_key?.toUpperCase() || l.title, date: l.values.observed_on ?? '' })),
+    hasLabs: d.labs.length > 0,
+    lowMeds: x.lowMeds,
+    tele: { low: CARE_COSTS.tele.low, high: CARE_COSTS.tele.high },
+  };
+}
+
+export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): CheckInInput {
+  const visit = lastVisit(d)?.date ?? null;
+  const newest = new Map<string, { test: string; label: string; date: string }>();
+  for (const l of d.labs) {
+    const test = l.values.test_key ?? '';
+    const date = l.values.observed_on || new Date(l.createdAt).toISOString().slice(0, 10);
+    const had = newest.get(test);
+    if (test && (!had || had.date < date)) newest.set(test, { test, label: l.title, date });
+  }
+  return {
+    today,
+    doctors: careTeamOf(d).map((m) => ({ id: m.id, name: m.name, phone: m.phone, role: m.role, isPrimary: m.isPrimary })),
+    meds: d.meds.filter((m) => !m.stoppedOn).map((m) => ({ id: m.ids[0], name: m.title, hasDose: !!doseOf(d, m) })),
+    labs: [...newest.values()],
+    bloodType: x.blood,
+    hasPharmacy: pharmaciesOf(d).length > 0 || !!x.kvPharmacy,
+    allergiesKnown: d.allergies.length > 0 || d.none.includes('allergies'),
+    lastVisitOn: visit,
+    followUpsDue: followUps(d)
+      .filter((f) => f.on < today && (!visit || visit < f.on))
+      .map((f) => f.on),
+    insuranceKnown: !!d.person?.insurance && d.person.insurance !== 'unknown',
+    personal: d.loose
+      .filter((f) => (f.values.category ?? 'other') !== 'other')
+      .map((f) => ({ id: f.id, text: f.title, date: f.values.happened_on && /^\d{4}-\d{2}-\d{2}$/.test(f.values.happened_on) ? f.values.happened_on : new Date(f.createdAt).toISOString().slice(0, 10) })),
+  };
+}
+
+export function summarize(d: YouData | null, x: Extras): CareSummary | null {
+  if (!d) return null;
+  const pharmacies = pharmaciesOf(d);
+  const qs = pickQuestions(buildCandidates(checkInInputFrom(d, x)), x.checkIn?.lastIds ?? []);
+  return {
+    doctors: careTeamOf(d),
+    pharmacy: pharmacies[0] ?? null,
+    kvPharmacy: x.kvPharmacy,
+    lastVisit: lastVisit(d),
+    cues: buildCues(cueInputFrom(d, x)),
+    blood: x.blood,
+    questions: qs,
+    checkInDue: !!x.checkIn && isDue(x.checkIn) && qs.length >= 3,
+  };
+}
+
+/** For screens: the person's You data plus the care summary. Refreshes on focus and on record changes. */
+export function useCare(personId: string) {
+  const you = useYou(personId);
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
+  const reload = useCallback(() => {
+    loadExtras(personId)
+      .then(setExtras)
+      .catch(() => {});
+  }, [personId]);
+  // Reload when the screen comes back, and whenever the record changes (blood type, check-in).
+  useFocusEffect(reload);
+  const data = you.data;
+  useEffect(() => {
+    if (data) reload();
+  }, [data, reload]);
+  const care = useMemo(() => summarize(data, extras), [data, extras]);
+  return { data, care, reload };
+}
+
+/** Outside React (Home's For-you): the summary once. */
+export async function loadCareSummary(personId: string): Promise<CareSummary | null> {
+  const [d, x] = await Promise.all([loadYou(personId), loadExtras(personId)]);
+  return summarize(d, x);
+}

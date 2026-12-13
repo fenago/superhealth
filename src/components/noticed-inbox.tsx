@@ -25,8 +25,13 @@ const ASK: Record<NoticedItem['kind'], MessageKey> = {
   care: 'ai.noticedFact',
   insurance: 'ai.noticedFact',
   other: 'ai.noticedFact',
+  doctor: 'ai.noticedDoctor',
+  blood: 'ai.noticedBlood',
+  personal: 'ai.noticedFact',
+  contact: 'ai.noticedContact',
 };
-const shown = (it: NoticedItem) => (it.kind === 'lab' ? it.text.replace(/^(\w+)\s/, (_m, k: string) => `${k.toUpperCase()} `) : it.text);
+const shown = (it: NoticedItem) =>
+  it.kind === 'lab' ? (it.text.startsWith('said:') ? it.text.slice(5) : it.text.replace(/^(\w+)\s/, (_m, k: string) => `${k.toUpperCase()} `)) : it.text;
 
 function Row({ item }: { item: NoticedItem }) {
   const c = useTheme();

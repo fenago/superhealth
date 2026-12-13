@@ -18,6 +18,13 @@ export default function YouLayout() {
       <Stack.Screen name="you/[kind]" options={{ title: "" }} />
       <Stack.Screen name="you/tell" options={{ title: t("you.tellBtn") }} />
       <Stack.Screen name="you/visit" options={{ title: t("you.visitHeader") }} />
+      <Stack.Screen name="you/care-team" options={{ title: t("care.careTeam") }} />
+      <Stack.Screen name="you/doctor/[id]" options={{ title: "" }} />
+      <Stack.Screen name="you/doctor-add" options={{ title: t("care.addDoctor") }} />
+      <Stack.Screen name="you/request-labs" options={{ title: t("care.reqTitle") }} />
+      <Stack.Screen name="you/checkin" options={{ title: t("care.ciTitle") }} />
+      <Stack.Screen name="you/premium-search" options={{ title: t("care.premium") }} />
+      <Stack.Screen name="you/source/[id]" options={{ title: t("care.sourceTitle") }} />
       <Stack.Screen name="build" options={{ title: t("you.list") }} />
     </Stack>
   );
