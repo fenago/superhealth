@@ -5,25 +5,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
 import { CareCheckIn } from '@/components/care-check-in';
-import { FadeIn, PressableScale } from '@/components/glass';
+import { ProfileInvite, useInviteAsking, WelcomeCard } from '@/components/first-run';
+import { ForYou } from '@/components/for-you';
+import { PressableScale } from '@/components/glass';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { DockedSession } from '@/components/session';
-import { SimpleHome } from '@/components/simple-home';
-import { greeting, SetupChecklist } from '@/components/today';
+import { greetingT, SimpleHome } from '@/components/simple-home';
+import { SetupChecklist } from '@/components/today';
 import { BottomTabInset, Colors } from '@/constants/theme';
-import { useT } from '@/i18n';
+import { useT, type MessageKey } from '@/i18n';
 import { getFeature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
-import { getNeed } from '@/lib/needs';
+import { getNeed, type NeedId } from '@/lib/needs';
 import { PROMISES, promiseName, promiseSubline, type PromiseId } from '@/lib/promises';
 import { displayName, useMemory } from '@/lib/memory';
 import { usePins } from '@/lib/pins';
 import { useSimple } from '@/lib/simple-mode';
+import { money, startOfYear, totalSaved, useWins } from '@/lib/wins';
 
 /** The three big doors on Home: the main reasons people open Super Health. Everything else is one tap behind them. */
 const DOORS: PromiseId[] = ['doctor', 'medicine', 'labs'];
+/** One honest, typical self-pay price per door, so people see a real number before they tap. */
+const NO_NEEDS: NeedId[] = [];
+const HINT: Record<PromiseId, MessageKey> = { doctor: 'home.hintDoctor', medicine: 'home.hintMedicine', labs: 'home.hintLabs' };
 
 /** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
 function pinnedTiles(pins: string[]) {
@@ -32,7 +38,10 @@ function pinnedTiles(pins: string[]) {
 
 /**
  * Home: a greeting, one clear question and three big doors (see a doctor, pay for medicines,
- * get lab tests). Below them, ask anything, anything due now, and the way to everything else.
+ * get lab tests), each with an honest price. Below them, ask anything, anything due now, and the
+ * way to everything else. First launch: a small welcome card, never a blocking screen. Profile
+ * questions only after a first win, one per visit. Opens at once: no entrance fade that could
+ * leave a section invisible.
  */
 export default function Home() {
   const mem = useMemory();
@@ -41,8 +50,12 @@ export default function Home() {
   const pins = usePins();
   const { lang } = useLang();
   const t = useT();
+  const wins = useWins();
+  const asking = useInviteAsking();
+  const saved = totalSaved(wins, startOfYear());
   // At large text sizes the bottom of Home is screens away, so 911/988 moves to the top.
   const bigText = useWindowDimensions().fontScale > 1.3;
+  const greeting = greetingT(t, displayName(mem));
   if (simple) return <SimpleHome />;
 
   return (
@@ -52,11 +65,15 @@ export default function Home() {
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
-        <FadeIn index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
+        <View style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
-              {greeting(displayName(mem))}
-            </Text>
+            {bigText ? (
+              <View style={{ flex: 1 }} />
+            ) : (
+              <Text accessibilityRole="header" style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
+                {greeting}
+              </Text>
+            )}
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('home.askLabel')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
@@ -69,13 +86,28 @@ export default function Home() {
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>
           </View>
+          {/* At large text the greeting gets its own line, so it wraps instead of being cut off. */}
+          {bigText ? (
+            <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
+              {greeting}
+            </Text>
+          ) : null}
           <DockedSession />
-        </FadeIn>
+          <WelcomeCard />
+        </View>
 
         <View style={{ flex: 1, minHeight: 28 }} />
 
-        <FadeIn index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
+        <View style={{ paddingHorizontal: 20, gap: 12 }}>
           {bigText ? <SafetyBar /> : null}
+          {saved > 0 ? (
+            <PressableScale testID="home-saved" accessibilityRole="button" accessibilityHint={t('home.savedYearHint')} haptic="selection" onPress={() => router.push('/tools/wins' as never)} style={{ alignSelf: 'flex-start' }}>
+              <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14 }}>
+                <Icon sf="dollarsign.circle" size={18} color={OnScene.text} />
+                <Text style={{ color: OnScene.text, fontSize: 16, fontWeight: '600', flexShrink: 1, ...sceneShadow }}>{t('home.savedYear', { amount: money(saved) })}</Text>
+              </Frost>
+            </PressableScale>
+          ) : null}
           <CareCheckIn />
           <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow }}>
             {t('home.question')}
@@ -85,8 +117,9 @@ export default function Home() {
             const p = PROMISES[id];
             const name = promiseName(id, lang);
             const sub = promiseSubline(id, lang);
+            const hint = t(HINT[id]);
             return (
-              <PressableScale key={id} testID={`door-${id}`} accessibilityRole="button" accessibilityLabel={name} accessibilityHint={sub} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
+              <PressableScale key={id} testID={`door-${id}`} accessibilityRole="button" accessibilityLabel={`${name}. ${hint}`} accessibilityHint={sub} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
                 <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 16 }}>
                   <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.dark[p.soft], alignItems: 'center', justifyContent: 'center' }}>
                     <Icon sf={p.sf} size={22} color={Colors.dark[p.color]} />
@@ -94,6 +127,9 @@ export default function Home() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ color: OnScene.text, fontSize: 19, fontWeight: '700', ...sceneShadow }}>{name}</Text>
                     <Text style={{ color: OnScene.soft, fontSize: 14, ...sceneShadow }}>{sub}</Text>
+                    <View style={{ alignSelf: 'flex-start', marginTop: 4, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.16)' }}>
+                      <Text testID={`door-${id}-price`} style={{ color: OnScene.text, fontSize: 13, fontWeight: '600', ...sceneShadow }}>{hint}</Text>
+                    </View>
                   </View>
                   <Icon sf="chevron.right" size={15} color={OnScene.soft} />
                 </Frost>
@@ -122,12 +158,15 @@ export default function Home() {
               <Icon sf="mic.fill" size={20} color="#1B2033" />
             </PressableScale>
           </Frost>
-        </FadeIn>
+        </View>
 
-        <FadeIn index={2} style={{ gap: 12, marginTop: 14 }}>
+        <View style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
+            <ProfileInvite />
             <NowCard scene />
-            <SetupChecklist scene />
+            {/* One ask per visit, and none before the first win. */}
+            {wins.length > 0 && !asking ? <SetupChecklist scene /> : null}
+            <ForYou needs={NO_NEEDS} scene noAsk />
           </View>
           {pinnedTiles(pins).length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
@@ -150,7 +189,7 @@ export default function Home() {
             </Frost>
           </PressableScale>
           {bigText ? null : <SafetyBar style={{ marginHorizontal: 20, marginTop: 6 }} />}
-        </FadeIn>
+        </View>
       </ScrollView>
     </View>
   );

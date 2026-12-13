@@ -2,114 +2,236 @@ import AsyncStorage from '@/lib/store';
 import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
-import { AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type PropsWithChildren, type RefObject } from 'react';
+import { AccessibilityInfo, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/calm';
 import { IconBadge } from '@/components/feature-ui';
-import { FreeScene } from '@/components/scene';
+import { FreeScene, Frost, OnScene, sceneShadow } from '@/components/scene';
 import { FadeIn, GlassButton, GlassCard, PressableScale } from '@/components/glass';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { translate, useT } from '@/i18n';
 import { ACK, useAck } from '@/lib/consent';
 import { aiSupported, MODEL, startAI, useAI } from '@/lib/ai';
+import { tick } from '@/lib/haptics';
 import { connectHealth, healthAvailable } from '@/lib/health';
-import { HEALTH_LINKED_KEY } from '@/lib/memory';
-import { LANGS, t, useLang, type Lang } from '@/lib/i18n';
+import { applyProfile, HEALTH_LINKED_KEY, useMemory } from '@/lib/memory';
+import { LANGS, useLang, type Lang } from '@/lib/i18n';
+import { useWins } from '@/lib/wins';
 
-/** 911 and 988 in the person's language (from the shared i18n strings). */
-const safetyLine = (lang: Lang) => `${t('emergency', lang)}: ${t('call911', lang)}. ${t('crisis', lang)}: ${t('call988', lang)}.`;
+/** 911 and 988 in the person's language. */
+const safetyLine = (lang: Lang) => translate('safety.emergencyLine', lang);
 
 const safety = (lang: Lang): [string, string, string][] => [
-  ['stethoscope', '🩺', 'We teach, we don’t diagnose. Ask a doctor or pharmacist before you start, stop or change anything.'],
+  ['stethoscope', '🩺', translate('safety.weExplain', lang)],
   ['phone.fill', '📞', safetyLine(lang)],
-  ['lock.fill', '🔒', 'Your info stays on your phone. No account needed, no tracking.'],
+  ['lock.fill', '🔒', translate('onboarding.privacy', lang)],
 ];
 
-/**
- * How the welcome screens sit on top of the app.
- * First launch: a plain full-screen view inside the app, NOT a native modal. Presenting a native
- * full-screen modal while the tab bar is still mounting (and while the app lock's own modal is
- * presenting/dismissing) left iOS in a half-presented state: the welcome never showed, but an
- * invisible layer swallowed every tap ("Unbalanced calls to begin/end appearance transitions").
- * From More (`forceOpen`) the app is already settled, so a native modal is fine there.
- */
-function Shell({ asModal, onRequestClose, children }: PropsWithChildren<{ asModal: boolean; onRequestClose: () => void }>) {
-  if (asModal)
-    return (
-      <Modal animationType="fade" presentationStyle="fullScreen" visible onRequestClose={onRequestClose}>
-        {children}
-      </Modal>
-    );
+/** VoiceOver: put focus on `ref` (a step's header) whenever `key` changes. */
+function useFocusOn(ref: RefObject<ComponentRef<typeof Text> | null>, on: boolean, key: unknown) {
+  useEffect(() => {
+    if (!on) return;
+    const id = setTimeout(() => {
+      if (Platform.OS === 'web' || !ref.current) return;
+      try {
+        AccessibilityInfo.sendAccessibilityEvent(ref.current, 'focus');
+      } catch {}
+    }, 350);
+    return () => clearTimeout(id);
+  }, [ref, on, key]);
+}
+
+/** The three safety notes, as rows. Shared by the welcome card and the welcome steps. */
+function SafetyNotes({ scene }: { scene?: boolean }) {
+  const c = useTheme();
+  const { lang } = useLang();
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]} accessibilityViewIsModal>
-      {children}
+    <>
+      {safety(lang).map(([sf, emoji, text]) =>
+        scene ? (
+          <View key={sf} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Icon sf={sf} size={20} color={sf === 'phone.fill' ? '#FFB4AE' : OnScene.text} />
+            <Text style={{ color: OnScene.text, fontSize: 15, lineHeight: 21, flex: 1, ...sceneShadow }}>{text}</Text>
+          </View>
+        ) : (
+          <GlassCard key={sf} padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <IconBadge sf={sf} emoji={emoji} tint={sf === 'phone.fill' ? 'danger' : 'primary'} size={42} />
+            <Text style={[Type.callout, { color: c.text, flex: 1 }]}>{text}</Text>
+          </GlassCard>
+        ),
+      )}
+    </>
+  );
+}
+
+/** English · Español · Kreyòl as a row of chips. One tap switches the whole app. */
+function LanguageChips() {
+  const t = useT();
+  const { lang, setLang } = useLang();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={t('onboarding.cardLangLabel')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {LANGS.map((l) => {
+        const on = lang === l.id;
+        return (
+          <PressableScale
+            key={l.id}
+            testID={`welcome-lang-${l.id}`}
+            accessibilityRole="radio"
+            accessibilityLabel={l.label}
+            accessibilityState={{ selected: on, checked: on }}
+            haptic="selection"
+            onPress={() => setLang(l.id)}
+            style={{
+              minHeight: 44,
+              paddingHorizontal: 16,
+              justifyContent: 'center',
+              borderRadius: 999,
+              backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+              borderWidth: 1,
+              borderColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.45)',
+            }}>
+            <Text style={{ color: on ? '#14161F' : OnScene.text, fontSize: 16, fontWeight: '600' }}>{l.label}</Text>
+          </PressableScale>
+        );
+      })}
     </View>
   );
 }
 
 /**
- * First launch: language, safety (required), turn on the AI helper, Apple Health, then the get-to-know-you interview.
- * Re-run from More with `?onboarding`; finishing (or "Skip for now") writes ACK.firstRun so it never blocks the app again.
+ * First launch: a small welcome card at the top of Home. Not a blocking screen: the three doors and
+ * 911/988 stay right there. Language chips switch the app live; the safety notes are optional.
+ * "Got it" writes ACK.firstRun so it doesn't come back.
+ */
+export function WelcomeCard() {
+  const t = useT();
+  const { done, accept } = useAck(ACK.firstRun);
+  const [notes, setNotes] = useState(false);
+  const notesHeader = useRef<ComponentRef<typeof Text>>(null);
+  useFocusOn(notesHeader, notes, notes);
+  if (done !== false) return null;
+  return (
+    <Frost radius={24} style={{ padding: 18, gap: 14 }}>
+      <View testID="welcome-card" style={{ gap: 14 }}>
+        <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 20, fontWeight: '700', lineHeight: 26, ...sceneShadow }}>
+          {t('onboarding.cardHello')}
+        </Text>
+        <LanguageChips />
+        <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('onboarding.cardStart')}</Text>
+        <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('onboarding.cardTeach')}</Text>
+        {notes ? (
+          <View style={{ gap: 12 }}>
+            <Text ref={notesHeader} accessibilityRole="header" style={{ color: OnScene.text, fontSize: 17, fontWeight: '700', ...sceneShadow }}>
+              {t('onboarding.beforeTitle')}
+            </Text>
+            <SafetyNotes scene />
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          {notes ? (
+            <View />
+          ) : (
+            <PressableScale
+              testID="welcome-safety"
+              accessibilityRole="button"
+              accessibilityHint={t('onboarding.cardSafetyHint')}
+              haptic="selection"
+              onPress={() => setNotes(true)}
+              style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline', ...sceneShadow }}>{t('onboarding.cardSafetyOpen')}</Text>
+            </PressableScale>
+          )}
+          <PressableScale
+            testID="welcome-ok"
+            accessibilityRole="button"
+            accessibilityHint={t('onboarding.cardGotItHint')}
+            haptic="selection"
+            onPress={accept}
+            style={{ minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+            <Text style={{ color: '#14161F', fontSize: 16, fontWeight: '600' }}>{t('onboarding.cardGotIt')}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </Frost>
+  );
+}
+
+/**
+ * How the welcome steps sit on top of the app when re-run from More: the app is already settled,
+ * so a native full-screen modal is fine there.
+ */
+function Shell({ onRequestClose, children }: PropsWithChildren<{ onRequestClose: () => void }>) {
+  return (
+    <Modal animationType="fade" presentationStyle="fullScreen" visible onRequestClose={onRequestClose}>
+      {children}
+    </Modal>
+  );
+}
+
+/**
+ * Mounted at the app root. On first launch it never blocks: it only hides the splash once the
+ * welcome flag is read and picks the phone's language. Home shows the WelcomeCard instead.
+ * With `forceOpen` (More > See the welcome screens again) it shows the five welcome steps.
  */
 export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: boolean; startStep?: number; onClose?: () => void } = {}) {
-  const c = useTheme();
-  const insets = useSafeAreaInsets();
-  const { done, accept } = useAck(ACK.firstRun);
-  const { lang, setLang } = useLang();
-  const ai = useAI();
-  const healthOK = healthAvailable();
-  const [rawStep, setStep] = useState(forceOpen ? startStep : 0);
-  // Always land on a real step, even if an older value slipped in.
-  const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 4 ? rawStep : 0;
-  const header = useRef<ComponentRef<typeof Text>>(null);
+  const { done } = useAck(ACK.firstRun);
+  const { setLang } = useLang();
 
-  // Keep the splash up until we know whether to show the welcome, so nothing half-drawn is tappable.
-  // (_layout.tsx also hides it after a short fallback, so it can never stick.)
+  // Keep the splash up until we know whether this is a first launch. (_layout.tsx has a fallback.)
   useEffect(() => {
     if (done !== null) SplashScreen.hideAsync().catch(() => {});
   }, [done]);
 
-  // Pre-select the phone's language once, if we support it.
+  // First launch: pre-select the phone's language once, if we support it.
   useEffect(() => {
-    if (done !== false) return;
+    if (done !== false || forceOpen) return;
     const code = getLocales()[0]?.languageCode;
     if (code === 'es' || code === 'ht') setLang(code as Lang);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
-  const open = forceOpen || done === false;
+  if (!forceOpen) return null;
+  return <WelcomeSteps startStep={startStep} onClose={() => onClose?.()} />;
+}
 
-  // VoiceOver: start each step on its title, not wherever focus was left.
-  useEffect(() => {
-    if (!open) return;
-    const id = setTimeout(() => {
-      if (Platform.OS === 'web' || !header.current) return;
-      try {
-        AccessibilityInfo.sendAccessibilityEvent(header.current, 'focus');
-      } catch {}
-    }, 350);
-    return () => clearTimeout(id);
-  }, [open, step]);
+function WelcomeSteps({ startStep, onClose }: { startStep: number; onClose: () => void }) {
+  const c = useTheme();
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  const { lang, setLang } = useLang();
+  const ai = useAI();
+  const healthOK = healthAvailable();
+  const [rawStep, setStep] = useState(startStep);
+  const step = rawStep >= 0 && rawStep <= 4 ? rawStep : 0;
+  const header = useRef<ComponentRef<typeof Text>>(null);
+  useFocusOn(header, true, step);
 
-  if (!open) return null;
-
-  const finish = () => {
-    if (!forceOpen) accept();
-    onClose?.();
-  };
   const dots = (
-    <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }} accessibilityLabel={`Step ${step + 1} of 5`}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('onboarding.step', { n: step + 1, total: 5 })} style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }}>
       {[0, 1, 2, 3, 4].map((i) => (
         <View key={i} style={{ width: i === step ? 22 : 7, height: 7, borderRadius: 4, backgroundColor: i === step ? c.primary : c.line }} />
       ))}
     </View>
   );
+  const title = (key: Parameters<typeof t>[0], large?: boolean) => (
+    <Text ref={header} accessibilityRole="header" style={[large ? Type.largeTitle : Type.title1, { color: c.text }]}>
+      {t(key)}
+    </Text>
+  );
+  const row = (sf: string, emoji: string, text: string, tint?: 'human') => (
+    <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <IconBadge sf={sf} emoji={emoji} tint={tint} size={42} />
+      <Text style={[Type.callout, { color: c.text, flex: 1 }]}>{text}</Text>
+    </GlassCard>
+  );
+  const afterAI = () => setStep(healthOK ? 3 : 4);
 
   return (
-    <Shell asModal={!!forceOpen} onRequestClose={() => onClose?.()}>
+    <Shell onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-        {/* Still picture, no video: one less native view starting up during the first seconds. */}
         <FreeScene still />
         <ScrollView
           contentContainerStyle={{
@@ -119,33 +241,29 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
             paddingBottom: insets.bottom + Spacing.four,
             gap: Spacing.three,
           }}>
-          {/* Always a way out: Close when re-run from More, "Skip for now" on first launch. */}
           <PressableScale
-            testID={forceOpen ? 'ob-close' : 'ob-skip'}
+            testID="ob-close"
             accessibilityRole="button"
-            accessibilityLabel={forceOpen ? 'Close' : 'Skip for now'}
-            accessibilityHint={forceOpen ? undefined : 'Goes to the app. You can see these screens again in More.'}
+            accessibilityLabel={t('onboarding.close')}
             haptic="selection"
             hitSlop={12}
-            onPress={() => (forceOpen ? onClose?.() : finish())}
+            onPress={onClose}
             style={{ alignSelf: 'flex-end', marginBottom: -Spacing.two, paddingVertical: 6, paddingHorizontal: 12 }}>
-            <Text style={[Type.headline, { color: c.link }]}>{forceOpen ? 'Close' : 'Skip for now'}</Text>
+            <Text style={[Type.headline, { color: c.link }]}>{t('onboarding.close')}</Text>
           </PressableScale>
           {dots}
 
           {step === 0 ? (
             <FadeIn key="s0" style={{ gap: Spacing.three }}>
-              <Text ref={header} accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
-                Welcome to Super Health
-              </Text>
-              <Text style={[Type.body, { color: c.textSecondary }]}>Health care help, in your pocket. First, pick your language.</Text>
+              {title('onboarding.welcomeTitle', true)}
+              <Text style={[Type.body, { color: c.textSecondary }]}>{t('onboarding.welcome')}</Text>
               <GlassCard padding={8} gap={0}>
                 {LANGS.map((l, i) => (
                   <PressableScale
                     key={l.id}
                     testID={`lang-${l.id}`}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: lang === l.id }}
+                    accessibilityState={{ selected: lang === l.id, checked: lang === l.id }}
                     haptic="selection"
                     onPress={() => setLang(l.id)}
                     style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 10, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.line }}>
@@ -154,54 +272,33 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
                   </PressableScale>
                 ))}
               </GlassCard>
-              <Text style={[Type.footnote, { color: c.textSecondary }]}>More languages are coming. You can change this any time in More.</Text>
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('onboarding.moreLangs')}</Text>
               <Text testID="ob-safety-line" style={[Type.footnote, { color: c.text }]}>
                 {safetyLine(lang)}
               </Text>
               <View style={{ flex: 1 }} />
-              <GlassButton testID="ob-next" title="Continue" size="lg" onPress={() => setStep(1)} />
+              <GlassButton testID="ob-next" title={t('onboarding.next')} size="lg" onPress={() => setStep(1)} />
             </FadeIn>
           ) : null}
 
           {step === 1 ? (
             <FadeIn key="s1" style={{ gap: Spacing.three }}>
-              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                Before you start
-              </Text>
-              {safety(lang).map(([sf, emoji, text]) => (
-                <GlassCard key={sf} padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                  <IconBadge sf={sf} emoji={emoji} tint={sf === 'phone.fill' ? 'danger' : 'primary'} size={42} />
-                  <Text style={[Type.callout, { color: c.text, flex: 1 }]}>{text}</Text>
-                </GlassCard>
-              ))}
-              <Text style={[Type.footnote, { color: c.textSecondary }]}>
-                By continuing you agree to the Terms of use and Privacy policy. Read them any time in More.
-              </Text>
+              {title('onboarding.beforeTitle')}
+              <SafetyNotes />
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('onboarding.terms')}</Text>
               <View style={{ flex: 1 }} />
-              <GlassButton testID="first-run-ok" title="I understand" size="lg" onPress={() => setStep(2)} />
+              <GlassButton testID="first-run-ok" title={t('onboarding.understand')} size="lg" onPress={() => setStep(2)} />
             </FadeIn>
           ) : null}
 
           {step === 2 ? (
             <FadeIn key="s2" style={{ gap: Spacing.three }}>
-              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                Meet your AI helper
-              </Text>
-              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <IconBadge sf="sparkles" emoji="✨" size={42} />
-                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
-                  Talk to it like a friend who knows health care: bills, medicines, insurance, lab results, or anything else.
-                </Text>
-              </GlassCard>
-              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <IconBadge sf="lock.fill" emoji="🔒" size={42} />
-                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
-                  It runs on your phone, so it’s free and private. It needs a one-time {MODEL.sizeGB} GB download. Use Wi-Fi; it keeps going while you set up.
-                </Text>
-              </GlassCard>
+              {title('onboarding.aiTitle')}
+              {row('sparkles', '✨', t('onboarding.aiWhat'))}
+              {row('lock.fill', '🔒', t('onboarding.aiPrivate', { size: MODEL.sizeGB }))}
               {ai.status === 'downloading' || ai.status === 'loading' || ai.status === 'ready' ? (
                 <Text style={[Type.footnote, { color: c.textSecondary }]}>
-                  {ai.status === 'ready' ? 'Ready!' : `Getting it ready… ${Math.round(ai.progress * 100)}%`}
+                  {ai.status === 'ready' ? t('onboarding.aiReady') : t('onboarding.aiProgress', { pct: Math.round(ai.progress * 100) })}
                 </Text>
               ) : null}
               <View style={{ flex: 1 }} />
@@ -209,19 +306,19 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
                 <>
                   <GlassButton
                     testID="ob-ai-on"
-                    title={ai.status === 'off' || ai.status === 'error' ? 'Turn it on' : 'Continue'}
+                    title={ai.status === 'off' || ai.status === 'error' ? t('onboarding.aiOn') : t('onboarding.next')}
                     size="lg"
                     onPress={() => {
                       if (ai.status === 'off' || ai.status === 'error') startAI();
-                      setStep(healthOK ? 3 : 4);
+                      afterAI();
                     }}
                   />
-                  <GlassButton testID="ob-ai-later" title="Later" variant="glass" onPress={() => setStep(healthOK ? 3 : 4)} />
+                  <GlassButton testID="ob-ai-later" title={t('onboarding.notNow')} variant="glass" onPress={afterAI} />
                 </>
               ) : (
                 <>
-                  <Text style={[Type.footnote, { color: c.textSecondary }]}>You can turn it on any time from the Ask tab.</Text>
-                  <GlassButton testID="ob-next" title="Continue" size="lg" onPress={() => setStep(healthOK ? 3 : 4)} />
+                  <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('onboarding.aiLater')}</Text>
+                  <GlassButton testID="ob-next" title={t('onboarding.next')} size="lg" onPress={afterAI} />
                 </>
               )}
             </FadeIn>
@@ -229,59 +326,247 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
 
           {step === 3 ? (
             <FadeIn key="s3" style={{ gap: Spacing.three }}>
-              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                Connect Apple Health?
-              </Text>
-              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <IconBadge sf="heart.fill" emoji="❤️" tint="human" size={42} />
-                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
-                  Steps, sleep, heart rate, blood pressure, weight and blood sugar from your iPhone, Apple Watch or a connected cuff or meter.
-                </Text>
-              </GlassCard>
-              <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <IconBadge sf="sparkles" emoji="✨" size={42} />
-                <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
-                  Your helper spots patterns and wins, like “your resting heart rate is down since you started walking”. It only reads, and it stays on your phone.
-                </Text>
-              </GlassCard>
+              {title('onboarding.healthTitle')}
+              {row('heart.fill', '❤️', t('onboarding.healthWhat'), 'human')}
+              {row('sparkles', '✨', t('onboarding.healthWhy'))}
               <View style={{ flex: 1 }} />
               <GlassButton
                 testID="ob-health"
-                title="Connect"
+                title={t('onboarding.connect')}
                 size="lg"
                 onPress={async () => {
                   if (await connectHealth().catch(() => false)) AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
                   setStep(4);
                 }}
               />
-              <GlassButton testID="ob-health-later" title="Not now" variant="glass" onPress={() => setStep(4)} />
+              <GlassButton testID="ob-health-later" title={t('onboarding.notNow')} variant="glass" onPress={() => setStep(4)} />
             </FadeIn>
           ) : null}
 
           {step === 4 ? (
             <FadeIn key="s4" style={{ gap: Spacing.three }}>
-              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-                Let’s get to know you
-              </Text>
-              <Text style={[Type.body, { color: c.textSecondary }]}>
-                A few quick questions, about 2 minutes. Tap or just talk. Then I can find free and low-cost care, cheaper medicines and the checkups that matter for you, insurance or not.
-              </Text>
+              {title('onboarding.knowTitle')}
+              <Text style={[Type.body, { color: c.textSecondary }]}>{t('onboarding.knowBody')}</Text>
               <View style={{ flex: 1 }} />
               <GlassButton
                 testID="ob-interview"
-                title="Let’s go"
+                title={t('onboarding.knowGo')}
                 icon="mic.fill"
                 size="lg"
                 onPress={() => {
-                  finish();
+                  onClose();
                   router.push('/tools/interview' as never);
                 }}
               />
-              <GlassButton testID="ob-done" title="Later, take me to the app" variant="glass" onPress={finish} />
+              <GlassButton testID="ob-done" title={t('onboarding.skipForNow')} variant="glass" onPress={onClose} />
             </FadeIn>
           ) : null}
         </ScrollView>
       </View>
     </Shell>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * One question after a win. The profile is earned a little at a time: never before the first win,
+ * never more than one ask per visit (one app launch), each with a one-line reason.
+ * ---------------------------------------------------------------------------------------------- */
+
+type AskId = 'age' | 'conditions' | 'meds';
+const ASKS: AskId[] = ['age', 'conditions', 'meds'];
+const INVITE_KEY = 'hsl-invite-v1';
+const CONDS = [
+  ['c_sugar', 'onboarding.condSugar'],
+  ['c_bp', 'onboarding.condBp'],
+  ['c_chol', 'onboarding.condChol'],
+] as const;
+
+/** This visit's ask: undefined = not picked yet, null = nothing to ask, else the question. Resets on app launch. */
+let visit: { ask: AskId | null | undefined; finished: boolean } = { ask: undefined, finished: false };
+const subs = new Set<() => void>();
+const setVisit = (v: Partial<typeof visit>) => {
+  visit = { ...visit, ...v };
+  subs.forEach((f) => f());
+};
+const useVisit = () =>
+  useSyncExternalStore(
+    (l) => {
+      subs.add(l);
+      return () => subs.delete(l);
+    },
+    () => visit,
+  );
+
+/** True when this visit has (or had) a profile question, so other asks (setup checklist) wait for the next visit. */
+export function useInviteAsking() {
+  return !!useVisit().ask;
+}
+
+export function ProfileInvite() {
+  const t = useT();
+  const wins = useWins();
+  const mem = useMemory();
+  const v = useVisit();
+  const [answered, setAnswered] = useState<AskId[] | null>(null);
+  const [thanks, setThanks] = useState(false);
+  const [age, setAge] = useState('');
+  const [conds, setConds] = useState<string[]>([]);
+  const med = useRef('');
+  const [medText, setMedText] = useState('');
+  const header = useRef<ComponentRef<typeof Text>>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(INVITE_KEY)
+      .then((s) => setAnswered(s ? (JSON.parse(s) as AskId[]) : []))
+      .catch(() => setAnswered([]));
+  }, []);
+
+  // Pick this visit's one question, only after the first win and once the profile is loaded.
+  useEffect(() => {
+    if (v.ask !== undefined || answered === null || !mem.loaded || wins.length === 0) return;
+    const f = mem.form;
+    const known: Record<AskId, boolean> = {
+      age: !!f.age,
+      conditions: f.on.some((x) => x.startsWith('c_')),
+      meds: !!f.meds || mem.facts.some((x) => x.kind === 'med'),
+    };
+    setVisit({ ask: ASKS.find((a) => !answered.includes(a) && !known[a]) ?? null });
+  }, [v.ask, answered, mem, wins.length]);
+
+  if (!v.ask || (v.finished && !thanks)) return null;
+  const ask = v.ask;
+
+  const finish = async (save?: () => Promise<void>) => {
+    if (save) await save().catch(() => {});
+    const next = [...new Set([...(answered ?? []), ask])];
+    AsyncStorage.setItem(INVITE_KEY, JSON.stringify(next)).catch(() => {});
+    setAnswered(next);
+    if (save) {
+      tick();
+      setThanks(true);
+      AccessibilityInfo.announceForAccessibility(t('onboarding.inviteThanks'));
+    }
+    setVisit({ finished: true });
+  };
+
+  if (thanks)
+    return (
+      <Frost radius={24} style={{ padding: 18, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Icon sf="checkmark.circle.fill" size={22} color={OnScene.text} />
+        <Text accessibilityLiveRegion="polite" style={{ color: OnScene.text, fontSize: 15, lineHeight: 21, flex: 1, ...sceneShadow }}>
+          {t('onboarding.inviteThanks')}
+        </Text>
+      </Frost>
+    );
+
+  const ageN = parseInt(age, 10);
+  const ageOK = ageN > 0 && ageN < 120;
+  const q = ask === 'age' ? 'onboarding.inviteAgeQ' : ask === 'conditions' ? 'onboarding.inviteCondQ' : 'onboarding.inviteMedQ';
+  const why = ask === 'age' ? 'onboarding.inviteAgeWhy' : ask === 'conditions' ? 'onboarding.inviteCondWhy' : 'onboarding.inviteMedWhy';
+  const field = {
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    paddingHorizontal: 14,
+    color: OnScene.text,
+    fontSize: 18,
+  } as const;
+  const chip = (label: string, on: boolean, onPress: () => void, testID: string) => (
+    <PressableScale
+      key={testID}
+      testID={testID}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      haptic="selection"
+      onPress={onPress}
+      style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 999, backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.45)' }}>
+      <Text style={{ color: on ? '#14161F' : OnScene.text, fontSize: 15, fontWeight: '600' }}>{label}</Text>
+    </PressableScale>
+  );
+
+  const canSave = ask === 'age' ? ageOK : ask === 'conditions' ? conds.length > 0 : !!medText.trim();
+  const save = () => {
+    if (ask === 'age') return finish(() => applyProfile({ age: String(ageN) }));
+    if (ask === 'conditions') return finish(conds.includes('none') ? undefined : () => applyProfile({ on: conds }));
+    const name = med.current.trim();
+    return finish(name ? () => applyProfile({ meds: [name] }) : undefined);
+  };
+
+  return (
+    <Frost radius={24} style={{ padding: 18, gap: 12 }}>
+      <View testID={`invite-${ask}`} style={{ gap: 12 }}>
+        <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '600', ...sceneShadow }}>{t('onboarding.inviteKicker')}</Text>
+        <Text ref={header} accessibilityRole="header" style={{ color: OnScene.text, fontSize: 19, fontWeight: '700', lineHeight: 25, ...sceneShadow }}>
+          {t(q)}
+        </Text>
+        <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t(why)}</Text>
+
+        {ask === 'age' ? (
+          <TextInput
+            testID="invite-age-input"
+            accessibilityLabel={t('onboarding.inviteAgeLabel')}
+            value={age}
+            onChangeText={(s) => setAge(s.replace(/\D/g, '').slice(0, 3))}
+            keyboardType="number-pad"
+            returnKeyType="done"
+            maxLength={3}
+            placeholder={t('onboarding.inviteAgeLabel')}
+            placeholderTextColor={OnScene.faint}
+            onSubmitEditing={() => ageOK && save()}
+            style={[field, { width: 180 }]}
+          />
+        ) : null}
+        {ask === 'conditions' ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {CONDS.map(([id, key]) =>
+              chip(t(key), conds.includes(id), () => setConds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x.filter((y) => y !== 'none'), id])), `invite-${id}`),
+            )}
+            {chip(t('onboarding.condNone'), conds.includes('none'), () => setConds((x) => (x.includes('none') ? [] : ['none'])), 'invite-none')}
+          </View>
+        ) : null}
+        {ask === 'meds' ? (
+          <TextInput
+            testID="invite-med-input"
+            accessibilityLabel={t('onboarding.inviteMedLabel')}
+            value={medText}
+            onChangeText={(s) => {
+              med.current = s;
+              setMedText(s);
+            }}
+            // Commit what the keyboard really holds (dictation and autocorrect can land late).
+            onEndEditing={(e) => {
+              med.current = e.nativeEvent.text;
+            }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            placeholder={t('onboarding.inviteMedPh')}
+            placeholderTextColor={OnScene.faint}
+            style={field}
+          />
+        ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon sf="lock.fill" size={13} color={OnScene.soft} />
+          <Text style={{ color: OnScene.soft, fontSize: 13, ...sceneShadow }}>{t('onboarding.inviteLock')}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <PressableScale testID="invite-later" accessibilityRole="button" haptic="selection" onPress={() => finish()} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.notNow')}</Text>
+          </PressableScale>
+          <PressableScale
+            testID="invite-save"
+            accessibilityRole="button"
+            disabled={!canSave}
+            haptic="selection"
+            onPress={save}
+            style={{ minHeight: 44, paddingHorizontal: 22, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+            <Text style={{ color: '#14161F', fontSize: 16, fontWeight: '600' }}>{t('onboarding.inviteSave')}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </Frost>
   );
 }
