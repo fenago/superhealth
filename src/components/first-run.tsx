@@ -3,13 +3,14 @@ import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type PropsWithChildren, type RefObject } from 'react';
-import { AccessibilityInfo, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, ScrollView, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/calm';
 import { IconBadge } from '@/components/feature-ui';
 import { FreeScene, Frost, OnScene, sceneShadow } from '@/components/scene';
-import { FadeIn, GlassButton, GlassCard, PressableScale } from '@/components/glass';
+import { FadeIn, GlassButton, GlassCard, PressableScale, useReduceMotion } from '@/components/glass';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { translate, useT } from '@/i18n';
@@ -17,7 +18,7 @@ import { ACK, useAck } from '@/lib/consent';
 import { aiSupported, MODEL, startAI, useAI } from '@/lib/ai';
 import { tick } from '@/lib/haptics';
 import { connectHealth, healthAvailable } from '@/lib/health';
-import { applyProfile, HEALTH_LINKED_KEY, useMemory } from '@/lib/memory';
+import { applyProfile, HEALTH_LINKED_KEY, INTERVIEW_KEY, useMemory } from '@/lib/memory';
 import { LANGS, useLang, type Lang } from '@/lib/i18n';
 import { useWins } from '@/lib/wins';
 
@@ -102,6 +103,148 @@ function LanguageChips() {
 }
 
 /**
+ * Home's entrance: each block fades up, staggered. Unlike a layout `entering` animation, this one
+ * can't leave a block invisible: a timer always lands it fully visible (opacity 1, no offset) once
+ * the animation should be over, even if the animation never ran (app in the background, splash
+ * still up, a dropped frame). Reduce Motion (or Moving backgrounds off): no animation at all.
+ */
+const ENTER_MS = 360;
+const ENTER_STAGGER = 70;
+export function Entrance({ index = 0, style, children }: PropsWithChildren<{ index?: number; style?: StyleProp<ViewStyle> }>) {
+  const reduce = useReduceMotion();
+  const delay = Math.min(Math.max(index, 0), 5) * ENTER_STAGGER;
+  const p = useSharedValue(reduce ? 1 : 0);
+  const [done, setDone] = useState(reduce);
+  useEffect(() => {
+    if (reduce) {
+      p.value = 1;
+      return;
+    }
+    p.value = withDelay(delay, withTiming(1, { duration: ENTER_MS, easing: Easing.out(Easing.cubic) }));
+    const id = setTimeout(() => {
+      p.value = 1;
+      setDone(true);
+    }, delay + ENTER_MS + 250);
+    return () => clearTimeout(id);
+    // Runs once per mount: the entrance plays only when the block first appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduce]);
+  const anim = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 14 }] }));
+  if (reduce) return <View style={style}>{children}</View>;
+  // Once settled, plain visible styles win over anything the animation left behind.
+  return <Animated.View style={[style, done ? { opacity: 1, transform: [{ translateY: 0 }] } : anim]}>{children}</Animated.View>;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * "Tell us about you": an optional, up-front invitation to the get-to-know-you interview. On the
+ * welcome card, and on Home until the profile has the basics (age plus conditions or medicines) or
+ * the interview is done. Never blocks; "Not now" hides it for this visit, and the one-question
+ * asks after a win still run for people who skip.
+ * ---------------------------------------------------------------------------------------------- */
+
+let aboutSkipped = false;
+const aboutSubs = new Set<() => void>();
+const skipAbout = () => {
+  aboutSkipped = true;
+  aboutSubs.forEach((f) => f());
+};
+const useAboutSkipped = () =>
+  useSyncExternalStore(
+    (l) => {
+      aboutSubs.add(l);
+      return () => aboutSubs.delete(l);
+    },
+    () => aboutSkipped,
+  );
+
+/** "Got it" on the welcome card, shared live with Home (useAck keeps its own copy per component). */
+let welcomeClosed = false;
+const closeWelcome = () => {
+  welcomeClosed = true;
+  aboutSubs.forEach((f) => f());
+};
+/** True once the welcome card is gone (this visit or an earlier one). */
+export function useWelcomeDone() {
+  const { done } = useAck(ACK.firstRun);
+  const closed = useSyncExternalStore(
+    (l) => {
+      aboutSubs.add(l);
+      return () => aboutSubs.delete(l);
+    },
+    () => welcomeClosed,
+  );
+  return done === true || closed;
+}
+
+/** True when Home should invite the person to fill out their profile. */
+export function useProfileInviteDue() {
+  const mem = useMemory();
+  const skipped = useAboutSkipped();
+  const [interviewed, setInterviewed] = useState<boolean | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(INTERVIEW_KEY)
+      .then((v) => setInterviewed(v === '1'))
+      .catch(() => setInterviewed(false));
+  }, [mem.form]);
+  if (skipped || interviewed !== false || !mem.loaded) return false;
+  const f = mem.form;
+  const basics = !!f.age && (f.on.some((x) => x.startsWith('c_')) || !!f.meds || mem.facts.some((x) => x.kind === 'med'));
+  return !basics;
+}
+
+const openInterview = () => router.push('/tools/interview' as never);
+
+/** The "Tell us about you" button with its why line. `inCard`: the version inside the welcome card. */
+export function AboutYouInvite({ inCard }: { inCard?: boolean }) {
+  const t = useT();
+  const c = useTheme();
+  const go = (
+    <PressableScale
+      testID={inCard ? 'welcome-about' : 'home-about'}
+      accessibilityRole="button"
+      accessibilityLabel={`${t('onboarding.aboutTitle')}. ${t('onboarding.aboutWhy')}`}
+      accessibilityHint={t('onboarding.aboutHint')}
+      haptic="selection"
+      onPress={openInterview}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: c.primary }}>
+        <Icon sf="person.crop.circle.badge.plus" size={24} color={c.onPrimary} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.onPrimary, fontSize: 16, fontWeight: '700', lineHeight: 21 }}>{t('onboarding.aboutTitle')}</Text>
+          <Text style={{ color: c.onPrimary, fontSize: 14, lineHeight: 19, opacity: 0.92 }}>{t('onboarding.aboutWhy')}</Text>
+        </View>
+        <Icon sf="chevron.right" size={15} color={c.onPrimary} />
+      </View>
+    </PressableScale>
+  );
+  const lock = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Icon sf="lock.fill" size={13} color={OnScene.soft} />
+      <Text style={{ color: OnScene.soft, fontSize: 13, ...sceneShadow }}>{t('onboarding.inviteLock')}</Text>
+    </View>
+  );
+  if (inCard)
+    return (
+      <View style={{ gap: 8 }}>
+        {go}
+        {lock}
+      </View>
+    );
+  return (
+    <Frost radius={24} style={{ padding: 16, gap: 10 }}>
+      <View testID="about-invite" style={{ gap: 10 }}>
+        {go}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          {lock}
+          <PressableScale testID="about-later" accessibilityRole="button" accessibilityHint={t('onboarding.aboutLaterHint')} haptic="selection" onPress={skipAbout} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.notNow')}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </Frost>
+  );
+}
+
+/**
  * First launch: a small welcome card at the top of Home. Not a blocking screen: the three doors and
  * 911/988 stay right there. Language chips switch the app live; the safety notes are optional.
  * "Got it" writes ACK.firstRun so it doesn't come back.
@@ -109,11 +252,13 @@ function LanguageChips() {
 export function WelcomeCard() {
   const t = useT();
   const { done, accept } = useAck(ACK.firstRun);
+  const aboutDue = useProfileInviteDue();
   const [notes, setNotes] = useState(false);
   const notesHeader = useRef<ComponentRef<typeof Text>>(null);
   useFocusOn(notesHeader, notes, notes);
   if (done !== false) return null;
   return (
+    <Entrance index={1}>
     <Frost radius={24} style={{ padding: 18, gap: 14 }}>
       <View testID="welcome-card" style={{ gap: 14 }}>
         <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 20, fontWeight: '700', lineHeight: 26, ...sceneShadow }}>
@@ -122,6 +267,7 @@ export function WelcomeCard() {
         <LanguageChips />
         <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('onboarding.cardStart')}</Text>
         <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('onboarding.cardTeach')}</Text>
+        {aboutDue ? <AboutYouInvite inCard /> : null}
         {notes ? (
           <View style={{ gap: 12 }}>
             <Text ref={notesHeader} accessibilityRole="header" style={{ color: OnScene.text, fontSize: 17, fontWeight: '700', ...sceneShadow }}>
@@ -149,13 +295,17 @@ export function WelcomeCard() {
             accessibilityRole="button"
             accessibilityHint={t('onboarding.cardGotItHint')}
             haptic="selection"
-            onPress={accept}
+            onPress={() => {
+              accept();
+              closeWelcome();
+            }}
             style={{ minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF' }}>
             <Text style={{ color: '#14161F', fontSize: 16, fontWeight: '600' }}>{t('onboarding.cardGotIt')}</Text>
           </PressableScale>
         </View>
       </View>
     </Frost>
+    </Entrance>
   );
 }
 
@@ -232,7 +382,7 @@ function WelcomeSteps({ startStep, onClose }: { startStep: number; onClose: () =
   return (
     <Shell onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-        <FreeScene still />
+        <FreeScene />
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
