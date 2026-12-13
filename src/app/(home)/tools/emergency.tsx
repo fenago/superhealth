@@ -4,10 +4,12 @@ import { Platform, Share, Switch, Text, View } from 'react-native';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { makeQr, QrCode } from '@/components/qr';
 import { openLink } from '@/components/rich-text';
+import { SafetyBar } from '@/components/safety-bar';
 import { Field, Label } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { draftIce, EMPTY_ICE, iceText, loadIce, saveIce, type Contact, type EmergencyInfo } from '@/lib/emergency';
 import { success } from '@/lib/haptics';
 import { escapeHTML, PDF_CSS, savePDF } from '@/lib/pdf';
@@ -31,6 +33,7 @@ const FIELDS: (keyof EmergencyInfo)[] = ['allergies', 'conditions', 'meds', 'dev
 /** Emergency card: what first responders need in the first minute. QR code, wallet card and Lock Screen widget. */
 export default function Emergency() {
   const c = useTheme();
+  const t = useT();
   const { active } = usePeople();
   const [info, setInfo] = useState<EmergencyInfo | null>(null);
   const [editing, setEditing] = useState(false);
@@ -78,14 +81,28 @@ export default function Emergency() {
     await savePDF(html, 'Emergency card');
   };
 
+  // First thing on the card in both states: people reach this screen from Simple mode's big Emergency button.
+  const call911 = (
+    <GlassButton
+      testID="ice-call-911"
+      title={t('safety.call911')}
+      icon="phone.fill"
+      variant="danger"
+      size="lg"
+      onPress={() => openLink('tel:911')}
+    />
+  );
+
   if (editing) {
     return (
       <Screen noTopInset>
+        {call911}
         <FadeIn index={0} style={{ gap: 6 }}>
           <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
             Emergency card
           </Text>
           <Muted style={{ fontSize: 15.5 }}>What paramedics and the ER need in the first minute. We filled in what Super Health already knows. Check it and add who to call.</Muted>
+          <Text style={[Type.callout, { color: c.text, fontWeight: '600' }]}>{t('safety.iceCheckLines')}</Text>
         </FadeIn>
         <GlassCard gap={10}>
           <Label>Name</Label>
@@ -121,14 +138,16 @@ export default function Emergency() {
         </GlassCard>
         <GlassButton testID="ice-save" title="Save my emergency card" size="lg" onPress={save} />
         {info ? <GlassButton title="Cancel" variant="glass" onPress={() => setEditing(false)} /> : null}
+        <SafetyBar />
       </Screen>
     );
   }
 
-  if (!info) return <Screen noTopInset>{null}</Screen>;
+  if (!info) return <Screen noTopInset>{call911}</Screen>;
   const call = info.contacts.find((x) => x.phone);
   return (
     <Screen noTopInset>
+      {call911}
       <View style={{ borderWidth: 3, borderColor: c.danger, borderRadius: 18, padding: 16, gap: 10, backgroundColor: c.surface }}>
         <Text style={{ color: c.danger, fontWeight: '900', fontSize: 20, letterSpacing: 1 }}>EMERGENCY · EMERGENCIA</Text>
         {info.name ? <Text style={[Type.title2, { color: c.text }]}>{info.name}</Text> : null}
@@ -141,7 +160,7 @@ export default function Emergency() {
         {!info.allergies ? (
           <View>
             <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{L.allergies}</Text>
-            <Text style={[Type.body, { color: c.text }]}>None known</Text>
+            <Text style={[Type.body, { color: c.text }]}>{t('safety.iceNotEntered')}</Text>
           </View>
         ) : null}
         {info.contacts.map((x) => (
@@ -174,6 +193,7 @@ export default function Emergency() {
         {Platform.OS === 'ios' ? <GlassButton title="Open Medical ID in Health" variant="glass" onPress={() => openLink('x-apple-health://')} /> : null}
         {!call ? <Muted style={{ color: c.danger }}>Add at least one person to call.</Muted> : null}
       </GlassCard>
+      <SafetyBar />
     </Screen>
   );
 }

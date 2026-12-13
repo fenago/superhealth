@@ -91,7 +91,8 @@ export function iceText(v: EmergencyInfo): string {
     v.birth && `Born: ${v.birth}`,
     v.blood && `Blood type: ${v.blood}`,
     v.language && `Speaks: ${v.language}`,
-    `Allergies: ${v.allergies || 'none known'}`,
+    // Empty means nobody filled it in, not "no allergies" (clinical.md, Other).
+    `Allergies: ${v.allergies || 'not entered'}`,
     v.conditions && `Conditions: ${v.conditions}`,
     v.meds && `Medicines: ${v.meds}`,
     v.devices && `Devices: ${v.devices}`,

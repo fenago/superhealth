@@ -6,6 +6,7 @@ import { NextSteps } from '@/components/feature-ui';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { runAI, useAI } from '@/lib/ai';
 import { success } from '@/lib/haptics';
 import { startNight, stopNight, useNightLive } from '@/lib/night-run';
@@ -31,6 +32,7 @@ export default function NightScreen() {
 
 function NightCheck() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   // The listener lives in night-run.ts, so it keeps going if you leave this screen.
   const live = useNightLive();
@@ -103,6 +105,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
           testID="night-start"
         >
           <Muted>No sound is recorded or saved. Tap “I’m up” in the morning to save the night.</Muted>
+          <Muted style={{ fontWeight: '700' }}>{t('safety.nightNotMonitor')}</Muted>
         </SetupSheet>
       )}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
@@ -135,7 +138,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
       ) : null}
 
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-        A screening count from your phone’s microphone, not a sleep study. A partner, pet, fan or TV can be counted too. If someone has seen you stop breathing in your sleep, or you are very sleepy in the day, ask your doctor about a sleep test.
+        {t('safety.nightNotMonitor')} A screening count from your phone’s microphone, not a sleep study. A partner, pet, fan or TV can be counted too. If someone has seen you stop breathing in your sleep, or you are very sleepy in the day, ask your doctor about a sleep test.
       </Text>
       <NextSteps id="night" />
 

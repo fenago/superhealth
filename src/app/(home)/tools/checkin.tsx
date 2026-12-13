@@ -1,16 +1,20 @@
 import AsyncStorage from '@/lib/store';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { MicButton } from '@/components/mic-button';
+import { Crisis988Buttons, RedFlagCard } from '@/components/red-flag-card';
+import { SafetyBar } from '@/components/safety-bar';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { addFacts } from '@/lib/memory';
+import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
 export const CHECKIN_KEY = 'hsl-checkins';
 export type CheckIn = { day: string; mood: number; energy: number; pain: number; note: string; summary?: string };
@@ -32,6 +36,11 @@ export default function CheckInScreen() {
   const [saved, setSaved] = useState<CheckIn | null>(null);
   const [history, setHistory] = useState<CheckIn[]>([]);
   const [done, setDone] = useState(false);
+  const t = useT();
+  /** Set when today's note had crisis or emergency words: the card stays and the note isn't sent to the AI. */
+  const [flagged, setFlagged] = useState<RedFlag | null>(null);
+  // Checked by code as they type or talk, so the card shows right away.
+  const liveFlag = useMemo(() => detectRedFlags(note), [note]);
 
   useEffect(() => {
     AsyncStorage.getItem(CHECKIN_KEY).then((s) => {
@@ -45,6 +54,16 @@ export default function CheckInScreen() {
   const save = async () => {
     if (!v.mood && !note.trim()) return;
     const entry: CheckIn = { day: today(), ...v, note: note.trim() };
+    const flag = detectRedFlags(note);
+    if (flag.level) {
+      // Keep the taps and the note on this phone. No AI summary, no saved "fact", no celebration.
+      const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-120);
+      await AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify(list));
+      setHistory(list);
+      setFlagged(flag);
+      setSaved(entry);
+      return;
+    }
     if (aiReady(ai) && note.trim()) {
       entry.summary = (
         await runAI([{ type: 'text', text: `Someone wrote this end-of-day health note: "${note.trim()}". Mood ${v.mood || '?'} of 5, energy ${v.energy || '?'} of 5, pain ${v.pain || '?'} of 5. In one short sentence, note anything health-related worth remembering (symptoms, sleep, what helped). If nothing, reply "nothing".` }]).catch(() => '')
@@ -69,6 +88,12 @@ export default function CheckInScreen() {
   if (saved)
     return (
       <Screen noTopInset>
+        {flagged ? (
+          <View style={{ gap: 8 }}>
+            <RedFlagCard flag={flagged} />
+            <Muted testID="checkin-not-sent">{t('safety.checkinNotSent')}</Muted>
+          </View>
+        ) : null}
         <Card>
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '700' }}>Checked in for today</Text>
           {saved.summary && !/^nothing/i.test(saved.summary) ? <Muted>Remembered: {saved.summary}</Muted> : <Muted>See you tomorrow evening.</Muted>}
@@ -86,7 +111,15 @@ export default function CheckInScreen() {
             </View>
           </Card>
         ) : null}
-        <Button title="Change today’s check-in" variant="ghost" onPress={() => setSaved(null)} />
+        <Button
+          title="Change today’s check-in"
+          variant="ghost"
+          onPress={() => {
+            setFlagged(null);
+            setSaved(null);
+          }}
+        />
+        <SafetyBar />
         <NextSteps id="checkin" />
         <DoneForToday visible={done} days={history.map((x) => x.day)} onClose={() => setDone(false)} />
       </Screen>
@@ -121,9 +154,18 @@ export default function CheckInScreen() {
       ))}
       <Card>
         <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>Anything else? (optional)</Text>
-        <MicButton lang={lang} onText={(t) => setNote((n) => (n ? n + ' ' : '') + t)} />
+        {/* The live card below handles emergency or crisis words, so the mic doesn't need its own alert. */}
+        <MicButton lang={lang} onRedFlag={() => {}} onText={(said) => setNote((n) => (n ? n + ' ' : '') + said)} />
         <Field placeholder="Slept badly, knee hurt after the walk…" value={note} onChangeText={setNote} multiline />
       </Card>
+      {liveFlag.level ? (
+        <RedFlagCard flag={liveFlag} />
+      ) : v.mood === 1 ? (
+        <Card testID="checkin-low-day">
+          <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('safety.lowDay')}</Text>
+          <Crisis988Buttons />
+        </Card>
+      ) : null}
       <Button title={ai.busy ? 'Saving…' : 'Save today'} onPress={save} />
       <NextSteps id="checkin" />
     </Screen>

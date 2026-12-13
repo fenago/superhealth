@@ -5,12 +5,14 @@ import { Switch, Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { loadIce } from '@/lib/emergency';
 import { fallOn, fallSupported, setFallOn, testFall } from '@/lib/fall';
 
 /** Turn the fall check-in on or off, practice it, and see who gets the text. */
 export default function Fall() {
   const c = useTheme();
+  const t = useT();
   const [on, setOn] = useState(false);
   const [who, setWho] = useState<string[] | null>(null);
 
@@ -35,6 +37,9 @@ export default function Fall() {
           />
         </View>
         <Muted>{on ? 'On while the app is open.' : 'Off.'}</Muted>
+        <Text testID="fall-limit" style={{ color: c.text, fontSize: 16, lineHeight: 23, fontWeight: '600' }}>
+          {t('safety.fallLimit')}
+        </Text>
       </Card>
       <Card>
         <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Who gets the text</Text>

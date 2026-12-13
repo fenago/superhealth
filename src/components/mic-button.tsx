@@ -1,13 +1,54 @@
-import { useEffect, useRef } from 'react';
-import { Pressable, Text } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Alert, Linking, Pressable, Text } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 import { useDictation } from '@/lib/voice';
 
-/** A round mic button that types what you say. Hidden where voice input isn't available (Expo Go, web). */
-export function MicButton({ onText, lang, autoStart, big }: { onText: (t: string) => void; lang?: string; autoStart?: boolean; big?: boolean }) {
+/**
+ * A round mic button that types what you say. Hidden where voice input isn't available (Expo Go, web).
+ *
+ * Safety: every finished phrase is checked by src/lib/red-flags.ts. On emergency or crisis words,
+ * `onRedFlag` is called so the screen can pin its 911/988 card. Screens that don't pass `onRedFlag`
+ * get a system alert with Call 911 or Call/Text 988 buttons, so no mic in the app misses it.
+ */
+export function MicButton({
+  onText,
+  lang,
+  autoStart,
+  big,
+  onRedFlag,
+}: {
+  onText: (t: string) => void;
+  lang?: string;
+  autoStart?: boolean;
+  big?: boolean;
+  onRedFlag?: (flag: RedFlag, text: string) => void;
+}) {
   const c = useTheme();
-  const d = useDictation(onText, lang);
+  const t = useT();
+
+  const heard = useCallback(
+    (text: string) => {
+      const flag = detectRedFlags(text);
+      if (flag.level) {
+        if (onRedFlag) onRedFlag(flag, text);
+        else {
+          const call911 = { text: t('safety.call911'), onPress: () => Linking.openURL('tel:911').catch(() => {}) };
+          const call988 = { text: t('safety.call988'), onPress: () => Linking.openURL('tel:988').catch(() => {}) };
+          const text988 = { text: t('safety.text988'), onPress: () => Linking.openURL('sms:988').catch(() => {}) };
+          const close = { text: t('safety.close'), style: 'cancel' as const };
+          if (flag.level === '911') Alert.alert(t('safety.rf911Title'), t('safety.rf911Body'), flag.crisis ? [call911, call988, text988, close] : [call911, close]);
+          else Alert.alert(t('safety.rf988Title'), t('safety.rf988Body'), [call988, text988, call911, close]);
+        }
+      }
+      onText(text);
+    },
+    [onText, onRedFlag, t],
+  );
+
+  const d = useDictation(heard, lang);
   const started = useRef(false);
   useEffect(() => {
     if (autoStart && d.available && !started.current) {

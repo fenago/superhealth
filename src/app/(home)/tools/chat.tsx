@@ -6,6 +6,8 @@ import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-nati
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { GlassButton } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
+import { RedFlagCard } from '@/components/red-flag-card';
+import { SafetyBar } from '@/components/safety-bar';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,16 +20,21 @@ import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
 import { chatSystem, currentPersona, usePersona } from '@/lib/persona';
 import { usePeople } from '@/lib/people';
 import { useLang } from '@/lib/i18n';
+import { useT } from '@/i18n';
+import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
 
 const STARTERS = ['Help me write a text to my landlord', 'Give me a cheap dinner idea', 'Explain how a deductible works', 'Tell me something interesting'];
 
-type Msg = { role: 'me' | 'ai'; text: string; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[] };
+type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[] };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const c = useTheme();
   const ai = useAI();
   const { lang } = useLang();
+  const tr = useT();
+  /** Emergency or crisis words heard by the mic but not sent yet. */
+  const [heardFlag, setHeardFlag] = useState<RedFlag | null>(null);
   const params = useLocalSearchParams<{ q?: string; profile?: string; talk?: string }>();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
@@ -55,21 +62,25 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     if (!t) return;
     setQ('');
     setErr('');
+    setHeardFlag(null);
+    // Checked by code first, so the 911/988 card shows before (and whatever) the AI answers.
+    const flag = detectRedFlags(t);
     const history = msgs
       .slice(-10)
       .slice(-6)
       .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
       .join('\n');
-    setMsgs((m) => [...m, { role: 'me', text: t }]);
+    setMsgs((m) => [...m, { role: 'me', text: t, flag: flag.level ? flag : undefined }]);
     track('chat');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
       const ctx = useProfile
         ? `What Super Health knows (private; use it so answers fit this person, don't repeat it back unless asked):\n${await memoryContext()}\n${await graphContext(t)}\n\n`
         : '';
-      const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t);
+      const note = safetyNoteForAI(flag);
+      const prompt = ctx + (history ? `Conversation so far:\n${history}\n\nPerson: ${t}` : t) + (note ? `\n\n${note}` : '');
       const checked: string[] = [];
-      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), {
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(lang), {
         tools: true,
         onTool: (tool) => {
           if (!checked.includes(tool.label)) checked.push(tool.label);
@@ -127,8 +138,11 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         </View>
         {msgs.map((m, i) =>
           m.role === 'me' ? (
-            <View key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
-              <Text style={[Type.body, { color: c.onPrimary }]}>{m.text}</Text>
+            <View key={i} style={{ gap: 10 }}>
+              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
+                <Text style={[Type.body, { color: c.onPrimary }]}>{m.text}</Text>
+              </View>
+              {m.flag ? <RedFlagCard flag={m.flag} note={tr('safety.rfAnswerBelow')} /> : null}
             </View>
           ) : (
             <View key={i} style={{ gap: 8 }}>
@@ -171,6 +185,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         ) : null}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+        {heardFlag ? <RedFlagCard flag={heardFlag} /> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TextInput
             testID="chat-input"
@@ -193,7 +208,12 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               maxHeight: 140,
             }}
           />
-          <MicButton lang={lang} autoStart={params.talk === '1'} onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))} />
+          <MicButton
+            lang={lang}
+            autoStart={params.talk === '1'}
+            onRedFlag={(f) => setHeardFlag(f)}
+            onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))}
+          />
         </View>
         <GlassButton testID="chat-send" title={ai.busy ? 'Thinking…' : 'Send'} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -213,8 +233,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>Personality: {persona.name} · Change ›</Text>
           </Pressable>
         </View>
-        <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>AI can make mistakes. In an emergency, call 911. Crisis line: 988.</Muted>
+        <Muted style={{ fontSize: 13.5, textAlign: 'center' }}>{tr('safety.aiMistakes')}</Muted>
       </AIGate>
+      <SafetyBar />
     </Screen>
   );
 }
