@@ -1,9 +1,9 @@
-/** Medicine promise ("Pay less for medicines"): hub, Cheaper medicine, interactions, refills. Source: docs/audits/2026-12-12/words.md. */
+/** Medicine promise ("Lower prices for the medicines you take"): hub, Cheaper medicine, interactions, refills. Source: docs/audits/2026-12-12/words.md. */
 const en = {
-  name: 'Pay less for medicines',
-  subline: 'Lower prices for the medicines you take.',
+  name: 'Lower prices for the medicines you take',
+  subline: 'Same medicine. Much lower price.',
   start: 'Find a lower price',
-  screenTitle: 'Pay less for medicines',
+  screenTitle: 'Lower prices for the medicines you take',
 
   // Cheaper medicine
   intro: 'The same medicine can cost $10 at one pharmacy and $90 at another. Type, say or scan the name. We’ll find a lower price.',
@@ -97,14 +97,25 @@ const en = {
   refillPlaceholder: 'Like: lisinopril 10 mg',
   pillsPerDay: 'How many pills a day, in total?',
   cheaperFor: 'Find a lower price',
+
+  // Hub: top explainer and the hub agent
+  hubIntro: 'No insurance? You can still get your medicines for much less. Use a free discount card, Cost Plus Drugs online, or a big store’s $4 generic list. Type, say or scan a name and we’ll find a lower price.',
+  agentTitle: 'Ask about paying less for medicine',
+  agentHint: 'Ask about lower prices, generics and free-medicine programs.',
+  agentQ1: 'How can I pay less for metformin with no insurance?',
+  agentQ2: 'What is a discount card and is it free?',
+  agentQ3: 'Is there a generic for my medicine?',
+  agentFact1: 'Ask for the generic. It works the same and often costs much less.',
+  agentFact2: 'A free discount card (like GoodRx) or Cost Plus Drugs online can cut the cash price a lot.',
+  agentFact3: 'Big stores sell many common generics for about $4 for 30 days.',
 };
 
 // NEEDS NATIVE REVIEW
 const es: Partial<typeof en> = {
-  name: 'Pagar menos por sus medicinas',
-  subline: 'Precios más bajos para sus medicinas.',
+  name: 'Precios más bajos para las medicinas que toma',
+  subline: 'La misma medicina. Mucho más barata.',
   start: 'Buscar un precio más bajo',
-  screenTitle: 'Pagar menos por sus medicinas',
+  screenTitle: 'Precios más bajos para las medicinas que toma',
 
   intro: 'La misma medicina puede costar $10 en una farmacia y $90 en otra. Escriba, diga o escanee el nombre. Le buscamos un precio más bajo.',
   yourMeds: 'Sus medicinas',
@@ -194,14 +205,24 @@ const es: Partial<typeof en> = {
   refillPlaceholder: 'Por ejemplo: lisinopril 10 mg',
   pillsPerDay: '¿Cuántas pastillas al día, en total?',
   cheaperFor: 'Buscar un precio más bajo',
+
+  hubIntro: '¿No tiene seguro? Aun así puede conseguir sus medicinas por mucho menos. Use una tarjeta de descuento gratis, Cost Plus Drugs en internet o la lista de genéricos de $4 de una tienda grande. Escriba, diga o escanee un nombre y le buscamos un precio más bajo.',
+  agentTitle: 'Pregunte cómo pagar menos por sus medicinas',
+  agentHint: 'Pregunte sobre precios más bajos, genéricos y programas de medicina gratis.',
+  agentQ1: '¿Cómo pago menos por la metformina sin seguro?',
+  agentQ2: '¿Qué es una tarjeta de descuento? ¿Es gratis?',
+  agentQ3: '¿Hay un genérico de mi medicina?',
+  agentFact1: 'Pida el genérico. Funciona igual y a menudo cuesta mucho menos.',
+  agentFact2: 'Una tarjeta de descuento gratis (como GoodRx) o Cost Plus Drugs en internet pueden bajar mucho el precio.',
+  agentFact3: 'Las tiendas grandes venden muchos genéricos comunes por unos $4 por 30 días.',
 };
 
 // NEEDS NATIVE REVIEW
 const ht: Partial<typeof en> = {
-  name: 'Peye mwens pou medikaman',
-  subline: 'Pi bon pri pou medikaman ou pran yo.',
+  name: 'Pi bon pri pou medikaman ou pran yo',
+  subline: 'Menm medikaman an. Pi bon mache anpil.',
   start: 'Chèche yon pi bon pri',
-  screenTitle: 'Peye mwens pou medikaman',
+  screenTitle: 'Pi bon pri pou medikaman ou pran yo',
 
   intro: 'Menm medikaman an ka koute $10 nan yon famasi e $90 nan yon lòt. Tape, di oswa eskane non an. N ap chèche yon pi bon pri.',
   yourMeds: 'Medikaman ou yo',
@@ -291,6 +312,16 @@ const ht: Partial<typeof en> = {
   refillPlaceholder: 'Pa egzanp: lizinopril 10 mg',
   pillsPerDay: 'Konbyen grenn pa jou, an tou?',
   cheaperFor: 'Chèche yon pi bon pri',
+
+  hubIntro: 'Ou pa gen asirans? Ou ka toujou jwenn medikaman ou yo pou pi bon mache anpil. Sèvi ak yon kat rabè gratis, Cost Plus Drugs sou entènèt, oswa lis jenerik $4 yon gwo magazen. Tape, di oswa eskane yon non epi n ap chèche yon pi bon pri.',
+  agentTitle: 'Poze kesyon sou kijan pou peye mwens pou medikaman',
+  agentHint: 'Mande sou pi bon pri, jenerik ak pwogram medikaman gratis.',
+  agentQ1: 'Kijan pou m peye mwens pou metfòmin san asirans?',
+  agentQ2: 'Kisa yon kat rabè ye, epi èske li gratis?',
+  agentQ3: 'Èske gen yon jenerik pou medikaman mwen an?',
+  agentFact1: 'Mande jenerik la. Li mache menm jan an epi souvan li koute pi piti anpil.',
+  agentFact2: 'Yon kat rabè gratis (tankou GoodRx) oswa Cost Plus Drugs sou entènèt ka fè pri a desann anpil.',
+  agentFact3: 'Gwo magazen vann anpil jenerik pou anviwon $4 pou 30 jou.',
 };
 
 export default { en, es, ht };

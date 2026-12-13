@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 
 import { Blocks } from "@/components/blocks";
-import { SafetyDock } from "@/components/doctor-ui";
+import { SafetyDock, TelehealthOptions } from "@/components/doctor-ui";
 import {
   FeatureList,
   IconBadge,
@@ -11,11 +11,13 @@ import {
   toolTagline,
 } from "@/components/feature-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
+import { HubAgent } from "@/components/hub-agent";
 import { openLink } from "@/components/rich-text";
 import { Disclosure, Screen } from "@/components/ui";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { translateOr, useT, type TFn } from "@/i18n";
+import { costText, isNight } from "@/lib/care-costs";
 import { content, getSection, plain, type Block } from "@/lib/content";
 import { dbAvailable } from "@/lib/db";
 import Engine from "@/lib/engine";
@@ -101,14 +103,6 @@ async function forYou(
       });
   }
   if (hub === "doctor") {
-    if (noIns)
-      out.push({
-        key: "chc",
-        title: t("tools.fyChc"),
-        sub: t("tools.fyChcSub"),
-        sf: "cross.case",
-        route: "/tools/nearby",
-      });
     if (form && (form.age || on.some((x) => x.startsWith("c_"))))
       out.push({
         key: "triage",
@@ -145,6 +139,15 @@ async function forYou(
         sub: t("tools.fyCoverageSub"),
         sf: "checkmark.shield",
         route: "/tools/coverage",
+      });
+    // Sliding-scale clinics are an option, not the first answer: the video visit card above the hub is.
+    if (noIns)
+      out.push({
+        key: "chc",
+        title: t("tools.fyChc"),
+        sub: t("tools.fyChcSub"),
+        sf: "cross.case",
+        route: "/tools/nearby",
       });
   }
   if (hub === "labs") {
@@ -231,6 +234,7 @@ export function Hub({ id }: { id: HubId }) {
   const person = people.find((x) => x.id === active);
   const [cards, setCards] = useState<Card[]>([]);
   const [dockH, setDockH] = useState(96);
+  const [showTele, setShowTele] = useState(false);
   const need = getNeed(id)!;
   const { start, also } = hubTools(id);
 
@@ -278,6 +282,31 @@ export function Hub({ id }: { id: HubId }) {
           </View>
         </View>
       </View>
+
+      {id === "doctor" ? (
+        <View key="tele">
+          <GlassCard tint={need.tint} gap={10} testID="hub-tele">
+            <Text
+              accessibilityRole="header"
+              style={[Type.title3, { color: c.text }]}
+            >
+              {t("doctor.teleTop", { cost: costText("tele", t).toLowerCase() })}
+            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+              {t("doctor.teleTopSub")}
+            </Text>
+            <GlassButton
+              testID="hub-tele-start"
+              title={showTele ? t("doctor.teleTopHide") : t("doctor.teleTopBtn")}
+              icon="video.fill"
+              size="lg"
+              variant={showTele ? "glass" : "primary"}
+              onPress={() => setShowTele((v) => !v)}
+            />
+            {showTele ? <TelehealthOptions night={isNight()} /> : null}
+          </GlassCard>
+        </View>
+      ) : null}
 
       <View key="intro">
         <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
@@ -397,6 +426,10 @@ export function Hub({ id }: { id: HubId }) {
             </GlassCard>
           </View>
         ) : null}
+
+        <View key="agent">
+          <HubAgent hub={id} />
+        </View>
 
         {also.length ? (
           <View key="also" style={{ gap: 8 }}>
