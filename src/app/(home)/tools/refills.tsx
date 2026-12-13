@@ -7,6 +7,7 @@ import { NextSteps } from '@/components/feature-ui';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { success } from '@/lib/haptics';
 import { addReminder, askPermission, removeReminder, supported } from '@/lib/reminders';
 
@@ -20,6 +21,7 @@ const daysLeft = (r: Refill) => Math.ceil((runOut(r) - Date.now()) / DAY);
 /** Know when each medicine runs out and get reminded a few days before. */
 export default function Refills() {
   const c = useTheme();
+  const t = useT();
   const [list, setList] = useState<Refill[]>([]);
   const [name, setName] = useState('');
   const [count, setCount] = useState('30');
@@ -77,7 +79,7 @@ export default function Refills() {
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Button title="I refilled it" variant="ghost" onPress={() => refilled(r)} />
-              <Button title="Cheaper options" variant="ghost" onPress={() => router.push('/tools/cheaper')} />
+              <Button title={t('medicine.cheaperFor')} variant="ghost" onPress={() => router.push({ pathname: '/tools/cheaper', params: { q: r.name } })} />
               <Button title="Remove" variant="ghost" onPress={() => remove(r)} />
             </View>
           </Card>
@@ -85,10 +87,10 @@ export default function Refills() {
       })}
       <Card>
         <Label>Medicine</Label>
-        <Field value={name} onChangeText={setName} placeholder="e.g. lisinopril 10 mg" />
+        <Field value={name} onChangeText={setName} placeholder={t('medicine.refillPlaceholder')} />
         <Label>How many pills (or doses) did you get?</Label>
         <Field value={count} onChangeText={(v) => setCount(v.replace(/\D/g, ''))} keyboardType="number-pad" style={{ width: 110 }} />
-        <Label>How many a day?</Label>
+        <Label>{t('medicine.pillsPerDay')}</Label>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           {[0.5, 1, 2, 3, 4].map((n) => (
             <Chip key={n} label={n === 0.5 ? '½' : String(n)} selected={perDay === n} onPress={() => setPerDay(n)} />

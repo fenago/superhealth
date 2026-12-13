@@ -2,64 +2,75 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer } from '@/components/ai-ui';
+import { NextSteps } from '@/components/feature-ui';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT, type MessageKey } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
-import { findInteractions, foodWarnings, getLabel, type Hit, type Label as FdaLabel } from '@/lib/fda-label';
+import { myMeds } from '@/lib/doses';
+import { findClassRisks, findInteractions, foodWarnings, getLabel, hasSedating, type ClassHit, type Hit, type Label as FdaLabel } from '@/lib/fda-label';
 import { useLang } from '@/lib/i18n';
-import { loadForm } from '@/lib/profile';
+import { parseMed, splitMeds } from '@/lib/rx';
 
-/** Check medicines against each other using the official FDA labels. */
+type Result = { labels: FdaLabel[]; noLabel: string[]; offline: string[]; hits: Hit[]; risks: ClassHit[]; sedating: string[] };
+
+/** Check medicines against each other: FDA label text plus a short list of known high-risk pairs. */
 export default function Interactions() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const { lang } = useLang();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [labels, setLabels] = useState<FdaLabel[] | null>(null);
-  const [missing, setMissing] = useState<string[]>([]);
-  const [hits, setHits] = useState<Hit[]>([]);
+  const [res, setRes] = useState<Result | null>(null);
   const [plain, setPlain] = useState('');
 
   useFocusEffect(
     useCallback(() => {
-      loadForm().then((f) => f?.meds && setText((t) => t || f.meds));
+      // The shared medicines list (health form + health memory).
+      myMeds().then((m) => m.length && setText((cur) => cur || m.join(', ')));
     }, []),
   );
 
   const check = async () => {
-    const names = [...new Set(text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, 10);
+    const names = splitMeds(text).slice(0, 12);
     setErr('');
     setPlain('');
-    setLabels(null);
-    if (names.length < 1) return setErr('Type at least one medicine.');
+    setRes(null);
+    if (names.length < 2) return setErr(t('medicine.ixTypeOne'));
     setBusy(true);
-    try {
-      const got = await Promise.all(names.map((n) => getLabel(n).catch(() => null)));
-      const ok = got.filter(Boolean) as FdaLabel[];
-      setMissing(names.filter((_, i) => !got[i]));
-      setLabels(ok);
-      setHits(findInteractions(ok));
-    } catch (e: any) {
-      setErr(e?.message ?? 'Couldn’t reach the FDA database.');
-    } finally {
-      setBusy(false);
-    }
+    const got = await Promise.all(names.map((n) => getLabel(n).then((l) => ({ l, off: false }), () => ({ l: null, off: true }))));
+    const labels = got.map((g) => g.l).filter(Boolean) as FdaLabel[];
+    // Class checks use the ingredient when we have a label, or the typed name without its dose.
+    const meds = names.map((n, i) => ({ name: n, ingredient: got[i].l?.ingredient ?? parseMed(n).name }));
+    const risks = findClassRisks(meds);
+    // Don't repeat a label hit for a pair we already explain as a known risk.
+    const hits = findInteractions(labels).filter((h) => !risks.some((r) => (r.a === h.a && r.b === h.b) || (r.a === h.b && r.b === h.a)));
+    setRes({
+      labels,
+      noLabel: names.filter((_, i) => !got[i].l && !got[i].off),
+      offline: names.filter((_, i) => got[i].off),
+      hits,
+      risks,
+      sedating: meds.filter((m) => hasSedating([m.ingredient])).map((m) => m.name),
+    });
+    setBusy(false);
   };
 
   const explain = async () => {
+    if (!res) return;
     setPlain('…');
     const out = await runAI(
       [
         {
           type: 'text',
-          text: `Explain these FDA label warnings in very plain words for a patient, one short paragraph per pair, and what question to ask their pharmacist. Never tell them to stop a medicine.\n${hits
-            .map((h) => `${h.a} + ${h.b}: "${h.quote}"`)
-            .join('\n')}\n${langLine(lang)}`,
+          text: `Explain these medicine warnings in very plain words for a patient, one short paragraph per pair, and what question to ask their pharmacist. Never tell them to stop a medicine.\n${[
+            ...res.risks.map((r) => `${r.a} + ${r.b}: ${t(`medicine.pair_${r.id}` as MessageKey)}`),
+            ...res.hits.map((h) => `${h.a} + ${h.b}: "${h.quote}"`),
+          ].join('\n')}\n${langLine(lang)}`,
         },
       ],
       setPlain,
@@ -67,36 +78,60 @@ export default function Interactions() {
     setPlain(out);
   };
 
+  const count = res ? res.risks.length + res.hits.length : 0;
+  const compared = !!res && (res.labels.length >= 2 || res.risks.length > 0);
+
   return (
     <Screen noTopInset>
-      <Muted>Type your medicines, separated by commas. Super Health reads each one’s official FDA label and shows where one label warns about another.</Muted>
+      <Muted>{t('medicine.ixIntro')}</Muted>
       <Card>
-        <Label>Medicines</Label>
-        <Field value={text} onChangeText={setText} multiline placeholder="e.g. atorvastatin, clarithromycin, lisinopril, ibuprofen" autoCapitalize="none" autoCorrect={false} />
-        <Button title={busy ? 'Checking FDA labels…' : 'Check interactions'} onPress={check} testID="ix-go" />
-        {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+        <Label>{t('medicine.ixLabel')}</Label>
+        <Field value={text} onChangeText={setText} multiline placeholder={t('medicine.ixPlaceholder')} autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('medicine.ixLabel')} />
+        <Button title={busy ? t('medicine.ixBusy') : t('medicine.ixGo')} onPress={check} testID="ix-go" />
+        {err ? <Muted>{err}</Muted> : null}
       </Card>
-      {labels ? (
+      {res ? (
         <Card testID="ix-result">
-          <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>
-            {hits.length ? `${hits.length} possible interaction${hits.length > 1 ? 's' : ''} found` : 'No warnings found between these labels'}
-          </Text>
-          {hits.map((h) => (
-            <View key={h.a + h.b} style={{ gap: 3, borderLeftWidth: 3, borderLeftColor: h.serious ? c.danger : c.accent, paddingLeft: 10 }}>
-              <Text style={{ color: h.serious ? c.danger : c.text, fontWeight: '800', fontSize: 15.5 }}>
-                {h.serious ? '⚠️ ' : ''}
-                {h.a} + {h.b}
+          {compared ? (
+            <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }} accessibilityRole="header">
+              {count ? t('medicine.ixFound', { n: count }) : t('medicine.ixNone')}
+            </Text>
+          ) : res.labels.length === 1 ? (
+            <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>{t('medicine.ixOneLabel', { x: res.labels[0].query })}</Text>
+          ) : null}
+
+          {res.risks.map((r) => (
+            <View key={r.id + r.a + r.b} style={{ gap: 3, borderLeftWidth: 3, borderLeftColor: c.danger, paddingLeft: 10 }}>
+              <Text style={{ color: c.danger, fontWeight: '800', fontSize: 15.5 }}>
+                {r.a} + {r.b}
               </Text>
-              <Text style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 19 }}>From the {h.a} label: “{h.quote}”</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t('medicine.ixKnownRisk')}</Text>
+              <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t(`medicine.pair_${r.id}` as MessageKey)}</Text>
             </View>
           ))}
-          {labels.map((l) => {
+          {res.hits.map((h) => (
+            <View key={h.a + h.b} style={{ gap: 3, borderLeftWidth: 3, borderLeftColor: h.serious ? c.danger : c.accent, paddingLeft: 10 }}>
+              <Text style={{ color: h.serious ? c.danger : c.text, fontWeight: '800', fontSize: 15.5 }}>
+                {h.a} + {h.b}
+              </Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 19 }}>{t('medicine.ixFromLabel', { x: h.a, q: h.quote })}</Text>
+            </View>
+          ))}
+          {res.sedating.length ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('medicine.ixAlcohol', { list: res.sedating.join(', ') })}</Text> : null}
+          {res.labels.map((l) => {
             const f = foodWarnings(l);
             return f.length ? <Bullets key={l.query} title={`${l.query}: food and drink`} items={f.map((x) => x.what)} /> : null;
           })}
-          {missing.length ? <Muted>Not found in FDA labels: {missing.join(', ')}. Check the spelling, or use the generic name. Vitamins and supplements don’t have FDA drug labels.</Muted> : null}
-          {hits.length && aiReady(ai) ? <Button title="Explain in plain words" variant="ghost" onPress={explain} /> : null}
-          <Muted>A label mention doesn’t always mean you can’t take them together. Many are fine with a dose change or monitoring. Ask your pharmacist (it’s free) and never stop a prescription on your own.</Muted>
+
+          {res.labels.length ? <Muted>{t('medicine.ixChecked', { list: res.labels.map((l) => l.query).join(', ') })}</Muted> : null}
+          <Muted>
+            {t('medicine.ixNotChecked', {
+              list: [...res.noLabel.map((x) => t('medicine.ixNoLabel', { x })), t('medicine.ixNotCheckedAlways')].join('; '),
+            })}
+          </Muted>
+          {res.offline.length ? <Muted>{t('medicine.ixOffline', { list: res.offline.join(', ') })}</Muted> : null}
+          {count && aiReady(ai) ? <Button title={t('medicine.ixExplain')} variant="ghost" onPress={explain} /> : null}
+          <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>{t('medicine.ixPharmacist')}</Text>
         </Card>
       ) : null}
       {plain ? <AIAnswer text={plain === '…' ? '' : plain} busy={ai.busy} /> : null}

@@ -1,44 +1,279 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Text, View } from 'react-native';
 
-import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer } from '@/components/ai-ui';
+import { PriceCompare, type PriceItem } from '@/components/charts';
+import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
-import { Button, Card, Muted, Screen } from '@/components/ui';
+import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
-import { hasGeneric } from '@/lib/fda-label';
+import { myMeds } from '@/lib/doses';
+import { success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
-import { loadForm } from '@/lib/profile';
+import { costPlusUrl, goodRxUrl, money, priceCard, setPriceStore, type PriceCard } from '@/lib/prices';
+import { usePromise } from '@/lib/promises';
+import { genericStatus, isNTI, normalize, splitMeds, type Generic, type Med, type Normalized, type Product } from '@/lib/rx';
+import AsyncStorage from '@/lib/store';
+import { addWin } from '@/lib/wins';
 
-type Row = { name: string; generic?: string; available?: boolean };
-const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// NADAC prices are cached on the phone, with their date, for a week.
+setPriceStore(AsyncStorage);
 
-/** Ways to pay less for each medicine: generics, discount prices, 90-day fills, assistance programs. */
-export default function Cheaper() {
+const cap = (s: string) => s.replace(/\b\w/g, (m) => m.toUpperCase());
+const dollars = (s: string) => {
+  const n = Number(s.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** One medicine: what it is, whether a generic exists (three states), and the Price Drop card. */
+function MedResult({ raw }: { raw: string }) {
   const c = useTheme();
+  const t = useT();
+  const accent = usePromise('medicine').accent;
+  const [pick, setPick] = useState<Product | undefined>();
+  const [qty, setQty] = useState(30);
+  const [payNow, setPayNow] = useState('');
+  const [got, setGot] = useState('');
+  const [win, setWin] = useState('');
+  const [winErr, setWinErr] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  // Results are tagged with the request they answer, so a new request simply shows "checking" until it lands.
+  const lookKey = `${raw}#${attempt}`;
+  const [look, setLook] = useState<{ key: string; norm: Normalized; gen?: Generic } | null>(null);
+  useEffect(() => {
+    let live = true;
+    normalize(raw).then(async (n) => {
+      if (!live) return;
+      setLook({ key: lookKey, norm: n });
+      if (!n.ok) return;
+      setPick(n.med.chosen);
+      const g = await genericStatus(n.med.allProducts);
+      if (live) setLook({ key: lookKey, norm: n, gen: g });
+    });
+    return () => {
+      live = false;
+    };
+  }, [raw, lookKey]);
+  const norm = look?.key === lookKey ? look.norm : null;
+  const gen = look?.key === lookKey ? (look.gen ?? null) : null;
+
+  const priceKey = pick ? `${pick.rxcui}#${qty}#${attempt}` : '';
+  const [price, setPrice] = useState<{ key: string; card?: PriceCard; err?: boolean } | null>(null);
+  useEffect(() => {
+    if (!pick) return;
+    let live = true;
+    priceCard(pick, qty)
+      .then((p) => live && setPrice({ key: priceKey, card: p }))
+      .catch(() => live && setPrice({ key: priceKey, err: true }));
+    return () => {
+      live = false;
+    };
+  }, [pick, qty, priceKey]);
+  const card = price?.key === priceKey ? (price.card ?? null) : null;
+  const priceErr = price?.key === priceKey && !!price.err;
+
+  if (!norm) return <Card><Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }}>{raw}</Text><Muted>{t('medicine.checking')}</Muted></Card>;
+
+  const title = <Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }} accessibilityRole="header">{raw}</Text>;
+  const outside = (med?: Med) => (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Button title={t('medicine.goodrx')} variant="ghost" onPress={() => openLink(goodRxUrl(med?.ingredient ?? raw, pick, card?.qty ?? qty))} />
+        <Button title={t('medicine.costplus')} variant="ghost" onPress={() => openLink(costPlusUrl(med?.ingredient ?? raw))} />
+        <Button title={t('medicine.assist')} variant="ghost" onPress={() => openLink('https://medicineassistancetool.org')} />
+      </View>
+      <Muted style={{ fontSize: 12.5 }}>{t('medicine.outside')}</Muted>
+    </View>
+  );
+
+  if (!norm.ok)
+    return (
+      <Card>
+        {title}
+        {norm.reason === 'offline' ? (
+          <>
+            <Muted>{t('medicine.offline')}</Muted>
+            <Button title={t('medicine.tryAgain')} variant="ghost" onPress={() => setAttempt((a) => a + 1)} />
+          </>
+        ) : (
+          <>
+            <Muted>{t('medicine.notFound')}</Muted>
+            {norm.suggestions.length ? <Muted>{t('medicine.didYouMean')} {norm.suggestions.join(', ')}</Muted> : null}
+          </>
+        )}
+        {outside()}
+      </Card>
+    );
+
+  const med = norm.med;
+  const ing = cap(med.ingredient);
+  const genericLine =
+    gen == null
+      ? t('medicine.checking')
+      : gen.biologic
+        ? t('medicine.genericBiologic', { g: ing })
+        : gen.status === 'yes'
+          ? med.typedBrand
+            ? t('medicine.genericYes', { g: ing })
+            : t('medicine.genericIsName', { g: ing })
+          : gen.status === 'no'
+            ? t('medicine.genericNo', { x: raw })
+            : t('medicine.genericUnknown');
+
+  const pill = !!pick && /tablet|capsule/i.test(pick.form);
+  const item = pick && /pen|inject/i.test(pick.form) ? t('medicine.itemPen') : pick && /inhaler/i.test(pick.form) ? t('medicine.itemInhaler') : t('medicine.item');
+  const what = card?.perPack ? `1 ${item}` : t('medicine.pills', { n: card?.qty ?? qty });
+  const before = dollars(payNow);
+  const items: PriceItem[] = [];
+  // Once they tell us what they pay, compare that with the fair price (the brand bar would overstate the saving).
+  if (card?.brandFair && pick?.brand && !before) items.push({ label: t('medicine.brandFair', { brand: pick.brand.brand }), low: card.brandFair.low, high: card.brandFair.high, estimate: true });
+  if (card?.genericFair) items.push({ label: t('medicine.genericFair'), low: card.genericFair.low, high: card.genericFair.high, estimate: true });
+  if (before && items.length) items.unshift({ label: t('medicine.youPayNow'), low: before });
+
+  const saveWin = async () => {
+    const paid = dollars(got);
+    if (!paid) return setWinErr(t('medicine.winTypePrice'));
+    setWinErr('');
+    const saved = before > paid ? before - paid : 0;
+    const name = pick ? `${ing} ${pick.short}` : ing;
+    await addWin(t('medicine.winText', { name, price: money(paid) }), { saved, emoji: '💊', quiet: true });
+    success();
+    const line = saved ? t('medicine.winSaved', { amount: money(saved) }) : t('medicine.winNoSaving');
+    setWin(line);
+    AccessibilityInfo.announceForAccessibility(line);
+  };
+
+  return (
+    <Card>
+      {title}
+      {med.typedBrand || !med.typedGeneric ? <Muted>{t('medicine.isGenericOf', { g: ing })}</Muted> : null}
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{genericLine}</Text>
+      {gen?.status === 'yes' && med.typedBrand ? <Muted>{t('medicine.genericWhat')}</Muted> : null}
+      {gen?.status === 'yes' && isNTI(med.ingredient) ? <Muted>{t('medicine.nti')}</Muted> : null}
+
+      {med.products.length > 1 ? (
+        <View style={{ gap: 6 }}>
+          <Label>{t('medicine.pickStrength')}</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {med.products.slice(0, 10).map((p) => (
+              <Chip key={p.rxcui} label={p.short} selected={pick?.rxcui === p.rxcui} onPress={() => setPick(p)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {pick && pill ? (
+        <View style={{ gap: 6 }}>
+          <Label>{t('medicine.howMany')}</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {[30, 60, 90].map((n) => (
+              <Chip key={n} label={t('medicine.pills', { n })} selected={qty === n} onPress={() => setQty(n)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {pick && !card && !priceErr ? <Muted>{t('medicine.loadingPrice')}</Muted> : null}
+      {priceErr ? (
+        <>
+          <Muted>{t('medicine.priceOffline')}</Muted>
+          <Button title={t('medicine.tryAgain')} variant="ghost" onPress={() => setAttempt((a) => a + 1)} />
+        </>
+      ) : null}
+
+      {card ? (
+        <View style={{ gap: 10 }} testID="price-drop">
+          {items.length ? (
+            <PriceCompare
+              title={card.perPack ? t('medicine.priceTitleOne', { name: `${ing} ${pick!.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick!.short}`, qty: card.qty })}
+              items={items}
+              accent={accent}
+            />
+          ) : null}
+          {card.genericFair && card.genericCost != null ? (
+            <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
+              {t('medicine.payLine', { cost: money(card.genericCost), low: money(card.genericFair.low), high: money(card.genericFair.high) })}
+            </Text>
+          ) : card.perVolume && card.generic ? (
+            <Muted>{t('medicine.perVolume', { cost: money(card.generic.perUnit), unit: card.generic.unit === 'ML' ? 'mL' : card.generic.unit === 'GM' ? 'gram' : card.generic.unit })}</Muted>
+          ) : !card.generic ? (
+            <Muted>{t('medicine.noPrice')}</Muted>
+          ) : null}
+          {card.genericFair ? <Muted style={{ fontSize: 13 }}>{t('medicine.rule')}</Muted> : null}
+          {card.asOf && (card.generic || card.brand) ? <Muted style={{ fontSize: 13 }}>{t('medicine.source', { date: card.asOf })}</Muted> : null}
+
+          {card.genericFair ? (
+            <View style={{ gap: 6 }}>
+              <Label>{t('medicine.payNowLabel', { what })}</Label>
+              <Field value={payNow} onChangeText={setPayNow} keyboardType="decimal-pad" placeholder="$" accessibilityLabel={t('medicine.payNowLabel', { what })} style={{ maxWidth: 160 }} testID="pay-now" />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {pick ? (
+        <View style={{ gap: 6 }}>
+          <Label>{t('medicine.gotItLabel')}</Label>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Field value={got} onChangeText={setGot} keyboardType="decimal-pad" placeholder="$" accessibilityLabel={t('medicine.gotItLabel')} style={{ minWidth: 110 }} testID="got-it-price" />
+            <Button title={t('medicine.saveWin')} onPress={saveWin} testID="got-it-save" />
+          </View>
+          {winErr ? <Muted style={{ color: c.danger }}>{winErr}</Muted> : null}
+          {win ? (
+            <Text accessibilityLiveRegion="polite" style={{ color: accent, fontSize: 17, fontWeight: '800', lineHeight: 23 }}>
+              {win}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {outside(med)}
+    </Card>
+  );
+}
+
+/** Pay less for medicines: understand each one, see a fair price, and record the saving. */
+export default function Cheaper() {
+  const t = useT();
   const ai = useAI();
   const { lang } = useLang();
+  const params = useLocalSearchParams<{ q?: string }>();
   const [text, setText] = useState('');
-  const [rows, setRows] = useState<Row[]>([]);
-  const [busy, setBusy] = useState(false);
+  const textRef = useRef('');
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+  const [prefilled, setPrefilled] = useState(false);
+  const [names, setNames] = useState<string[]>([]);
+  const [err, setErr] = useState('');
   const [tips, setTips] = useState('');
 
   useFocusEffect(
     useCallback(() => {
-      loadForm().then((f) => f?.meds && setText((t) => t || f.meds));
-    }, []),
+      if (params.q) {
+        setText((cur) => cur || String(params.q));
+        return;
+      }
+      // The shared medicines list (health form + health memory), not the short form field alone.
+      myMeds().then((m) => {
+        if (!m.length || textRef.current) return;
+        setText(m.join(', '));
+        setPrefilled(true);
+      });
+    }, [params.q]),
   );
 
-  const go = async () => {
-    const names = [...new Set(text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean))].slice(0, 10);
-    setBusy(true);
+  const go = () => {
+    const list = splitMeds(text).slice(0, 10);
     setTips('');
-    const out = await Promise.all(names.map(async (n) => ({ name: n, ...((await hasGeneric(n).catch(() => null)) ?? {}) })));
-    setRows(out);
-    setBusy(false);
+    if (!list.length) return setErr(t('medicine.typeOne'));
+    setErr('');
+    setNames(list);
   };
 
   const askAI = async () => {
@@ -47,7 +282,7 @@ export default function Cheaper() {
       [
         {
           type: 'text',
-          text: `For each of these US prescription medicines, list (1) whether a cheaper generic or an older, cheaper medicine in the same class usually exists that a patient could ASK their doctor about, and (2) any well-known patient assistance program. Short, plain words, one short paragraph per medicine. Never tell them to switch on their own. Medicines: ${rows.map((r) => r.name).join(', ')}.\n${langLine(lang)}`,
+          text: `For each of these US medicines, in short plain words, one short paragraph each: (1) whether a cheaper generic usually exists that the patient could ASK their doctor or pharmacist about, and (2) where to look for help paying: only NeedyMeds (needymeds.org) or the Medicine Assistance Tool (medicineassistancetool.org); never invent a program name. Never tell them to switch on their own. Never suggest a switch for blood thinners, seizure, heart rhythm, transplant or psychiatric medicines; for those say only "ask your doctor". Medicines: ${names.join(', ')}.\n${langLine(lang)}`,
         },
       ],
       setTips,
@@ -57,46 +292,36 @@ export default function Cheaper() {
 
   return (
     <Screen noTopInset>
-      <Muted>The same medicine can cost $10 at one pharmacy and $90 at the next. Super Health checks the FDA database for a generic and links you to discount prices.</Muted>
+      <Muted>{t('medicine.intro')}</Muted>
       <Card>
-        <Label>Your medicines</Label>
-        <Field value={text} onChangeText={setText} multiline placeholder="e.g. Eliquis, atorvastatin 40 mg, metformin" autoCapitalize="none" autoCorrect={false} />
-        <Button title={busy ? 'Checking…' : 'Find cheaper options'} onPress={go} testID="cheap-go" />
+        <Label>{t('medicine.yourMeds')}</Label>
+        <Field value={text} onChangeText={(v) => (setText(v), setPrefilled(false))} multiline placeholder={t('medicine.placeholder')} autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('medicine.yourMeds')} />
+        {prefilled ? <Muted style={{ fontSize: 13 }}>{t('medicine.fromList')}</Muted> : null}
+        <Button title={t('medicine.find')} onPress={go} testID="cheap-go" />
+        {err ? <Muted>{err}</Muted> : null}
       </Card>
-      {rows.map((r) => (
-        <Card key={r.name}>
-          <Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }}>{r.name}</Text>
-          {r.available === true ? <Text style={{ color: c.text }}>✅ A generic ({r.generic}) is sold in the US. Ask for the generic; it’s usually much cheaper.</Text> : null}
-          {r.available === false ? <Text style={{ color: c.text }}>No generic found for {r.generic}. Look at assistance programs below.</Text> : null}
-          {r.available == null ? <Muted>Not found in the FDA database. Check the spelling.</Muted> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button title="GoodRx prices" variant="ghost" onPress={() => openLink(`https://www.goodrx.com/${slug(r.generic ?? r.name)}`)} />
-            <Button title="Cost Plus Drugs" variant="ghost" onPress={() => openLink('https://costplusdrugs.com/medications/')} />
-            <Button title="Assistance programs" variant="ghost" onPress={() => openLink('https://medicineassistancetool.org')} />
-          </View>
-        </Card>
+      {names.map((n) => (
+        <MedResult key={n} raw={n} />
       ))}
-      {rows.length && aiReady(ai) ? <Button title="Ask AI what to ask my doctor about" variant="ghost" onPress={askAI} /> : null}
-      {tips ? <AIAnswer text={tips === '…' ? '' : tips} busy={ai.busy} /> : null}
+      {names.length && aiReady(ai) ? <Button title={t('medicine.askDoctor')} variant="ghost" onPress={askAI} /> : null}
+      {tips ? (
+        <>
+          <Muted style={{ fontSize: 13 }}>{t('medicine.aiLabel')}</Muted>
+          <AIAnswer text={tips === '…' ? '' : tips} busy={ai.busy} />
+        </>
+      ) : null}
       <Card>
         <Bullets
-          title="Ways to pay less"
-          items={[
-            'Ask for the generic. Same medicine, often 80–90% cheaper.',
-            'Compare cash prices. Sometimes cash with a free discount card is less than your insurance copay.',
-            'Ask for a 90-day supply. It’s often cheaper per pill.',
-            'Big-box stores sell many common generics for about $4 for 30 days.',
-            'Community health centers can sell medicines at deep discounts (the 340B program).',
-            'Drug makers run free-medicine programs for people with low income and no insurance.',
-            'Ask your doctor if an older medicine in the same group would work for you.',
-          ]}
+          title={t('medicine.waysTitle')}
+          items={[t('medicine.way1'), t('medicine.way2'), t('medicine.way3'), t('medicine.way4'), t('medicine.way5'), t('medicine.way6'), t('medicine.way7')]}
         />
       </Card>
       <Links
         links={[
-          ['NeedyMeds: free and low-cost medicine programs', 'https://www.needymeds.org'],
+          ['NeedyMeds', 'https://www.needymeds.org'],
           ['Medicine Assistance Tool (PhRMA)', 'https://medicineassistancetool.org'],
-          ['Source: openFDA NDC directory', 'https://open.fda.gov/apis/drug/ndc/'],
+          ['NADAC (data.medicaid.gov)', 'https://data.medicaid.gov/dataset/fbb83258-11c7-47f5-8b18-5f8e79f7e704'],
+          ['RxNorm (NLM)', 'https://lhncbc.nlm.nih.gov/RxNav/'],
         ]}
       />
       <NextSteps id="cheaper" />

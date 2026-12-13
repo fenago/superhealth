@@ -2,10 +2,14 @@
  * Official FDA drug labels (openFDA drug/label). Only medicine names are sent, nothing about the person.
  * Used for the interaction checker and the cheaper-medicine finder.
  */
+import { normalize, parseMed } from './rx';
+
 const BASE = 'https://api.fda.gov/drug';
 
 export type Label = {
   query: string;
+  /** RxNorm ingredient, lower case ("atorvastatin"). */
+  ingredient: string;
   generic: string;
   brand: string;
   classes: string[]; // e.g. "hmg-coa reductase inhibitor"
@@ -15,19 +19,39 @@ export type Label = {
 
 const q = (s: string) => encodeURIComponent(`"${s.replace(/"/g, '')}"`);
 
-export async function getLabel(name: string): Promise<Label | null> {
-  const n = name.trim().toLowerCase();
-  if (!n) return null;
-  const url = `${BASE}/label.json?search=openfda.generic_name:${q(n)}+openfda.brand_name:${q(n)}+openfda.substance_name:${q(n)}&limit=1`;
-  const res = await fetch(url);
+async function search(query: string): Promise<any | null> {
+  const res = await fetch(`${BASE}/label.json?search=${query}&limit=1`);
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error('The FDA database did not answer. Try again in a minute.');
-  const r = (await res.json()).results?.[0];
+  if (!res.ok) throw new Error('offline');
+  return (await res.json()).results?.[0] ?? null;
+}
+
+/**
+ * The FDA label for a medicine as people type it ("lisinopril 10 mg", "Lipitor").
+ * The name is first matched to RxNorm, so doses and forms don't break the search, and the label
+ * is found by the single-ingredient products' RxNorm codes (lisinopril alone, not lisinopril/HCTZ).
+ * Returns null when there's no label; throws when the FDA or RxNav can't be reached.
+ */
+export async function getLabel(name: string): Promise<Label | null> {
+  const typed = name.trim();
+  if (!typed) return null;
+  const norm = await normalize(typed);
+  if (!norm.ok && norm.reason === 'offline') throw new Error('offline');
+  const ingredient = norm.ok ? norm.med.ingredient : parseMed(typed).name;
+  if (!ingredient) return null;
+  let r: any = null;
+  if (norm.ok && norm.med.products.length) {
+    const ids = norm.med.products.slice(0, 20).map((p) => `"${p.rxcui}"`).join(' ');
+    r = await search(`openfda.rxcui:(${encodeURIComponent(ids)})`);
+  }
+  if (!r) r = await search(`openfda.generic_name:${q(ingredient)}`);
+  if (!r) r = await search(`openfda.substance_name:${q(ingredient)}`);
   if (!r) return null;
   const raw = [r.boxed_warning, r.contraindications, r.drug_interactions, r.warnings_and_cautions, r.warnings].flat().filter(Boolean).join('\n');
   return {
-    query: name.trim(),
-    generic: (r.openfda?.generic_name?.[0] ?? n).toLowerCase(),
+    query: typed,
+    ingredient,
+    generic: (r.openfda?.generic_name?.[0] ?? ingredient).toLowerCase(),
     brand: r.openfda?.brand_name?.[0] ?? '',
     classes: (r.openfda?.pharm_class_epc ?? []).map((c: string) => c.replace(/\s*\[EPC\]/, '').toLowerCase()),
     text: raw.toLowerCase(),
@@ -84,14 +108,58 @@ export function foodWarnings(l: Label) {
     .map(([k, v]) => ({ what: v, quote: quote(l.raw, k) }));
 }
 
-/** Is a generic version (FDA "ANDA") on the US market? */
-export async function hasGeneric(name: string): Promise<{ generic: string; available: boolean } | null> {
-  const n = name.trim().toLowerCase();
-  const res = await fetch(`${BASE}/ndc.json?search=(brand_name:${q(n)}+generic_name:${q(n)})&limit=1`);
-  if (!res.ok) return null;
-  const r = (await res.json()).results?.[0];
-  if (!r) return null;
-  const generic = (r.generic_name ?? n).toLowerCase();
-  const g = await fetch(`${BASE}/ndc.json?search=generic_name:${q(generic)}+AND+marketing_category:"ANDA"&limit=1`);
-  return { generic, available: g.ok && !!(await g.json()).results?.length };
+/* --------------------------- class-level checks --------------------------- */
+
+/**
+ * Medicine groups for high-risk pairs that a label text search misses (clinical.md, Medicine).
+ * NEEDS PHARMACIST REVIEW before each release. Matching is by ingredient name.
+ */
+export const GROUPS = {
+  opioid: ['oxycodone', 'hydrocodone', 'morphine', 'codeine', 'tramadol', 'tapentadol', 'fentanyl', 'hydromorphone', 'oxymorphone', 'methadone', 'buprenorphine', 'meperidine'],
+  benzo: ['alprazolam', 'lorazepam', 'clonazepam', 'diazepam', 'temazepam', 'chlordiazepoxide', 'triazolam', 'midazolam', 'clorazepate', 'oxazepam'],
+  gabapentinoid: ['gabapentin', 'pregabalin'],
+  sedative: ['zolpidem', 'eszopiclone', 'zaleplon', 'carisoprodol', 'cyclobenzaprine', 'methocarbamol', 'baclofen', 'tizanidine', 'promethazine', 'hydroxyzine'],
+  warfarin: ['warfarin'],
+  nsaid: ['ibuprofen', 'naproxen', 'diclofenac', 'meloxicam', 'celecoxib', 'aspirin', 'ketorolac', 'indomethacin', 'etodolac', 'nabumetone', 'piroxicam'],
+  ssri: ['sertraline', 'fluoxetine', 'paroxetine', 'citalopram', 'escitalopram', 'fluvoxamine', 'venlafaxine', 'desvenlafaxine', 'duloxetine', 'levomilnacipran', 'vilazodone', 'vortioxetine'],
+  serotonin: ['tramadol', 'sumatriptan', 'rizatriptan', 'zolmitriptan', 'eletriptan', 'naratriptan', 'almotriptan', 'frovatriptan', 'linezolid', 'methylene blue', 'phenelzine', 'tranylcypromine', 'selegiline', 'isocarboxazid'],
+  nitrate: ['nitroglycerin', 'isosorbide'],
+  pde5: ['sildenafil', 'tadalafil', 'vardenafil', 'avanafil'],
+  statin3a4: ['simvastatin', 'lovastatin'],
+  strong3a4: ['clarithromycin', 'erythromycin', 'itraconazole', 'ketoconazole', 'posaconazole', 'voriconazole', 'ritonavir', 'cobicistat', 'nefazodone'],
+  methotrexate: ['methotrexate'],
+  trimethoprim: ['trimethoprim'],
+} as const;
+
+export type Group = keyof typeof GROUPS;
+
+/** High-risk pairs, by group. `id` names the plain-language explanation in src/i18n/medicine.ts (pair_<id>). */
+export const PAIRS: { id: 'opioidSedative' | 'bleeding' | 'serotonin' | 'nitrate' | 'statin' | 'methotrexate'; a: Group[]; b: Group[] }[] = [
+  { id: 'opioidSedative', a: ['opioid'], b: ['benzo', 'gabapentinoid', 'sedative'] },
+  { id: 'bleeding', a: ['warfarin'], b: ['nsaid'] },
+  { id: 'serotonin', a: ['ssri'], b: ['serotonin'] },
+  { id: 'nitrate', a: ['nitrate'], b: ['pde5'] },
+  { id: 'statin', a: ['statin3a4'], b: ['strong3a4'] },
+  { id: 'methotrexate', a: ['methotrexate'], b: ['trimethoprim'] },
+];
+
+export type ClassHit = { a: string; b: string; id: (typeof PAIRS)[number]['id'] };
+
+const inGroup = (ingredient: string, g: Group) => (GROUPS[g] as readonly string[]).some((n) => ingredient.toLowerCase().includes(n));
+
+/** High-risk pairs among these medicines. Each item is { name shown, ingredient }. */
+export function findClassRisks(meds: { name: string; ingredient: string }[]): ClassHit[] {
+  const out: ClassHit[] = [];
+  for (const pair of PAIRS)
+    for (const x of meds)
+      for (const y of meds) {
+        if (x === y) continue;
+        if (!pair.a.some((g) => inGroup(x.ingredient, g)) || !pair.b.some((g) => inGroup(y.ingredient, g))) continue;
+        if (out.some((h) => h.id === pair.id && ((h.a === x.name && h.b === y.name) || (h.a === y.name && h.b === x.name)))) continue;
+        out.push({ a: x.name, b: y.name, id: pair.id });
+      }
+  return out;
 }
+
+/** True when any of these is an opioid or a sedative, so we add "no alcohol". */
+export const hasSedating = (ingredients: string[]) => ingredients.some((i) => (['opioid', 'benzo', 'gabapentinoid', 'sedative'] as Group[]).some((g) => inGroup(i, g)));
