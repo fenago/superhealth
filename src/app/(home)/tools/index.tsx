@@ -49,7 +49,7 @@ const SECTION_ORDER = [
  * Every tool and capability, grouped by what it helps with (features.ts: promise + tier). The three
  * promises and Bills and Safety show their start and core tools (22 in all) as tiles. Everything else
  * (extras, tools merged into another, settings, and things that live in Home or the chat) is listed
- * under "More tools", closed by default, each with its name, one line and a tap to open it.
+ * under "Advanced", closed by default, each with its name, one line and a tap to open it.
  * Search finds all of them. Only dev-only screens are left out of release builds.
  */
 export default function Tools() {
@@ -368,7 +368,7 @@ function SectionHead({
 }
 
 
-/** One line in "More tools": icon, name, one-line description; tap for details and "Try it". */
+/** One line in "Advanced": icon, name, one-line description; tap for details and "Try it". */
 function ToolRow({ f }: { f: Feature }) {
   const t = useT();
   const { lang } = useLang();

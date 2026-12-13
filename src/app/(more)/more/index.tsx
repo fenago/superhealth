@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 
 import { FirstRun } from '@/components/first-run';
+import { EmergencyLink } from '@/components/safety-bar';
 import { PressableScale } from '@/components/glass';
 import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -16,6 +17,7 @@ import { clearForm } from '@/lib/profile';
 import { useT } from '@/i18n';
 import { setMotion, useMotion } from '@/lib/motion-pref';
 import { setSimple, useSimple } from '@/lib/simple-mode';
+import { useThemePref, type ThemePref } from '@/lib/theme-pref';
 
 function Row({ title, sub, onPress, testID }: { title: string; sub?: string; onPress: () => void; testID?: string }) {
   const c = useTheme();
@@ -41,6 +43,7 @@ export default function More() {
   const lock = useLock();
   const simple = useSimple();
   const motion = useMotion();
+  const { pref, setPref } = useThemePref();
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
   const { session } = useAuth();
@@ -49,6 +52,7 @@ export default function More() {
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
     <Screen>
+      <EmergencyLink style={{ alignSelf: 'flex-end' }} />
       <Hero title={tr('tools.tabMore')} subtitle={tr('tools.moreSub')} />
       <View style={group}>
         <Row
@@ -77,6 +81,21 @@ export default function More() {
           <Switch testID="more-motion" value={motion} onValueChange={setMotion} />
         </View>
         <Muted style={{ fontSize: 13 }}>The calm scenery gently moves. Turn this off for still backgrounds, which can also save a little battery.</Muted>
+      </Card>
+      <Card>
+        <H level={3}>{tr('tools.appearance')}</H>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          {(
+            [
+              ['dark', tr('tools.appearanceDark')],
+              ['light', tr('tools.appearanceLight')],
+              ['system', tr('tools.appearanceSystem')],
+            ] as [ThemePref, string][]
+          ).map(([id, label]) => (
+            <Chip key={id} label={label} selected={pref === id} onPress={() => pref !== id && setPref(id)} />
+          ))}
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr('tools.appearanceSub')}</Muted>
       </Card>
       {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>

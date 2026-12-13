@@ -82,7 +82,7 @@ const en = {
   secBillsSub: "Get covered, fix a bill, ask for help paying.",
   secSafety: "Safety",
   secSafetySub: "Emergency card, weather alerts and falls.",
-  secMore: "More tools",
+  secMore: "Advanced",
   secMoreSub: "Trackers, checks, photo helpers, settings and everything else. Some need the AI helper.",
   notAdvice: "For education and convenience, not medical advice.",
   tryThis: "Try this",
@@ -231,6 +231,11 @@ const en = {
   plus: "Plus",
   report: "Report a mistake",
   guide: "Learn",
+  appearance: "Appearance",
+  appearanceDark: "Dark",
+  appearanceLight: "Light",
+  appearanceSystem: "Match my phone",
+  appearanceSub: "Dark is the default. Light keeps the moving scenery with a paler mist and dark words.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -312,7 +317,7 @@ const es: Partial<typeof en> = {
   secBillsSub: "Obtenga cobertura, corrija una factura, pida ayuda para pagar.",
   secSafety: "Seguridad",
   secSafetySub: "Tarjeta de emergencia, alertas del clima y caídas.",
-  secMore: "Más herramientas",
+  secMore: "Avanzado",
   secMoreSub: "Registros, pruebas, ayudas con fotos, ajustes y todo lo demás. Algunas necesitan la IA.",
   notAdvice: "Para educación y comodidad, no es consejo médico.",
   tryThis: "Probar",
@@ -458,6 +463,11 @@ const es: Partial<typeof en> = {
   signIn: "Iniciar sesión",
   report: "Reportar un error",
   guide: "Aprender",
+  appearance: "Apariencia",
+  appearanceDark: "Oscuro",
+  appearanceLight: "Claro",
+  appearanceSystem: "Igual que mi teléfono",
+  appearanceSub: "Oscuro es lo normal. Claro mantiene el paisaje en movimiento con una neblina más clara y letras oscuras.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -537,7 +547,7 @@ const ht: Partial<typeof en> = {
   secBillsSub: "Jwenn asirans, korije yon bòdwo, mande èd pou peye.",
   secSafety: "Sekirite",
   secSafetySub: "Kat ijans, alèt tan ak tonbe.",
-  secMore: "Plis zouti",
+  secMore: "Avanse",
   secMoreSub: "Swivi, tès, èd ak foto, paramèt ak tout lòt bagay. Gen kèk ki bezwen IA a.",
   notAdvice: "Pou edikasyon ak konfò, se pa konsèy medikal.",
   tryThis: "Eseye l",
@@ -682,6 +692,11 @@ const ht: Partial<typeof en> = {
   signIn: "Konekte",
   report: "Rapòte yon erè",
   guide: "Aprann",
+  appearance: "Aparans",
+  appearanceDark: "Fonse",
+  appearanceLight: "Klè",
+  appearanceSystem: "Menm jan ak telefòn mwen",
+  appearanceSub: "Fonse se sa ki la deja. Klè kenbe peyizaj k ap bouje a ak yon bwouya pi pal epi mo fonse.",
 };
 
 export default { en, es, ht };

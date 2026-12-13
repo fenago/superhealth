@@ -150,7 +150,7 @@ export default function Emergency() {
         </GlassCard>
         <GlassButton testID="ice-save" title="Save my emergency card" size="lg" onPress={save} />
         {info ? <GlassButton title="Cancel" variant="glass" onPress={() => setEditing(false)} /> : null}
-        <SafetyBar />
+        <SafetyBar full />
       </Screen>
     );
   }
@@ -205,7 +205,7 @@ export default function Emergency() {
         {Platform.OS === 'ios' ? <GlassButton title="Open Medical ID in Health" variant="glass" onPress={() => openLink('x-apple-health://')} /> : null}
         {!call ? <Muted style={{ color: c.danger }}>Add at least one person to call.</Muted> : null}
       </GlassCard>
-      <SafetyBar />
+      <SafetyBar full />
     </Screen>
   );
 }

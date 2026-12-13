@@ -184,7 +184,7 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
         Your words are turned into text on your phone and only the scores and a few words are kept. Not a mental health test. If you ever think about hurting yourself, call or text 988 now.
       </Text>
-      <SafetyBar />
+      <SafetyBar full />
       {ai.busy && busy ? null : <Link href="/tools/checkin" style={{ color: c.textSecondary, fontSize: 13 }}>Prefer tapping? Use the daily check-in.</Link>}
       <NextSteps id="mood" />
     </Screen>

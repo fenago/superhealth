@@ -239,7 +239,7 @@ export default function Triage() {
         {body}
         <View style={{ height: dockH }} />
       </Screen>
-      <SafetyDock onHeight={setDockH} />
+      <SafetyDock full onHeight={setDockH} />
     </View>
   );
 }
