@@ -100,6 +100,66 @@ export function lookupPrice(name: string, strength?: string, qty = 30): PriceLoo
   };
 }
 
+/* ------------------------------ the maker's own cash price (brands) ------------------------------ */
+
+/**
+ * Self-pay prices the makers publish for big brand medicines that aren't on Cost Plus or the store
+ * lists. So "I need Ozempic" gets Ozempic's own price first, not a cousin. Checked by hand against
+ * the maker's page; update `checked` with the prices. Facts only, in English (the AI translates).
+ */
+export type MakerPrice = { brand: string; maker: string; where: string; url: string; checked: string; low: number; high: number; lines: string[] };
+
+export const MAKER_PRICES: Record<string, MakerPrice> = {
+  ozempic: {
+    brand: 'Ozempic',
+    maker: 'Novo Nordisk',
+    where: 'NovoCare Pharmacy (mailed) or a local pharmacy with the savings offer',
+    url: 'https://www.novocare.com/delivery/ozempic.html',
+    checked: '2026-12-13',
+    low: 149,
+    high: 499,
+    lines: [
+      'Pen, new self-pay patients: $199 a month for the first 2 fills of 0.25 mg or 0.5 mg (offer through Dec 31, 2026).',
+      'Pen, after that: $349 a month for 0.25, 0.5 or 1 mg; $499 a month for 2 mg.',
+      'Pill: $149 a month for 1.5 mg, $199 for 4 mg, $299 for 9 mg.',
+      'With commercial insurance: as little as $25 a month with the Ozempic savings offer.',
+    ],
+  },
+  wegovy: {
+    brand: 'Wegovy',
+    maker: 'Novo Nordisk',
+    where: 'NovoCare Pharmacy (mailed) or a local pharmacy with the savings offer',
+    url: 'https://www.novocare.com/delivery/wegovy.html',
+    checked: '2026-12-13',
+    low: 149,
+    high: 399,
+    lines: [
+      'Pen, new self-pay patients: $199 a month for the first 2 fills (offer through Dec 31, 2026).',
+      'Pen, after that: $349 a month for 0.25 to 2.4 mg; $399 a month for the 7.2 mg (HD) pen.',
+      'Pill: $149 a month for 1.5 mg, $199 for 4 mg, $299 for 9 mg or 25 mg.',
+    ],
+  },
+  zepbound: {
+    brand: 'Zepbound',
+    maker: 'Eli Lilly',
+    where: 'LillyDirect (mailed), Self Pay Journey Program',
+    url: 'https://www.lilly.com/lillydirect/zepbound',
+    checked: '2026-12-13',
+    low: 299,
+    high: 449,
+    lines: ['$299 a month for 2.5 mg, $399 for 5 mg, $449 for 7.5 to 15 mg, when refilled on time (within 45 days).'],
+  },
+};
+
+/** The maker's price for exactly this brand ("Ozempic 1 mg pen" → Ozempic), or null. Never a cousin. */
+export function makerPriceFor(name: string): MakerPrice | null {
+  const words = name.toLowerCase().match(/[a-z]+/g) ?? [];
+  for (const w of words) if (MAKER_PRICES[w]) return MAKER_PRICES[w];
+  // A dropped last letter ("ozempi") still counts; never a short guess.
+  for (const w of words) if (w.length >= 6) for (const k of Object.keys(MAKER_PRICES)) if (k.length - w.length === 1 && k.startsWith(w)) return MAKER_PRICES[k];
+  return null;
+}
+
 /* ------------------------------ for the AI ------------------------------ */
 
 const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 : 0)}`;
@@ -111,12 +171,17 @@ const usd = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 : 0)}
 export function priceLookupForAI(name: string, strength?: string, qty = 30) {
   const r = lookupPrice(name, strength, qty);
   const cp = r.costPlus;
+  const maker = makerPriceFor(name);
   const items: { label: string; low: number; note?: string; estimate?: boolean }[] = [];
   if (cp) items.push({ label: 'Cost Plus Drugs (mailed)', low: cp.total, note: `drug ${usd(cp.drug)} + fee ${usd(cp.item.fee)} + shipping ${usd(cp.item.shipping)}` });
   for (const s of r.stores) if (s.strengthListed && !s.inhaler && qty === s.qty30) items.push({ label: `${s.store} low-price list`, low: s.price30, note: 'check with the store' });
   if (r.fair) items.push({ label: 'Fair cash price (from what pharmacies pay)', low: r.fair.fair.low, note: `high end ${usd(r.fair.fair.high)}`, estimate: true });
   return {
     medicine: r.medicine,
+    answerFirst: `Give the price of ${maker?.brand ?? r.medicine} itself first: the medicine the person named. Mention other medicines only after that, as "ask your doctor".`,
+    makerCashPrice: maker
+      ? { brand: maker.brand, where: maker.where, prices: maker.lines, link: maker.url, source: `${maker.maker} self-pay prices, checked ${maker.checked}` }
+      : undefined,
     strength: r.strength ?? 'not given: ask which strength, or show the strengths below',
     quantity: qty,
     costPlus: cp

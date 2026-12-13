@@ -333,7 +333,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
     name: 'price_lookup',
     label: '💲 Medicine prices',
     description:
-      'Real prices for one medicine, read on the phone from bundled lists (nothing is sent): the Cost Plus Drugs price (mailed, with fee and shipping), store low-price generic lists, a fair cash price from what pharmacies pay (NADAC), any FDA shortage, and links to compare more (GoodRx, SingleCare, Amazon Pharmacy, Costco). Use for any question about what a medicine costs. Cite the source and date it gives. When it returns a visual, show it.',
+      'Real prices for one medicine, read on the phone from bundled lists (nothing is sent): the Cost Plus Drugs price (mailed, with fee and shipping), store low-price generic lists, a fair cash price from what pharmacies pay (NADAC), any FDA shortage, and links to compare more (GoodRx, SingleCare, Amazon Pharmacy, Costco), plus the maker\'s own self-pay price for big brands (Ozempic, Wegovy, Zepbound). Use for any question about what a medicine costs, with the exact name the person said. Answer for that medicine first. Cite the source and date it gives. When it returns a visual, show it.',
     parameters: {
       type: 'object',
       properties: {
@@ -369,7 +369,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
     name: 'cheaper_in_family',
     label: '👪 Same-family medicines',
     description:
-      'Other medicines in the same family (RxClass, US National Library of Medicine) with their lowest Cost Plus prices, cheapest first. Only the medicine name is sent. Always present these as "ask your doctor whether one of these could work for you", never as "switch".',
+      'Other medicines in the same family (RxClass, US National Library of Medicine) with their lowest Cost Plus prices, cheapest first. Only the medicine name is sent. Use only AFTER price_lookup for the medicine the person named, and lead with that medicine\'s own price; never lead with a different medicine (asked for Ozempic: Ozempic first, then Wegovy or others). Always present these as "ask your doctor whether one of these could work for you", never as "switch".',
     parameters: { type: 'object', properties: { medicine: { type: 'string', description: 'The medicine they take' } }, required: ['medicine'] },
     run: async (a) => {
       const { familyPrices } = require('@/lib/rxclass');

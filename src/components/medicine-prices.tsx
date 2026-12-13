@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -6,6 +6,7 @@ import { TelehealthOptions } from '@/components/doctor-ui';
 import { CostPlusLine, FamilyOptions, ShortageNote } from '@/components/rx-prices';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
+import { Field } from '@/components/tool-ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -14,6 +15,7 @@ import { openMaps } from '@/lib/maps';
 import { usePeople } from '@/lib/people';
 import { loadPharmacy } from '@/lib/pharmacy';
 import { money } from '@/lib/prices';
+import { makerPriceFor } from '@/lib/price-lookup';
 import {
   amazonPharmacyUrl,
   costPlusPrice,
@@ -30,6 +32,82 @@ import {
 } from '@/lib/retail-prices';
 import type { Product } from '@/lib/rx';
 import { loadYou } from '@/lib/you';
+
+/* ------------------------------ Medicine hub: the top card ------------------------------ */
+
+const HOME: Record<string, string> = {
+  goodrx: 'https://www.goodrx.com',
+  singlecare: 'https://www.singlecare.com',
+  amazon: 'https://pharmacy.amazon.com',
+  costplus: 'https://www.costplusdrugs.com',
+};
+
+/**
+ * The Medicine hub's first card: type a medicine and search, with the five places to compare
+ * (GoodRx, SingleCare, Amazon Pharmacy, Cost Plus Drugs, Costco) one tap away on the first screen.
+ * A typed name goes in the link only when a site is tapped; nothing is sent before that.
+ */
+export function MedicinePriceTop({ tint }: { tint?: string }) {
+  const c = useTheme();
+  const t = useT();
+  const [name, setName] = useState('');
+  const n = name.trim();
+  const go = () => router.push((n ? `/tools/cheaper?q=${encodeURIComponent(n)}` : '/tools/cheaper') as never);
+  const sites: [string, string, string][] = [
+    ['goodrx', t('medicine.linkGoodRx'), n ? goodRxUrl(n) : HOME.goodrx],
+    ['singlecare', t('medicine.linkSingleCare'), n ? singleCareUrl(n) : HOME.singlecare],
+    ['amazon', t('medicine.linkAmazon'), n ? amazonPharmacyUrl(n) : HOME.amazon],
+    ['costplus', t('medicine.linkCostPlus'), n ? costPlusSearchUrl(n) : HOME.costplus],
+    ['costco', t('rxprices.linkCostco'), costcoUrl(n)],
+  ];
+  return (
+    <GlassCard tint={tint as never} gap={12} testID="hub-price">
+      <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+        {t('medicine.priceTop')}
+      </Text>
+      <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('medicine.priceTopSub')}</Text>
+      <Field
+        value={name}
+        onChangeText={setName}
+        placeholder={t('rxprices.topPh')}
+        accessibilityLabel={t('rxprices.topPh')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        onSubmitEditing={go}
+        testID="hub-price-name"
+      />
+      <GlassButton testID="hub-price-start" title={t('medicine.priceTopBtn')} icon="pills.fill" size="lg" variant="primary" onPress={go} />
+      <Text accessibilityRole="header" style={{ color: c.text, fontSize: 16, fontWeight: '700', marginTop: 4 }}>
+        {t('rxprices.topCompare')}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {sites.map(([id, label, url]) => (
+          <GlassButton key={id} testID={`hub-site-${id}`} title={label} variant="glass" icon="arrow.up.right.square" onPress={() => openLink(url)} />
+        ))}
+      </View>
+      <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>{t('rxprices.topCompareNote')}</Text>
+    </GlassCard>
+  );
+}
+
+/** A brand's own cash price from its maker (Ozempic, Wegovy, Zepbound), for that exact brand. */
+export function MakerPriceCard({ name }: { name: string }) {
+  const c = useTheme();
+  const t = useT();
+  const m = makerPriceFor(name);
+  if (!m) return null;
+  return (
+    <View style={{ gap: 6 }} testID="maker-price">
+      <Text accessibilityRole="header" style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>
+        {t('rxprices.makerH', { brand: m.brand })}
+      </Text>
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('rxprices.makerLine', { low: money(m.low), high: money(m.high) })}</Text>
+      <GlassButton title={t('rxprices.makerBtn')} variant="glass" icon="arrow.up.right.square" onPress={() => openLink(m.url)} testID="maker-price-link" />
+      <Text style={{ color: c.textSecondary, fontSize: 13 }}>{t('rxprices.makerNote', { maker: m.maker, date: m.checked })}</Text>
+    </View>
+  );
+}
 
 /* ------------------------------ data hook ------------------------------ */
 

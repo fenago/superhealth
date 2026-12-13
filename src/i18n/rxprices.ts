@@ -42,6 +42,13 @@ const en = {
   linkCostco: 'Costco Pharmacy',
   costcoNote: 'Costco opens its pharmacy price page. Search for your medicine there.',
   offline: 'Works offline: prices are saved on your phone.',
+  topPh: 'Type a medicine, like Ozempic or metformin',
+  topCompare: 'Or check a pharmacy yourself',
+  topCompareNote: 'Opens their site. Only the medicine name you typed goes in the link.',
+  makerH: '{brand}: the maker’s cash price',
+  makerLine: 'About {low}–{high} a month, depending on the dose and whether it’s a pen or a pill.',
+  makerBtn: 'See the maker’s prices',
+  makerNote: 'Prices from {maker}, checked {date}.',
 };
 
 const es: Partial<Record<keyof typeof en, string>> = {
@@ -84,6 +91,13 @@ const es: Partial<Record<keyof typeof en, string>> = {
   linkCostco: 'Farmacia de Costco',
   costcoNote: 'Costco abre su página de precios de farmacia. Busque su medicina allí.',
   offline: 'Funciona sin internet: los precios están guardados en su teléfono.',
+  topPh: 'Escriba un medicamento, como Ozempic o metformina',
+  topCompare: 'O revise una farmacia usted mismo',
+  topCompareNote: 'Abre su sitio. Solo el nombre del medicamento que escribió va en el enlace.',
+  makerH: '{brand}: precio en efectivo del fabricante',
+  makerLine: 'Unos {low}–{high} al mes, según la dosis y si es pluma o pastilla.',
+  makerBtn: 'Ver los precios del fabricante',
+  makerNote: 'Precios de {maker}, revisados el {date}.',
 };
 
 const ht: Partial<Record<keyof typeof en, string>> = {
@@ -126,6 +140,13 @@ const ht: Partial<Record<keyof typeof en, string>> = {
   linkCostco: 'Famasi Costco',
   costcoNote: 'Costco ap louvri paj pri famasi li. Chèche medikaman w la.',
   offline: 'Li mache san entènèt: pri yo anrejistre sou telefòn ou.',
+  topPh: 'Ekri yon medikaman, tankou Ozempic oswa metfòmin',
+  topCompare: 'Oswa tcheke yon famasi ou menm',
+  topCompareNote: 'Sa louvri sit yo. Se sèlman non medikaman ou ekri a ki ale nan lyen an.',
+  makerH: '{brand}: pri kach fabrikan an',
+  makerLine: 'Anviwon {low}–{high} pa mwa, selon dòz la epi si se yon plim oswa yon grenn.',
+  makerBtn: 'Gade pri fabrikan an',
+  makerNote: 'Pri ki soti nan {maker}, tcheke {date}.',
 };
 
 export default { en, es, ht };

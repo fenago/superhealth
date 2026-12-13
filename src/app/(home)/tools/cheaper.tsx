@@ -5,7 +5,7 @@ import { AccessibilityInfo, Keyboard, Text, View } from 'react-native';
 import { AIAnswer } from '@/components/ai-ui';
 import { PriceCompare, type PriceItem } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
-import { CouponLinks, RxPassNote, StoreListBadge, storePriceFor, useRetail } from '@/components/medicine-prices';
+import { CouponLinks, MakerPriceCard, RxPassNote, StoreListBadge, storePriceFor, useRetail } from '@/components/medicine-prices';
 import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
@@ -87,9 +87,6 @@ function MedResult({ raw }: { raw: string }) {
   const title = <Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }} accessibilityRole="header">{raw}</Text>;
   const outside = (med?: Med) => (
     <View style={{ gap: 10 }} testID="compare-prices">
-      <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>
-        {t('medicine.compareTitle')}
-      </Text>
       <CouponLinks ingredient={med?.ingredient ?? raw} product={med ? pick : undefined} qty={card?.qty ?? qty} costPlus={med ? retail.costPlus : null} />
       <RxPassNote />
       <Button title={t('medicine.assist')} variant="ghost" onPress={() => openLink('https://medicineassistancetool.org')} />
@@ -170,6 +167,8 @@ function MedResult({ raw }: { raw: string }) {
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{genericLine}</Text>
       {gen?.status === 'yes' && med.typedBrand ? <Muted>{t('medicine.genericWhat')}</Muted> : null}
       {gen?.status === 'yes' && isNTI(med.ingredient) ? <Muted>{t('medicine.nti')}</Muted> : null}
+      {/* Asked for a brand like Ozempic: that brand's own cash price comes first. */}
+      <MakerPriceCard name={raw} />
 
       {med.products.length > 1 ? (
         <View style={{ gap: 6 }}>
@@ -227,6 +226,9 @@ function MedResult({ raw }: { raw: string }) {
       ) : null}
       {pick ? <StoreListBadge m={retail.store} /> : null}
 
+      {/* The places to compare come right after our prices, not at the bottom. */}
+      {outside(med)}
+
       {card ? (
         <View style={{ gap: 10 }} testID="price-drop">
           {card.genericFair && card.genericCost != null ? (
@@ -272,7 +274,6 @@ function MedResult({ raw }: { raw: string }) {
         </Text>
       ) : null}
 
-      {outside(med)}
     </Card>
   );
 }
@@ -296,7 +297,10 @@ export default function Cheaper() {
   useFocusEffect(
     useCallback(() => {
       if (params.q) {
-        setText((cur) => cur || String(params.q));
+        // Opened with a name (Medicine hub search box): search right away.
+        const q = String(params.q);
+        setText(q);
+        setNames(splitMeds(q).slice(0, 10));
         return;
       }
       // The shared medicines list (health form + health memory), not the short form field alone.

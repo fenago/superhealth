@@ -13,7 +13,7 @@ import {
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
 import { LabsAskCard } from "@/components/blood-card";
-import { HubMedPrices, RanOutCard } from "@/components/medicine-prices";
+import { HubMedPrices, MedicinePriceTop, RanOutCard } from "@/components/medicine-prices";
 import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
 import { openLink } from "@/components/rich-text";
 import { Disclosure, Screen } from "@/components/ui";
@@ -316,20 +316,7 @@ export function Hub({ id }: { id: HubId }) {
 
       {id === "medicine" ? (
         <View key="price">
-          <GlassCard tint={need.tint} gap={10} testID="hub-price">
-            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-              {t("medicine.priceTop")}
-            </Text>
-            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t("medicine.priceTopSub")}</Text>
-            <GlassButton
-              testID="hub-price-start"
-              title={t("medicine.priceTopBtn")}
-              icon="pills.fill"
-              size="lg"
-              variant="primary"
-              onPress={() => router.push("/tools/cheaper" as never)}
-            />
-          </GlassCard>
+          <MedicinePriceTop tint={need.tint} />
         </View>
       ) : null}
 
@@ -360,7 +347,8 @@ export function Hub({ id }: { id: HubId }) {
 
       {/* One stable block: "For you" loads later, and Screen's stagger animation needs a fixed list of children. */}
       <View key="sections" style={{ gap: 16 }}>
-        {start ? (
+        {/* Medicine's top card is its start: no second "Start here" further down. */}
+        {start && id !== "medicine" ? (
           <View key="start" style={{ gap: 8 }}>
             <SectionLabel>{t("tools.startHere")}</SectionLabel>
             <GlassCard tint={need.tint} gap={10}>
