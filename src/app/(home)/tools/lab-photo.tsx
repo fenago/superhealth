@@ -1,232 +1,467 @@
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+/* eslint-disable @typescript-eslint/no-require-imports */
+import * as ImagePicker from 'expo-image-picker';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 
-import { RangeGauge } from '@/components/charts';
-import { openLink } from '@/components/rich-text';
+import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
-import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
-import { Field } from '@/components/tool-ui';
-import { Button, Card, Muted, Screen } from '@/components/ui';
-import { RANGES, addLabEntries, readPrinted, roundTo, urgentFor, type RangeKey } from '@/data/ranges';
+import { openLink } from '@/components/rich-text';
+import { Field, Label } from '@/components/tool-ui';
+import { Button, Card, Disclosure, Muted, Screen } from '@/components/ui';
+import { Radius, Type } from '@/constants/theme';
+import { RANGES, urgentFor, type RangeKey } from '@/data/ranges';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { parseJSON, runAI, useAI } from '@/lib/ai';
-import { noticeFromLabs, settledFromPhoto, type Proposed } from '@/lib/ai-learn';
-import { success } from '@/lib/haptics';
+import { aiState, parseJSON, runAI, usingCloud, type Part } from '@/lib/ai';
+import { chunkText, docKind, DocTextError, docxText, pdfText } from '@/lib/doc-text';
+import { announce, press, success } from '@/lib/haptics';
+import { cleanRow, extractPrompt, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
+import { saveLabReport, type SaveResult, type Source } from '@/lib/lab-store';
 import { activeId } from '@/lib/people';
-import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
-import { savePhoto } from '@/lib/repo/photos';
 
 /**
- * The labs My list understands: form key, name, the unit My list stores, and the units we accept as-is.
- * Tests with a row in src/data/ranges.ts are converted in code (mmol/L → mg/dL and so on). The others
- * are kept only when the printed unit is one we know means the same thing; otherwise they're not saved.
- * The AI never converts: it returns the number and the unit exactly as printed.
+ * "Add lab results": one importer for a whole lab report (Labs promise).
+ * Photos (several pages), screenshots (multi-select), a PDF or a Word (.docx) file.
+ * PDF and Word text is read on the phone (doc-text.ts); the AI (runAI: Gemma on the phone, else the
+ * person's own key) copies every result into a strict JSON shape; the person checks, fixes or deletes
+ * each row; then lab-store.ts saves it by date with a copy of the source. Magic Snap sends detected
+ * lab reports here with ?photo=<uri>.
  */
-const LABS: { k: string; name: string; unit: string; same?: string[]; range?: RangeKey }[] = [
-  { k: 'a1c', name: 'A1c', unit: '%', range: 'a1c' },
-  { k: 'glu', name: 'Fasting glucose', unit: 'mg/dL', range: 'glu' },
-  { k: 'ldl', name: 'LDL cholesterol', unit: 'mg/dL', range: 'ldl' },
-  { k: 'hdl', name: 'HDL cholesterol', unit: 'mg/dL', range: 'hdl' },
-  { k: 'tg', name: 'Triglycerides', unit: 'mg/dL', range: 'tg' },
-  { k: 'apob', name: 'ApoB', unit: 'mg/dL' },
-  { k: 'lpa', name: 'Lp(a)', unit: 'nmol/L or mg/dL', same: ['nmol/l', 'mg/dl'] },
-  { k: 'sbp', name: 'Blood pressure, top number', unit: 'mmHg' },
-  { k: 'dbp', name: 'Blood pressure, bottom number', unit: 'mmHg' },
-  { k: 'cac', name: 'Coronary calcium (CAC) score', unit: '' },
-  { k: 'crp', name: 'hs-CRP', unit: 'mg/L' },
-  { k: 'tt', name: 'Total testosterone', unit: 'ng/dL' },
-  { k: 'psa', name: 'PSA', unit: 'ng/mL' },
-  { k: 'vitd', name: 'Vitamin D (25-OH)', unit: 'ng/mL', range: 'vitd' },
-  { k: 'egfr', name: 'eGFR', unit: 'mL/min/1.73m²', same: ['ml/min/1.73m2', 'ml/min/1.73m²', 'ml/min'], range: 'egfr' },
-];
+type FileSrc = { uri: string; name: string; mime: string | null; kind: 'pdf' | 'docx'; text: string };
+type Stage = 'pick' | 'reading' | 'review' | 'saved';
 
-const PROMPT = `Read this photo of a lab report. Find ONLY these tests:
-${LABS.map((l) => `"${l.k}": ${l.name}`).join('\n')}
-Reply with ONLY a JSON object. For each test give the number and the unit EXACTLY as printed next to it, for example
-{"ldl": {"value": 3.4, "unit": "mmol/L"}, "a1c": {"value": 6.8, "unit": "%"}}.
-Do NOT convert units. If no unit is printed, use "". Leave out any test that is not on the report. Never guess a number you cannot read.`;
+const SYSTEM = 'You copy data from medical lab reports into JSON, exactly as printed. You never interpret, convert or guess.';
 
-type Row = { k: string; value: string; printed: string; unit: string };
-type Problem = { k: string; printed: string; kind: 'unit' | 'implausible'; unit: string };
-
-const norm = (u: string) => u.trim().toLowerCase().replace(/\s+/g, '');
-
-/** Check one AI-read value: convert in code when we can, keep the original unit when it's the same unit, refuse otherwise. */
-function check(l: (typeof LABS)[number], value: number, unit: string): { row: Row } | { problem: Problem } {
-  const printed = `${value}${unit ? ` ${unit}` : ''}`;
-  if (l.range) {
-    const out = readPrinted(l.range, value, unit);
-    if ('problem' in out) return { problem: { k: l.k, printed, kind: out.problem, unit } };
-    return { row: { k: l.k, value: String(out.value), printed, unit: RANGES[l.range].unit } };
-  }
-  if (l.k === 'lpa') {
-    const u = norm(unit);
-    if (u.startsWith('nmol')) return { row: { k: l.k, value: String(value), printed, unit: 'nmol/L' } };
-    if (u.startsWith('mg')) return { row: { k: l.k, value: String(value), printed, unit: 'mg/dL' } };
-    return { problem: { k: l.k, printed, kind: 'unit', unit } };
-  }
-  const ok = !unit || norm(unit) === norm(l.unit) || (l.same ?? []).includes(norm(unit));
-  if (!ok) return { problem: { k: l.k, printed, kind: 'unit', unit } };
-  return { row: { k: l.k, value: String(value), printed, unit: l.unit } };
-}
-
-/** Lab report photo → numbers (with units checked in code) → editable → saved into My list. */
-export default function LabPhoto() {
+export default function LabImport() {
   const c = useTheme();
   const t = useT();
-  const ai = useAI();
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [raw, setRaw] = useState('');
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [problems, setProblems] = useState<Problem[]>([]);
+  const params = useLocalSearchParams<{ photo?: string }>();
+  const [stage, setStage] = useState<Stage>('pick');
+  const [pages, setPages] = useState<Photo[]>([]);
+  const [file, setFile] = useState<FileSrc | null>(null);
+  const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
   const [err, setErr] = useState('');
-  const [saved, setSaved] = useState(false);
-  /** What this read proposed to the "I noticed" inbox; removed if the person saves it here. */
-  const noticed = useRef<Proposed>([]);
+  const [meta, setMeta] = useState<ReviewMeta>({ collected: '', lab: '', doctor: '' });
+  const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [missed, setMissed] = useState<string[]>([]);
+  const [dateErr, setDateErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<(SaveResult & { date: string; urgent: { key: RangeKey; level: 'now' | 'today'; msg: string }[] }) | null>(null);
+  const [fromSnap, setFromSnap] = useState(false);
 
-  const read = async (p: Photo) => {
-    setPhoto(p);
-    setRows(null);
-    setProblems([]);
-    setRaw('');
+  // From Magic Snap: start with the photo it already took (adjusted during render, once per photo).
+  const [snapPhoto, setSnapPhoto] = useState<string | undefined>(undefined);
+  if (params.photo && params.photo !== snapPhoto) {
+    setSnapPhoto(String(params.photo));
+    setPages([{ uri: String(params.photo) }]);
+    setFile(null);
+    setFromSnap(true);
+  }
+
+  const reset = () => {
+    setStage('pick');
+    setPages([]);
+    setFile(null);
     setErr('');
-    setSaved(false);
+    setRows([]);
+    setMissed([]);
+    setMeta({ collected: '', lab: '', doctor: '' });
+    setResult(null);
+    setDateErr('');
+    setFromSnap(false);
+  };
+
+  /* ------------------------------ picking ------------------------------ */
+
+  const takePhoto = async () => {
+    press();
+    const p = await pickPhoto('camera');
+    if (!p) return;
+    setFile(null);
+    setErr('');
+    setPages((ps) => [...ps, p]);
+  };
+
+  const chooseImages = async () => {
+    press();
+    const r = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 12,
+      orderedSelection: true,
+      quality: 0.8,
+      base64: false,
+      exif: false,
+    });
+    if (r.canceled || !r.assets?.length) return;
+    setFile(null);
+    setErr('');
+    setPages((ps) => [...ps, ...r.assets.map((a) => ({ uri: a.uri }))]);
+  };
+
+  const chooseFile = async () => {
+    press();
+    // Loaded lazily: an app binary built before this module was added still opens this screen.
+    let DocumentPicker: typeof import('expo-document-picker');
     try {
-      const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: PROMPT }], setRaw);
-      const j = parseJSON<Record<string, unknown>>(out) ?? {};
-      const good: Row[] = [];
-      const badOnes: Problem[] = [];
-      for (const l of LABS) {
-        const e = j[l.k];
-        // Accept {"value", "unit"} (asked for) or a bare number (older answers: unit unknown).
-        const obj = e && typeof e === 'object' ? (e as Record<string, unknown>) : { value: e, unit: '' };
-        const v = parseFloat(String(obj.value ?? '').replace(',', '.'));
-        if (isNaN(v)) continue;
-        const unit = typeof obj.unit === 'string' ? obj.unit.trim() : '';
-        const res = check(l, v, unit);
-        if ('row' in res) good.push(res.row);
-        else badOnes.push(res.problem);
-      }
-      setProblems(badOnes);
-      if (good.length || badOnes.length) {
-        setRows(good);
-        if (good.length) success();
-        noticeFromLabs(activeId(), good)
-          .then((r) => (noticed.current = r))
-          .catch(() => {});
-      } else setErr(t('labs.noneFound'));
-    } catch (e: any) {
-      setErr(e?.message ?? t('labs.somethingWrong'));
+      DocumentPicker = require('expo-document-picker') as typeof import('expo-document-picker');
+    } catch {
+      return setErr(t('labres.impUnreadable'));
+    }
+    const r = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (r.canceled || !r.assets?.[0]) return;
+    const a = r.assets[0];
+    const kind = docKind(a.name, a.mimeType);
+    setPages([]);
+    setFile(null);
+    setErr('');
+    if (kind === 'doc') return setErr(t('labres.impOldDoc'));
+    if (kind === 'other') return setErr(t('labres.impUnsupported'));
+    setProgress(null);
+    setStage('reading');
+    try {
+      const { File } = require('expo-file-system') as typeof import('expo-file-system');
+      const bytes = await new File(a.uri).bytes();
+      const text = kind === 'pdf' ? pdfText(bytes) : docxText(bytes);
+      setFile({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, kind, text });
+      announce(t('labres.impFileReady', { name: a.name }));
+    } catch (e) {
+      const code = e instanceof DocTextError ? e.code : 'unreadable';
+      setErr(
+        t(code === 'no-text' ? 'labres.impNoText' : code === 'encrypted' ? 'labres.impEncrypted' : code === 'unsupported' ? 'labres.impUnsupported' : 'labres.impUnreadable'),
+      );
+    } finally {
+      setStage('pick');
     }
   };
 
-  const edit = (k: string, value: string) => {
-    setSaved(false);
-    setRows((rs) => rs?.map((r) => (r.k === k ? { ...r, value } : r)) ?? null);
+  /* ------------------------------ reading ------------------------------ */
+
+  const readAll = async () => {
+    press();
+    setErr('');
+    setStage('reading');
+    const answers: (RawReport | null)[] = [];
+    try {
+      const cloud = usingCloud(aiState());
+      const jobs: Part[][] = file
+        ? chunkText(file.text, 4000).map((chunk, i, all) => [
+            { type: 'text', text: `${extractPrompt(i + 1, all.length)}\n\nThe report's text (columns may be run together):\n"""\n${chunk}\n"""` },
+          ])
+        : pages.map((p, i) => [{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: extractPrompt(i + 1, pages.length) }]);
+      for (let i = 0; i < jobs.length; i++) {
+        setProgress({ n: i + 1, total: jobs.length });
+        const parts = jobs[i];
+        // Only a cloud model (the person's own key) needs the picture's bytes; Gemma reads the file.
+        if (cloud)
+          for (const part of parts)
+            if (part.type === 'image' && !part.base64) {
+              const { File } = require('expo-file-system') as typeof import('expo-file-system');
+              part.base64 = await new File(part.path).base64();
+            }
+        const out = await runAI(parts, undefined, undefined, SYSTEM, { tools: false });
+        answers.push(parseJSON<RawReport>(out));
+      }
+      const merged = mergeReports(answers);
+      if (!merged.rows.length) {
+        setErr(t('labres.impNoneFound'));
+        setStage('pick');
+        return;
+      }
+      setMeta(merged.meta);
+      setRows(merged.rows);
+      setMissed(file ? possiblyMissed(file.text, merged.rows) : []);
+      setStage('review');
+      success();
+      announce(t('labres.revIntro', { count: merged.rows.length }));
+    } catch (e) {
+      console.warn('lab import read failed', e);
+      setErr(t('labres.impFailed'));
+      setStage('pick');
+    } finally {
+      setProgress(null);
+    }
   };
 
-  const valid = (rows ?? []).filter((r) => Number.isFinite(parseFloat(r.value.replace(',', '.'))));
+  /* ------------------------------ reviewing ------------------------------ */
+
+  const edit = (id: string, patch: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const remove = (id: string) => setRows((rs) => rs.filter((r) => r.id !== id));
+  const addRow = (name = '') => setRows((rs) => [...rs, { id: rowId(), panel: rs[rs.length - 1]?.panel ?? '', name, value: '', unit: '', range: '', flag: '' }]);
+  const ready = rows.filter((r) => r.name.trim() && r.value.trim());
+
+  const groups = useMemo(() => {
+    const g: { panel: string; rows: ReviewRow[] }[] = [];
+    for (const r of rows) {
+      const last = g[g.length - 1];
+      if (last && last.panel === r.panel) last.rows.push(r);
+      else g.push({ panel: r.panel, rows: [r] });
+    }
+    return g;
+  }, [rows]);
 
   const save = async () => {
-    if (!valid.length) return;
-    const id = activeId();
-    await settledFromPhoto(noticed.current).catch(() => {});
-    noticed.current = [];
-    const f = (await loadForm(id)) ?? EMPTY_FORM;
-    const labs = { ...f.labs };
-    for (const r of valid) labs[r.k] = String(parseFloat(r.value.replace(',', '.')));
-    const lpa = valid.find((r) => r.k === 'lpa');
-    await saveForm({ ...f, labs, lpaU: lpa ? (lpa.unit === 'mg/dL' ? 'mg' : 'nmol') : f.lpaU }, id);
-    await addLabEntries(
-      id,
-      valid.flatMap((r) => {
-        const l = LABS.find((x) => x.k === r.k);
-        return l?.range ? [{ key: l.range, value: roundTo(parseFloat(r.value.replace(',', '.')), RANGES[l.range].dp) }] : [];
-      }),
-    );
-    // Keep the photo in You → Documents and photos (on this phone only).
-    if (photo && !saved) await savePhoto(id, photo.uri, 'lab_report', { label: valid.map((r) => r.k.toUpperCase()).join(', ') });
-    success();
-    setSaved(true);
+    const iso = toISODate(meta.collected);
+    if (!meta.collected.trim()) return setDateErr(t('labres.revDateNeeded'));
+    if (!iso) return setDateErr(t('labres.revDateBad'));
+    setDateErr('');
+    if (!ready.length) return;
+    setSaving(true);
+    try {
+      const sources: Source[] = file ? [{ uri: file.uri, name: file.name, mime: file.mime, kind: file.kind, text: file.text }] : pages.map((p) => ({ uri: p.uri, kind: 'photo' as const }));
+      const r = await saveLabReport(activeId(), { ...meta, collected: iso }, ready, sources);
+      // Safety: values that need care now or today (ranges.ts, NEEDS CLINICIAN SIGN-OFF).
+      const urgent = ready
+        .map(cleanRow)
+        .filter((x) => x.test_key in RANGES && x.value != null)
+        .map((x) => ({ key: x.test_key as RangeKey, rule: urgentFor(x.test_key as RangeKey, x.value!) }))
+        .filter((x) => !!x.rule)
+        .map((x) => ({ key: x.key, level: x.rule!.level, msg: x.rule!.msg }));
+      setResult({ ...r, date: iso, urgent });
+      setStage('saved');
+      success();
+      announce(t('labres.revSaved', { count: r.added + r.updated, date: iso }));
+    } catch (e) {
+      console.warn('lab import save failed', e);
+      setErr(t('labres.impFailed'));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const nameOf = (k: string) => {
-    const l = LABS.find((x) => x.k === k);
-    return l?.range ? t(`labs.r_${l.range}` as MessageKey) : (l?.name ?? k);
-  };
-  const gauges = valid.flatMap((r) => {
-    const l = LABS.find((x) => x.k === r.k);
-    return l?.range ? [{ key: l.range, name: nameOf(l.k), value: parseFloat(r.value.replace(',', '.')) }] : [];
-  });
-  const urgent = gauges.map((g) => urgentFor(g.key, g.value)).find(Boolean);
+  /* -------------------------------- views -------------------------------- */
+
+  const urgent = result?.urgent.find((u) => u.level === 'now') ?? result?.urgent[0];
 
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>{t('labs.photoIntro')}</Muted>
-        <PhotoButtons onPhoto={read} label={t('labs.photoButton')} />
-        {photo ? <PhotoPreview uri={photo.uri} /> : null}
-        {ai.busy && !rows ? <AIAnswer text={raw ? t('labs.reading') : ''} busy /> : null}
-        {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
-        {rows ? (
-          <Card testID="lab-result">
-            <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>{t('labs.foundCount', { count: rows.length })}</Text>
-            {rows.length ? <Muted>{t('labs.fixNumber')}</Muted> : null}
-            {rows.map((r) => (
-              <View key={r.k} style={{ gap: 4 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>{nameOf(r.k)}</Text>
-                  <Field
-                    value={r.value}
-                    onChangeText={(s) => edit(r.k, s)}
-                    keyboardType="decimal-pad"
-                    accessibilityLabel={`${nameOf(r.k)}, ${r.unit}`}
-                    style={{ minWidth: 90, paddingVertical: 8, textAlign: 'right' }}
-                  />
-                  <Text style={{ color: c.text, fontSize: 15, fontWeight: '700', minWidth: 56 }}>{r.unit}</Text>
+        {stage === 'pick' || stage === 'reading' ? (
+          <View style={{ gap: 12 }}>
+            {fromSnap ? <Text style={[Type.headline, { color: c.text }]}>{t('labres.snapLab')}</Text> : null}
+            <Muted>{t('labres.impIntro')}</Muted>
+            <View style={{ gap: 8 }}>
+              <Button testID="lab-import-camera" title={pages.length ? t('labres.impAddPage') : t('labres.impCamera')} onPress={takePhoto} />
+              <Button testID="lab-import-library" title={t('labres.impLibrary')} variant="ghost" onPress={chooseImages} />
+              <Button testID="lab-import-file" title={t('labres.impFile')} variant="ghost" onPress={chooseFile} />
+            </View>
+
+            {pages.length ? (
+              <Card testID="lab-import-pages">
+                <Text style={[Type.headline, { color: c.text }]}>{t('labres.impPages', { count: pages.length })}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {pages.map((p, i) => (
+                    <View key={`${p.uri}${i}`} style={{ alignItems: 'center', gap: 4 }}>
+                      <Image
+                        source={{ uri: p.uri }}
+                        style={{ width: 84, height: 112, borderRadius: Radius.md }}
+                        resizeMode="cover"
+                        accessible
+                        accessibilityLabel={t('labres.impPage', { n: i + 1 })}
+                        accessibilityIgnoresInvertColors
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('labres.impRemovePage', { n: i + 1 })}
+                        hitSlop={8}
+                        onPress={() => setPages((ps) => ps.filter((_, k) => k !== i))}
+                        style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: c.danger, fontSize: 14, fontWeight: '700' }}>✕ {t('labres.impPage', { n: i + 1 })}</Text>
+                      </Pressable>
+                    </View>
+                  ))}
                 </View>
-                {r.printed && r.printed !== `${r.value} ${r.unit}`.trim() ? <Muted>{t('labs.printedAs', { value: r.printed })}</Muted> : null}
+              </Card>
+            ) : null}
+
+            {file ? (
+              <Card testID="lab-import-file-ready">
+                <Text style={[Type.headline, { color: c.text }]}>{file.name}</Text>
+                <Muted>{t('labres.impFileReady', { name: file.kind === 'pdf' ? 'PDF' : 'Word' })}</Muted>
+              </Card>
+            ) : null}
+
+            {err ? (
+              <Text accessibilityLiveRegion="polite" style={{ color: c.danger, fontSize: 15.5, lineHeight: 22 }}>
+                {err}
+              </Text>
+            ) : null}
+
+            {stage === 'reading' ? (
+              <Card testID="lab-import-reading">
+                <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text }]}>
+                  {progress ? t('labres.impReading', { n: progress.n, total: progress.total }) : t('labres.impReadingFile')}
+                </Text>
+                {progress ? (
+                  <View
+                    accessible
+                    accessibilityRole="progressbar"
+                    accessibilityValue={{ min: 0, max: progress.total, now: progress.n - 1 }}
+                    style={{ height: 10, borderRadius: Radius.pill, backgroundColor: c.glassFill, overflow: 'hidden' }}>
+                    <View style={{ width: `${((progress.n - 1) / progress.total) * 100}%`, height: '100%', backgroundColor: c.primary }} />
+                  </View>
+                ) : null}
+              </Card>
+            ) : (pages.length || file) ? (
+              <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
+            ) : null}
+            <Muted style={{ fontSize: 13 }}>{t('labres.impPrivacy')}</Muted>
+          </View>
+        ) : null}
+
+        {stage === 'review' ? (
+          <View style={{ gap: 12 }} testID="lab-import-review">
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {t('labres.revTitle')}
+            </Text>
+            <Muted>{t('labres.revIntro', { count: rows.length })}</Muted>
+            <Card>
+              <Label>{t('labres.revDate')}</Label>
+              <Field
+                testID="lab-import-date"
+                value={meta.collected}
+                onChangeText={(v) => setMeta((m) => ({ ...m, collected: v }))}
+                placeholder={t('labres.revDatePh')}
+                accessibilityLabel={t('labres.revDate')}
+                keyboardType="numbers-and-punctuation"
+              />
+              {dateErr ? (
+                <Text accessibilityLiveRegion="polite" style={{ color: c.danger, fontSize: 14.5 }}>
+                  {dateErr}
+                </Text>
+              ) : null}
+              <Label>{t('labres.revLab')}</Label>
+              <Field value={meta.lab} onChangeText={(v) => setMeta((m) => ({ ...m, lab: v }))} accessibilityLabel={t('labres.revLab')} />
+              <Label>{t('labres.revDoctor')}</Label>
+              <Field value={meta.doctor} onChangeText={(v) => setMeta((m) => ({ ...m, doctor: v }))} accessibilityLabel={t('labres.revDoctor')} />
+            </Card>
+            <Muted>{t('labres.revMisread')}</Muted>
+
+            {groups.map((g, gi) => (
+              <View key={`${g.panel}${gi}`} style={{ gap: 8 }}>
+                <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+                  {g.panel || t('labres.revOther')}
+                </Text>
+                {g.rows.map((r) => (
+                  <ReviewRowCard key={r.id} r={r} onEdit={(p) => edit(r.id, p)} onDelete={() => remove(r.id)} />
+                ))}
               </View>
             ))}
-            {problems.map((p) => (
-              <Text key={p.k} style={{ color: c.danger, fontSize: 14.5, lineHeight: 20 }}>
-                {t('labs.notSaved')}:{' '}
-                {p.kind === 'unit' ? t('labs.unitProblem', { test: nameOf(p.k), unit: p.unit || '?' }) : t('labs.implausible', { test: nameOf(p.k), value: p.printed })}
+
+            <Button testID="lab-import-add-row" title={t('labres.revAdd')} variant="ghost" onPress={() => addRow()} />
+
+            {missed.length ? (
+              <Disclosure title={t('labres.revMissed')} sub={<Muted style={{ fontSize: 13 }}>{t('labres.revMissedSub')}</Muted>} count={missed.length}>
+                {missed.map((l) => (
+                  <Pressable
+                    key={l}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('labres.revAdd')}: ${l}`}
+                    onPress={() => {
+                      addRow(l);
+                      setMissed((m) => m.filter((x) => x !== l));
+                    }}
+                    style={{ paddingVertical: 10, minHeight: 44 }}>
+                    <Text style={{ color: c.link, fontSize: 15 }}>＋ {l}</Text>
+                  </Pressable>
+                ))}
+              </Disclosure>
+            ) : null}
+
+            {err ? <Text style={{ color: c.danger, fontSize: 15 }}>{err}</Text> : null}
+            {ready.length ? (
+              <Button testID="lab-import-save" title={saving ? t('labres.revSaving') : t('labres.revSave', { count: ready.length })} onPress={saving ? () => {} : save} />
+            ) : (
+              <Muted>{t('labres.revNone')}</Muted>
+            )}
+            <Button title={t('labres.impStartOver')} variant="ghost" onPress={reset} />
+          </View>
+        ) : null}
+
+        {stage === 'saved' && result ? (
+          <View style={{ gap: 12 }} testID="lab-import-saved">
+            <Card>
+              <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+                ✓ {t('labres.revSaved', { count: result.added + result.updated, date: result.date })}
               </Text>
-            ))}
-            <Muted>{t('labs.aiMisread')}</Muted>
-            {valid.length ? <Button title={saved ? t('labs.savedAll') : t('labs.saveAll')} onPress={save} /> : null}
-            {saved ? <Button title={t('labs.seeList')} variant="ghost" onPress={() => router.push('/guide/full-list')} /> : null}
-          </Card>
-        ) : null}
-
-        {urgent ? (
-          <Card testID="lab-urgent">
-            <Text accessibilityRole="header" style={{ color: c.danger, fontWeight: '800', fontSize: 18 }}>
-              {t(urgent.level === 'now' ? 'labs.urgentNow' : 'labs.urgentToday')}
-            </Text>
-            <Text style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }}>{t(`labs.u_${urgent.msg}` as MessageKey)}</Text>
-            {urgent.level === 'now' ? <Button title={t('safety.call911')} variant="danger" onPress={() => openLink('tel:911')} /> : null}
-          </Card>
-        ) : null}
-        {rows ? <Muted>{t('labs.labCalled')}</Muted> : null}
-
-        {saved && gauges.length ? (
-          <View style={{ gap: 10 }}>
-            <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>
-              {t('labs.whereSits')}
-            </Text>
-            {gauges.map((g) => {
-              const r = RANGES[g.key];
-              return <RangeGauge key={g.key} title={g.name} value={g.value} unit={r.unit} usual={r.usual} min={r.min} max={r.max} source={r.source} />;
-            })}
+              {result.updated ? <Muted>{t('labres.revUpdated', { count: result.updated })}</Muted> : null}
+              <Muted>{t('labres.revKept')}</Muted>
+              <Button testID="lab-import-see" title={t('labres.revSee')} onPress={() => router.push('/tools/lab-results' as never)} />
+              <Button title={t('labres.revAnother')} variant="ghost" onPress={reset} />
+            </Card>
+            {urgent ? (
+              <Card testID="lab-urgent">
+                <Text accessibilityRole="header" style={{ color: c.danger, fontWeight: '800', fontSize: 18 }}>
+                  {t(urgent.level === 'now' ? 'labs.urgentNow' : 'labs.urgentToday')}
+                </Text>
+                <Text style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }}>{t(`labs.u_${urgent.msg}` as MessageKey)}</Text>
+                {urgent.level === 'now' ? <Button title={t('safety.call911')} variant="danger" onPress={() => openLink('tel:911')} /> : null}
+              </Card>
+            ) : null}
+            <Muted>{t('labs.labCalled')}</Muted>
             <Muted>{t('labs.oneResult')}</Muted>
           </View>
         ) : null}
       </AIGate>
       <NextSteps id="labphoto" />
     </Screen>
+  );
+}
+
+function ReviewRowCard({ r, onEdit, onDelete }: { r: ReviewRow; onEdit: (p: Partial<ReviewRow>) => void; onDelete: () => void }) {
+  const c = useTheme();
+  const t = useT();
+  const name = r.name || t('labres.revNewTest');
+  return (
+    <View style={{ gap: 6, padding: 12, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Field
+          value={r.name}
+          onChangeText={(v) => onEdit({ name: v })}
+          placeholder={t('labres.revTest')}
+          accessibilityLabel={t('labres.revTest')}
+          style={{ flex: 1, paddingVertical: 8, fontWeight: '700' }}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('labres.revDelete', { name })}
+          hitSlop={6}
+          onPress={onDelete}
+          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.danger, fontSize: 20, fontWeight: '700' }} importantForAccessibility="no">
+            ✕
+          </Text>
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Field
+          value={r.value}
+          onChangeText={(v) => onEdit({ value: v })}
+          placeholder={t('labres.revValue')}
+          accessibilityLabel={`${name}, ${t('labres.revValue')}`}
+          style={{ flexGrow: 1, flexBasis: 90, paddingVertical: 8 }}
+        />
+        <Field
+          value={r.unit}
+          onChangeText={(v) => onEdit({ unit: v })}
+          placeholder={t('labres.revUnit')}
+          accessibilityLabel={`${name}, ${t('labres.revUnit')}`}
+          style={{ flexGrow: 1, flexBasis: 90, paddingVertical: 8 }}
+        />
+      </View>
+      <Field
+        value={r.range}
+        onChangeText={(v) => onEdit({ range: v })}
+        placeholder={t('labres.revRange')}
+        accessibilityLabel={`${name}, ${t('labres.revRange')}`}
+        style={{ paddingVertical: 8 }}
+      />
+      {r.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.revFlag', { flag: r.flag })}</Text> : null}
+    </View>
   );
 }

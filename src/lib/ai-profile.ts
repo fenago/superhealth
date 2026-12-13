@@ -123,6 +123,12 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const plan = Engine.plan(toProfile(f));
       snap.labs = plan.labs.map((l: { name: string; val: string | number; label: string }) => `${l.name} ${l.val} (${l.label})`);
     }
+    // Saved lab results with dates and trends (lab-store.ts): imported reports and typed values.
+    if (dbAvailable) {
+      const { labProfileLines } = require('@/lib/lab-store') as typeof import('@/lib/lab-store');
+      const lines = await labProfileLines(p.id).catch(() => [] as string[]);
+      if (lines.length) snap.labs = [...(snap.labs ?? []), ...lines.map((l) => `saved result: ${l}`)];
+    }
     const by = (k: string) => facts.filter((x) => x.kind === k && !POSSIBLE.test(x.text)).map((x) => x.text);
     snap.conditions = [...(snap.conditions ?? []), ...by('condition')];
     snap.meds = [...new Set([...(snap.meds ?? []), ...by('med')])];
