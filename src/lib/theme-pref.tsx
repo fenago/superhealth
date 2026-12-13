@@ -5,7 +5,8 @@ import { Appearance, Platform } from 'react-native';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export type ThemePref = 'system' | 'light' | 'dark';
-const KEY = 'hsl-theme';
+// v2: choices saved by older builds (which defaulted to the phone's setting) are ignored, so everyone starts in Dark.
+const KEY = 'hsl-theme-v2';
 
 type Ctx = { pref: ThemePref; setPref: (p: ThemePref) => void; scheme: 'light' | 'dark' };
 const ThemeCtx = createContext<Ctx>({ pref: 'dark', setPref: () => {}, scheme: 'dark' });
