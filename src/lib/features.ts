@@ -409,6 +409,20 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     sf: 'testtube.2',
   },
   {
+    id: 'hometests',
+    route: '/tools/home-tests',
+    title: 'Home tests from the drugstore',
+    tagline: 'COVID, pregnancy, A1C and more, with store prices.',
+    icon: '🏪',
+    what: 'Over-the-counter tests you can buy at CVS, Walgreens or Walmart and do at home: COVID and flu, pregnancy, ovulation, UTI strips, HIV, A1C, cholesterol, FIT colon test, blood sugar meters and drug tests. Each shows a store price range, what it tells you and what it can’t, and “Then what?”: when to see a doctor or call 911. Free options come first where they exist, like free HIV tests by mail. Save an A1C, cholesterol, blood sugar or pregnancy result to your lab results, marked as a home test.',
+    source: 'Store prices from CVS, Walgreens and Walmart listings, with the date checked (re-checked every 3 months). FDA status from the FDA and the makers. Education, not a diagnosis.',
+    privacy: 'Store buttons send only the test name to the store’s search. Results you save stay on this phone. HIV, pregnancy, ovulation and drug tests are private: no reminders, no Home card, never sent to a cloud AI.',
+    needs: 'Nothing.',
+    group: 'care',
+    next: ['labtests', 'labresults', 'nearby'],
+    sf: 'storefront',
+  },
+  {
     id: 'labphoto',
     route: '/tools/lab-photo',
     title: 'Add lab results',
@@ -1190,6 +1204,7 @@ const META: Record<string, ToolMeta> = {
   labtests: { promise: 'labs', tier: 'start' },
   labphoto: { promise: 'labs', tier: 'core', order: 1 },
   labresults: { promise: 'labs', tier: 'core', order: 2 },
+  hometests: { promise: 'labs', tier: 'core', order: 2.5 },
   insights: { promise: 'labs', tier: 'core', order: 3 },
   explain: { promise: 'labs', tier: 'core', order: 4 },
   // Bills and coverage

@@ -86,6 +86,8 @@ export type SaveChoices = {
   dob?: boolean;
   zip?: boolean;
   phone?: boolean;
+  /** A result the person typed from a drugstore home test (tools/home-tests.tsx): source 'typed' + source_detail 'home_test', no files, no lab contact. */
+  homeTest?: boolean;
 };
 
 const PREV_REF = 'prev:report:';
@@ -94,7 +96,7 @@ const PREV_REF = 'prev:report:';
  * The ordering doctor → care team (care_contacts), through the repo only. Matches an existing
  * doctor by NPI, else by name; fills in what is missing and never overwrites what the person typed.
  */
-async function saveDoctor(personId: string, p: ReportProvider, add: boolean, source: 'photo' | 'other', ref: string): Promise<SaveResult['doctor']> {
+async function saveDoctor(personId: string, p: ReportProvider, add: boolean, source: 'photo' | 'other' | 'typed', ref: string): Promise<SaveResult['doctor']> {
   const name = p.name.trim().slice(0, 120);
   if (!name) return null;
   // The practice goes in its own columns (care team), not in notes.
@@ -158,7 +160,9 @@ export async function saveLabReport(
     if (doc) docs.push(doc);
   }
   const kind = sources[0]?.kind ?? 'photo';
-  const source: 'photo' | 'other' = kind === 'photo' ? 'photo' : 'other';
+  const home = !!choices.homeTest;
+  const source: 'photo' | 'other' | 'typed' = home ? 'typed' : kind === 'photo' ? 'photo' : 'other';
+  const sourceDetail = home ? 'home_test' : kind === 'photo' ? null : kind;
   const t = (v: string | undefined, n = 200) => (v?.trim() ? v.trim().slice(0, n) : null);
   const prov = d.provider;
   let added = 0;
@@ -201,7 +205,7 @@ export async function saveLabReport(
       collected_on: meta.collected,
       lab_name: meta.lab.trim() || null,
       ordering_doctor: meta.doctor.trim() || null,
-      file_kind: kind,
+      file_kind: home ? null : kind,
       document_ids: JSON.stringify(docs.map((x) => x.id)),
       result_count: clean.length,
       lab_company: t(d.labCompany, 80) ?? (meta.lab.trim() || null),
@@ -225,7 +229,7 @@ export async function saveLabReport(
       ordering_provider_npi: t(prov?.npi, 20),
       source_pages: d.sourcePages ?? (sources.length > 1 ? sources.length : null),
       source,
-      source_detail: kind === 'photo' ? null : kind,
+      source_detail: sourceDetail,
       source_ref: null,
     });
     reportId = rep.id;
@@ -256,6 +260,7 @@ export async function saveLabReport(
         sensitive: m.sensitive,
         status: 'confirmed' as const,
         source,
+        ...(home ? { source_detail: 'home_test' } : {}),
         source_ref: `report:${rep.id}`,
       };
       // The same test on the same date is the same result: a real report also replaces a "previous" copy,
@@ -290,7 +295,7 @@ export async function saveLabReport(
   const docInfo: ReportProvider = prov?.name ? prov : { name: meta.doctor, practice: '', address: '', phone: '', npi: '' };
   if (docInfo.name.trim()) doctor = await saveDoctor(personId, docInfo, !!choices.addDoctor, source, ref).catch(() => null);
   const lab0 = d.performingLabs?.[0];
-  if (meta.lab.trim())
+  if (meta.lab.trim() && !home)
     await careContacts
       .suggest(personId, { kind: 'lab', name: meta.lab.trim().slice(0, 120), address: lab0?.address || null, phone: lab0?.phone || null, source, source_ref: ref })
       .catch(() => null);

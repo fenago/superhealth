@@ -52,6 +52,7 @@ export const MATERIAL: Record<string, string> = {
   eye: 'visibility',
   'face.smiling': 'mood',
   'storefront': 'local_pharmacy',
+  cart: 'shopping_cart',
   'square.and.arrow.up': 'share',
   'lock.fill': 'lock',
   'gearshape': 'settings',
