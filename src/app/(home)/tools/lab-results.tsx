@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
-import { dateText, MiniRange, panelOf, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
+import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
+import { categoryOf, dateText, MiniRange, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -11,6 +12,7 @@ import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 import { loadLabSeries, type LabSeries } from '@/lib/lab-store';
 import { usePeople } from '@/lib/people';
+import { labReports, type LabReportRow } from '@/lib/repo';
 
 /**
  * "Your lab results" (Labs promise): every saved result for the chosen person, grouped by panel.
@@ -24,10 +26,15 @@ export default function LabResults() {
   const { lang } = useLang();
   const { active } = usePeople();
   const [series, setSeries] = useState<LabSeries[] | null>(null);
+  const [reports, setReports] = useState<LabReportRow[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      labReports
+        .list(active)
+        .then((r) => live && setReports(r))
+        .catch(() => {});
       loadLabSeries(active)
         .then((s) => live && setSeries(s))
         .catch((e) => {
@@ -41,13 +48,16 @@ export default function LabResults() {
   );
 
   const groups = useMemo(() => {
-    const m = new Map<string, LabSeries[]>();
+    // Grouped by the catalog's category (blood counts, heart, urine…), in the catalog's order.
+    const m = new Map<string, { order: number; list: LabSeries[] }>();
     for (const s of series ?? []) {
-      const p = panelOf(s, t);
-      m.set(p, [...(m.get(p) ?? []), s]);
+      const g = categoryOf(s, t, lang);
+      const cur = m.get(g.label) ?? { order: g.order, list: [] };
+      cur.list.push(s);
+      m.set(g.label, cur);
     }
-    return [...m.entries()];
-  }, [series, t]);
+    return [...m.entries()].sort((a, b) => a[1].order - b[1].order).map(([label, g]) => [label, g.list] as const);
+  }, [series, t, lang]);
 
   return (
     <Screen noTopInset>
@@ -68,8 +78,8 @@ export default function LabResults() {
             const words = trendWords(s, t, lang);
             const p = s.latest;
             return (
+              <PrivateResult key={s.key} test={s.test}>
               <View
-                key={s.key}
                 testID={`lab-series-${s.key}`}
                 style={{ gap: 8, padding: 14, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
                 {/* The header row opens the test's history; the chart below stays its own accessible element. */}
@@ -97,11 +107,31 @@ export default function LabResults() {
                     {w}
                   </Text>
                 ))}
+                <QualBadge test={s.test} value={p.text} />
+                <RowExtras calculated={p.calculated} note={p.note} />
+                <TestAbout test={s.test} />
               </View>
+              </PrivateResult>
             );
           })}
         </View>
       ))}
+      {reports.length ? (
+        <View style={{ gap: 8 }}>
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+            {t('labres.histDetails')}
+          </Text>
+          {reports.map((r) => (
+            <Button
+              key={r.id}
+              testID={`lab-report-${r.id}`}
+              variant="ghost"
+              title={[r.lab_company ?? r.lab_name, dateText(r.collected_on, lang, t)].filter(Boolean).join(' · ')}
+              onPress={() => router.push({ pathname: '/tools/lab-report', params: { id: r.id } } as never)}
+            />
+          ))}
+        </View>
+      ) : null}
       {series?.length ? <Muted>{t('labres.resOneResult')}</Muted> : null}
       <NextSteps id="labresults" />
     </Screen>

@@ -277,6 +277,12 @@ export type LabResultRow = RowBase &
     ref_text?: string | null; // reference range as printed
     printed?: string | null; // value + unit as printed when converted to the app's unit
     report_id?: string | null; // lab_reports.id
+    prev_ref_text?: string | null; // previous result's interval when footnoted ("*")
+    lab_note?: string | null; // the lab's interpretive note
+    calculated?: number | null; // 1 = calculated from other results
+    performing_lab_code?: string | null; // "01"
+    flag_text?: string | null; // "High"
+    catalog_id?: string | null; // data/lab-catalog.ts id
   };
 const labBase = makeRepo<LabResultRow>({
   table: 'lab_results',
@@ -296,6 +302,12 @@ const labBase = makeRepo<LabResultRow>({
     'ref_text',
     'printed',
     'report_id',
+    'prev_ref_text',
+    'lab_note',
+    'calculated',
+    'performing_lab_code',
+    'flag_text',
+    'catalog_id',
     'status',
     'source',
     'source_ref',
@@ -324,10 +336,62 @@ export type LabReportRow = RowBase & {
   file_kind: 'photo' | 'pdf' | 'docx' | null;
   document_ids: string | null; // JSON array of documents.id
   result_count: number;
+  // Added by ensureLabSchema: every field printed on the report. On this phone only.
+  lab_company?: string | null;
+  specimen_id?: string | null;
+  control_id?: string | null;
+  alt_control_id?: string | null;
+  account_number?: string | null;
+  lab_patient_id?: string | null;
+  collected_at?: string | null;
+  received_at?: string | null;
+  entered_at?: string | null;
+  reported_at?: string | null;
+  fasting?: string | null;
+  ordered_items?: string | null; // JSON string[]
+  report_status?: 'final' | 'preliminary' | 'corrected' | null;
+  performing_labs?: string | null; // JSON PerformingLab[]
+  ordering_provider_name?: string | null;
+  ordering_provider_practice?: string | null;
+  ordering_provider_address?: string | null;
+  ordering_provider_phone?: string | null;
+  ordering_provider_npi?: string | null;
+  source_pages?: number | null;
+  analysis?: string | null; // JSON: saved AI read of the report (lab-analysis.ts)
 };
 export const labReports = makeRepo<LabReportRow>({
   table: 'lab_reports',
-  cols: ['collected_on', 'lab_name', 'ordering_doctor', 'file_kind', 'document_ids', 'result_count', 'source', 'source_ref'],
+  cols: [
+    'collected_on',
+    'lab_name',
+    'ordering_doctor',
+    'file_kind',
+    'document_ids',
+    'result_count',
+    'lab_company',
+    'specimen_id',
+    'control_id',
+    'alt_control_id',
+    'account_number',
+    'lab_patient_id',
+    'collected_at',
+    'received_at',
+    'entered_at',
+    'reported_at',
+    'fasting',
+    'ordered_items',
+    'report_status',
+    'performing_labs',
+    'ordering_provider_name',
+    'ordering_provider_practice',
+    'ordering_provider_address',
+    'ordering_provider_phone',
+    'ordering_provider_npi',
+    'source_pages',
+    'analysis',
+    'source',
+    'source_ref',
+  ],
   hasStatus: false,
   order: "COALESCE(collected_on, '') DESC, created_at DESC",
 });

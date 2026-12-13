@@ -1,0 +1,144 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * The AI's plain-words read of a whole saved lab report (Labs promise).
+ *
+ * - Runs once, right after a report is saved, on the chosen engine (Gemma on the phone by default;
+ *   never a Super Health server). The answer is saved on the report (lab_reports.analysis) so it is
+ *   never re-run for the same report.
+ * - "Deeper analysis with Gemini" is optional and one-time: the person's own Google key, only after
+ *   their yes in the cloud consent switches (ai.ts googleOnceAllowed). Saved next to the first read.
+ * - The person's profile goes with every call (runAI adds it; nothing here turns it off).
+ * - Wording: "usual range" only. No diagnoses, no treatment orders, no medicine changes. Code adds the
+ *   numbers, ranges and trends as visuals (lab-ui.tsx); the AI only explains them.
+ */
+import { qualStatus } from '@/data/lab-catalog';
+import { safetyPostCheck } from '@/lib/ai-format';
+import { dbAvailable } from '@/lib/db';
+import type { Lang } from '@/lib/i18n';
+import { loadLabSeries, positionWord, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
+import { labReports, labResults, type LabReportRow } from '@/lib/repo';
+
+export type AnalysisPart = { text: string; engine: string; at: number };
+export type ReportAnalysis = { basic?: AnalysisPart; deep?: AnalysisPart };
+
+export const readAnalysis = (rep: Pick<LabReportRow, 'analysis'> | null | undefined): ReportAnalysis => {
+  try {
+    return rep?.analysis ? (JSON.parse(rep.analysis) as ReportAnalysis) : {};
+  } catch {
+    return {};
+  }
+};
+
+const LANG_NAME: Record<Lang, string> = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' };
+
+export const ANALYSIS_SYSTEM = `You explain a person's own lab report in plain words, at a 6th-grade reading level, warm and short.
+Rules:
+- Say "in the usual range", "above the usual range" or "below the usual range". Never say "normal", "abnormal", "disease" or name a diagnosis.
+- Never tell the person to start, stop or change a medicine, diet or treatment. Never give doses.
+- Use only the numbers given. Never invent a value, a range or a date.
+- If a value is far outside its range, say it is worth asking a doctor about soon. Never say it is an emergency unless the list says "URGENT".`;
+
+/** One test as the AI sees it: newest value, printed range, flag, where it sits, and the earlier values. */
+function line(s: LabSeries, p: LabPoint): string {
+  const v = `${p.text}${p.unit ? ` ${p.unit}` : ''}`;
+  const r = usualRange(s.key, p);
+  const pos = r && p.value != null ? positionWord(p.value, r) : null;
+  const q = qualStatus(s.test, p.text);
+  const where =
+    pos === 'in'
+      ? 'in the usual range'
+      : pos === 'above'
+        ? 'ABOVE the usual range'
+        : pos === 'below'
+          ? 'BELOW the usual range'
+          : q === 'expected'
+            ? 'the expected result'
+            : q === 'unexpected'
+              ? `NOT the expected result (${s.test?.range.text})`
+              : '';
+  const earlier = s.points
+    .filter((x) => x.date && p.date && x.date < p.date)
+    .slice(-3)
+    .map((x) => `${x.text}${x.unit ? ` ${x.unit}` : ''} on ${x.date}`);
+  return [
+    `- ${s.name || s.key}: ${v}`,
+    p.refText ? `usual range on report ${p.refText}` : '',
+    p.flag ? `flagged ${p.flag}` : '',
+    where,
+    earlier.length ? `earlier: ${earlier.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/**
+ * The report's results as short lines (this report's date only), plus how many sit outside their range.
+ * `cloud`: leave out sensitive tests (HIV, STD, pregnancy, drug screen), which never go to a cloud AI.
+ */
+export async function reportLines(personId: string, reportId: string, cloud = false): Promise<{ lines: string[]; outside: number; date: string | null }> {
+  const rep = await labReports.get(reportId);
+  const all = await loadLabSeries(personId);
+  const rows = (await labResults.list(personId)).filter((r) => r.report_id === reportId && r.observed_on === rep?.collected_on);
+  const ids = new Set(rows.map((r) => r.id));
+  const lines: string[] = [];
+  let outside = 0;
+  for (const s of all) {
+    const p = s.points.find((x) => ids.has(x.id));
+    if (!p || (cloud && s.test?.sensitive)) continue;
+    lines.push(line(s, p));
+    const r = usualRange(s.key, p);
+    if (p.flag || (r && p.value != null && positionWord(p.value, r) !== 'in')) outside++;
+  }
+  return { lines, outside, date: rep?.collected_on ?? null };
+}
+
+export function analysisPrompt(lines: string[], date: string | null, lang: Lang): string {
+  return `Here is my lab report from ${date ?? 'an unknown date'}. Explain it for me in ${LANG_NAME[lang]}.
+Write in this order, with these short headings:
+1. One or two sentences: the big picture.
+2. "Outside the usual range": one short bullet per test above or below its range (what the test is in a few words, its value, the range, and whether it went up or down since last time).
+3. "Changes since last time": bullets only for tests that moved a lot, either way.
+4. "In the usual range": one sentence naming the rest together.
+5. "Questions to ask your doctor": 3 to 5 short questions.
+Keep it under 250 words.
+
+My results:
+${lines.join('\n')}`;
+}
+
+/** Pick the Google model for the deeper read: a Gemini "pro" model if the key has one, else any Gemini. */
+export function pickGemini(models: { id: string; family: string }[]): string | null {
+  const g = models.filter((m) => m.family === 'gemini' && !/lite|nano|thinking-exp/i.test(m.id));
+  const stable = g.filter((m) => !/preview|exp/i.test(m.id));
+  return (stable.find((m) => /pro/i.test(m.id)) ?? g.find((m) => /pro/i.test(m.id)) ?? stable[0] ?? g[0])?.id ?? null;
+}
+
+/**
+ * Run (or return the saved) analysis of a report. `deep` uses the person's own Google key once.
+ * Throws 'no-results', 'google-not-allowed', 'no-gemini' or the engine's error.
+ */
+export async function analyzeReport(personId: string, reportId: string, lang: Lang, opts: { deep?: boolean; force?: boolean } = {}): Promise<ReportAnalysis> {
+  if (!dbAvailable) throw new Error('no-db');
+  const rep = await labReports.get(reportId);
+  if (!rep) throw new Error('no-report');
+  const saved = readAnalysis(rep);
+  const slot = opts.deep ? 'deep' : 'basic';
+  if (saved[slot] && !opts.force) return saved;
+  const { runAI, aiState, googleOnceAllowed, usingCloud } = require('@/lib/ai') as typeof import('@/lib/ai');
+  const { lines, date } = await reportLines(personId, reportId, !!opts.deep || usingCloud(aiState()));
+  if (!lines.length) throw new Error('no-results');
+  let model: string | undefined;
+  if (opts.deep) {
+    if (!googleOnceAllowed()) throw new Error('google-not-allowed');
+    const { getKey, listModels } = require('@/lib/cloud-ai') as typeof import('@/lib/cloud-ai');
+    const key = await getKey();
+    model = key ? (pickGemini(await listModels(key)) ?? undefined) : undefined;
+    if (!model) throw new Error('no-gemini');
+  }
+  const out = await runAI([{ type: 'text', text: analysisPrompt(lines, date, lang) }], undefined, undefined, ANALYSIS_SYSTEM, { tools: false, ...(model ? { cloudModel: model } : {}) });
+  const text = safetyPostCheck(out.trim()).text;
+  if (!text) throw new Error('empty');
+  const next: ReportAnalysis = { ...readAnalysis(await labReports.get(reportId)), [slot]: { text, engine: model ?? aiState().engine, at: Date.now() } };
+  await labReports.update(reportId, { analysis: JSON.stringify(next) });
+  return next;
+}

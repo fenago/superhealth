@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { RangeGauge } from '@/components/charts';
+import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { dateText, seriesName, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
@@ -63,7 +64,7 @@ export default function LabHistory() {
       <Stack.Screen options={{ title: name || t('labres.youLink') }} />
       {s === null ? <Muted>{t('labres.histGone')}</Muted> : null}
       {s ? (
-        <>
+        <PrivateResult test={s.test}>
           {range && s.latest.value != null ? (
             <RangeGauge
               title={name}
@@ -84,6 +85,8 @@ export default function LabHistory() {
               {w}
             </Text>
           ))}
+          <QualBadge test={s.test} value={s.latest.text} />
+          <TestAbout test={s.test} testID="lab-history-about" />
 
           <Text accessibilityRole="header" style={[Type.headline, { color: c.text, marginTop: 8 }]}>
             {t('labres.histAll')}
@@ -120,8 +123,18 @@ export default function LabHistory() {
                 {p.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.resFlagged', { flag: p.flag })}</Text> : null}
                 {p.refText ? <Muted style={{ fontSize: 13 }}>{t('labres.resRange', { range: p.refText })}</Muted> : null}
                 {p.printed ? <Muted style={{ fontSize: 13 }}>{t('labres.histPrinted', { value: p.printed })}</Muted> : null}
-                {rep ? (
+                <RowExtras calculated={p.calculated} note={p.note} />
+                {p.previousCopy ? (
+                  <Muted style={{ fontSize: 13 }}>{t('labres.histPrevCopy')}</Muted>
+                ) : rep ? (
                   <Muted style={{ fontSize: 13 }}>{rep.report.lab_name ? t('labres.histFrom', { lab: rep.report.lab_name }) : t('labres.histFromReport')}</Muted>
+                ) : null}
+                {rep ? (
+                  <Button
+                    title={t('labres.histDetails')}
+                    variant="ghost"
+                    onPress={() => router.push({ pathname: '/tools/lab-report', params: { id: rep.report.id } } as never)}
+                  />
                 ) : null}
                 {photoUri ? (
                   <Image
@@ -138,7 +151,7 @@ export default function LabHistory() {
             );
           })}
           <Muted>{t('labres.resOneResult')}</Muted>
-        </>
+        </PrivateResult>
       ) : null}
     </Screen>
   );

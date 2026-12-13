@@ -2,10 +2,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Switch, Text, View } from 'react-native';
 
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { ReportAnalysisCard, ReportDetailsCard, RowExtras } from '@/components/lab-report-ui';
 import { openLink } from '@/components/rich-text';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Disclosure, Muted, Screen } from '@/components/ui';
@@ -16,8 +17,9 @@ import { useT, type MessageKey } from '@/i18n';
 import { aiState, parseJSON, runAI, usingCloud, type Part } from '@/lib/ai';
 import { chunkText, docKind, DocTextError, docxText, pdfText } from '@/lib/doc-text';
 import { announce, press, success } from '@/lib/haptics';
-import { cleanRow, extractPrompt, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
-import { saveLabReport, type SaveResult, type Source } from '@/lib/lab-store';
+import { cleanRow, extractPrompt, mergeParsed, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
+import { parseLabcorp, type ParsedReport } from '@/lib/lab-parse-labcorp';
+import { saveLabReport, zipState, type SaveChoices, type SaveResult, type Source } from '@/lib/lab-store';
 import { activeId } from '@/lib/people';
 
 /**
@@ -49,6 +51,10 @@ export default function LabImport() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<(SaveResult & { date: string; urgent: { key: RangeKey; level: 'now' | 'today'; msg: string }[] }) | null>(null);
   const [fromSnap, setFromSnap] = useState(false);
+  // A Labcorp PDF read on the phone without AI (lab-parse-labcorp.ts). Partial reads are topped up by the AI.
+  const [parsed, setParsed] = useState<ParsedReport | null>(null);
+  const [exact, setExact] = useState(false);
+  const [choices, setChoices] = useState<SaveChoices>({ addDoctor: true });
 
   // From Magic Snap: start with the photo it already took (adjusted during render, once per photo).
   const [snapPhoto, setSnapPhoto] = useState<string | undefined>(undefined);
@@ -70,6 +76,18 @@ export default function LabImport() {
     setResult(null);
     setDateErr('');
     setFromSnap(false);
+    setParsed(null);
+    setExact(false);
+    setChoices({ addDoctor: true });
+  };
+
+  const toReview = (m: ReviewMeta, rs: ReviewRow[], missedLines: string[]) => {
+    setMeta(m);
+    setRows(rs);
+    setMissed(missedLines);
+    setStage('review');
+    success();
+    announce(t('labres.revIntro', { count: rs.length }));
   };
 
   /* ------------------------------ picking ------------------------------ */
@@ -129,6 +147,14 @@ export default function LabImport() {
       const bytes = await new File(a.uri).bytes();
       const text = kind === 'pdf' ? pdfText(bytes) : docxText(bytes);
       setFile({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, kind, text });
+      // Labcorp reports are read line by line on the phone: exact, and no AI needed.
+      const p = parseLabcorp(text);
+      setParsed(p);
+      if (p && p.confidence >= 1) {
+        setExact(true);
+        toReview(p.meta, p.rows, possiblyMissed(text, p.rows));
+        return;
+      }
       announce(t('labres.impFileReady', { name: a.name }));
     } catch (e) {
       const code = e instanceof DocTextError ? e.code : 'unreadable';
@@ -136,7 +162,7 @@ export default function LabImport() {
         t(code === 'no-text' ? 'labres.impNoText' : code === 'encrypted' ? 'labres.impEncrypted' : code === 'unsupported' ? 'labres.impUnsupported' : 'labres.impUnreadable'),
       );
     } finally {
-      setStage('pick');
+      setStage((st) => (st === 'reading' ? 'pick' : st));
     }
   };
 
@@ -167,18 +193,15 @@ export default function LabImport() {
         const out = await runAI(parts, undefined, undefined, SYSTEM, { tools: false });
         answers.push(parseJSON<RawReport>(out));
       }
-      const merged = mergeReports(answers);
+      const fromAI = mergeReports(answers);
+      // A partial Labcorp read keeps its exact rows; the AI adds only what it missed.
+      const merged = parsed && file ? mergeParsed(parsed, fromAI) : fromAI;
       if (!merged.rows.length) {
         setErr(t('labres.impNoneFound'));
         setStage('pick');
         return;
       }
-      setMeta(merged.meta);
-      setRows(merged.rows);
-      setMissed(file ? possiblyMissed(file.text, merged.rows) : []);
-      setStage('review');
-      success();
-      announce(t('labres.revIntro', { count: merged.rows.length }));
+      toReview(merged.meta, merged.rows, file ? possiblyMissed(file.text, merged.rows) : []);
     } catch (e) {
       console.warn('lab import read failed', e);
       setErr(t('labres.impFailed'));
@@ -214,7 +237,7 @@ export default function LabImport() {
     setSaving(true);
     try {
       const sources: Source[] = file ? [{ uri: file.uri, name: file.name, mime: file.mime, kind: file.kind, text: file.text }] : pages.map((p) => ({ uri: p.uri, kind: 'photo' as const }));
-      const r = await saveLabReport(activeId(), { ...meta, collected: iso }, ready, sources);
+      const r = await saveLabReport(activeId(), { ...meta, collected: iso }, ready, sources, choices);
       // Safety: values that need care now or today (ranges.ts, NEEDS CLINICIAN SIGN-OFF).
       const urgent = ready
         .map(cleanRow)
@@ -238,9 +261,18 @@ export default function LabImport() {
 
   const urgent = result?.urgent.find((u) => u.level === 'now') ?? result?.urgent[0];
 
+  // Patient details printed on the report: offered, never saved unless switched on.
+  const pt = meta.patient ?? {};
+  const zip = pt.address ? zipState(pt.address) : null;
+  const profileOffers: { k: 'dob' | 'zip' | 'phone'; label: string }[] = [
+    ...(pt.dob ? [{ k: 'dob' as const, label: t('labres.revPDob', { year: pt.dob.slice(0, 4) }) }] : []),
+    ...(zip?.zip ? [{ k: 'zip' as const, label: t('labres.revPZip', { zip: [zip.zip, zip.state].filter(Boolean).join(', ') }) }] : []),
+    ...(pt.phone ? [{ k: 'phone' as const, label: t('labres.revPPhone', { phone: pt.phone }) }] : []),
+  ];
+
   return (
     <Screen noTopInset>
-      <AIGate>
+      <>
         {stage === 'pick' || stage === 'reading' ? (
           <View style={{ gap: 12 }}>
             {fromSnap ? <Text style={[Type.headline, { color: c.text }]}>{t('labres.snapLab')}</Text> : null}
@@ -307,8 +339,11 @@ export default function LabImport() {
                   </View>
                 ) : null}
               </Card>
-            ) : (pages.length || file) ? (
-              <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
+            ) : pages.length || file ? (
+              // Photos and non-Labcorp files need the AI; a Labcorp PDF was already read above.
+              <AIGate>
+                <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
+              </AIGate>
             ) : null}
             <Muted style={{ fontSize: 13 }}>{t('labres.impPrivacy')}</Muted>
           </View>
@@ -320,6 +355,7 @@ export default function LabImport() {
               {t('labres.revTitle')}
             </Text>
             <Muted>{t('labres.revIntro', { count: rows.length })}</Muted>
+            {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t('labres.revReadExact')}</Text> : null}
             <Card>
               <Label>{t('labres.revDate')}</Label>
               <Field
@@ -340,6 +376,27 @@ export default function LabImport() {
               <Label>{t('labres.revDoctor')}</Label>
               <Field value={meta.doctor} onChangeText={(v) => setMeta((m) => ({ ...m, doctor: v }))} accessibilityLabel={t('labres.revDoctor')} />
             </Card>
+            {meta.details ? <ReportDetailsCard d={meta.details} testID="lab-import-details" /> : null}
+            {meta.details?.provider?.name || meta.doctor.trim() ? (
+              <Toggle
+                testID="lab-import-add-doctor"
+                title={t('labres.revDoctorAdd', { name: meta.details?.provider?.name || meta.doctor.trim() })}
+                sub={t('labres.revDoctorAddSub')}
+                value={!!choices.addDoctor}
+                onChange={(v) => setChoices((ch) => ({ ...ch, addDoctor: v }))}
+              />
+            ) : null}
+            {profileOffers.length ? (
+              <Card testID="lab-import-profile">
+                <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+                  {t('labres.revProfileTitle')}
+                </Text>
+                <Muted>{t('labres.revProfileSub')}</Muted>
+                {profileOffers.map((o) => (
+                  <Toggle key={o.k} testID={`lab-import-profile-${o.k}`} title={o.label} value={!!choices[o.k]} onChange={(v) => setChoices((ch) => ({ ...ch, [o.k]: v }))} />
+                ))}
+              </Card>
+            ) : null}
             <Muted>{t('labres.revMisread')}</Muted>
 
             {groups.map((g, gi) => (
@@ -390,6 +447,11 @@ export default function LabImport() {
                 ✓ {t('labres.revSaved', { count: result.added + result.updated, date: result.date })}
               </Text>
               {result.updated ? <Muted>{t('labres.revUpdated', { count: result.updated })}</Muted> : null}
+              {result.previous ? <Muted>{t('labres.revPrevSaved', { count: result.previous })}</Muted> : null}
+              {result.doctor === 'added' || result.doctor === 'updated' ? (
+                <Muted>{t(result.doctor === 'added' ? 'labres.revDoctorAdded' : 'labres.revDoctorUpdated', { name: meta.details?.provider?.name || meta.doctor })}</Muted>
+              ) : null}
+              {result.bloodType ? <Muted>{t('labres.revBlood', { type: result.bloodType })}</Muted> : null}
               <Muted>{t('labres.revKept')}</Muted>
               <Button testID="lab-import-see" title={t('labres.revSee')} onPress={() => router.push('/tools/lab-results' as never)} />
               <Button title={t('labres.revAnother')} variant="ghost" onPress={reset} />
@@ -403,11 +465,13 @@ export default function LabImport() {
                 {urgent.level === 'now' ? <Button title={t('safety.call911')} variant="danger" onPress={() => openLink('tel:911')} /> : null}
               </Card>
             ) : null}
+            <ReportAnalysisCard personId={activeId()} reportId={result.reportId} auto testID="lab-import-analysis" />
+            <Button title={t('labres.histDetails')} variant="ghost" onPress={() => router.push({ pathname: '/tools/lab-report', params: { id: result.reportId } } as never)} />
             <Muted>{t('labs.labCalled')}</Muted>
             <Muted>{t('labs.oneResult')}</Muted>
           </View>
         ) : null}
-      </AIGate>
+      </>
       <NextSteps id="labphoto" />
     </Screen>
   );
@@ -461,7 +525,22 @@ function ReviewRowCard({ r, onEdit, onDelete }: { r: ReviewRow; onEdit: (p: Part
         accessibilityLabel={`${name}, ${t('labres.revRange')}`}
         style={{ paddingVertical: 8 }}
       />
-      {r.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.revFlag', { flag: r.flag })}</Text> : null}
+      {r.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.revFlag', { flag: r.flagText || r.flag })}</Text> : null}
+      <RowExtras prev={r.prev} prevDate={r.prevDate} prevRange={r.prevStar ? r.prevRange : undefined} calculated={r.calculated} note={r.note} />
+    </View>
+  );
+}
+
+/** A labeled switch row (44pt+ tall, read as one control). */
+function Toggle({ title, sub, value, onChange, testID }: { title: string; sub?: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
+  const c = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{title}</Text>
+        {sub ? <Muted style={{ fontSize: 13.5 }}>{sub}</Muted> : null}
+      </View>
+      <Switch testID={testID} accessibilityLabel={sub ? `${title}. ${sub}` : title} value={value} onValueChange={onChange} />
     </View>
   );
 }
