@@ -1,19 +1,24 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
+import { CentersSection, HospitalsSection, TreatmentSection } from '@/components/care-finder-ui';
 import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
+import { Field } from '@/components/tool-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { LAB_TESTS } from '@/data/lab-tests';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { CARE_COSTS, costText, isNight, openNow, type CareId } from '@/lib/care-costs';
+import { cleanZip, roundPoint, zipPoint, type Point } from '@/lib/care-finder';
+import { useStart } from '@/lib/onboarding';
 import { saveTriage, useLastTriage, type LastTriage } from '@/lib/care-loop';
+import { prepareCareData } from '@/lib/care-refresh';
 import { fwd } from '@/lib/rtl';
 
 type Place = {
@@ -69,7 +74,34 @@ export default function Nearby() {
   const [busy, setBusy] = useState(false);
   const [tele, setTele] = useState(false);
   const [night] = useState(() => isNight());
+  // Where the care finder searches from: always rounded (0.1 degree) or a ZIP code's center.
+  const [chosen, setPoint] = useState<Point | null>(null);
+  const [zip, setZip] = useState('');
+  // Until they share a location or type a ZIP, use the ZIP from the start questions (it never leaves the phone).
+  const start = useStart();
+  const point = chosen ?? (start.zip ? zipPoint(start.zip) : null);
+  const shownWhere = where || (point && !chosen && start.zip ? start.zip : '');
+  const [ready, setReady] = useState(false);
   const t = useT();
+
+  // Load any newer health center and hospital lists, and check for new ones about once a month.
+  useEffect(() => {
+    prepareCareData()
+      .catch(() => {})
+      .finally(() => setReady(true));
+  }, []);
+
+  const searchZip = () => {
+    const z = cleanZip(zip);
+    const p = z ? zipPoint(z) : null;
+    if (!z || !p) {
+      setMsg(t('carefind.zipBad'));
+      return;
+    }
+    setMsg('');
+    setPoint(p);
+    if (!at) setWhere(z);
+  };
 
   const locate = async () => {
     setBusy(true);
@@ -82,6 +114,7 @@ export default function Nearby() {
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       setAt(pos.coords);
+      setPoint(roundPoint({ lat: pos.coords.latitude, lon: pos.coords.longitude }));
       const [a] = await Location.reverseGeocodeAsync(pos.coords).catch(() => []);
       if (a) {
         setWhere([a.city, a.region].filter(Boolean).join(', '));
@@ -103,12 +136,35 @@ export default function Nearby() {
   return (
     <Screen noTopInset>
       <Card>
-        <H level={3}>{where ? t('steps.nNear', { where }) : t('steps.nTitle')}</H>
+        <H level={3}>{shownWhere ? t('steps.nNear', { where: shownWhere }) : t('steps.nTitle')}</H>
         <Muted>{t('steps.nBody')}</Muted>
         <Muted style={{ fontSize: 13.5 }}>{t('steps.nPrivacy')}</Muted>
         {!at ? <Button testID="nearby-locate" title={busy ? t('steps.nFinding') : t('steps.nLocate')} variant="ghost" onPress={locate} /> : null}
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('carefind.zipLabel')}</Text>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Field
+              testID="nearby-zip"
+              value={zip}
+              onChangeText={setZip}
+              placeholder={t('carefind.zipPlaceholder')}
+              accessibilityLabel={t('carefind.zipLabel')}
+              keyboardType="number-pad"
+              returnKeyType="search"
+              maxLength={10}
+              autoComplete="postal-code"
+              textContentType="postalCode"
+              onSubmitEditing={searchZip}
+              style={{ flex: 1 }}
+            />
+            <Button testID="nearby-zip-go" title={t('carefind.zipGo')} variant="ghost" onPress={searchZip} />
+          </View>
+          <Muted style={{ fontSize: 13 }}>{t('carefind.zipPrivacy')}</Muted>
+        </View>
         {msg ? <Muted>{msg}</Muted> : null}
       </Card>
+
+      {point && ready ? <CentersSection at={point} /> : <Muted>{t('carefind.needPlace')}</Muted>}
 
       <View style={{ gap: 8 }}>
         {/* Telehealth first: no travel, often open any time, and usually the cheapest visit. */}
@@ -171,6 +227,9 @@ export default function Nearby() {
           );
         })}
       </View>
+
+      {point && ready ? <HospitalsSection at={point} /> : null}
+      <TreatmentSection at={point} />
 
       <Card>
         <H level={3}>{t('toolsb.nearOfficial')}</H>

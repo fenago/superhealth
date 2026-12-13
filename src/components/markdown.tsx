@@ -17,10 +17,12 @@ import {
   StepFlow,
   Timeline,
 } from '@/components/charts';
+import { describePlaces, PlacesList } from '@/components/care-places';
 import { openLink } from '@/components/rich-text';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { parsePlaces } from '@/lib/care-finder';
 
 /**
  * Renders AI answers so they read like a friendly card, not a wall of text:
@@ -31,6 +33,7 @@ import { useT } from '@/i18n';
  *   ```compare   {"title":"…","items":[{"label":"…","low":5,"high":10}]} (alias ```prices) → price comparison
  *   ```range     {"title":"Your A1c","value":6.8,"unit":"%","usual":[4,5.6]}              → range gauge
  *   ```timeline  {"title":"…","steps":[{"when":"Today","what":"…"}]}                      → timeline
+ *   ```places    {"title":"…","source":"…","items":[{"name":"…","address":"…","phone":"…","miles":2,"stars":4}]} → place cards
  */
 type Block =
   | { k: 'h'; level: number; text: string }
@@ -141,7 +144,7 @@ function Inline({ text, style, header }: { text: string; style?: TextStyle; head
   );
 }
 
-const VIZ = new Set(['chart', 'flow', 'compare', 'prices', 'range', 'timeline']);
+const VIZ = new Set(['chart', 'flow', 'compare', 'prices', 'range', 'timeline', 'places']);
 
 /**
  * One visual block, parsed once per body (so streaming text around it doesn't redraw it).
@@ -175,6 +178,10 @@ const Viz = memo(function Viz({ lang, body }: { lang: string; body: string }) {
       case 'timeline': {
         const p = parseTimeline(body);
         return p ? { el: <Timeline {...p} />, desc: describeTimeline(p, t) } : { el: null, desc: '' };
+      }
+      case 'places': {
+        const p = parsePlaces(body);
+        return p ? { el: <PlacesList {...p} />, desc: describePlaces(p, t) } : { el: null, desc: '' };
       }
     }
     return { el: null, desc: '' };

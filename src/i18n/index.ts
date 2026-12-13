@@ -9,6 +9,7 @@ import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 
 import ai from './ai';
 import care from './care';
+import carefind from './carefind';
 import celebrate from './celebrate';
 import charts from './charts';
 import coach from './coach';
@@ -60,7 +61,7 @@ import wxalerts from './wxalerts';
  *   4. English.
  * - Coverage: `node scripts/i18n-coverage.mjs` (every locale). Top-ups: `bun scripts/i18n-export.ts`.
  */
-export const CATALOGS = { about, ai, care, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts } as const;
+export const CATALOGS = { about, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;
