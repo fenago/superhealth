@@ -16,6 +16,7 @@ import { noticeFromLabs, settledFromPhoto, type Proposed } from '@/lib/ai-learn'
 import { success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
+import { savePhoto } from '@/lib/repo/photos';
 
 /**
  * The labs My list understands: form key, name, the unit My list stores, and the units we accept as-is.
@@ -145,6 +146,8 @@ export default function LabPhoto() {
         return l?.range ? [{ key: l.range, value: roundTo(parseFloat(r.value.replace(',', '.')), RANGES[l.range].dp) }] : [];
       }),
     );
+    // Keep the photo in You → Documents and photos (on this phone only).
+    if (photo && !saved) await savePhoto(id, photo.uri, 'lab_report', { label: valid.map((r) => r.k.toUpperCase()).join(', ') });
     success();
     setSaved(true);
   };

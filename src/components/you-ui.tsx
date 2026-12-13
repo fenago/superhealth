@@ -1,5 +1,7 @@
+import { Image } from "expo-image";
+import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { Chip } from "@/components/ui";
@@ -9,14 +11,17 @@ import { translateOr, useT } from "@/i18n";
 import { useLang } from "@/lib/i18n";
 import {
   addRow,
+  completeness,
   confirmRow,
   CONTACT_KINDS,
   editRow,
   FIELDS,
   rejectRow,
   removeRow,
+  recentRows,
   restoreRow,
   type ContactKind,
+  type YouData,
   type YouKind,
   type YouRow,
 } from "@/lib/you";
@@ -35,7 +40,11 @@ export function useSourceLine() {
   const t = useT();
   const { lang } = useLang();
   return (r: YouRow) => {
-    const source = translateOr(`you.s_${r.source}`, lang, t("you.s_other"));
+    // Every place it came from, once: "You typed it · From a photo, Dec 3".
+    const source = (r.sources?.length ? r.sources : [r.source])
+      .map((s) => translateOr(`you.s_${s}`, lang, t("you.s_other")))
+      .filter((x, i, a) => a.indexOf(x) === i)
+      .join(" · ");
     const date = new Date(r.createdAt).toLocaleDateString(
       lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT",
       { month: "short", day: "numeric", year: "numeric" },
@@ -167,6 +176,37 @@ export function RowForm({
   );
 }
 
+/** A small rounded photo (pill bottle, scanned page). Decorative unless `label` is given. */
+export function Thumb({
+  uri,
+  size = 56,
+  label,
+}: {
+  uri: string;
+  size?: number;
+  label?: string;
+}) {
+  const c = useTheme();
+  return (
+    <Image
+      source={{ uri }}
+      accessible={!!label}
+      accessibilityLabel={label}
+      accessibilityRole={label ? "image" : undefined}
+      contentFit="cover"
+      transition={150}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Radius.sm,
+        borderWidth: 0.5,
+        borderColor: c.glassStroke,
+        backgroundColor: c.glassFill,
+      }}
+    />
+  );
+}
+
 /** One fact: its name, details, where it came from, and Edit / Delete (with Undo). */
 export function FactRow({
   row,
@@ -182,6 +222,7 @@ export function FactRow({
   const title = useRowTitle()(row);
   const sourceLine = useSourceLine()(row);
   const [editing, setEditing] = useState(false);
+  const [big, setBig] = useState(false);
   const canEdit = FIELDS[row.kind].length > 0;
 
   if (editing)
@@ -195,11 +236,11 @@ export function FactRow({
     );
 
   const del = async () => {
-    await removeRow(row.kind, row.id);
+    await removeRow(row.kind, row.ids);
     AccessibilityInfo.announceForAccessibility(
       t("you.deleted", { name: title }),
     );
-    lastDeleted.set({ kind: row.kind, id: row.id, title });
+    lastDeleted.set({ kind: row.kind, ids: row.ids, title });
   };
 
   return (
@@ -212,7 +253,39 @@ export function FactRow({
         borderTopColor: c.line,
       }}
     >
-      <Text style={[Type.headline, { color: c.text }]}>{title}</Text>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+        {row.thumb ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              big ? t("you.photoHide") : t("you.photoShow", { name: title })
+            }
+            onPress={() => setBig((x) => !x)}
+            hitSlop={6}
+          >
+            <Thumb uri={row.thumb} />
+          </Pressable>
+        ) : null}
+        <Text style={[Type.headline, { color: c.text, flex: 1 }]}>
+          {title}
+        </Text>
+      </View>
+      {big && row.thumb ? (
+        <Image
+          source={{ uri: row.thumb }}
+          accessibilityLabel={t("you.photoOf", { name: title })}
+          accessibilityRole="image"
+          accessible
+          contentFit="contain"
+          style={{
+            width: "100%",
+            aspectRatio: 3 / 4,
+            borderRadius: Radius.md,
+            backgroundColor: c.glassFill,
+            marginVertical: 6,
+          }}
+        />
+      ) : null}
       {row.contactKind ? (
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>
           {t(`you.ck_${row.contactKind}` as never)}
@@ -257,7 +330,7 @@ export function FactRow({
 }
 
 /* The last thing deleted, so the screen can offer Undo. */
-type Deleted = { kind: YouKind; id: string; title: string };
+type Deleted = { kind: YouKind; ids: string[]; title: string };
 const undoSubs = new Set<(d: Deleted | null) => void>();
 const lastDeleted = {
   set(d: Deleted | null) {
@@ -289,7 +362,7 @@ export function UndoBar() {
         <Text
           accessibilityRole="button"
           onPress={async () => {
-            await restoreRow(d.kind, d.id);
+            await restoreRow(d.kind, d.ids);
             setD(null);
           }}
           style={[
@@ -329,13 +402,15 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
             borderTopColor: c.line,
           }}
         >
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+          {r.thumb ? <Thumb uri={r.thumb} size={44} /> : null}
           <Text
             accessibilityLabel={t("you.learnedA11y", {
               kind: t(`you.k_${r.kind}` as never),
               name: title(r),
               source: sourceLine(r),
             })}
-            style={[Type.headline, { color: c.text }]}
+            style={[Type.headline, { color: c.text, flex: 1 }]}
           >
             {title(r)}
             <Text
@@ -345,6 +420,7 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
               ]}
             >{`  ${t(`you.k_${r.kind}` as never)}`}</Text>
           </Text>
+          </View>
           {r.sub ? (
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>
               {r.sub}
@@ -357,14 +433,14 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
             <GlassButton
               testID={`you-confirm-${r.id}`}
               title={t("you.yesAdd")}
-              onPress={() => confirmRow(r.kind, r.id)}
+              onPress={() => confirmRow(r.kind, r.ids)}
               style={{ flex: 1 }}
             />
             <GlassButton
               testID={`you-reject-${r.id}`}
               title={t("you.wrong")}
               variant="glass"
-              onPress={() => rejectRow(r.kind, r.id)}
+              onPress={() => rejectRow(r.kind, r.ids)}
               style={{ flex: 1 }}
             />
           </View>
@@ -429,5 +505,112 @@ export function LinkRow({
         ›
       </Text>
     </PressableScale>
+  );
+}
+
+/**
+ * Top of You: how much of the basics the app knows (a bar, not a grade), the count of each part
+ * with a tap to open it, what's still missing, and the newest things added, with their photos.
+ */
+export function YouHeader({ data }: { data: YouData }) {
+  const c = useTheme();
+  const t = useT();
+  const rowTitle = useRowTitle();
+  const { score, missing } = completeness(data);
+  const pct = Math.round(score * 100);
+  const parts = (["meds", "conditions", "allergies", "documents"] as const).map(
+    (k) => ({ k, n: data[k].length }),
+  );
+  const counts = parts
+    .map((p) => `${t(`you.k_${p.k}` as never)} ${p.n}`)
+    .join(", ");
+  const recent = recentRows(data, 3);
+  return (
+    <GlassCard gap={10} testID="you-header">
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={t("you.headA11y", { pct, counts })}
+        accessibilityValue={{ min: 0, max: 100, now: pct }}
+        style={{ gap: 8 }}
+      >
+        <Text style={[Type.headline, { color: c.text }]}>
+          {t("you.headTitle", { pct })}
+        </Text>
+        <View
+          style={{
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: c.backgroundElement,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              width: `${pct}%`,
+              height: "100%",
+              backgroundColor: c.primary,
+            }}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {parts.map((p) => (
+          <Chip
+            key={p.k}
+            label={`${t(`you.k_${p.k}` as never)}  ${p.n}`}
+            onPress={() => router.push(`/you/${p.k}` as never)}
+          />
+        ))}
+      </View>
+      <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+        {missing.length
+          ? t("you.headMissing", {
+              list: missing.map((m) => t(`you.b_${m}` as never)).join(", "),
+            })
+          : t("you.headDone")}
+      </Text>
+      {recent.length ? (
+        <View style={{ gap: 8, paddingTop: 4 }}>
+          <Text
+            accessibilityRole="header"
+            style={[
+              Type.subheadline,
+              { color: c.textSecondary, fontWeight: "600" },
+            ]}
+          >
+            {t("you.recent")}
+          </Text>
+          {recent.map((r) => (
+            <PressableScale
+              key={`${r.kind}-${r.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${rowTitle(r)}, ${t(`you.k_${r.kind}` as never)}`}
+              haptic="selection"
+              onPress={() => router.push(`/you/${r.kind}` as never)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                minHeight: 44,
+              }}
+            >
+              {r.thumb ? <Thumb uri={r.thumb} size={40} /> : null}
+              <View style={{ flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={[Type.subheadline, { color: c.text, fontWeight: "600" }]}
+                >
+                  {rowTitle(r)}
+                </Text>
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                  {t(`you.k_${r.kind}` as never)}
+                </Text>
+              </View>
+            </PressableScale>
+          ))}
+        </View>
+      ) : null}
+    </GlassCard>
   );
 }

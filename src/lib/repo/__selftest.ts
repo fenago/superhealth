@@ -109,6 +109,36 @@ export async function runRepoSelfTest(): Promise<SelfTestResult> {
       return !(await R.facts.list(pid)).some((x) => x.id === f.id);
     });
 
+    await check('duplicates fold into one row (write and one-time merge)', async () => {
+      const a = await R.medications.add(pid, { raw_text: 'Rosuvastatin', source: 'typed' });
+      const b = await R.medications.add(pid, { raw_text: 'Rosuvastatin 10 mg', dose_text: 'take 1 daily', source: 'photo' });
+      if (a.id !== b.id) return 'second add made a new row';
+      if (!b.dose_text) return 'details not merged';
+      if ((await R.medications.suggest(pid, { raw_text: 'rosuvastatin calcium 10mg' })) !== null) return 'duplicate suggested';
+      const c1 = await R.conditions.add(pid, { label: 'High cholesterol', category: 'condition' });
+      const c2 = await R.conditions.add(pid, { label: 'hyperlipidemia', category: 'condition' });
+      const fam = await R.conditions.add(pid, { label: 'High cholesterol', category: 'family_history' });
+      if (c1.id !== c2.id || fam.id === c1.id) return 'condition match wrong';
+      // Old duplicates written straight to the table (as older versions did) are merged once.
+      const now = Date.now();
+      await db().runAsync(
+        "INSERT INTO medications (id, person_id, raw_text, status, source, created_at, updated_at) VALUES ('st-dup', ?, 'ROSUVASTATIN CALCIUM 10 MG TABLET', 'confirmed', 'photo', ?, ?)",
+        pid,
+        now,
+        now,
+      );
+      const folded = await R.mergeDuplicates(pid, { force: true });
+      const left = (await R.medications.list(pid)).filter((m) => R.medKey(m.raw_text) === 'rosuvastatin');
+      // Leave nothing behind in kv: the run flag and the provenance of this person's rows.
+      await db().runAsync(
+        `DELETE FROM kv WHERE key = ?1 OR key IN (SELECT 'prov:medications:' || id FROM medications WHERE person_id = ?2
+           UNION SELECT 'prov:conditions:' || id FROM conditions WHERE person_id = ?2)`,
+        `dedupe-v1-${pid}`,
+        pid,
+      );
+      return folded >= 1 && left.length === 1 ? true : `folded ${folded}, left ${left.length}`;
+    });
+
     await check('forgetting a person cascades', async () => {
       await R.medications.add(pid, { raw_text: 'Aspirin' });
       await R.people.forget(pid);

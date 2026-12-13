@@ -37,7 +37,9 @@ export default function YouKindScreen() {
         <UndoBar key="undo" />
         {data && !rows.length ? (
           <Text key="none" style={[Type.body, { color: c.text }]}>
-            {kind === "documents" ? t("you.documentsNote") : t("you.none")}
+            {kind === "documents"
+              ? `${t("you.documentsNote")} ${t("you.noPhotosYet")}`
+              : t("you.none")}
           </Text>
         ) : null}
         {rows.length ? (

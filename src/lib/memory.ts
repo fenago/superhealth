@@ -73,10 +73,12 @@ export async function loadFacts(id = activeId()): Promise<Fact[]> {
       const s = await AsyncStorage.getItem(factsKey(id));
       return s ? (JSON.parse(s) as Fact[]) : [];
     }
+    // One entry per real thing, even if older versions saved duplicates (see repo/dedupe.ts).
+    const first = <R,>(groups: R[][]) => groups.map((g) => g[0]);
     const [meds, alls, conds, care, rest] = await Promise.all([
-      repo.medications.list(id),
-      repo.allergies.list(id),
-      repo.conditions.list(id),
+      repo.medications.list(id).then((r) => first(repo.groupSame('medications', r))),
+      repo.allergies.list(id).then((r) => first(repo.groupSame('allergies', r))),
+      repo.conditions.list(id).then((r) => first(repo.groupSame('conditions', r))),
       repo.careContacts.list(id),
       repo.facts.list(id),
     ]);
@@ -166,7 +168,11 @@ export async function addFacts(list: { kind: string; text: string }[], source: F
     await repo
       .transaction(async () => {
         for (const f of fresh) {
-          if (f.kind === 'med') await repo.medications.add(id, { raw_text: f.text, source: src });
+          if (f.kind === 'med') {
+            // "Rosuvastatin 10 mg: take 1 daily" → name and strength, then how to take it.
+            const [name, ...how] = f.text.split(':');
+            await repo.medications.add(id, { raw_text: name.trim() || f.text, dose_text: how.join(':').trim() || null, source: src });
+          }
           else if (f.kind === 'allergy') await repo.allergies.add(id, { substance: f.text, source: src });
           else if (f.kind === 'condition') await repo.conditions.add(id, { label: f.text, category: 'condition', source: src });
           else if (f.kind === 'care') await repo.careContacts.add(id, { kind: 'other', name: f.text, source: src });
