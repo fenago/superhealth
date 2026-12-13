@@ -1,4 +1,5 @@
-import { forwardRef, type ReactNode } from 'react';
+import { router } from 'expo-router';
+import { forwardRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, type View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -89,6 +90,8 @@ export function TelehealthOptions({ night, baby, insured }: { night: boolean; ba
   const c = useTheme();
   const t = useT();
   const shown = OPTIONS.filter((o) => !night || o.night);
+  // After they open a visit, offer to save what the doctor said (summary, medicine changes, follow-up).
+  const [opened, setOpened] = useState(false);
   return (
     <View testID="telehealth-options" style={{ gap: 10, padding: 14, borderRadius: Radius.tile, backgroundColor: c.glassFillOpaque, borderWidth: 1, borderColor: c.doctor }}>
       <Text accessibilityRole="header" style={{ color: c.text, fontSize: 19, fontWeight: '800' }}>
@@ -105,7 +108,10 @@ export function TelehealthOptions({ night, baby, insured }: { night: boolean; ba
             accessibilityRole="link"
             accessibilityLabel={`${name}. ${t(o.sub)}`}
             accessibilityHint={t('doctor.opensSite')}
-            onPress={() => openLink(o.url)}
+            onPress={() => {
+              setOpened(true);
+              openLink(o.url);
+            }}
             style={({ pressed }) => ({
               minHeight: 56,
               padding: 12,
@@ -120,6 +126,23 @@ export function TelehealthOptions({ night, baby, insured }: { night: boolean; ba
         );
       })}
       {night ? <Text style={{ color: c.text, fontSize: 15 }}>{t('doctor.teleChcNight')}</Text> : null}
+      <Pressable
+        testID="tele-after-visit"
+        accessibilityRole="button"
+        accessibilityHint={t('you.visitAfterHint')}
+        onPress={() => router.push('/you/visit?video=1' as never)}
+        style={({ pressed }) => ({
+          minHeight: 48,
+          padding: 12,
+          gap: 3,
+          borderRadius: Radius.control,
+          borderWidth: opened ? 1.5 : 0.5,
+          borderColor: opened ? c.doctor : c.line,
+          opacity: pressed ? 0.8 : 1,
+        })}>
+        <Text style={{ color: c.link, fontSize: 17, fontWeight: '700' }}>{opened ? t('you.visitAfterTitle') : t('you.visitAfterLater')}</Text>
+        <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('you.visitAfterSub')}</Text>
+      </Pressable>
       <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20 }}>{t('doctor.teleDisclaimer', { date: PRICES_CHECKED })}</Text>
     </View>
   );

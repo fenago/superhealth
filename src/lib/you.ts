@@ -3,6 +3,15 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 
 import { dbAvailable } from "@/lib/db";
+import {
+  clearDoseSchedule,
+  loadDoseSchedules,
+  saysAsNeeded,
+  setDoseSchedule,
+  syncDoseSchedules,
+  type DoseSchedule,
+} from "@/lib/dose-times";
+import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
 import * as repo from "@/lib/repo";
@@ -29,7 +38,13 @@ export type YouKind =
   | "labs"
   | "contacts"
   | "documents"
-  | "notes";
+  | "notes"
+  // Added with "paste or talk" and doctor-visit summaries:
+  | "visits"
+  | "procedures"
+  | "vaccines"
+  | "vitals"
+  | "loose";
 export const YOU_KINDS: YouKind[] = [
   "meds",
   "conditions",
@@ -38,6 +53,18 @@ export const YOU_KINDS: YouKind[] = [
   "contacts",
   "documents",
   "notes",
+  "visits",
+  "procedures",
+  "vaccines",
+  "vitals",
+  "loose",
+];
+/** Parts of the record shown on You only once they have something in them (they fill from pasted text and visits). */
+export const QUIET_KINDS: YouKind[] = [
+  "procedures",
+  "vaccines",
+  "vitals",
+  "loose",
 ];
 export const isYouKind = (k: string): k is YouKind =>
   (YOU_KINDS as string[]).includes(k);
@@ -76,6 +103,27 @@ export const FIELDS: Record<YouKind, FieldSpec[]> = {
   ],
   documents: [],
   notes: [{ key: "text", required: true, multiline: true }],
+  visits: [
+    { key: "summary", required: true, multiline: true },
+    { key: "visited_on" },
+    { key: "doctor" },
+  ],
+  procedures: [
+    { key: "name", required: true },
+    { key: "done_on" },
+    { key: "notes", multiline: true },
+  ],
+  vaccines: [{ key: "name", required: true }, { key: "given_on" }],
+  vitals: [
+    { key: "name", required: true },
+    { key: "value_text", required: true },
+    { key: "unit" },
+    { key: "measured_on" },
+  ],
+  loose: [
+    { key: "text", required: true, multiline: true },
+    { key: "happened_on" },
+  ],
 };
 
 export type YouRow = {
@@ -101,6 +149,10 @@ export type YouRow = {
   factKind?: string;
   /** Picked from a list of choices (a ticked box), so "You chose it" rather than "You typed it". */
   chosen?: boolean;
+  /** Medicines: the day the person stopped taking it (from a visit summary or an edit). */
+  stoppedOn?: string;
+  /** Visits: the follow-up ("Recheck blood pressure, 2027-03-10"). */
+  followUp?: string;
 };
 
 /** What the You header needs about the person themself. */
@@ -109,6 +161,10 @@ export type YouPerson = { insurance: string | null; lang: string | null };
 export type YouData = Record<YouKind, YouRow[]> & {
   pending: YouRow[];
   person: YouPerson | null;
+  /** "None" answers: No known allergies, no medicines, no conditions. */
+  none: NoneWhat[];
+  /** When each medicine is taken, by medication id. */
+  doses: Map<string, DoseSchedule>;
 };
 const EMPTY: YouData = {
   person: null,
@@ -119,7 +175,14 @@ const EMPTY: YouData = {
   contacts: [],
   documents: [],
   notes: [],
+  visits: [],
+  procedures: [],
+  vaccines: [],
+  vitals: [],
+  loose: [],
   pending: [],
+  none: [],
+  doses: new Map(),
 };
 
 type AnyRow = {
@@ -143,8 +206,12 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
       // Shown with a capital first letter ("rosuvastatin" → "Rosuvastatin"); the stored text is unchanged.
       title = capFirst(str(r.display) || str(r.raw_text));
       sub =
-        str(r.dose_text) ||
-        (r.display && r.display !== r.raw_text ? str(r.raw_text) : null);
+        [
+          str(r.dose_text) ||
+            (r.display && r.display !== r.raw_text ? str(r.raw_text) : ""),
+        ]
+          .filter(Boolean)
+          .join(" · ") || null;
       break;
     case "conditions":
       title = str(r.label);
@@ -173,6 +240,28 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
       title = str(r.text);
       sub = null;
       break;
+    case "visits":
+      title = str(r.summary);
+      sub = [str(r.visited_on), str(r.doctor)].filter(Boolean).join(" · ") || null;
+      break;
+    case "procedures":
+      title = str(r.name);
+      sub = [str(r.done_on), str(r.notes)].filter(Boolean).join(" · ") || null;
+      break;
+    case "vaccines":
+      title = str(r.name);
+      sub = str(r.given_on) || null;
+      break;
+    case "vitals":
+      title = `${str(r.name)}: ${[str(r.value_text), str(r.unit)].filter(Boolean).join(" ")}`;
+      sub = str(r.measured_on) || null;
+      break;
+    case "loose":
+      title = str(r.text);
+      sub =
+        [str(r.happened_on), str(r.source_label)].filter(Boolean).join(" · ") ||
+        null;
+      break;
   }
   return {
     id: r.id,
@@ -191,6 +280,11 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     factKind: kind === "notes" ? str(r.kind) : undefined,
     // A ticked box (it has a form code) was tapped, not typed.
     chosen: kind === "conditions" && !!r.code,
+    stoppedOn: kind === "meds" && r.stopped_on ? str(r.stopped_on) : undefined,
+    followUp:
+      kind === "visits" && (r.follow_up || r.follow_up_on)
+        ? [str(r.follow_up), str(r.follow_up_on)].filter(Boolean).join(", ")
+        : undefined,
   };
 }
 
@@ -233,11 +327,13 @@ function present(
         g.flatMap((r) => [repo.medKey(r.raw_text), repo.medKey(r.display)]),
       );
       keys.delete("");
+      // The bottle photo is linked by name ("med:rosuvastatin ca"); match it the same way rows match.
       const doc = docs.find(
         (d) =>
           d.kind === "pill_bottle" &&
           typeof d.source_ref === "string" &&
-          keys.has(d.source_ref.replace(/^med:/, "")),
+          (keys.has(d.source_ref.replace(/^med:/, "")) ||
+            keys.has(repo.medKey(d.source_ref.replace(/^med:/, "")))),
       );
       row.thumb = doc ? photoUri(doc as never) : null;
       if (doc && !row.sources.includes("photo")) row.sources.push("photo");
@@ -260,6 +356,11 @@ const REPOS = {
   contacts: repo.careContacts,
   documents: repo.documents,
   notes: repo.facts,
+  visits: repo.visitSummaries,
+  procedures: repo.procedures,
+  vaccines: repo.vaccines,
+  vitals: repo.vitals,
+  loose: repo.looseFacts,
 } as const;
 const HAS_STATUS: Record<YouKind, boolean> = {
   meds: true,
@@ -269,6 +370,11 @@ const HAS_STATUS: Record<YouKind, boolean> = {
   contacts: true,
   documents: false,
   notes: true,
+  visits: false,
+  procedures: true,
+  vaccines: true,
+  vitals: true,
+  loose: true,
 };
 
 type GenericRepo = {
@@ -315,6 +421,8 @@ async function webFind(kind: YouKind, id: string) {
 
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+/** Tell open You screens to reload (for writes made outside this module, like dose times on the web preview). */
+export const refreshYou = () => emit();
 let dbListener: { remove: () => void } | null = null;
 function subscribe(f: () => void) {
   subs.add(f);
@@ -330,6 +438,13 @@ function subscribe(f: () => void) {
         "documents",
         "facts",
         "people",
+        "visit_summaries",
+        "procedures",
+        "vaccines",
+        "vitals",
+        "loose_facts",
+        "med_doses",
+        "record_none",
       ]);
       let timer: ReturnType<typeof setTimeout> | null = null;
       // Writes from anywhere in the app (pill scanner, interview, chat) refresh the You tab. Debounced.
@@ -362,6 +477,8 @@ export async function loadYou(personId: string): Promise<YouData> {
       out[k] = p.confirmed;
       out.pending.push(...p.pending);
     }
+    out.none = await webNone(personId);
+    out.doses = await loadDoseSchedules(personId);
     return out;
   }
   // One-time cleanup of duplicates saved by older versions (no-op after the first run).
@@ -391,7 +508,35 @@ export async function loadYou(personId: string): Promise<YouData> {
     }),
   );
   out.pending.sort((a, b) => b.createdAt - a.createdAt);
+  out.none = await repo.recordNone.list(personId).catch(() => []);
+  // Reminders on a deleted or merged-away medicine are cancelled; then read the times.
+  const live = new Set(
+    [...out.meds, ...out.pending.filter((r) => r.kind === "meds")].flatMap(
+      (r) => r.ids,
+    ),
+  );
+  await syncDoseSchedules(personId, live).catch((e) =>
+    console.warn("dose sync", e),
+  );
+  out.doses = await loadDoseSchedules(personId).catch(() => new Map());
   return out;
+}
+
+/** The dose schedule of a (possibly merged) medicine row. */
+export function doseOf(d: YouData, row: YouRow): (DoseSchedule & { medId: string }) | null {
+  for (const id of row.ids) {
+    const s = d.doses.get(id);
+    if (s) return { ...s, medId: id };
+  }
+  return null;
+}
+
+/** App start: fold duplicates for everyone on this phone (phones only). */
+export async function mergeAtStartup(): Promise<void> {
+  if (!dbAvailable) return;
+  await peopleReady;
+  const n = await repo.mergeEveryone();
+  if (n) emit();
 }
 
 /** The newest things in the record, across every part, for the "Recently added" strip. */
@@ -413,10 +558,12 @@ export type Basic =
   | "insurance"
   | "language";
 export function completeness(d: YouData): { score: number; missing: Basic[] } {
+  // "No known allergies" (or no medicines, no conditions) is an answer: it counts as complete.
+  const none = d.none ?? [];
   const has: Record<Basic, boolean> = {
-    meds: d.meds.length > 0,
-    conditions: d.conditions.length > 0,
-    allergies: d.allergies.length > 0,
+    meds: d.meds.length > 0 || none.includes("meds"),
+    conditions: d.conditions.length > 0 || none.includes("conditions"),
+    allergies: d.allergies.length > 0 || none.includes("allergies"),
     doctor: d.contacts.some(
       (c) => c.contactKind !== "emergency" && c.contactKind !== "pharmacy",
     ),
@@ -496,26 +643,32 @@ function toColumns(
   return out;
 }
 
+/** Add one confirmed row. Returns its id (or the id of the existing row it folded into). */
 export async function addRow(
   kind: YouKind,
   personId: string,
   values: Record<string, string>,
   extra: Record<string, unknown> = {},
-) {
+  quiet = false,
+): Promise<string | null> {
   const cols: Record<string, unknown> = {
+    source: "typed" as Source,
     ...toColumns(kind, values),
     ...extra,
-    source: "typed" as Source,
   };
   if (kind === "notes" && !cols.kind) cols.kind = "other";
   if (kind === "contacts" && !cols.kind) cols.kind = "other";
   if (kind === "conditions" && !cols.category) cols.category = "condition";
-  if (dbAvailable) await R(kind).add(personId, cols);
-  else {
+  let id: string | null = null;
+  if (dbAvailable) {
+    const r = (await R(kind).add(personId, cols)) as { id?: string } | null;
+    id = r?.id ?? null;
+  } else {
     const w = await webLoad();
     const t = Date.now();
+    id = webId();
     (w[kind] ??= []).push({
-      id: webId(),
+      id,
       person_id: personId,
       source_ref: null,
       created_at: t,
@@ -526,7 +679,51 @@ export async function addRow(
     } as WebRow);
     await webSave();
   }
-  emit();
+  // Something real was added, so "none" no longer applies (an allergy clears "No known allergies").
+  const noneOf: Partial<Record<YouKind, NoneWhat>> = {
+    meds: "meds",
+    allergies: "allergies",
+    conditions: "conditions",
+  };
+  const nw = noneOf[kind];
+  if (nw && !(kind === "conditions" && cols.category && cols.category !== "condition"))
+    await setNone(personId, nw, false, true);
+  if (!quiet) emit();
+  return id;
+}
+
+/* ---------------- "None" answers ---------------- */
+
+const WEB_NONE = "hsl-you-none-web";
+async function webNone(personId: string): Promise<NoneWhat[]> {
+  try {
+    const all = JSON.parse((await AsyncStorage.getItem(WEB_NONE)) || "{}");
+    return Array.isArray(all[personId]) ? all[personId] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Mark (or unmark) "No known allergies", "I don't take any medicines" or "No health conditions". */
+export async function setNone(
+  personId: string,
+  what: NoneWhat,
+  on: boolean,
+  quiet = false,
+) {
+  if (dbAvailable) await repo.recordNone.set(personId, what, on);
+  else {
+    let all: Record<string, NoneWhat[]> = {};
+    try {
+      all = JSON.parse((await AsyncStorage.getItem(WEB_NONE)) || "{}");
+    } catch {}
+    const cur = new Set(all[personId] ?? []);
+    if (on) cur.add(what);
+    else cur.delete(what);
+    all[personId] = [...cur];
+    await AsyncStorage.setItem(WEB_NONE, JSON.stringify(all)).catch(() => {});
+  }
+  if (!quiet) emit();
 }
 
 export async function editRow(
@@ -559,11 +756,13 @@ async function webSet(
   await webSave();
 }
 
-/** Soft delete: undo with restoreRow. Purged after 7 days. */
+/** Soft delete: undo with restoreRow. Purged after 7 days. A deleted medicine's reminders are cancelled. */
 export async function removeRow(kind: YouKind, id: string | string[]) {
   for (const x of Array.isArray(id) ? id : [id]) {
     if (dbAvailable) await R(kind).remove(x);
     else await webSet(kind, x, { deleted_at: Date.now() });
+    if (kind === "meds")
+      await clearDoseSchedule(x).catch((e) => console.warn("dose clear", e));
   }
   emit();
 }
@@ -755,4 +954,216 @@ export async function patchForm(
     console.warn("patchForm failed", e);
   }
   emit();
+}
+
+/* ---------------- paste or talk → facts, and doctor-visit summaries ---------------- */
+
+const CLINIC_WORDS =
+  /\b(clinic|cl[ií]nica|klinik|center|centro|sant|health center|fqhc|chc)\b/i;
+function contactKindOf(name: string, role = ""): ContactKind {
+  const s = `${name} ${role}`;
+  if (/\b(pharmacy|farmacia|famasi|cvs|walgreens|rite aid)\b/i.test(s)) return "pharmacy";
+  if (/\b(lab|laboratory|laboratorio|quest|labcorp)\b/i.test(s)) return "lab";
+  if (/\b(hospital|lopital|medical center)\b/i.test(s)) return "other";
+  if (CLINIC_WORDS.test(s)) return "clinic";
+  return "doctor";
+}
+const loose = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Save the items the person kept switched on in "I found these. Save?". They said yes, so rows are
+ * confirmed. Medicines, conditions and allergies fold into existing rows (dedupe); other parts skip
+ * anything already there with the same name. Returns how many things were saved or updated.
+ */
+export async function saveFound(
+  personId: string,
+  items: Found[],
+  opts: {
+    source: Source;
+    ref: string;
+    /** Where it came from, in words ("Pasted text, Dec 13"), kept on loose facts. */
+    label: string;
+    insurance: (name: string | null) => string;
+  },
+): Promise<number> {
+  const keep = items.filter((x) => x.on);
+  if (!keep.length) return 0;
+  const cur = await loadYou(personId).catch(() => EMPTY);
+  const known = (kind: YouKind, title: string) =>
+    cur[kind].some((r) => loose(r.title) === loose(title) || loose(r.values.name) === loose(title));
+  const base = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
+  let n = 0;
+  for (const f of keep) {
+    try {
+      switch (f.type) {
+        case "none":
+          if (f.none) await setNone(personId, f.none, true, true);
+          n++;
+          break;
+        case "condition":
+          await addRow("conditions", personId, { label: f.name, since: f.date ?? "" }, { ...base, category: "condition" }, true);
+          n++;
+          break;
+        case "family":
+          await addRow(
+            "conditions",
+            personId,
+            { label: f.relation ? `${f.name} (${f.relation})` : f.name },
+            { ...base, category: "family_history" },
+            true,
+          );
+          n++;
+          break;
+        case "medication": {
+          const name = [f.name, f.detail].filter(Boolean).join(" ");
+          const id = await addRow("meds", personId, { raw_text: name, dose_text: f.how ?? "" }, base, true);
+          // "As needed" is said, so no reminder; any other times are asked on the medicine itself.
+          if (id && saysAsNeeded(f.how)) await setDoseSchedule(personId, id, name, { mode: "as_needed", times: [] });
+          n++;
+          break;
+        }
+        case "allergy":
+          await addRow("allergies", personId, { substance: f.name, reaction: f.detail ?? "" }, base, true);
+          n++;
+          break;
+        case "procedure":
+          if (known("procedures", f.name)) break;
+          await addRow("procedures", personId, { name: f.name, done_on: f.date ?? "" }, base, true);
+          n++;
+          break;
+        case "vaccine":
+          if (cur.vaccines.some((r) => loose(r.title) === loose(f.name) && (r.values.given_on ?? "") === (f.date ?? ""))) break;
+          await addRow("vaccines", personId, { name: f.name, given_on: f.date ?? "" }, base, true);
+          n++;
+          break;
+        case "vital":
+          await addRow(
+            "vitals",
+            personId,
+            { name: f.name, value_text: f.value ?? "", unit: f.detail ?? "", measured_on: f.date ?? "" },
+            base,
+            true,
+          );
+          n++;
+          break;
+        case "provider":
+          if (known("contacts", f.name)) break;
+          await addRow(
+            "contacts",
+            personId,
+            { name: f.name, phone: f.phone ?? "", notes: f.detail ?? "" },
+            { ...base, kind: contactKindOf(f.name, f.detail) },
+            true,
+          );
+          n++;
+          break;
+        case "insurance": {
+          const none = /^(none|no|no insurance|uninsured|ninguno|ninguna|okenn)$/i.test(f.name.trim());
+          const text = opts.insurance(none ? null : f.name);
+          if (!known("notes", text))
+            await addRow("notes", personId, { text }, { ...base, kind: "insurance", promise: "doctor" }, true);
+          if (dbAvailable && !cur.person?.insurance) {
+            const kind = none
+              ? "none"
+              : /medicaid|medi-cal/i.test(f.name)
+                ? "medicaid"
+                : /medicare/i.test(f.name)
+                  ? "medicare"
+                  : /marketplace|obamacare|healthcare\.gov|aca/i.test(f.name)
+                    ? "marketplace"
+                    : null;
+            if (kind) await repo.people.update(personId, { insurance: kind });
+          }
+          n++;
+          break;
+        }
+        case "fact":
+          if (known("loose", f.name)) break;
+          await addRow("loose", personId, { text: f.name, happened_on: f.date ?? "" }, { ...base, source_label: opts.label.slice(0, 120) }, true);
+          n++;
+          break;
+      }
+    } catch (e) {
+      console.warn("saveFound item failed", f.type, e);
+    }
+  }
+  emit();
+  return n;
+}
+
+/** Mark medicines as stopped today (a doctor said to stop). Their reminders end. */
+export async function markStopped(ids: string[], on = today()) {
+  for (const id of ids) {
+    if (dbAvailable) await R("meds").update(id, { stopped_on: on });
+    else await webSet("meds", id, { stopped_on: on } as Partial<WebRow>);
+    await clearDoseSchedule(id).catch(() => {});
+  }
+  emit();
+}
+
+/**
+ * Save a doctor-visit summary: one visit record (with what was found, medicine changes, tests and
+ * the follow-up), a visit in the care history (so the Doctor hub can offer a follow-up), and the
+ * doctor as a care contact if they are new. Returns the visit row id.
+ */
+export async function saveVisit(
+  personId: string,
+  v: {
+    summary: string;
+    visitedOn: string;
+    doctor?: string;
+    found: string[];
+    medChanges: { name: string; change: string; how?: string }[];
+    tests: string[];
+    followUp?: { what: string; date?: string };
+    raw: string;
+    video?: boolean;
+  },
+): Promise<string | null> {
+  let eventId: string | null = null;
+  if (dbAvailable) {
+    let contactId: string | null = null;
+    if (v.doctor) {
+      const all = await repo.careContacts.list(personId, { status: "all" });
+      const hit = all.find((c) => loose(c.name) === loose(v.doctor));
+      contactId =
+        hit?.id ??
+        (
+          await repo.careContacts.add(personId, {
+            kind: contactKindOf(v.doctor),
+            name: v.doctor.slice(0, 200),
+            source: "interview",
+            source_ref: "visit",
+          })
+        ).id;
+    }
+    const at = Date.parse(`${v.visitedOn}T12:00:00`);
+    const ev = await repo.contactEvents.add(personId, {
+      kind: v.video ? "telehealth" : "visit",
+      at: isNaN(at) ? Date.now() : at,
+      notes: v.summary.slice(0, 1000),
+      contact_id: contactId,
+      source: "interview",
+      source_ref: "visit-summary",
+    });
+    eventId = ev.id;
+  }
+  const json = (x: unknown[]) => (x.length ? JSON.stringify(x) : null);
+  const id = await addRow(
+    "visits",
+    personId,
+    { summary: v.summary, visited_on: v.visitedOn, doctor: v.doctor ?? "" },
+    {
+      source: "interview",
+      source_ref: v.video ? "visit:video" : "visit",
+      found: json(v.found),
+      med_changes: json(v.medChanges),
+      tests: json(v.tests),
+      follow_up: v.followUp?.what || null,
+      follow_up_on: v.followUp?.date || null,
+      raw_text: v.raw.slice(0, 20_000),
+      event_id: eventId,
+    },
+  );
+  return id;
 }

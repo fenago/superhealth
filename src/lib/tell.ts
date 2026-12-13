@@ -17,6 +17,22 @@ const NONE_START = /^\s*(no|none|nothing|ningun[oa]?|nada|okenn|anyen|non|pa gen
 /** "No", "none", "nada", "okenn"… on its own (a short answer that means nothing to add). */
 export const saidNone = (a: string) => NONE.test(a) || (NONE_START.test(a) && a.trim().split(/\s+/).length <= 4);
 
+/** Whole sentences that mean "none" for one topic ("I don't have allergies", "I don't take any medicines"). */
+const NONE_SAID: Partial<Record<Topic, RegExp>> = {
+  allergies:
+    /\b(no (known )?(drug |food )?allergies|nkda|nka|not allergic|(i )?(don'?t|do not) have (any )?allergies|no (tengo|tiene) (ninguna )?alergias?|sin alergias|no soy al[eé]rgic[oa]|pa gen (okenn )?al[eè]ji|mwen pa gen al[eè]ji|m pa gen al[eè]ji)\b/i,
+  meds: /\b((i )?(don'?t|do not) take (any )?(medicines?|meds|medications?|pills)|no (medicines?|meds|medications?)|not on any (medicines?|medications?)|no tomo (ning[uú]n )?medicamentos?|no tomo nada|mwen pa pran (okenn )?medikaman|m pa pran (okenn )?medikaman)\b/i,
+  conditions:
+    /\b((i )?(don'?t|do not) have any (health )?(conditions|problems)|no (health )?(conditions|problems)|i'?m (very )?healthy|no tengo (ninguna )?(condici[oó]n|enfermedad)(es)?|mwen pa gen (okenn )?pwoblèm sante)\b/i,
+};
+/** True when an answer to this topic means "none" (short "no", or a whole sentence that says so). */
+export const meansNone = (topic: Topic, a: string) => saidNone(a) || !!NONE_SAID[topic]?.test(a);
+/** The "none" mark a topic sets on the record, if any. */
+export const noneOfTopic = (topic: Topic): 'meds' | 'conditions' | 'allergies' | null =>
+  topic === 'meds' || topic === 'conditions' || topic === 'allergies' ? topic : null;
+/** An answer long enough to be a pasted note or a ramble: read it whole with the extractor instead. */
+export const isLongAnswer = (a: string) => a.trim().length > 220 || (a.match(/\n/g)?.length ?? 0) >= 2;
+
 const LEAD =
   /^(i take|i'?m taking|i am taking|i use|i have|i'?ve got|i got|i'?m allergic to|i am allergic to|allergic to|my doctor is|my clinic is|i go to|i see|tomo|estoy tomando|uso|tengo|soy al[eé]rgic[oa] a|mi m[eé]dico es|mi doctor(a)? es|voy a|mwen pran|m pran|mwen gen|m gen|mwen fè alèji ak|doktè m se|mwen ale nan)\s+/i;
 
@@ -92,7 +108,7 @@ export async function hear(
     const text = t('tellLangFact', { lang });
     return [{ kind: 'notes', text, values: { text }, extra: { kind: 'other' }, ref: 'tell:language' }];
   }
-  if (saidNone(a)) return [];
+  if (meansNone(topic, a)) return [];
   const items = (await aiItems(topic, question, a)) ?? splitAnswer(a);
   return items.map((text): Heard => {
     if (topic === 'meds') return { kind: 'meds', text, values: { raw_text: text } };

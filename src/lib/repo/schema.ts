@@ -447,3 +447,79 @@ function copyV1Blobs(d: Conn) {
 
   d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', 'v1-migrated-at', String(now));
 }
+
+/* ============================================================================================
+ * >>> YOU-TAB ADDITIONS (loose facts, procedures, vaccines, vitals, visit summaries, dose times,
+ * "none" answers). Kept in this separate block so it merges cleanly with other schema work.
+ * Every statement is CREATE ... IF NOT EXISTS and runs on every open (ensureYouTables), so no
+ * user_version bump is needed and it is safe on phones at any schema version >= 2.
+ * ============================================================================================ */
+export const YOU_DDL = `
+  CREATE TABLE IF NOT EXISTS loose_facts (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    text TEXT NOT NULL,
+    happened_on TEXT,
+    source_label TEXT,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS loose_person ON loose_facts (person_id, status) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS procedures (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    name TEXT NOT NULL, done_on TEXT, notes TEXT,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS proc_person ON procedures (person_id, status) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS vaccines (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    name TEXT NOT NULL, given_on TEXT,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS vax_person ON vaccines (person_id, status) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS vitals (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    name TEXT NOT NULL, value_text TEXT NOT NULL, unit TEXT, measured_on TEXT,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS vitals_person ON vitals (person_id, status) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS visit_summaries (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    visited_on TEXT, doctor TEXT,
+    summary TEXT NOT NULL,
+    found TEXT, med_changes TEXT, tests TEXT, follow_up TEXT, follow_up_on TEXT,
+    raw_text TEXT,
+    event_id TEXT REFERENCES contact_events(id) ON DELETE SET NULL,
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS visits_person ON visit_summaries (person_id, created_at) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS med_doses (
+    medication_id TEXT PRIMARY KEY NOT NULL REFERENCES medications(id) ON DELETE CASCADE,
+    ${PERSON},
+    mode TEXT NOT NULL CHECK (mode IN ('times','as_needed')),
+    times TEXT NOT NULL DEFAULT '[]',
+    reminder_ids TEXT NOT NULL DEFAULT '[]',
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS record_none (
+    ${PERSON},
+    what TEXT NOT NULL CHECK (what IN ('allergies','meds','conditions')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, what)
+  );
+`;
+
+/** The soft-deletable tables in YOU_DDL (purged like HEALTH_TABLES). */
+export const YOU_TABLES = ['visit_summaries', 'loose_facts', 'procedures', 'vaccines', 'vitals'] as const;
+
+/** Create the You-tab tables if missing, and purge their old soft-deleted rows. Cheap; runs on open. */
+export function ensureYouTables(d: Conn) {
+  d.execSync(YOU_DDL);
+  const cutoff = Date.now() - PURGE_AFTER_MS;
+  for (const t of YOU_TABLES) d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+}
+/* <<< END YOU-TAB ADDITIONS ================================================================== */

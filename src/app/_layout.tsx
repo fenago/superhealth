@@ -31,6 +31,14 @@ export default function RootLayout() {
     const id = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 2500);
     return () => clearTimeout(id);
   }, []);
+  // A few seconds after start (never in the way of the first screen): fold duplicate medicines,
+  // conditions and allergies into one row each, for everyone on this phone.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      import('@/lib/you').then((m) => m.mergeAtStartup()).catch((e) => console.warn('startup merge', e));
+    }, 4000);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <ThemePrefProvider>
       <LanguageProvider>

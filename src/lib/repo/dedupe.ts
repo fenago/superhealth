@@ -6,11 +6,13 @@ import { db, now, transaction, write, type Bind, type Source } from '@/lib/repo/
  * "8 medicines" for two. This file holds the matching rules and the merge, used three ways:
  * - on write: medications / conditions / allergies .add() and .suggest() fold into an existing row,
  * - on read: the You tab groups whatever duplicates are left (groupSame),
- * - once per person: mergeDuplicates() cleans up rows saved before this existed.
+ * - at startup, on each You load and after every insert: mergeDuplicates() folds whatever slipped
+ *   through (rows from older versions or other code paths).
  *
  * Matching is deliberately simple and conservative:
- * - medicines: same RxNorm id, or the same drug name once strength, directions, salt words
- *   ("calcium", "HCl") and dosage forms ("tablet") are removed. Release forms (ER, XR) stay, so
+ * - medicines: same RxNorm id, or the same generic name once strength, directions, salt words
+ *   ("calcium", "CA", "HCl") and dosage forms ("tablet") are removed and a brand is turned into its
+ *   generic ("Crestor" → rosuvastatin). Release forms (ER, XR) stay, so
  *   "Metformin ER" and "Metformin" remain two rows.
  * - conditions: same form code, or the same words within the same category (so a family history of
  *   high cholesterol never merges with your own), plus a short, safe synonym list.
@@ -33,21 +35,76 @@ const MED_DROP = new Set(
   (
     'calcium sodium potassium magnesium hydrochloride hcl hydrobromide hbr maleate succinate tartrate besylate mesylate ' +
     'fumarate sulfate citrate acetate phosphate bromide chloride monohydrate dihydrate trihydrate anhydrous ' +
+    // Pharmacy-label short forms ("ROSUVASTATIN CA 10MG TAB", "LOSARTAN POT", "METOPROLOL SUCC").
+    'ca calc na sod pot mag succ tart dihyd ' +
     'tablet tablets tab tabs capsule capsules cap caps pill pills oral pen pens injection injectable solution ' +
-    'suspension syrup liquid drops cream ointment gel patch inhaler spray mg mcg ml units unit generic brand'
+    'suspension syrup liquid drops cream ointment gel patch inhaler spray mg mcg ml units unit generic brand film coated fc'
   ).split(' '),
 );
+/** Words that can come before the name on a label or in speech ("Take rosuvastatin", "Rx: Lipitor"). */
+const MED_LEAD = new Set('take taking rx generic brand tab tabs cap caps the my a an'.split(' '));
 
-/** "Rosuvastatin Calcium 10 mg: take 1 daily" → "rosuvastatin". Empty when there is no name. */
+/**
+ * Brand names people type or say, mapped to the generic (ingredient) name, so "Crestor" and
+ * "rosuvastatin" are one medicine. Single-ingredient brands only: a combination brand
+ * (Hyzaar = losartan + HCTZ) must never merge with one of its parts.
+ */
+const BRAND_TO_GENERIC: Record<string, string> = {
+  crestor: 'rosuvastatin', lipitor: 'atorvastatin', zocor: 'simvastatin', pravachol: 'pravastatin', livalo: 'pitavastatin',
+  mevacor: 'lovastatin', zetia: 'ezetimibe', tricor: 'fenofibrate', glucophage: 'metformin', zestril: 'lisinopril',
+  prinivil: 'lisinopril', norvasc: 'amlodipine', synthroid: 'levothyroxine', levoxyl: 'levothyroxine', unithroid: 'levothyroxine',
+  euthyrox: 'levothyroxine', lasix: 'furosemide', coumadin: 'warfarin', jantoven: 'warfarin', eliquis: 'apixaban',
+  xarelto: 'rivaroxaban', plavix: 'clopidogrel', toprol: 'metoprolol', lopressor: 'metoprolol', tenormin: 'atenolol',
+  coreg: 'carvedilol', cozaar: 'losartan', diovan: 'valsartan', benicar: 'olmesartan', avapro: 'irbesartan',
+  microzide: 'hydrochlorothiazide', aldactone: 'spironolactone', prilosec: 'omeprazole', nexium: 'esomeprazole',
+  protonix: 'pantoprazole', pepcid: 'famotidine', zoloft: 'sertraline', lexapro: 'escitalopram', celexa: 'citalopram',
+  prozac: 'fluoxetine', paxil: 'paroxetine', wellbutrin: 'bupropion', desyrel: 'trazodone', cymbalta: 'duloxetine',
+  effexor: 'venlafaxine', neurontin: 'gabapentin', lyrica: 'pregabalin', ultram: 'tramadol', motrin: 'ibuprofen',
+  advil: 'ibuprofen', aleve: 'naproxen', naprosyn: 'naproxen', tylenol: 'acetaminophen', proventil: 'albuterol',
+  ventolin: 'albuterol', proair: 'albuterol', singulair: 'montelukast', zyrtec: 'cetirizine', claritin: 'loratadine',
+  allegra: 'fexofenadine', flonase: 'fluticasone', januvia: 'sitagliptin', jardiance: 'empagliflozin', farxiga: 'dapagliflozin',
+  ozempic: 'semaglutide', wegovy: 'semaglutide', rybelsus: 'semaglutide', mounjaro: 'tirzepatide', zepbound: 'tirzepatide',
+  trulicity: 'dulaglutide', victoza: 'liraglutide', glucotrol: 'glipizide', amaryl: 'glimepiride', lantus: 'insulin glargine',
+  basaglar: 'insulin glargine', toujeo: 'insulin glargine', semglee: 'insulin glargine', humalog: 'insulin lispro',
+  admelog: 'insulin lispro', novolog: 'insulin aspart', levemir: 'insulin detemir', tresiba: 'insulin degludec',
+  flomax: 'tamsulosin', proscar: 'finasteride', viagra: 'sildenafil', cialis: 'tadalafil', xanax: 'alprazolam',
+  ativan: 'lorazepam', klonopin: 'clonazepam', ambien: 'zolpidem', keppra: 'levetiracetam', lamictal: 'lamotrigine',
+  depakote: 'divalproex', seroquel: 'quetiapine', abilify: 'aripiprazole', zyloprim: 'allopurinol', deltasone: 'prednisone',
+  xyzal: 'levocetirizine', benadryl: 'diphenhydramine', imitrex: 'sumatriptan', valtrex: 'valacyclovir', bactrim: 'sulfamethoxazole',
+  augmentin: 'amoxicillin clavulanate', amoxil: 'amoxicillin', zithromax: 'azithromycin', cipro: 'ciprofloxacin', keflex: 'cephalexin',
+  diflucan: 'fluconazole', fosamax: 'alendronate', premarin: 'conjugated estrogens', estrace: 'estradiol', aricept: 'donepezil',
+  namenda: 'memantine', requip: 'ropinirole', mirapex: 'pramipexole', flexeril: 'cyclobenzaprine', robaxin: 'methocarbamol',
+  zanaflex: 'tizanidine', mobic: 'meloxicam', celebrex: 'celecoxib', colcrys: 'colchicine', uloric: 'febuxostat',
+  entresto: 'sacubitril valsartan', brilinta: 'ticagrelor', pradaxa: 'dabigatran', lanoxin: 'digoxin', cordarone: 'amiodarone',
+  pacerone: 'amiodarone', imdur: 'isosorbide mononitrate', nitrostat: 'nitroglycerin', catapres: 'clonidine', apresoline: 'hydralazine',
+};
+
+/** Release forms: "Metformin ER" and "Metformin" stay two rows. */
+const RELEASE = /^(er|xr|xl|sr|dr|la|cr|ir|odt|cd|xt|ec)$/;
+
+/**
+ * The generic name a medicine row is about, for matching: lower case, strength and form removed,
+ * brand turned into the generic. "Rosuvastatin Calcium 10 mg: take 1 daily", "ROSUVASTATIN CA 10MG TAB",
+ * "Crestor (rosuvastatin)" and "rosuvastatin10mg" all give "rosuvastatin". Empty when there is no name.
+ */
 export function medKey(text: unknown): string {
-  const head = plain(text).split(/[:(\[;]| - | — | – /)[0];
+  const head = plain(text)
+    .replace(/^\s*(rx|med|medicine|medication)\s*[:#-]\s*/, '')
+    .split(/[:(\[;,]| - | — | – /)[0]
+    // "rosuvastatin10mg" → "rosuvastatin 10mg"
+    .replace(/([a-z])(\d)/g, '$1 $2');
+  const raw = words(head).split(' ').filter(Boolean);
+  while (raw.length > 1 && MED_LEAD.has(raw[0])) raw.shift();
   const out: string[] = [];
-  for (const w of words(head).split(' ').filter(Boolean)) {
+  for (const w of raw) {
     if (/^\d/.test(w)) break; // strength starts here
     out.push(w.replace(/\./g, ''));
   }
-  const kept = out.filter((w, i) => i === 0 || !MED_DROP.has(w));
-  return kept.join(' ').trim();
+  const kept = out.filter((w, i) => w && (i === 0 || !MED_DROP.has(w)));
+  return kept
+    .map((w) => (RELEASE.test(w) ? w : BRAND_TO_GENERIC[w] ?? w))
+    .join(' ')
+    .trim();
 }
 
 /** What follows the name: "Rosuvastatin 10 mg: take 1 daily" → "10 mg: take 1 daily". */
@@ -130,11 +187,15 @@ export function sameItem(table: DedupeTable, a: Record<string, unknown>, b: Reco
   return !!k && k === allergyKey(b.substance);
 }
 
-/** Confirmed first, then the one with a code, then the oldest. */
+/** Confirmed first, then the one with a code, then the one with the most details (a photo wins ties), then the oldest. */
 function rank(table: DedupeTable, r: Row): number {
   let n = 0;
   if (r.status === 'confirmed' || r.status === undefined) n -= 4;
   if ((table === 'conditions' && r.code) || r.rxcui) n -= 2;
+  // Richest data: each filled detail counts a little (never more than the code or the status).
+  const filled = [...FILL[table], 'dose_text', 'reaction', 'since'].filter((c) => c in r && !empty(r[c])).length;
+  n -= Math.min(filled, 3) * 0.5;
+  if (r.source === 'photo') n -= 0.25;
   // Between equals, keep the everyday name ("High cholesterol" over "hyperlipidemia").
   if (table === 'conditions') {
     const w = words(plain(r.label)).replace(/\./g, '');
@@ -240,7 +301,11 @@ export function deduped<X extends Addable>(table: DedupeTable, repo: X): X {
     ...repo,
     async add(personId: string, input: Record<string, unknown>) {
       const hit = await findSame(table, personId, input, false);
-      if (!hit) return repo.add(personId, input);
+      if (!hit) {
+        const row = await repo.add(personId, input);
+        scheduleMerge(personId);
+        return row;
+      }
       const patch: Record<string, Bind> = fillPatch(table, hit, input);
       const st = (input.status as string | undefined) ?? 'confirmed';
       if (st === 'confirmed' && hit.status === 'suggested') patch.status = 'confirmed';
@@ -251,38 +316,45 @@ export function deduped<X extends Addable>(table: DedupeTable, repo: X): X {
     },
     async suggest(personId: string, input: Record<string, unknown>) {
       if (await findSame(table, personId, input, true)) return null;
-      return repo.suggest(personId, input);
+      const row = await repo.suggest(personId, input);
+      if (row) scheduleMerge(personId);
+      return row;
     },
   } as X;
 }
 
 /* ---------------- one-time cleanup ---------------- */
 
-const DONE_KEY = (personId: string) => `dedupe-v1-${personId}`;
-const doneThisRun = new Set<string>();
+const lastRun = new Map<string, number>();
 
 /**
- * Merge duplicates saved before write-time dedupe existed. Runs once per person (flag in kv).
- * The kept row gets the others' details and sources; the others are soft-deleted (purged after
+ * Fold duplicates into one row per real thing. Runs at startup for everyone (mergeEveryone), each
+ * time the You tab loads, and shortly after every medicine, condition or allergy insert (rows from
+ * older versions or other code paths included). The kept row is the richest one (see rank) and gets
+ * the others' details, sources, dose times and photo link; the others are soft-deleted (purged after
  * 7 days) and any saved prices move to the kept medicine. Turned-down rows are left alone.
- * Returns how many rows were folded away.
+ * Cheap when there is nothing to merge: it only reads. Returns how many rows were folded away.
  */
 export async function mergeDuplicates(personId: string, opts: { force?: boolean } = {}): Promise<number> {
-  if (!opts.force) {
-    if (doneThisRun.has(personId)) return 0;
-    doneThisRun.add(personId);
-    const done = await db().getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', DONE_KEY(personId));
-    if (done) return 0;
+  // At most once a second per person, unless forced.
+  const t0 = Date.now();
+  if (!opts.force && t0 - (lastRun.get(personId) ?? 0) < 1000) return 0;
+  lastRun.set(personId, t0);
+  const work: { table: DedupeTable; groups: Row[][] }[] = [];
+  for (const table of ['medications', 'conditions', 'allergies'] as DedupeTable[]) {
+    const rows = await db().getAllAsync<Row>(
+      `SELECT * FROM ${table} WHERE person_id = ? AND deleted_at IS NULL AND status != 'rejected' ORDER BY created_at, id`,
+      personId,
+    );
+    const groups = groupSame(table, rows).filter((g) => g.length > 1);
+    if (groups.length) work.push({ table, groups });
   }
+  if (!work.length) return 0;
   let folded = 0;
   await transaction(async () => {
-    for (const table of ['medications', 'conditions', 'allergies'] as DedupeTable[]) {
-      const rows = await db().getAllAsync<Row>(
-        `SELECT * FROM ${table} WHERE person_id = ? AND deleted_at IS NULL AND status != 'rejected' ORDER BY created_at, id`,
-        personId,
-      );
-      for (const [keep, ...rest] of groupSame(table, rows)) {
-        if (!rest.length) continue;
+    const prov = await provenanceMap();
+    for (const { table, groups } of work) {
+      for (const [keep, ...rest] of groups) {
         let patch: Record<string, Bind> = {};
         for (const r of rest) patch = { ...fillPatch(table, { ...keep, ...patch } as Row, r), ...patch };
         if (keep.status === 'suggested' && rest.some((r) => r.status === 'confirmed')) patch.status = 'confirmed';
@@ -291,17 +363,41 @@ export async function mergeDuplicates(personId: string, opts: { force?: boolean 
           await write(() =>
             db().runAsync(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...keys.map((k) => patch[k]), now(), keep.id),
           );
-        const prov = await provenanceMap();
         const sources = rest.flatMap((r) => [r.source, ...(prov.get(`${table}:${r.id}`) ?? [])]).filter((s) => s !== keep.source);
         await addProvenance(table, keep.id, sources);
         for (const r of rest) {
-          if (table === 'medications') await write(() => db().runAsync('UPDATE med_prices SET medication_id = ? WHERE medication_id = ?', keep.id, r.id));
+          if (table === 'medications') {
+            await write(() => db().runAsync('UPDATE med_prices SET medication_id = ? WHERE medication_id = ?', keep.id, r.id));
+            // Dose times follow the kept row (the kept row's own schedule wins).
+            await write(() => db().runAsync('UPDATE OR IGNORE med_doses SET medication_id = ? WHERE medication_id = ?', keep.id, r.id)).catch(() => {});
+          }
           await write(() => db().runAsync(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ?`, now(), now(), r.id));
           folded++;
         }
       }
     }
-    await write(() => db().runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', DONE_KEY(personId), String(now())));
   });
   return folded;
+}
+
+/** Merge duplicates for every person on this phone (called once at app start). */
+export async function mergeEveryone(): Promise<number> {
+  const ids = await db().getAllAsync<{ id: string }>('SELECT id FROM people WHERE deleted_at IS NULL');
+  let n = 0;
+  for (const p of ids) n += await mergeDuplicates(p.id, { force: true }).catch(() => 0);
+  return n;
+}
+
+const pendingMerge = new Map<string, ReturnType<typeof setTimeout>>();
+/** Merge again a moment after an insert (several inserts in a row share one merge). */
+export function scheduleMerge(personId: string) {
+  const old = pendingMerge.get(personId);
+  if (old) clearTimeout(old);
+  pendingMerge.set(
+    personId,
+    setTimeout(() => {
+      pendingMerge.delete(personId);
+      mergeDuplicates(personId, { force: true }).catch((e) => console.warn('dedupe', e));
+    }, 800),
+  );
 }

@@ -16,7 +16,7 @@ import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import { usePeople } from "@/lib/people";
-import { useYou, YOU_KINDS } from "@/lib/you";
+import { QUIET_KINDS, useYou, YOU_KINDS } from "@/lib/you";
 
 /**
  * The You tab: everything the app knows about the chosen person, read from the record (v2 tables).
@@ -56,16 +56,25 @@ export default function YouScreen() {
         >
           {t("you.tellBtnSub")}
         </Text>
+        <GlassButton
+          testID="you-visit"
+          title={t("you.visitBtn")}
+          icon="stethoscope"
+          variant="glass"
+          onPress={() => router.push("/you/visit" as never)}
+        />
       </View>
       <View key="top" style={{ gap: 16 }}>
-        {data ? <YouHeader data={data} /> : null}
+        {data ? <YouHeader data={data} personId={active} /> : null}
         <UndoBar />
         {data ? <LearnedCard rows={data.pending} /> : null}
       </View>
 
       <View key="record">
         <GlassCard padding={14} gap={0} testID="you-record">
-          {YOU_KINDS.map((k, i) => {
+          {YOU_KINDS.filter(
+            (k) => !QUIET_KINDS.includes(k) || (data?.[k]?.length ?? 0) > 0,
+          ).map((k, i) => {
             const rows = data?.[k] ?? [];
             const preview = rows.slice(0, 3).map(rowTitle).join(", ");
             return (

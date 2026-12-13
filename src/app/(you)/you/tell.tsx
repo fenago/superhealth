@@ -2,37 +2,51 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, TextInput, View } from "react-native";
 
+import { FoundList } from "@/components/found-list";
 import { GlassButton, GlassCard, useReduceMotion } from "@/components/glass";
 import { RedFlagCard } from "@/components/red-flag-card";
 import { Screen } from "@/components/ui";
 import { Radius, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
+import { extractFacts, type Found } from "@/lib/extract";
 import { announce, press, success, tick } from "@/lib/haptics";
 import { useLang } from "@/lib/i18n";
 import { usePeople } from "@/lib/people";
 import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
-import { hear, saidNone, TOPICS, type Heard } from "@/lib/tell";
+import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "@/lib/tell";
 import { useDictation } from "@/lib/voice";
-import { suggestRows } from "@/lib/you";
+import { saveFound, setNone, suggestRows } from "@/lib/you";
 
 /**
- * "Tell me about you" (/you/tell): one question at a time about medicines, conditions, allergies,
- * doctor, insurance and language. The person types or taps the mic and talks. Each answer becomes
- * suggestions in "Things I learned"; nothing is confirmed until the person says yes there.
- * Every answer is checked for emergency or crisis words first (911 / 988 card).
+ * "Tell me about you" (/you/tell).
+ *
+ * First: paste or talk. Paste anything (a summary of health emails, a doctor's note, a list) or tap
+ * the mic and just talk. The AI the person chose reads it all (long text in chunks) and lists what
+ * it found: conditions, medicines with dose, allergies, surgeries, doctors, insurance, vaccines,
+ * family history, vitals, and loose facts. "I found these. Save?" with a switch on each; only what
+ * stays on is saved. "I don't have allergies" becomes "No known allergies".
+ *
+ * Or: one question at a time (medicines, conditions, allergies, doctor, insurance, language). Each
+ * answer becomes suggestions in "Things I learned"; a long answer is read whole like a paste.
+ * Everything is checked for emergency or crisis words first (911 / 988 card).
  */
 export default function TellScreen() {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
   const { active } = usePeople();
+  const [mode, setMode] = useState<"free" | "steps">("free");
   const [step, setStep] = useState(0);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [heard, setHeard] = useState<{ items: Heard[]; none: boolean } | null>(
     null,
   );
+  /** Paste or talk: what was found, waiting for "Save". */
+  const [found, setFound] = useState<{ items: Found[]; usedAI: boolean } | null>(null);
+  const [savedFree, setSavedFree] = useState<number | null>(null);
   const [saved, setSaved] = useState(0);
   const [flag, setFlag] = useState<RedFlag | null>(null);
   const done = step >= TOPICS.length;
@@ -55,15 +69,79 @@ export default function TellScreen() {
     }
   }, [mic.listening, t]);
 
+  const checkFlags = (a: string) => {
+    const f = detectRedFlags(a);
+    if (f.level) setFlag(f);
+  };
+
+  /** Read the whole text and show "I found these. Save?". */
+  const findFacts = async (text: string) => {
+    if (mic.listening) mic.stop();
+    const a = text.trim();
+    if (!a) return;
+    checkFlags(a);
+    setBusy(true);
+    setSavedFree(null);
+    setProgress(t("you.tellThinking"));
+    try {
+      const r = await extractFacts(a, {
+        onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
+      });
+      setFound({ items: r.items, usedAI: r.usedAI });
+      announce(r.items.length ? t("you.foundTitle") : t("you.foundEmpty"));
+      if (r.items.length) success();
+    } catch (e) {
+      console.warn("tell: extract failed", e);
+      setFound({ items: [], usedAI: false });
+    } finally {
+      setBusy(false);
+      setProgress("");
+    }
+  };
+
+  const saveFree = async () => {
+    if (!found) return;
+    setBusy(true);
+    try {
+      const d = new Date().toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+      const n = await saveFound(active, found.items, {
+        source: "interview",
+        ref: "tell:paste",
+        label: t("you.pasteLabel", { date: d }),
+        insurance: (name) => (name ? t("you.tellInsHas", { text: name }) : t("you.tellInsNone")),
+      });
+      setSavedFree(n);
+      setFound(null);
+      setAnswer("");
+      announce(t("you.foundSaved", { n }));
+      success();
+    } catch (e) {
+      console.warn("tell: save failed", e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const next = async (skip = false) => {
     if (mic.listening) mic.stop();
     const a = skip ? "" : answer.trim();
-    if (a) {
-      const f = detectRedFlags(a);
-      if (f.level) setFlag(f);
+    // A long answer is a paste or a ramble: read all of it, not just this topic.
+    if (a && isLongAnswer(a)) {
+      setMode("free");
+      await findFacts(a);
+      return;
     }
+    if (a) checkFlags(a);
     setBusy(true);
     try {
+      const none = !!a && meansNone(topic, a);
+      // "I don't have allergies" is an answer: the record now says "No known allergies".
+      const nw = noneOfTopic(topic);
+      if (none && nw) await setNone(active, nw, true);
       const items = a
         ? await hear(topic, question, a, (k, v) =>
             t(`you.${k}` as never, v as never),
@@ -81,8 +159,8 @@ export default function TellScreen() {
           )
         : 0;
       setSaved((x) => x + n);
-      setHeard(a ? { items, none: saidNone(a) } : null);
-      if (items.length) success();
+      setHeard(a ? { items, none } : null);
+      if (items.length || none) success();
     } catch (e) {
       console.warn("tell: save failed", e);
     } finally {
@@ -92,17 +170,144 @@ export default function TellScreen() {
     }
   };
 
+  const input = (testID: string, label: string, big: boolean) => (
+    <TextInput
+      testID={testID}
+      accessibilityLabel={label}
+      placeholder={big ? t("you.pastePh") : t("you.tellPh")}
+      placeholderTextColor={c.textSecondary}
+      value={answer}
+      onChangeText={setAnswer}
+      multiline
+      scrollEnabled
+      style={{
+        minHeight: big ? 160 : 88,
+        maxHeight: big ? 360 : 220,
+        textAlignVertical: "top",
+        borderWidth: 0.5,
+        borderColor: c.glassStroke,
+        backgroundColor: c.glassFill,
+        borderRadius: Radius.control,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        fontSize: 17,
+        color: c.text,
+      }}
+    />
+  );
+  const micBlock = (
+    <>
+      <MicCircle
+        available={mic.available}
+        listening={mic.listening}
+        onPress={mic.listening ? mic.stop : mic.start}
+      />
+      {mic.error || !mic.available ? (
+        <Text style={[Type.footnote, { color: c.textSecondary }]}>
+          {mic.error || t("you.tellNoMic")}
+        </Text>
+      ) : null}
+    </>
+  );
+  const thinking = busy ? (
+    <Text
+      accessibilityLiveRegion="polite"
+      style={[Type.subheadline, { color: c.textSecondary }]}
+    >
+      {progress || t("you.tellThinking")}
+    </Text>
+  ) : null;
+
   return (
     <Screen noTopInset>
       <Text key="intro" style={[Type.body, { color: c.textSecondary }]}>
-        {t("you.tellIntro")}
+        {mode === "free" ? t("you.pasteIntro") : t("you.tellIntro")}
       </Text>
 
       {/* One stable block, so cards coming and going don't reshuffle Screen's entrance animation. */}
       <View key="body" style={{ gap: 16 }}>
       {flag?.level ? <RedFlagCard key="flag" flag={flag} /> : null}
 
-      {heard ? (
+      {mode === "free" ? (
+        found ? (
+          <GlassCard key="found" gap={10} testID="tell-found">
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {found.items.length ? t("you.foundTitle") : t("you.foundEmpty")}
+            </Text>
+            {!found.usedAI ? (
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                {t("you.foundNoAI")}
+              </Text>
+            ) : null}
+            {found.items.length ? (
+              <FoundList items={found.items} onChange={(items) => setFound({ ...found, items })} />
+            ) : null}
+            {found.items.length ? (
+              <GlassButton
+                testID="tell-found-save"
+                title={t("you.foundSave", { n: found.items.filter((x) => x.on).length })}
+                onPress={saveFree}
+                loading={busy}
+                disabled={busy || !found.items.some((x) => x.on)}
+              />
+            ) : null}
+            <GlassButton
+              testID="tell-found-back"
+              title={t("you.foundBack")}
+              variant="glass"
+              disabled={busy}
+              onPress={() => setFound(null)}
+            />
+          </GlassCard>
+        ) : (
+          <GlassCard key="free" gap={12} testID="tell-free">
+            {savedFree !== null ? (
+              <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+                <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+                  {savedFree ? t("you.foundSaved", { n: savedFree }) : t("you.tellDoneNone")}
+                </Text>
+                <GlassButton
+                  testID="tell-free-review"
+                  title={t("you.foundSeeRecord")}
+                  onPress={() => (router.canGoBack() ? router.back() : router.replace("/you" as never))}
+                />
+              </View>
+            ) : null}
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {t("you.pasteTitle")}
+            </Text>
+            {micBlock}
+            {input("tell-paste", t("you.pasteTitle"), true)}
+            {answer.length > 400 ? (
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                {t("you.pasteLength", { n: answer.length.toLocaleString() })}
+              </Text>
+            ) : null}
+            {thinking}
+            <GlassButton
+              testID="tell-find"
+              title={t("you.pasteFind")}
+              icon="sparkles"
+              onPress={() => findFacts(answer)}
+              loading={busy}
+              disabled={busy || !answer.trim()}
+            />
+            <Text
+              testID="tell-steps"
+              accessibilityRole="button"
+              onPress={() => {
+                if (mic.listening) mic.stop();
+                setMode("steps");
+              }}
+              style={[Type.subheadline, { color: c.link, fontWeight: "600", paddingVertical: 8, textAlign: "center" }]}
+            >
+              {t("you.pasteOrSteps")}
+            </Text>
+          </GlassCard>
+        )
+      ) : null}
+
+      {mode === "steps" && heard ? (
         <GlassCard key="heard" gap={6} testID="tell-heard">
           <Text
             accessibilityLiveRegion="polite"
@@ -122,7 +327,7 @@ export default function TellScreen() {
         </GlassCard>
       ) : null}
 
-      {done ? (
+      {mode !== "steps" ? null : done ? (
         <GlassCard key="done" gap={10} tint="primary" testID="tell-done">
           <Text
             accessibilityRole="header"
@@ -168,46 +373,9 @@ export default function TellScreen() {
             {question}
           </Text>
 
-          <MicCircle
-            available={mic.available}
-            listening={mic.listening}
-            onPress={mic.listening ? mic.stop : mic.start}
-          />
-          {mic.error || !mic.available ? (
-            <Text style={[Type.footnote, { color: c.textSecondary }]}>
-              {mic.error || t("you.tellNoMic")}
-            </Text>
-          ) : null}
-
-          <TextInput
-            testID="tell-answer"
-            accessibilityLabel={question}
-            placeholder={t("you.tellPh")}
-            placeholderTextColor={c.textSecondary}
-            value={answer}
-            onChangeText={setAnswer}
-            multiline
-            style={{
-              minHeight: 88,
-              textAlignVertical: "top",
-              borderWidth: 0.5,
-              borderColor: c.glassStroke,
-              backgroundColor: c.glassFill,
-              borderRadius: Radius.control,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              fontSize: 17,
-              color: c.text,
-            }}
-          />
-          {busy ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[Type.subheadline, { color: c.textSecondary }]}
-            >
-              {t("you.tellThinking")}
-            </Text>
-          ) : null}
+          {micBlock}
+          {input("tell-answer", question, false)}
+          {thinking}
           <GlassButton
             testID="tell-next"
             title={t("you.tellNext")}
@@ -239,6 +407,16 @@ export default function TellScreen() {
               style={{ flex: 1 }}
             />
           </View>
+          <Text
+            accessibilityRole="button"
+            onPress={() => {
+              if (mic.listening) mic.stop();
+              setMode("free");
+            }}
+            style={[Type.subheadline, { color: c.link, fontWeight: "600", paddingVertical: 8, textAlign: "center" }]}
+          >
+            {t("you.stepsOrPaste")}
+          </Text>
         </GlassCard>
       )}
       </View>
