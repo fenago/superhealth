@@ -84,7 +84,7 @@ export async function reportLines(personId: string, reportId: string, cloud = fa
   let outside = 0;
   for (const s of all) {
     const p = s.points.find((x) => ids.has(x.id));
-    if (!p || (cloud && s.test?.sensitive)) continue;
+    if (!p || (cloud && (s.test?.sensitive || s.sensitive))) continue;
     lines.push(line(s, p));
     const r = usualRange(s.key, p);
     if (p.flag || (r && p.value != null && positionWord(p.value, r) !== 'in')) outside++;

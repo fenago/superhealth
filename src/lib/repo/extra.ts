@@ -7,11 +7,12 @@ import { db, makeRepo, now, sameText, withStatus, write, type RowBase, type With
  */
 
 // ---- Loose facts (anything worth remembering, with a date and where it came from) ---------------
-export type LooseFactRow = RowBase & WithStatus & { text: string; happened_on: string | null; source_label: string | null; category?: string | null };
+export type LooseFactRow = RowBase &
+  WithStatus & { text: string; happened_on: string | null; source_label: string | null; category?: string | null; tags?: string | null /* JSON string[] */ };
 export const looseFacts = withStatus(
   makeRepo<LooseFactRow>({
     table: 'loose_facts',
-    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_ref', 'category'],
+    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_detail', 'source_ref', 'category', 'tags'],
     hasStatus: true,
     order: 'created_at DESC, id',
   }),
@@ -19,11 +20,20 @@ export const looseFacts = withStatus(
 );
 
 // ---- Procedures and surgeries ---------------------------------------------------------------------
-export type ProcedureRow = RowBase & WithStatus & { name: string; done_on: string | null; notes: string | null };
+export type ProcedureRow = RowBase &
+  WithStatus & {
+    name: string;
+    done_on: string | null;
+    notes: string | null;
+    kind?: 'surgery' | 'procedure' | 'hospitalization' | 'er' | 'imaging' | null;
+    end_on?: string | null; // discharge
+    facility?: string | null;
+    reason?: string | null;
+  };
 export const procedures = withStatus(
   makeRepo<ProcedureRow>({
     table: 'procedures',
-    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_ref'],
+    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_detail', 'source_ref', 'kind', 'end_on', 'facility', 'reason'],
     hasStatus: true,
     order: "COALESCE(done_on, '') DESC, created_at, id",
   }),
@@ -31,11 +41,11 @@ export const procedures = withStatus(
 );
 
 // ---- Vaccines ------------------------------------------------------------------------------------
-export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null };
+export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null; dose_number?: number | null; series_doses?: number | null; next_due_on?: string | null };
 export const vaccines = withStatus(
   makeRepo<VaccineRow>({
     table: 'vaccines',
-    cols: ['name', 'given_on', 'status', 'source', 'source_ref'],
+    cols: ['name', 'given_on', 'status', 'source', 'source_detail', 'source_ref', 'dose_number', 'series_doses', 'next_due_on'],
     hasStatus: true,
     order: "COALESCE(given_on, '') DESC, created_at, id",
   }),
@@ -46,11 +56,31 @@ export const vaccines = withStatus(
 );
 
 // ---- Vitals (blood pressure, weight, pulse… a single reading with its date) ---------------------
-export type VitalRow = RowBase & WithStatus & { name: string; value_text: string; unit: string | null; measured_on: string | null };
-export const vitals = withStatus(
+export type VitalRow = RowBase &
+  WithStatus & {
+    name: string;
+    value_text: string;
+    unit: string | null;
+    measured_on: string | null;
+    value_num?: number | null;
+    value2_num?: number | null; // diastolic
+    measured_at?: number | null;
+    context?: string | null;
+    external_id?: string | null; // the health app's sample id
+    external_source?: 'healthkit' | 'health_connect' | 'manual' | null;
+    device?: string | null;
+  };
+/** "120/80" → [120, 80]; "70.5 kg" → [70.5, null]. */
+export function vitalNumbers(text: unknown): [number | null, number | null] {
+  const m = /(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+(?:[.,]\d+)?))?/.exec(String(text ?? ''));
+  if (!m) return [null, null];
+  const n = (x?: string) => (x ? parseFloat(x.replace(',', '.')) : null);
+  return [n(m[1]), n(m[2])];
+}
+const vitalsBase = withStatus(
   makeRepo<VitalRow>({
     table: 'vitals',
-    cols: ['name', 'value_text', 'unit', 'measured_on', 'status', 'source', 'source_ref'],
+    cols: ['name', 'value_text', 'unit', 'measured_on', 'status', 'source', 'source_detail', 'source_ref', 'value_num', 'value2_num', 'measured_at', 'context', 'external_id', 'external_source', 'device'],
     hasStatus: true,
     order: "COALESCE(measured_on, '') DESC, created_at DESC",
   }),
@@ -62,6 +92,27 @@ export const vitals = withStatus(
     };
   },
 );
+/** Vitals: the numbers are filled from the text, and a health-app sample (Apple Health or Health Connect: external_source + external_id) is saved once. */
+export const vitals = {
+  ...vitalsBase,
+  async add(personId: string, input: Parameters<typeof vitalsBase.add>[1]): Promise<VitalRow> {
+    if (input.external_id) {
+      const hit = await db().getFirstAsync<VitalRow>(
+        "SELECT * FROM vitals WHERE person_id = ? AND COALESCE(external_source, '') = ? AND external_id = ?",
+        personId,
+        input.external_source ?? '',
+        input.external_id,
+      );
+      if (hit) return hit;
+    }
+    const [a, b] = vitalNumbers(input.value_text);
+    return vitalsBase.add(personId, { value_num: a, value2_num: b, ...input });
+  },
+  async suggest(personId: string, input: Parameters<typeof vitalsBase.add>[1]): Promise<VitalRow | null> {
+    const [a, b] = vitalNumbers(input.value_text);
+    return (await vitalsBase.suggest(personId, { value_num: a, value2_num: b, ...input })) as VitalRow | null;
+  },
+};
 
 // ---- Doctor-visit summaries ("What did the doctor say?") ----------------------------------------
 export type VisitSummaryRow = RowBase & {
@@ -78,7 +129,7 @@ export type VisitSummaryRow = RowBase & {
 };
 export const visitSummaries = makeRepo<VisitSummaryRow>({
   table: 'visit_summaries',
-  cols: ['visited_on', 'doctor', 'summary', 'found', 'med_changes', 'tests', 'follow_up', 'follow_up_on', 'raw_text', 'event_id', 'source', 'source_ref'],
+  cols: ['visited_on', 'doctor', 'summary', 'found', 'med_changes', 'tests', 'follow_up', 'follow_up_on', 'raw_text', 'event_id', 'source', 'source_detail', 'source_ref'],
   hasStatus: false,
   order: "COALESCE(visited_on, '') DESC, created_at DESC",
 });

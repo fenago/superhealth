@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
-import { ensureLabSchema, ensureYouTables, migrateToV2, purgeSoftDeleted, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
+import { ensureSchema, migrateToV2, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
 
 /**
  * Super Health's on-phone database (SQLite). One file inside the app's private folder: nothing in
@@ -52,21 +52,12 @@ export function getDB(): DB | null {
   if (v < 2) migrateToV2(d);
   // Future schema changes go here as `if (v < 3) { ... }`, each in one transaction.
   if (v > SCHEMA_VERSION) console.warn(`Database is v${v}, newer than this app (v${SCHEMA_VERSION}).`);
+  // Every additive table, column and index (repo/schema.ts registry). Runs once per build: a kv
+  // stamp makes later opens skip it. Purge and backfills run after first paint (repo/maintenance.ts).
   try {
-    ensureLabSchema(d);
+    ensureSchema(d);
   } catch (e) {
-    console.warn('Lab schema update failed', e);
-  }
-  try {
-    purgeSoftDeleted(d);
-  } catch (e) {
-    console.warn('Purge failed', e);
-  }
-  // You-tab tables (loose facts, visits, dose times…): CREATE IF NOT EXISTS, every open.
-  try {
-    ensureYouTables(d);
-  } catch (e) {
-    console.warn('You tables failed', e);
+    console.warn('Schema update failed', e);
   }
   db = d;
   return d;

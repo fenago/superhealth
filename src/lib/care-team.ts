@@ -268,4 +268,4 @@ export function lastVisit(d: YouData | null): { date: string; doctor: string; su
   };
 }
 
-export { cleanDoctorName, doctorLinks, roleFromText, ROLES, splitAddress, type DoctorLink, type LinkId, type Role } from '@/lib/care-parse';
+export { cleanDoctorName, doctorLinks, normOrg, roleFromText, ROLES, splitAddress, type DoctorLink, type LinkId, type Role } from '@/lib/care-parse';

@@ -6,7 +6,10 @@ import { ActionPill, ContactActions, CopyButton, roleLabel, useFmtDate } from '@
 import { DoctorLookup } from '@/components/doctor-lookup';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { Screen } from '@/components/ui';
-import { FromSource } from '@/components/you-ui';
+import { FactEditor } from '@/components/fact-editor';
+import { FromSource, noteDeleted } from '@/components/you-ui';
+import type { FactValue } from '@/lib/fact-edit';
+import { noticedValue, saveFactEdit } from '@/lib/noticed';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
@@ -37,6 +40,7 @@ export default function DoctorScreen() {
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
   const [skipLookup, setSkipLookup] = useState(false);
+  const [editing, setEditing] = useState<FactValue | null>(null);
 
   useEffect(() => {
     hasPremiumSearch().then(setPremium);
@@ -166,7 +170,7 @@ export default function DoctorScreen() {
         {detail('NPI', m.npi, { copy: true })}
         <FromSource sourceRef={m.relatedRef || m.sourceRef} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-          <ActionPill label={t('care.edit')} onPress={() => router.push('/you/contacts' as never)} />
+          <ActionPill label={t('care.edit')} onPress={() => noticedValue({ table: 'care_contacts', id: m.id, kind: 'doctor', text: m.name }).then(setEditing)} />
           {isDoctor && !needsLookup && !m.npi ? <ActionPill label={t('care.findDetails')} onPress={() => updateDoctor(active, m.id, { lookedUp: false }).then(() => setSkipLookup(false))} /> : null}
         </View>
       </GlassCard>
@@ -268,10 +272,24 @@ export default function DoctorScreen() {
           label={t('care.remove')}
           onPress={async () => {
             await removeRow('contacts', m.id);
+            // Soft delete: the care team list offers Undo.
+            noteDeleted({ kind: 'contacts', ids: [m.id], title: m.name });
             router.back();
           }}
         />
       </View>
+      {editing ? (
+        <FactEditor
+          key="editor"
+          kind="contact"
+          value={editing}
+          onCancel={() => setEditing(null)}
+          onSave={async (v) => {
+            await saveFactEdit({ table: 'care_contacts', id: m.id, kind: 'doctor' }, v);
+            setEditing(null);
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }

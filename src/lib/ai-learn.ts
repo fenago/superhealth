@@ -6,6 +6,7 @@ import { factsFromMemoryBlock, parseSummary, summaryPrompt, type ProposedFact, t
 import { cloudAllows } from '@/lib/consent';
 import { dbAvailable } from '@/lib/db';
 import type { Lang } from '@/lib/i18n';
+import { learningAllowedNow } from '@/lib/learn-prefs';
 import { dropNoticed, propose, type NoticedTable } from '@/lib/noticed';
 import * as repo from '@/lib/repo';
 import AsyncStorage from '@/lib/store';
@@ -31,7 +32,7 @@ import AsyncStorage from '@/lib/store';
 
 type MemoryBlock = Parameters<typeof factsFromMemoryBlock>[0];
 export type ChatMsg = { role: 'me' | 'ai'; text: string; flag?: unknown; memory?: MemoryBlock | null; saved?: 'yes' | 'no' };
-type Pending = { personId: string; chatId: string; start: number; end: number; turns: Turn[]; lang: Lang };
+type Pending = { personId: string; chatId: string; start: number; end: number; turns: Turn[]; lang: Lang; docId?: string };
 
 const QUEUE = 'hsl-ai-summary-queue-v1';
 const LOG = 'hsl-ai-summary-log-v1'; // timestamps of recent runs, for the daily cap
@@ -55,12 +56,21 @@ async function readJSON<T>(key: string, fallback: T): Promise<T> {
 export async function chatEnded(personId: string, chatId: string, msgs: ChatMsg[], lang: Lang) {
   if (!dbAvailable || !msgs.length) return;
   if (msgs.some((m) => m.flag)) return; // never learn from an emergency or crisis
+  if (!(await learningAllowedNow('chats'))) return; // "Learn about me" → chats is off or paused
+  // The finished chat is a document (store first, extract second). It holds the summary once made,
+  // never the transcript (docs/schema-edge-cases.md §1c).
+  const doc = await repo
+    .saveSourceDocument(personId, { subkind: 'chat', origin: 'chat', title: chatId, source: 'chat', sourceRef: chatId, extractState: 'pending' })
+    .catch(() => null);
   const unanswered = msgs.filter((m) => m.memory && !m.saved).flatMap((m) => factsFromMemoryBlock(m.memory!));
   if (unanswered.length) await propose(personId, unanswered, { source: 'chat', source_ref: chatId });
   const turns: Turn[] = msgs.map((m) => ({ role: m.role, text: m.text }));
-  if (turns.length < MIN_TURNS) return;
+  if (turns.length < MIN_TURNS) {
+    await repo.setExtractState(doc?.id, 'skipped');
+    return;
+  }
   const q = (await readJSON<Pending[]>(QUEUE, [])).filter((p) => p.chatId !== chatId && Date.now() - p.end < KEEP_MS);
-  q.push({ personId, chatId, start: Date.now(), end: Date.now(), turns: turns.slice(-16), lang });
+  q.push({ personId, chatId, start: Date.now(), end: Date.now(), turns: turns.slice(-16), lang, docId: doc?.id });
   await AsyncStorage.setItem(QUEUE, JSON.stringify(q.slice(-5))).catch(() => {});
   scheduleDrain(15_000);
 }
@@ -91,6 +101,12 @@ export async function drainSummaries(): Promise<number> {
   const q = await readJSON<Pending[]>(QUEUE, []);
   const job = q.shift();
   if (!job) return 0;
+  // Switched off after the chat was queued: drop it unread.
+  if (!(await learningAllowedNow('chats'))) {
+    await AsyncStorage.setItem(QUEUE, JSON.stringify(q)).catch(() => {});
+    await repo.setExtractState(job.docId, 'skipped');
+    return 0;
+  }
   draining = true;
   try {
     await AsyncStorage.setItem(QUEUE, JSON.stringify(q)).catch(() => {});
@@ -100,7 +116,11 @@ export async function drainSummaries(): Promise<number> {
       background: true,
     });
     const parsed = parseSummary(raw);
-    if (!parsed) return 0;
+    if (!parsed) {
+      await repo.setExtractState(job.docId, 'failed');
+      return 0;
+    }
+    await repo.setExtractState(job.docId, 'done', parsed.summary || undefined);
     let ref = job.chatId;
     if (parsed.summary) {
       const row = await repo.chatSummaries.add(job.personId, {
@@ -169,31 +189,43 @@ export function useChatLearning(personId: string, msgs: ChatMsg[], lang: Lang) {
 
 // ---------------------------------------------------------------- photos
 export type Proposed = { table: NoticedTable; id: string }[];
-const photoRef = (kind: string) => `photo:${kind}:${Date.now().toString(36)}`;
+/**
+ * A photo read becomes a documents row first (what was read, as text; the photo file itself is kept
+ * by the screen when the person saves it), and facts point at it as doc:<id>.
+ */
+async function photoRef(personId: string, subkind: 'pill_bottle' | 'lab_report' | 'bill', text: string): Promise<string> {
+  const d = await repo
+    .saveSourceDocument(personId, { text, subkind, origin: 'camera', source: 'photo', extractState: 'done', title: text.slice(0, 80) })
+    .catch(() => null);
+  return d ? repo.docRef(d.id) : `photo:${subkind}:${Date.now().toString(36)}`;
+}
 
 /** A pill bottle was read. Proposes the medicine; returns what was proposed so a save can drop it. */
-export function noticeFromPill(personId: string, b: { name?: string; strength?: string | null }): Promise<Proposed> {
+export async function noticeFromPill(personId: string, b: { name?: string; strength?: string | null }): Promise<Proposed> {
   const name = (b.name ?? '').trim();
-  if (!name) return Promise.resolve([]);
-  return propose(personId, [{ kind: 'med', text: `${name}${b.strength ? ` ${b.strength}` : ''}`, promise: 'medicine' }], { source: 'photo', source_ref: photoRef('pill') });
+  if (!name || !(await learningAllowedNow('photos'))) return [];
+  const text = `${name}${b.strength ? ` ${b.strength}` : ''}`;
+  return propose(personId, [{ kind: 'med', text, promise: 'medicine' }], { source: 'photo', source_ref: await photoRef(personId, 'pill_bottle', text) });
 }
 
 /** Lab results were read (units already checked by the screen). */
-export function noticeFromLabs(personId: string, rows: { k: string; value: string; unit?: string }[]): Promise<Proposed> {
+export async function noticeFromLabs(personId: string, rows: { k: string; value: string; unit?: string }[]): Promise<Proposed> {
+  if (!(await learningAllowedNow('photos'))) return [];
   const facts: ProposedFact[] = rows
     .map((r) => ({ r, v: parseFloat(r.value.replace(',', '.')) }))
     .filter((x) => Number.isFinite(x.v))
     .map(({ r, v }) => ({ kind: 'lab', text: `${r.k.toUpperCase()} ${v}`, test: r.k, value: v, unit: r.unit || undefined, promise: 'labs' }));
-  return propose(personId, facts, { source: 'photo', source_ref: photoRef('lab') });
+  if (!facts.length) return [];
+  return propose(personId, facts, { source: 'photo', source_ref: await photoRef(personId, 'lab_report', facts.map((f) => f.text).join('\n')) });
 }
 
 /** A medical bill was read: remember the money worry, never the bill's details. */
-export function noticeFromBill(personId: string, b: { provider?: string; you_owe?: number | null; total?: number | null }): Promise<Proposed> {
+export async function noticeFromBill(personId: string, b: { provider?: string; you_owe?: number | null; total?: number | null }): Promise<Proposed> {
   const amount = b.you_owe ?? b.total;
-  if (!amount || !Number.isFinite(amount) || amount <= 0) return Promise.resolve([]);
+  if (!amount || !Number.isFinite(amount) || amount <= 0 || !(await learningAllowedNow('photos'))) return [];
   const who = (b.provider ?? '').trim().slice(0, 40);
   const text = `Has a medical bill${who ? ` from ${who}` : ''} of about $${Math.round(amount).toLocaleString('en-US')}`;
-  return propose(personId, [{ kind: 'money', text, promise: 'doctor' }], { source: 'photo', source_ref: photoRef('bill') });
+  return propose(personId, [{ kind: 'money', text, promise: 'doctor' }], { source: 'photo', source_ref: await photoRef(personId, 'bill', text) });
 }
 
 /** The person saved what the photo found on the photo screen itself: drop the inbox copy. */

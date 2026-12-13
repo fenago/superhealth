@@ -16,6 +16,8 @@ import { initPlus } from '@/lib/plus';
 import { initNotifications } from '@/lib/reminders';
 import { ShortcutHandler } from '@/lib/shortcuts';
 import { ThemePrefProvider, useThemePref } from '@/lib/theme-pref';
+// Loads the saved "Learn about me" switches at start, so every learning gate sees them.
+import '@/lib/learning';
 
 initNotifications();
 definePharmacyTask();
@@ -31,11 +33,17 @@ export default function RootLayout() {
     const id = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 2500);
     return () => clearTimeout(id);
   }, []);
-  // A few seconds after start (never in the way of the first screen): fold duplicate medicines,
-  // conditions and allergies into one row each, for everyone on this phone.
+  // A few seconds after start (never in the way of the first screen): purge old deleted rows and
+  // their files, run the one-time backfills, then fold duplicate medicines, conditions and
+  // allergies into one row each, for everyone on this phone.
   useEffect(() => {
     const id = setTimeout(() => {
-      import('@/lib/you').then((m) => m.mergeAtStartup()).catch((e) => console.warn('startup merge', e));
+      import('@/lib/repo/maintenance')
+        .then((m) => m.runMaintenance())
+        .catch((e) => console.warn('maintenance', e))
+        .then(() => import('@/lib/you'))
+        .then((m) => m.mergeAtStartup())
+        .catch((e) => console.warn('startup merge', e));
     }, 4000);
     return () => clearTimeout(id);
   }, []);

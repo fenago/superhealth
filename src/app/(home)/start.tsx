@@ -1,3 +1,4 @@
+import { LearnIntroCard } from '@/components/learn-intro';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -263,6 +264,7 @@ export default function Start() {
             </View>
           ) : null}
 
+          {s === 'reveal' ? <LearnIntroCard /> : null}
           {s === 'reveal' ? (
             <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds.filter((c) => c !== 'none') : mem.form.on} pinned={pinned} onHome={leave} />
           ) : (

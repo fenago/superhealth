@@ -229,65 +229,93 @@ export const LAB_REPORTS_DDL = `
   );
   CREATE INDEX IF NOT EXISTS lab_reports_person ON lab_reports (person_id, collected_on) WHERE deleted_at IS NULL;
 `;
-const LAB_RESULT_COLS: [string, string][] = [
-  ['name', 'TEXT'], // the test name as printed ("LDL Chol Calc (NIH)")
-  ['panel', 'TEXT'], // "Lipid Panel", "CBC With Differential/Platelet"
-  ['flag', 'TEXT'], // H, L, A as printed
-  ['ref_text', 'TEXT'], // the reference range exactly as printed
-  ['printed', 'TEXT'], // value and unit as printed, when we converted it ("3.4 mmol/L")
-  ['report_id', 'TEXT'], // lab_reports.id
-  ['prev_ref_text', 'TEXT'], // the previous result's reference interval, when the report footnotes a different one ("*")
-  ['lab_note', 'TEXT'], // the lab's interpretive note under the test
-  ['calculated', 'INTEGER NOT NULL DEFAULT 0'], // 1 = worked out from other results (eGFR, LDL calc, ratios)
-  ['performing_lab_code', 'TEXT'], // "01" → lab_reports.performing_labs
-  ['flag_text', 'TEXT'], // the flag word as printed ("High")
-  ['catalog_id', 'TEXT'], // data/lab-catalog.ts id ("ldl-cholesterol", "u-glucose")
-];
-/**
- * Everything else printed on a report (a full report is "gold": every field kept). IDs stay only in
- * this phone's encrypted database. JSON columns hold arrays/objects as text.
- */
-const LAB_REPORT_COLS: [string, string][] = [
-  ['lab_company', 'TEXT'], // "Labcorp"
-  ['specimen_id', 'TEXT'],
-  ['control_id', 'TEXT'],
-  ['alt_control_id', 'TEXT'],
-  ['account_number', 'TEXT'],
-  ['lab_patient_id', 'TEXT'],
-  ['collected_at', 'TEXT'], // "YYYY-MM-DD HH:MM Local" (date + time as printed)
-  ['received_at', 'TEXT'],
-  ['entered_at', 'TEXT'],
-  ['reported_at', 'TEXT'],
-  ['fasting', 'TEXT'],
-  ['ordered_items', 'TEXT'], // JSON string[]
-  ['report_status', 'TEXT'], // final | preliminary | corrected
-  ['performing_labs', 'TEXT'], // JSON [{code,name,address,director,phone}]
-  ['ordering_provider_name', 'TEXT'],
-  ['ordering_provider_practice', 'TEXT'],
-  ['ordering_provider_address', 'TEXT'],
-  ['ordering_provider_phone', 'TEXT'],
-  ['ordering_provider_npi', 'TEXT'],
-  ['source_pages', 'INTEGER'],
-  ['analysis', 'TEXT'], // JSON {basic?: {text, engine, at}, deep?: {text, model, at}}: the saved AI read of the report
-];
+// The lab_results / lab_reports columns are in ADD_COLUMNS (registry at the end of this file).
+/** Kept for older callers: the whole additive schema now lives in ensureSchema (registry below). */
 export function ensureLabSchema(d: Conn) {
-  d.execSync(LAB_REPORTS_DDL);
-  const have = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(lab_results)').map((c) => c.name));
-  for (const [col, type] of LAB_RESULT_COLS) if (!have.has(col)) d.execSync(`ALTER TABLE lab_results ADD COLUMN ${col} ${type}`);
-  const haveRep = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(lab_reports)').map((c) => c.name));
-  for (const [col, type] of LAB_REPORT_COLS) if (!haveRep.has(col)) d.execSync(`ALTER TABLE lab_reports ADD COLUMN ${col} ${type}`);
-  d.execSync('CREATE INDEX IF NOT EXISTS labs_person_test_date ON lab_results (person_id, test_key, observed_on, status) WHERE deleted_at IS NULL');
+  ensureSchema(d, { force: true });
 }
 
 const PURGE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+/** Rows folded into another by dedupe (merged_into set) are kept longer, so links to them can be re-pointed. */
+const MERGED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Hard-delete rows soft-deleted more than 7 days ago. Cheap; runs on open. */
-export function purgeSoftDeleted(d: Conn) {
-  const cutoff = Date.now() - PURGE_AFTER_MS;
-  for (const t of [...HEALTH_TABLES, 'people']) {
-    if (t === 'lab_reports' && !d.getFirstSync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'lab_reports'")) continue;
-    d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+const tableExists = (d: Conn, t: string) => !!d.getFirstSync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", t);
+const columnsOf = (d: Conn, t: string) => new Set(d.getAllSync<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name));
+
+/**
+ * Hard-delete rows soft-deleted more than 7 days ago (30 for merged duplicates), in every
+ * soft-deletable table. Returns the file names (under Paths.document/health/) of purged documents,
+ * so the caller deletes the files too. Facts that came only from a purged document and were never
+ * confirmed go with it; confirmed facts stay and their provenance says the source is gone.
+ * Runs in the background after first paint (maintenance.ts), never inside getDB().
+ */
+export function purgeSoftDeleted(d: Conn, at = Date.now()): string[] {
+  const cutoff = at - PURGE_AFTER_MS;
+  const mergedCutoff = at - MERGED_KEEP_MS;
+  const files: string[] = [];
+  // People first: their documents' files, kv keys and log entries (the FK cascade covers the tables).
+  for (const p of d.getAllSync<{ id: string }>('SELECT id FROM people WHERE deleted_at IS NOT NULL AND deleted_at < ? AND id != ?', cutoff, 'me'))
+    files.push(...forgetPersonData(d, p.id));
+  d.runSync(`DELETE FROM people WHERE deleted_at IS NOT NULL AND deleted_at < ? AND id != 'me'`, cutoff);
+  if (tableExists(d, 'documents')) {
+    const docs = d.getAllSync<{ id: string; file_path: string }>('SELECT id, file_path FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < ?', cutoff);
+    for (const doc of docs) {
+      if (doc.file_path) files.push(doc.file_path);
+      forgetDocumentFacts(d, doc.id);
+    }
   }
+  for (const t of SOFT_DELETE_TABLES) {
+    if (!tableExists(d, t)) continue;
+    const merged = columnsOf(d, t).has('merged_into');
+    d.runSync(
+      `DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?${merged ? ' AND (merged_into IS NULL OR deleted_at < ?)' : ''}`,
+      ...(merged ? [cutoff, mergedCutoff] : [cutoff]),
+    );
+  }
+  // Provenance, history and conflicts about rows that no longer exist.
+  if (tableExists(d, 'provenance'))
+    for (const t of SOFT_DELETE_TABLES)
+      if (tableExists(d, t)) {
+        d.runSync(`DELETE FROM provenance WHERE entity_table = ? AND entity_id NOT IN (SELECT id FROM ${t})`, t);
+        d.runSync(`DELETE FROM field_history WHERE entity_table = ? AND entity_id NOT IN (SELECT id FROM ${t})`, t);
+        d.runSync(`DELETE FROM conflicts WHERE entity_table = ? AND entity_id NOT IN (SELECT id FROM ${t})`, t);
+      }
+  return files;
+}
+
+/**
+ * A document is going away: mark its provenance as "source deleted" (the quote stays), and delete
+ * suggestions that came only from it (nobody said yes to them, and their source is gone).
+ */
+export function forgetDocumentFacts(d: Conn, docId: string) {
+  if (!tableExists(d, 'provenance')) return;
+  const links = d.getAllSync<{ entity_table: string; entity_id: string }>('SELECT DISTINCT entity_table, entity_id FROM provenance WHERE document_id = ?', docId);
+  for (const l of links) {
+    if (!(SOFT_DELETE_TABLES as readonly string[]).includes(l.entity_table) || !columnsOf(d, l.entity_table).has('status')) continue;
+    const others = d.getFirstSync<{ n: number }>(
+      'SELECT count(*) AS n FROM provenance WHERE entity_table = ? AND entity_id = ? AND (document_id IS NULL OR document_id != ?)',
+      l.entity_table,
+      l.entity_id,
+      docId,
+    );
+    if (!others?.n) d.runSync(`DELETE FROM ${l.entity_table} WHERE id = ? AND status = 'suggested'`, l.entity_id);
+  }
+  d.runSync('UPDATE provenance SET source_deleted = 1 WHERE document_id = ?', docId);
+}
+
+/**
+ * Everything about one person that the FK cascade does not reach: kv keys named after them
+ * (hsl-profile-<id>, hsl-memory-<id>, hsl-ice-<id>, hsl-doses-<id>-<day>…), their log entries, and the
+ * file names of their documents (returned, for the caller to delete). Call before deleting the row.
+ */
+export function forgetPersonData(d: Conn, personId: string): string[] {
+  if (!personId || personId === 'me' || !/^[A-Za-z0-9_-]+$/.test(personId)) return [];
+  const files = tableExists(d, 'documents')
+    ? d.getAllSync<{ file_path: string }>("SELECT file_path FROM documents WHERE person_id = ? AND file_path != ''", personId).map((r) => r.file_path)
+    : [];
+  d.runSync(`DELETE FROM kv WHERE key LIKE 'hsl-%' AND (key LIKE ? OR key LIKE ?)`, `%-${personId}`, `%-${personId}-%`);
+  d.runSync('DELETE FROM entries WHERE person = ?', personId);
+  return files;
 }
 
 /**
@@ -588,20 +616,21 @@ export const YOU_DDL = `
 /** The soft-deletable tables in YOU_DDL (purged like HEALTH_TABLES). */
 export const YOU_TABLES = ['visit_summaries', 'loose_facts', 'procedures', 'vaccines', 'vitals'] as const;
 
-/** Create the You-tab tables if missing, and purge their old soft-deleted rows. Cheap; runs on open. */
+/** Kept for older callers: creates every table and column (see ensureSchema). */
 export function ensureYouTables(d: Conn) {
-  d.execSync(YOU_DDL);
-  ensureCareTeamColumns(d);
-  const cutoff = Date.now() - PURGE_AFTER_MS;
-  for (const t of YOU_TABLES) d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+  ensureSchema(d, { force: true });
+}
+/** Kept for older callers: the care-team columns are in ADD_COLUMNS.care_contacts. */
+export function ensureCareTeamColumns(d: Conn) {
+  ensureSchema(d, { force: true });
 }
 /**
- * Care team (several doctors, each with a role) and blood type. Added columns only (ALTER TABLE ADD
- * COLUMN when missing), so older phones and other engineers' code keep working.
+ * Care team (several doctors, each with a role). Kept as a named list because other code documents
+ * it; the registry below is what is applied.
  */
 export const CARE_TEAM_COLS: [string, string][] = [
   ['specialty', 'TEXT'], // "Cardiovascular Disease" (NPPES taxonomy) or as typed
-  ['role', 'TEXT'], // pcp | cardiology | endocrinology | dentist | eye | therapy | pharmacist | other (care-team.ts ROLES)
+  ['role', 'TEXT'], // pcp | cardiology | endocrinology | dentist | eye | therapy | pharmacist | mail_order | lab_staff | caregiver | billing | other (care-team.ts ROLES)
   ['practice', 'TEXT'], // the practice or clinic name
   ['fax', 'TEXT'],
   ['email', 'TEXT'],
@@ -612,18 +641,385 @@ export const CARE_TEAM_COLS: [string, string][] = [
   ['links', 'TEXT'], // JSON [{ id, url }] made by care-team.ts doctorLinks
   ['looked_up_at', 'INTEGER'], // when NPPES (or premium search) last filled it in
   // Non-doctor contacts (a lab's patient services rep, billing office, front desk) and where they came from.
-  ['organization', 'TEXT'], // "Labcorp" (a light stand-in for an organizations table)
+  ['organization', 'TEXT'], // "Labcorp" (normalized on write: care-team.ts normOrg)
   ['department', 'TEXT'],
   ['phone_ext', 'TEXT'],
-  ['related_ref', 'TEXT'], // the related record: "lab_report:<id>", "visit:<id>", "doc:<id>"
+  ['related_ref', 'TEXT'], // the first related record: "report:<id>", "visit:<id>", "doc:<id>" (every link: provenance)
 ];
-export function ensureCareTeamColumns(d: Conn) {
-  const have = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(care_contacts)').map((c) => c.name));
-  for (const [col, type] of CARE_TEAM_COLS) if (!have.has(col)) d.execSync(`ALTER TABLE care_contacts ADD COLUMN ${col} ${type}`);
-  const ppl = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(people)').map((c) => c.name));
-  if (!ppl.has('blood_type')) d.execSync('ALTER TABLE people ADD COLUMN blood_type TEXT');
-  // Loose facts get a category (fear, preference, lifestyle, caregiving, access, goal, other; care-parse.ts LOOSE_CATEGORIES).
-  const lf = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(loose_facts)').map((c) => c.name));
-  if (!lf.has('category')) d.execSync('ALTER TABLE loose_facts ADD COLUMN category TEXT');
-}
 /* <<< END YOU-TAB ADDITIONS ================================================================== */
+
+/* ============================================================================================
+ * >>> ADDITIVE SCHEMA REGISTRY (docs/schema-edge-cases.md §20). Build 29.
+ *
+ * Rules (keep them when adding anything):
+ * 1. One registry: new columns go in ADD_COLUMNS[table], new tables in NEW_TABLES_DDL, new indexes in
+ *    INDEX_DDL. Two branches adding the same column then show up as a duplicate key in review.
+ * 2. Each table's additions run in their own transaction, so a crash never leaves half the columns.
+ * 3. ADD COLUMN limits: no PRIMARY KEY or UNIQUE; NOT NULL needs a non-null DEFAULT; REFERENCES must
+ *    default to NULL. Plain TEXT/INTEGER/REAL, validated in TypeScript.
+ * 4. No CHECK constraints on anything new (enum columns, new tables, new columns). Old CHECK columns
+ *    are frozen: write the nearest allowed value (usually 'other') there and the real value in the
+ *    matching free text column (`source_detail`, `relation_detail`, `kind_detail`, `role`, `subkind`).
+ *    checkedValue() below does that split. Old builds after an OTA rollback must read unknown
+ *    values as "other".
+ * 5. Unique indexes only where old rows cannot collide (partial indexes on new columns).
+ * 6. Run once: a kv stamp holds a hash of this registry, so a phone does the schema work on the first
+ *    successful open of a new version and skips it (no PRAGMA table_info per table) after that.
+ * 7. Backfills (provenance from source_ref, kv prov:*, the saved pharmacy) are not here: they run in
+ *    the background after first paint (maintenance.ts), once, idempotently.
+ * 8. Every new soft-deletable table goes in SOFT_DELETE_TABLES in the same change.
+ * 9. Clinical dates are partial ISO text: YYYY, YYYY-MM or YYYY-MM-DD (lib/partial-date.ts).
+ * ============================================================================================ */
+
+/** Tables with a CHECK on `source`; each gets a free `source_detail` column for the real value. */
+export const SOURCE_TABLES = [
+  'conditions', 'allergies', 'care_contacts', 'medications', 'med_prices', 'documents', 'contact_events', 'lab_results',
+  'chat_summaries', 'facts', 'lab_reports', 'loose_facts', 'procedures', 'vaccines', 'vitals', 'visit_summaries',
+] as const;
+const SENSITIVE = ['sensitive', 'INTEGER NOT NULL DEFAULT 0'] as [string, string];
+const SOURCE_DETAIL = ['source_detail', 'TEXT'] as [string, string];
+
+export const ADD_COLUMNS: Record<string, [string, string][]> = {
+  people: [
+    ['blood_type', 'TEXT'], // one of BLOOD_TYPES (blood-type.ts)
+    ['relation_detail', 'TEXT'], // sibling | grandparent | grandchild | client | … when relation = 'other'
+    ['birth_date', 'TEXT'], // partial ISO
+  ],
+  lab_results: [
+    ['name', 'TEXT'], // the test name as printed ("LDL Chol Calc (NIH)")
+    ['panel', 'TEXT'], // "Lipid Panel", "CBC With Differential/Platelet"
+    ['flag', 'TEXT'], // H, L, A as printed
+    ['ref_text', 'TEXT'], // the reference range exactly as printed
+    ['printed', 'TEXT'], // value and unit as printed, when we converted it ("3.4 mmol/L")
+    ['report_id', 'TEXT'], // lab_reports.id
+    ['prev_ref_text', 'TEXT'], // the previous result's reference interval, when the report footnotes a different one ("*")
+    ['lab_note', 'TEXT'], // the lab's interpretive note under the test
+    ['calculated', 'INTEGER NOT NULL DEFAULT 0'], // 1 = worked out from other results (eGFR, LDL calc, ratios)
+    ['performing_lab_code', 'TEXT'], // "01" → lab_reports.performing_labs
+    ['flag_text', 'TEXT'], // the flag word as printed ("High")
+    ['catalog_id', 'TEXT'], // data/lab-catalog.ts id ("ldl-cholesterol", "u-glucose")
+    ['result_type', 'TEXT'], // numeric | qualitative | text | titer | ratio
+    ['interpretation', 'TEXT'], // normal | high | low | abnormal | critical | positive | negative
+    ['comparator', 'TEXT'], // < | <= | > | >= when printed ("<0.5")
+    ['ref_source', 'TEXT'], // report | catalog: where the usual range came from
+    ['result_status', 'TEXT'], // final | preliminary | corrected | amended | pending | cancelled
+    ['supersedes_id', 'TEXT'], // the lab_results row this one corrects (that row stays, hidden from trends)
+    SENSITIVE, // HIV, hepatitis, STI, pregnancy, drug screen, genetic (from the catalog on import)
+    SOURCE_DETAIL,
+  ],
+  lab_reports: [
+    ['lab_company', 'TEXT'], // "Labcorp"
+    ['specimen_id', 'TEXT'], // with lab_company: the same report imported twice is matched on this
+    ['control_id', 'TEXT'],
+    ['alt_control_id', 'TEXT'],
+    ['account_number', 'TEXT'],
+    ['lab_patient_id', 'TEXT'],
+    ['collected_at', 'TEXT'], // "YYYY-MM-DD HH:MM Local" (date + time as printed)
+    ['received_at', 'TEXT'],
+    ['entered_at', 'TEXT'],
+    ['reported_at', 'TEXT'],
+    ['fasting', 'TEXT'],
+    ['ordered_items', 'TEXT'], // JSON string[]
+    ['report_status', 'TEXT'], // final | preliminary | corrected | amended
+    ['performing_labs', 'TEXT'], // JSON [{code,name,address,director,phone}]
+    ['ordering_provider_name', 'TEXT'],
+    ['ordering_provider_practice', 'TEXT'],
+    ['ordering_provider_address', 'TEXT'],
+    ['ordering_provider_phone', 'TEXT'],
+    ['ordering_provider_npi', 'TEXT'],
+    ['source_pages', 'INTEGER'],
+    ['analysis', 'TEXT'], // JSON {basic?: {text, engine, at}, deep?: {text, model, at}}: the saved AI read of the report
+    ['supersedes_report_id', 'TEXT'], // a corrected report points at the one it replaces
+    SENSITIVE,
+    SOURCE_DETAIL,
+  ],
+  care_contacts: [
+    ...CARE_TEAM_COLS,
+    ['kind_detail', 'TEXT'], // the real kind when `kind` had to be 'other' (billing office, insurer, imaging, dentist)
+    ['active', 'INTEGER NOT NULL DEFAULT 1'], // 0 = a former doctor (moved, retired, switched)
+    ['ended_on', 'TEXT'], // partial ISO
+    ['end_reason', 'TEXT'],
+    ['portal_url', 'TEXT'], // the patient portal, separate from the website (url)
+    ['merged_into', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  loose_facts: [
+    ['category', 'TEXT'], // fear | preference | lifestyle | caregiving | access | goal | other (care-parse.ts LOOSE_CATEGORIES)
+    ['tags', 'TEXT'], // JSON string[] ("labcorp", "billing", "callback")
+    SOURCE_DETAIL,
+  ],
+  documents: [
+    ['subkind', 'TEXT'], // email | pasted_text | pdf | prescription | eob | discharge | referral | visit_notes | voice_note | chat | pill_bottle | lab_report | bill | insurance_card_back | id_card | other
+    ['origin', 'TEXT'], // paste | share_sheet | camera | files | mail | voice | chat | health_app
+    ['title', 'TEXT'], // email subject, file name, "Pill bottle"
+    ['sender_name', 'TEXT'],
+    ['sender_email', 'TEXT'],
+    ['received_at', 'INTEGER'], // when the email or letter was sent (ms), not when it was saved
+    ['text_hash', 'TEXT'], // hash of the normalized text: the same paste twice = one document
+    ['page_count', 'INTEGER'],
+    SENSITIVE,
+    ['extract_state', 'TEXT'], // pending | done | failed | skipped
+    SOURCE_DETAIL,
+  ],
+  medications: [
+    ['kind', 'TEXT'], // rx | otc | supplement | herbal | device_supply
+    ['strength', 'TEXT'], // "10 mg"
+    ['form', 'TEXT'], // tablet | capsule | pen | inhaler …
+    ['sig', 'TEXT'], // directions as written ("1 tab by mouth daily"); dose_text is what the person does
+    ['taking', 'TEXT'], // yes | no | sometimes | as_needed | never_started
+    ['stop_reason', 'TEXT'], // side_effect | cost | doctor_stopped | finished | other: text
+    ['reason', 'TEXT'], // what it is for ("blood pressure")
+    SENSITIVE,
+    ['merged_into', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  conditions: [
+    ['clinical_status', 'TEXT'], // active | resolved | remission | managed | suspected | unknown
+    ['resolved_on', 'TEXT'], // partial ISO
+    ['relative', 'TEXT'], // family history: mother | father | sister | maternal_grandmother …
+    ['relative_person_id', 'TEXT'], // when that relative is also in people
+    ['onset_age', 'INTEGER'], // "my dad had a heart attack at 52"
+    SENSITIVE,
+    ['merged_into', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  allergies: [
+    ['type', 'TEXT'], // allergy | intolerance | side_effect | sensitivity
+    ['category', 'TEXT'], // drug | food | environment | latex | insect | contrast | other
+    ['onset_on', 'TEXT'], // partial ISO
+    ['verified', 'TEXT'], // self | doctor | tested
+    ['note', 'TEXT'],
+    ['merged_into', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  contact_events: [
+    ['kind_detail', 'TEXT'],
+    ['state', 'TEXT'], // scheduled | done | cancelled | no_show | rescheduled (null: done if `at` is past)
+    ['reason', 'TEXT'],
+    ['end_at', 'INTEGER'],
+    ['location', 'TEXT'],
+    ['calendar_event_id', 'TEXT'], // the phone calendar event made by Add to calendar
+    ['reminder_ids', 'TEXT'], // JSON
+    ['order_id', 'TEXT'], // the care_orders row it fulfils
+    ['tz', 'TEXT'], // IANA time zone of the wall-clock time
+    SOURCE_DETAIL,
+  ],
+  vitals: [
+    ['value_num', 'REAL'],
+    ['value2_num', 'REAL'], // diastolic
+    ['measured_at', 'INTEGER'], // ms; measured_on stays for date-only entries
+    ['context', 'TEXT'], // fasting | after_meal | resting | left_arm …
+    ['external_id', 'TEXT'], // the health app's sample id (re-sync is idempotent through it)
+    ['external_source', 'TEXT'], // healthkit (iPhone) | health_connect (Android) | manual
+    ['device', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  vaccines: [['dose_number', 'INTEGER'], ['series_doses', 'INTEGER'], ['next_due_on', 'TEXT'], SOURCE_DETAIL],
+  procedures: [
+    ['kind', 'TEXT'], // surgery | procedure | hospitalization | er | imaging
+    ['end_on', 'TEXT'], // discharge, partial ISO
+    ['facility', 'TEXT'],
+    ['reason', 'TEXT'],
+    SOURCE_DETAIL,
+  ],
+  med_prices: [SOURCE_DETAIL],
+  chat_summaries: [SOURCE_DETAIL],
+  facts: [SOURCE_DETAIL],
+  visit_summaries: [SOURCE_DETAIL],
+};
+
+// No CHECK constraints in here, on purpose (rule 4). Enums are validated in TypeScript.
+const ROW = `status TEXT NOT NULL DEFAULT 'confirmed', source TEXT NOT NULL DEFAULT 'typed', source_detail TEXT, source_ref TEXT, ${TIMES}`;
+export const NEW_TABLES_DDL = `
+  CREATE TABLE IF NOT EXISTS provenance (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    entity_table TEXT NOT NULL, entity_id TEXT NOT NULL,
+    field TEXT,
+    document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    chat_id TEXT,
+    ref TEXT,
+    source TEXT,
+    quote TEXT,
+    value_seen TEXT,
+    confidence REAL,
+    extractor TEXT,
+    decision TEXT NOT NULL DEFAULT 'pending',
+    decided_at INTEGER,
+    source_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS field_history (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    entity_table TEXT NOT NULL, entity_id TEXT NOT NULL,
+    field TEXT NOT NULL,
+    old_value TEXT, new_value TEXT,
+    changed_by TEXT NOT NULL,
+    provenance_id TEXT,
+    changed_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS conflicts (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    entity_table TEXT NOT NULL, entity_id TEXT NOT NULL, field TEXT NOT NULL,
+    current_value TEXT, other_value TEXT,
+    other_provenance_id TEXT,
+    state TEXT NOT NULL DEFAULT 'open',
+    resolved_at INTEGER, created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS coverages (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL,
+    payer TEXT, plan_name TEXT, plan_type TEXT,
+    member_id TEXT, group_number TEXT,
+    rx_bin TEXT, rx_pcn TEXT, rx_group TEXT,
+    subscriber_name TEXT, subscriber_relation TEXT,
+    rank INTEGER NOT NULL DEFAULT 1,
+    start_on TEXT, end_on TEXT,
+    member_phone TEXT, deductible_cents INTEGER, oop_max_cents INTEGER,
+    card_front_doc_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    card_back_doc_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    ${ROW}
+  );
+  CREATE TABLE IF NOT EXISTS prescriptions (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    medication_id TEXT REFERENCES medications(id) ON DELETE SET NULL,
+    rx_number TEXT, drug_text TEXT,
+    ndc TEXT, quantity TEXT, days_supply INTEGER,
+    refills_total INTEGER, refills_left INTEGER,
+    written_on TEXT, last_filled_on TEXT, expires_on TEXT, next_fill_on TEXT,
+    prescriber_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL, prescriber_text TEXT,
+    pharmacy_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    ${ROW}
+  );
+  CREATE TABLE IF NOT EXISTS answered_none (
+    ${PERSON},
+    what TEXT NOT NULL,
+    answered_at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, what)
+  );
+  CREATE TABLE IF NOT EXISTS care_orders (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL,
+    what TEXT NOT NULL,
+    from_contact_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    to_contact_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    to_text TEXT,
+    ordered_on TEXT, due_by TEXT,
+    state TEXT NOT NULL DEFAULT 'open',
+    auth_number TEXT,
+    done_ref TEXT,
+    visit_summary_id TEXT, document_id TEXT,
+    ${ROW}
+  );
+  CREATE TABLE IF NOT EXISTS bills (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL DEFAULT 'bill',
+    from_contact_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL, from_text TEXT,
+    account_number TEXT, service_on TEXT, statement_on TEXT, due_on TEXT,
+    billed_cents INTEGER, insurance_paid_cents INTEGER, adjustment_cents INTEGER,
+    you_owe_cents INTEGER, paid_cents INTEGER,
+    state TEXT NOT NULL DEFAULT 'owed',
+    event_id TEXT, coverage_id TEXT, eob_id TEXT,
+    document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    ${SENSITIVE.join(' ')},
+    ${ROW}
+  );
+`;
+
+/** Indexes, made after every table and column exists (some are on new columns). */
+export const INDEX_DDL = `
+  CREATE INDEX IF NOT EXISTS labs_person_test_date ON lab_results (person_id, test_key, observed_on, status) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS lab_reports_specimen ON lab_reports (person_id, lab_company, specimen_id) WHERE specimen_id IS NOT NULL AND deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS docs_hash ON documents (person_id, text_hash) WHERE text_hash IS NOT NULL AND deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS prov_entity ON provenance (entity_table, entity_id);
+  CREATE INDEX IF NOT EXISTS prov_doc ON provenance (document_id) WHERE document_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS prov_person ON provenance (person_id, decision);
+  CREATE INDEX IF NOT EXISTS fh_entity ON field_history (entity_table, entity_id, changed_at);
+  CREATE INDEX IF NOT EXISTS conflicts_open ON conflicts (person_id, state);
+  CREATE INDEX IF NOT EXISTS cov_person ON coverages (person_id, end_on) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS rx_med ON prescriptions (medication_id) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS rx_number ON prescriptions (person_id, pharmacy_id, rx_number) WHERE rx_number IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS orders_open ON care_orders (person_id, state, due_by) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS bills_open ON bills (person_id, state, due_on) WHERE deleted_at IS NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS vitals_ext ON vitals (person_id, external_source, external_id) WHERE external_id IS NOT NULL;
+`;
+
+/** The new soft-deletable tables (purged like HEALTH_TABLES). */
+export const NEW_TABLES = ['coverages', 'prescriptions', 'care_orders', 'bills'] as const;
+/** Every soft-deletable person-scoped table, children before parents. */
+export const SOFT_DELETE_TABLES = [...NEW_TABLES, ...YOU_TABLES, ...HEALTH_TABLES] as const;
+
+/** Small, stable string hash (FNV-1a, 2 × 32 bits) for the run-once stamp. */
+export function stableHash(s: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+
+export const SCHEMA_STAMP_KEY = 'schema-additive';
+/** The value of the run-once stamp for this build: changes whenever the registry or any DDL changes. */
+export const SCHEMA_STAMP = stableHash(JSON.stringify([LAB_REPORTS_DDL, YOU_DDL, NEW_TABLES_DDL, INDEX_DDL, ADD_COLUMNS]));
+
+/**
+ * Bring the schema up to this build: every table (CREATE IF NOT EXISTS), every registry column (one
+ * transaction per table), then the indexes. Skipped entirely when the kv stamp says this exact
+ * registry already ran on this phone. Returns what it did, for the self-test.
+ */
+export function ensureSchema(d: Conn, opts: { force?: boolean } = {}): { ran: boolean; added: string[] } {
+  if (!opts.force) {
+    const stamp = d.getFirstSync<{ value: string }>('SELECT value FROM kv WHERE key = ?', SCHEMA_STAMP_KEY)?.value;
+    if (stamp === SCHEMA_STAMP) return { ran: false, added: [] };
+  }
+  const added: string[] = [];
+  d.execSync(LAB_REPORTS_DDL);
+  d.execSync(YOU_DDL);
+  d.execSync(NEW_TABLES_DDL);
+  for (const [table, cols] of Object.entries(ADD_COLUMNS)) {
+    if (!tableExists(d, table)) continue;
+    d.withTransactionSync(() => {
+      const have = columnsOf(d, table);
+      for (const [col, type] of cols) {
+        if (have.has(col)) continue;
+        d.execSync(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+        have.add(col);
+        added.push(`${table}.${col}`);
+      }
+    });
+  }
+  d.execSync(INDEX_DDL);
+  d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', SCHEMA_STAMP_KEY, SCHEMA_STAMP);
+  return { ran: true, added };
+}
+
+/**
+ * Values the frozen CHECK constraints allow (section 0 of docs/schema-edge-cases.md). New code
+ * validates against these lists instead of new CHECKs.
+ */
+export const CHECKED: Record<string, readonly string[]> = {
+  source: ['typed', 'interview', 'photo', 'barcode', 'chat', 'ai', 'healthkit', 'migrated', 'other'],
+  'people.relation': ['me', 'child', 'partner', 'parent', 'other'],
+  'care_contacts.kind': ['doctor', 'clinic', 'chc', 'pharmacy', 'lab', 'urgent_care', 'hospital', 'telehealth', 'emergency', 'other'],
+  'documents.kind': ['pill_bottle', 'lab_report', 'bill', 'insurance_card', 'visit_audio', 'visit_notes', 'other'],
+  'contact_events.kind': ['visit', 'telehealth', 'call', 'fill', 'lab_draw', 'er', 'other'],
+  'conditions.category': ['condition', 'symptom', 'family_history', 'diet', 'about', 'other'],
+  'facts.kind': ['goal', 'worry', 'money', 'life', 'symptom', 'care', 'insurance', 'other'],
+};
+
+/**
+ * Split a value for a frozen CHECK column: the allowed value goes in the checked column, the real
+ * value in its detail column. `checkedValue('source', 'said', 'interview')` →
+ * { value: 'interview', detail: 'said' }; `checkedValue('source', 'email')` → { value: 'other', detail: 'email' }.
+ * `nearest` is the closest allowed value when there is a better one than 'other'.
+ */
+export function checkedValue(column: keyof typeof CHECKED | string, real: string, nearest?: string): { value: string; detail: string | null } {
+  const allowed = CHECKED[column] ?? [];
+  if (allowed.includes(real)) return { value: real, detail: null };
+  return { value: nearest && allowed.includes(nearest) ? nearest : 'other', detail: real };
+}
+/** The real value of a split column: the detail when there is one, else the checked value. */
+export const realValue = (checked: string | null | undefined, detail: string | null | undefined) => detail || checked || null;

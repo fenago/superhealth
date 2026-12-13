@@ -17,7 +17,10 @@ import { usePeople } from "@/lib/people";
 import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { addReminder, askPermission, supported } from "@/lib/reminders";
 import { medKey } from "@/lib/repo/dedupe";
-import { markStopped, saveFound, saveVisit, useYou } from "@/lib/you";
+import { markExtracted, markStopped, saveFound, saveSourceText, saveVisit, scheduleFollowUp, useYou } from "@/lib/you";
+import { AddToCalendar } from "@/components/add-to-calendar";
+import { ShareButton } from "@/components/share-button";
+import { learningAllowedNow } from "@/lib/learn-prefs";
 import { ActionPill, LearnedChip } from "@/components/care-ui";
 import { loadCareTeam, sameDoctor } from "@/lib/care-team";
 import { learnFromExchange } from "@/lib/learn-exchange";
@@ -56,6 +59,8 @@ export default function VisitSummaryScreen() {
   const [done, setDone] = useState<string | null>(null);
   const [learned, setLearned] = useState(0);
   const [doctorId, setDoctorId] = useState<string | null>(null);
+  const [docId, setDocId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ visit: VisitSummary; doctor: string; date: string; followOn?: string; orderId: string | null } | null>(null);
 
   /** The visit date, worked out when it is used (not during render). */
   const visitDate = () => {
@@ -71,12 +76,19 @@ export default function VisitSummaryScreen() {
     if (f.level) setFlag(f);
     setBusy(true);
     setProgress(t("you.visitMaking"));
+    // Store first: the notes are kept as a document before anything is read from them.
+    const doc = await saveSourceText(active, a, t("you.visitTitle"), { subkind: "visit_notes", origin: "paste" }).catch(() => null);
+    setDocId(doc);
     try {
       const r = await summarizeVisit(a);
       setProgress(t("you.visitFinding"));
-      const ex = await extractFacts(a, {
-        onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
-      });
+      // "Learn about me" off for pasted text: the summary is made, but no facts are pulled out.
+      const ex = (await learningAllowedNow("pastes"))
+        ? await extractFacts(a, {
+            onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
+          })
+        : { items: [] as Found[] };
+      await markExtracted(doc, ex.items.length ? "done" : "skipped");
       setResult(r);
       setItems(ex.items);
       setFollowDate(r.visit.followUp?.date ?? "");
@@ -97,6 +109,7 @@ export default function VisitSummaryScreen() {
       success();
     } catch (e) {
       console.warn("visit summary", e);
+      await markExtracted(doc, "failed");
     } finally {
       setBusy(false);
       setProgress("");
@@ -117,7 +130,7 @@ export default function VisitSummaryScreen() {
           year: "numeric",
         }),
       });
-      await saveVisit(active, {
+      const sv = await saveVisit(active, {
         summary: v.summary,
         visitedOn,
         doctor: doctor.trim() || undefined,
@@ -127,10 +140,12 @@ export default function VisitSummaryScreen() {
         followUp: v.followUp || fu ? { what: v.followUp?.what ?? "", date: fu } : undefined,
         raw: text,
         video,
+        docId,
       });
+      setSaved({ visit: v, doctor: doctor.trim(), date: visitedOn, followOn: fu, orderId: sv.followUpOrderId });
       const n = await saveFound(active, items, {
         source: "interview",
-        ref: video ? "visit:video" : "visit",
+        ref: docId ? `doc:${docId}` : video ? "visit:video" : "visit",
         label,
         insurance: (name) => (name ? t("you.tellInsHas", { text: name }) : t("you.tellInsNone")),
       });
@@ -157,7 +172,7 @@ export default function VisitSummaryScreen() {
           .then((team) => setDoctorId(team.find((m) => sameDoctor(m.name, doctor.trim()))?.id ?? null))
           .catch(() => {});
       // Anything else they said about themselves (a doctor's role, a fear, work hours) goes to "I noticed".
-      if (!flag?.level) learnFromExchange(active, text, v.summary, { source: "interview", ref: "visit" }).then(setLearned);
+      if (!flag?.level) learnFromExchange(active, text, v.summary, { source: "interview", ref: docId ? `doc:${docId}` : "visit" }).then(setLearned);
       success();
     } catch (e) {
       console.warn("visit save", e);
@@ -206,6 +221,30 @@ export default function VisitSummaryScreen() {
             </View>
           ) : null}
           <LearnedChip count={learned} personId={active} />
+          {saved?.followOn ? (
+            <AddToCalendar
+              kind="followup"
+              title={saved.doctor ? t("you.visitFollowWith", { doctor: saved.doctor }) : saved.visit.followUp?.what || t("you.visitFollowDefault")}
+              start={new Date(`${saved.followOn}T10:00:00`)}
+              pickTime
+              onAdded={(eventId) => scheduleFollowUp(active, saved.orderId, new Date(`${saved.followOn}T10:00:00`).getTime(), eventId, saved.visit.followUp?.what)}
+              testID="visit-followup-calendar"
+            />
+          ) : null}
+          {saved ? (
+            <ShareButton
+              kind="visit"
+              visit={{
+                date: saved.date,
+                doctor: saved.doctor || undefined,
+                said: saved.visit.summary,
+                nextSteps: [...saved.visit.tests, ...saved.visit.found],
+                medChanges: saved.visit.medChanges.map((m) => `${m.name}: ${changeWord(m.change)}${m.how ? ` (${m.how})` : ""}`),
+                followUp: saved.visit.followUp ? [saved.visit.followUp.what, saved.followOn].filter(Boolean).join(" · ") : undefined,
+              }}
+              testID="visit-share"
+            />
+          ) : null}
           <GlassButton title={t("you.visitSee")} onPress={() => router.replace("/you/visits" as never)} />
         </GlassCard>
       </Screen>

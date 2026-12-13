@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 
+import { FactEditor } from "@/components/fact-editor";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import { FOUND_ORDER, type Found, type FoundType } from "@/lib/extract";
+import { foundKind, foundQuote, foundToValue, valueToFound } from "@/lib/fact-edit";
 import { tick } from "@/lib/haptics";
 
 /** The words for one found item: the main line and a smaller detail line. */
@@ -36,8 +39,10 @@ export function useFoundText() {
 
 /**
  * "I found these. Save?": every item the AI (or the simple rules) found, grouped by kind, each with
- * a switch. Everything starts on; the person turns off what's wrong. Big rows (whole row is the
- * switch), VoiceOver reads "Medicines: Rosuvastatin 10 mg, on".
+ * a switch. Everything starts on; the person turns off what's wrong. The words open the fact editor
+ * (a medicine's dose, a lab result's test and value…) to fix what was found before saving; the
+ * switch keeps or drops it. VoiceOver reads "Medicines: Rosuvastatin 10 mg, on" on the switch and
+ * "Edit" on the words.
  */
 export function FoundList({
   items,
@@ -60,6 +65,8 @@ export function FoundList({
     );
   };
   const allOn = items.every((x) => x.on);
+  const [editing, setEditing] = useState<Found | null>(null);
+  const editKind = editing ? foundKind(editing) : null;
 
   return (
     <View style={{ gap: 14 }} testID="found-list">
@@ -85,14 +92,9 @@ export function FoundList({
             const w = text(f);
             const label = `${t(`you.ft_${f.type}` as never)}: ${w.main}${w.sub ? `, ${w.sub}` : ""}`;
             return (
-              <Pressable
+              <View
                 key={f.key}
-                testID={`found-${f.key}`}
-                accessibilityRole="switch"
-                accessibilityLabel={label}
-                accessibilityState={{ checked: f.on }}
-                onPress={() => flip(f.key)}
-                style={({ pressed }) => ({
+                style={{
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 12,
@@ -100,10 +102,16 @@ export function FoundList({
                   paddingVertical: 8,
                   borderTopWidth: 0.5,
                   borderTopColor: c.line,
-                  opacity: pressed ? 0.75 : 1,
-                })}
+                }}
               >
-                <View style={{ flex: 1, gap: 2 }}>
+                <Pressable
+                  testID={`found-edit-${f.key}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label}. ${foundKind(f) ? t("learn.edit") : ""}`}
+                  accessibilityHint={foundKind(f) ? t("learn.editHint") : undefined}
+                  onPress={() => (foundKind(f) ? setEditing(f) : flip(f.key))}
+                  style={({ pressed }) => ({ flex: 1, gap: 2, minHeight: 44, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+                >
                   <Text
                     style={[
                       Type.body,
@@ -117,18 +125,36 @@ export function FoundList({
                       {w.sub}
                     </Text>
                   ) : null}
-                </View>
+                  {foundKind(f) ? (
+                    <Text style={[Type.footnote, { color: c.link }]} importantForAccessibility="no">
+                      {f.quote ? t("learn.edit") : t("learn.tapToFix")}
+                    </Text>
+                  ) : null}
+                </Pressable>
                 <Switch
-                  accessible={false}
-                  importantForAccessibility="no"
+                  testID={`found-${f.key}`}
+                  accessibilityLabel={label}
                   value={f.on}
                   onValueChange={(v) => flip(f.key, v)}
                 />
-              </Pressable>
+              </View>
             );
           })}
         </View>
       ))}
+      {editing && editKind ? (
+        <FactEditor
+          kind={editKind}
+          value={foundToValue(editing)}
+          quote={editing.quote ?? foundQuote(editing)}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => {
+            const next = valueToFound(editing, v);
+            onChange(items.map((x) => (x.key === editing.key ? next : x)));
+            setEditing(null);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

@@ -1,5 +1,7 @@
 import { db, makeRepo, now, sameText, withStatus, write, type Bind, type RowBase, type WithStatus } from '@/lib/repo/base';
 import { deduped } from '@/lib/repo/dedupe';
+import { deleteHealthFiles } from '@/lib/repo/files';
+import { forgetPersonData } from '@/lib/repo/schema';
 
 /**
  * Typed repositories over the v2 tables (schema: repo/schema.ts, decisions: docs/data-v2.md).
@@ -10,7 +12,10 @@ import { deduped } from '@/lib/repo/dedupe';
  * confirm(id) and reject(id). list() returns confirmed rows unless asked otherwise.
  */
 export { transaction, type ListOptions, type Source, type Status } from '@/lib/repo/base';
-export { groupSame, mergeDuplicates, mergeEveryone, provenanceMap, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
+export { groupSame, mergeDuplicates, mergeEveryone, provenanceMap, recordConflicts, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
+export { writeProvenance, type ProvInput, type SourceDetail } from '@/lib/repo/base';
+// Build 29: provenance, conflicts, coverages, prescriptions, orders, bills, documents-first helpers.
+export * from '@/lib/repo/records';
 // You-tab additions (loose facts, procedures, vaccines, vitals, visits, dose times, "none" answers).
 export * from '@/lib/repo/extra';
 
@@ -32,6 +37,9 @@ export type PersonRow = {
   hh_pregnant: number;
   hh_over65: number;
   hh_disabled: number;
+  blood_type?: string | null;
+  relation_detail?: string | null; // sibling, grandparent, client… when relation is 'other'
+  birth_date?: string | null; // partial ISO
   created_at: number;
   updated_at: number;
   deleted_at: number | null;
@@ -52,6 +60,8 @@ const PERSON_COLS = [
   'hh_pregnant',
   'hh_over65',
   'hh_disabled',
+  'relation_detail',
+  'birth_date',
 ] as const;
 
 /** People: the owner ('me') and anyone they care for. Not person-scoped, so it has its own repo. */
@@ -100,10 +110,21 @@ export const people = {
   async restore(id: string): Promise<void> {
     await write(() => db().runAsync('UPDATE people SET deleted_at = NULL, updated_at = ? WHERE id = ?', now(), id));
   },
-  /** Hard delete a person and, through ON DELETE CASCADE, every row about them. */
-  async forget(id: string): Promise<void> {
-    if (id === 'me') return;
-    await write(() => db().runAsync('DELETE FROM people WHERE id = ?', id));
+  /**
+   * Hard delete a person and, through ON DELETE CASCADE, every row about them, plus what the cascade
+   * can't reach: their kv keys, log entries and saved files. Returns the file names it deleted.
+   */
+  async forget(id: string): Promise<string[]> {
+    if (id === 'me') return [];
+    let files: string[] = [];
+    await write(async () => {
+      await db().withTransactionAsync(async () => {
+        files = forgetPersonData(db(), id);
+        await db().runAsync('DELETE FROM people WHERE id = ?', id);
+      });
+    });
+    deleteHealthFiles(files);
+    return files;
   },
   /** Make sure the owner row exists (the v2 migration creates it; this is a safety net). */
   async ensureMe(): Promise<void> {
@@ -119,13 +140,20 @@ export type ConditionRow = RowBase &
     category: 'condition' | 'symptom' | 'family_history' | 'diet' | 'about' | 'other';
     since: string | null;
     note: string | null;
+    clinical_status?: 'active' | 'resolved' | 'remission' | 'managed' | 'suspected' | 'unknown' | null;
+    resolved_on?: string | null; // partial ISO
+    relative?: string | null; // family history: mother, father, sister…
+    relative_person_id?: string | null;
+    onset_age?: number | null;
+    sensitive?: number;
+    merged_into?: string | null;
   };
 export const conditions = deduped(
   'conditions',
   withStatus(
   makeRepo<ConditionRow>({
     table: 'conditions',
-    cols: ['code', 'label', 'category', 'since', 'note', 'status', 'source', 'source_ref'],
+    cols: ['code', 'label', 'category', 'since', 'note', 'status', 'source', 'source_detail', 'source_ref', 'clinical_status', 'resolved_on', 'relative', 'relative_person_id', 'onset_age', 'sensitive'],
     hasStatus: true,
     order: 'created_at, id',
   }),
@@ -135,13 +163,24 @@ export const conditions = deduped(
 
 // ---- Allergies ---------------------------------------------------------------------------------
 export type AllergyRow = RowBase &
-  WithStatus & { substance: string; rxcui: string | null; reaction: string | null; severity: 'mild' | 'moderate' | 'severe' | 'unknown' | null };
+  WithStatus & {
+    substance: string;
+    rxcui: string | null;
+    reaction: string | null;
+    severity: 'mild' | 'moderate' | 'severe' | 'unknown' | null;
+    type?: 'allergy' | 'intolerance' | 'side_effect' | 'sensitivity' | null;
+    category?: 'drug' | 'food' | 'environment' | 'latex' | 'insect' | 'contrast' | 'other' | null;
+    onset_on?: string | null;
+    verified?: 'self' | 'doctor' | 'tested' | null;
+    note?: string | null;
+    merged_into?: string | null;
+  };
 export const allergies = deduped(
   'allergies',
   withStatus(
   makeRepo<AllergyRow>({
     table: 'allergies',
-    cols: ['substance', 'rxcui', 'reaction', 'severity', 'status', 'source', 'source_ref'],
+    cols: ['substance', 'rxcui', 'reaction', 'severity', 'status', 'source', 'source_detail', 'source_ref', 'type', 'category', 'onset_on', 'verified', 'note'],
     hasStatus: true,
     order: 'created_at, id',
   }),
@@ -161,6 +200,15 @@ export type MedicationRow = RowBase &
     pharmacy_id: string | null;
     prescriber_id: string | null;
     monthly_cost_cents: number | null;
+    kind?: 'rx' | 'otc' | 'supplement' | 'herbal' | 'device_supply' | null;
+    strength?: string | null;
+    form?: string | null;
+    sig?: string | null; // directions as written; dose_text is what the person does
+    taking?: 'yes' | 'no' | 'sometimes' | 'as_needed' | 'never_started' | null;
+    stop_reason?: string | null;
+    reason?: string | null;
+    sensitive?: number;
+    merged_into?: string | null;
   };
 export const medications = deduped(
   'medications',
@@ -179,7 +227,16 @@ export const medications = deduped(
       'monthly_cost_cents',
       'status',
       'source',
+      'source_detail',
       'source_ref',
+      'kind',
+      'strength',
+      'form',
+      'sig',
+      'taking',
+      'stop_reason',
+      'reason',
+      'sensitive',
     ],
     hasStatus: true,
     order: 'created_at, id',
@@ -247,6 +304,12 @@ export type CareContactRow = RowBase &
     department?: string | null;
     phone_ext?: string | null;
     related_ref?: string | null;
+    kind_detail?: string | null; // the real kind when kind had to be 'other' (billing office, insurer…)
+    active?: number; // 0 = a former doctor
+    ended_on?: string | null;
+    end_reason?: string | null;
+    portal_url?: string | null;
+    merged_into?: string | null;
   };
 export const careContacts = withStatus(
   makeRepo<CareContactRow>({
@@ -254,7 +317,7 @@ export const careContacts = withStatus(
     cols: [
       'kind', 'name', 'relation', 'npi', 'phone', 'address', 'lat', 'lng', 'url', 'sliding_fee', 'notes', 'is_primary', 'status', 'source', 'source_ref',
       'specialty', 'role', 'practice', 'fax', 'email', 'hours', 'reviews_summary', 'reviews_url', 'maps_url', 'links', 'looked_up_at',
-      'organization', 'department', 'phone_ext', 'related_ref',
+      'organization', 'department', 'phone_ext', 'related_ref', 'kind_detail', 'active', 'ended_on', 'end_reason', 'portal_url', 'source_detail',
     ],
     hasStatus: true,
     order: 'is_primary DESC, created_at, id',
@@ -270,10 +333,20 @@ export type ContactEventRow = RowBase & {
   cost_cents: number | null;
   notes: string | null;
   document_id: string | null;
+  kind_detail?: string | null;
+  /** scheduled | done | cancelled | no_show | rescheduled. Null on old rows: done if `at` is past. */
+  state?: string | null;
+  reason?: string | null;
+  end_at?: number | null;
+  location?: string | null;
+  calendar_event_id?: string | null;
+  reminder_ids?: string | null;
+  order_id?: string | null;
+  tz?: string | null; // IANA
 };
 export const contactEvents = makeRepo<ContactEventRow>({
   table: 'contact_events',
-  cols: ['contact_id', 'kind', 'at', 'cost_cents', 'notes', 'document_id', 'source', 'source_ref'],
+  cols: ['contact_id', 'kind', 'at', 'cost_cents', 'notes', 'document_id', 'source', 'source_detail', 'source_ref', 'kind_detail', 'state', 'reason', 'end_at', 'location', 'calendar_event_id', 'reminder_ids', 'order_id', 'tz'],
   hasStatus: false,
   order: 'at DESC',
 });
@@ -303,6 +376,13 @@ export type LabResultRow = RowBase &
     performing_lab_code?: string | null; // "01"
     flag_text?: string | null; // "High"
     catalog_id?: string | null; // data/lab-catalog.ts id
+    result_type?: 'numeric' | 'qualitative' | 'text' | 'titer' | 'ratio' | null;
+    interpretation?: 'normal' | 'high' | 'low' | 'abnormal' | 'critical' | 'positive' | 'negative' | null;
+    comparator?: '<' | '<=' | '>' | '>=' | null;
+    ref_source?: 'report' | 'catalog' | null;
+    result_status?: 'final' | 'preliminary' | 'corrected' | 'amended' | 'pending' | 'cancelled' | null;
+    supersedes_id?: string | null;
+    sensitive?: number;
   };
 const labBase = makeRepo<LabResultRow>({
   table: 'lab_results',
@@ -328,8 +408,16 @@ const labBase = makeRepo<LabResultRow>({
     'performing_lab_code',
     'flag_text',
     'catalog_id',
+    'result_type',
+    'interpretation',
+    'comparator',
+    'ref_source',
+    'result_status',
+    'supersedes_id',
+    'sensitive',
     'status',
     'source',
+    'source_detail',
     'source_ref',
   ],
   hasStatus: true,
@@ -378,6 +466,8 @@ export type LabReportRow = RowBase & {
   ordering_provider_npi?: string | null;
   source_pages?: number | null;
   analysis?: string | null; // JSON: saved AI read of the report (lab-analysis.ts)
+  supersedes_report_id?: string | null;
+  sensitive?: number;
 };
 export const labReports = makeRepo<LabReportRow>({
   table: 'lab_reports',
@@ -409,7 +499,10 @@ export const labReports = makeRepo<LabReportRow>({
     'ordering_provider_npi',
     'source_pages',
     'analysis',
+    'supersedes_report_id',
+    'sensitive',
     'source',
+    'source_detail',
     'source_ref',
   ],
   hasStatus: false,
@@ -423,10 +516,23 @@ export type DocumentRow = RowBase & {
   mime: string | null;
   extracted_text: string | null;
   keep_file: number;
+  subkind?: string | null; // email | pasted_text | pdf | prescription | eob | discharge | visit_notes | chat | pill_bottle | lab_report | bill …
+  origin?: string | null; // paste | share_sheet | camera | files | mail | voice | chat | health_app
+  title?: string | null;
+  sender_name?: string | null;
+  sender_email?: string | null;
+  received_at?: number | null;
+  text_hash?: string | null;
+  page_count?: number | null;
+  sensitive?: number;
+  extract_state?: 'pending' | 'done' | 'failed' | 'skipped' | null;
 };
 export const documents = makeRepo<DocumentRow>({
   table: 'documents',
-  cols: ['kind', 'file_path', 'mime', 'extracted_text', 'keep_file', 'source', 'source_ref'],
+  cols: [
+    'kind', 'file_path', 'mime', 'extracted_text', 'keep_file', 'source', 'source_detail', 'source_ref',
+    'subkind', 'origin', 'title', 'sender_name', 'sender_email', 'received_at', 'text_hash', 'page_count', 'sensitive', 'extract_state',
+  ],
   hasStatus: false,
   order: 'created_at DESC',
 });
@@ -435,7 +541,7 @@ export const documents = makeRepo<DocumentRow>({
 export type ChatSummaryRow = RowBase & { period_start: number; period_end: number; summary: string; engine: 'device' | 'cloud' };
 export const chatSummaries = makeRepo<ChatSummaryRow>({
   table: 'chat_summaries',
-  cols: ['period_start', 'period_end', 'summary', 'engine', 'source', 'source_ref'],
+  cols: ['period_start', 'period_end', 'summary', 'engine', 'source', 'source_detail', 'source_ref'],
   hasStatus: false,
   order: 'period_end DESC',
 });
@@ -446,7 +552,7 @@ export type FactRow = RowBase & WithStatus & { kind: FactKind; text: string; pro
 export const facts = withStatus(
   makeRepo<FactRow>({
     table: 'facts',
-    cols: ['kind', 'text', 'promise', 'expires_at', 'status', 'source', 'source_ref'],
+    cols: ['kind', 'text', 'promise', 'expires_at', 'status', 'source', 'source_detail', 'source_ref'],
     hasStatus: true,
     order: 'created_at, id',
     liveWhere: '(expires_at IS NULL OR expires_at > ?)',

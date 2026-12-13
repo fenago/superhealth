@@ -65,6 +65,8 @@ export function usePeople() {
 }
 
 export const activeId = () => state.active;
+/** Everyone on this phone, now (outside React). */
+export const peopleNow = () => state.people;
 export const activePerson = () => state.people.find((p) => p.id === state.active) ?? ME;
 
 /** Where a person's My list is saved. "Me" keeps the original key so nothing is lost. */
@@ -99,7 +101,8 @@ export async function removePerson(id: string) {
   state = { people: state.people.filter((p) => p.id !== id), active: state.active === id ? 'me' : state.active };
   persist();
   emit();
-  // Deletes the person and, by cascade, every health row about them. Their v1 copies go too.
+  // Deletes the person and, by cascade, every health row about them, plus their kv keys, log
+  // entries and saved files (repo people.forget). Their v1 copies go too.
   if (dbAvailable) await repo.forget(id).catch((e) => console.warn('removePerson', e));
   for (const k of [formKey(id), `hsl-memory-${id}`, `hsl-ice-${id}`, `hsl-graph-${id}`]) await AsyncStorage.removeItem(k).catch(() => {});
 }

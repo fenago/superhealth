@@ -4,6 +4,8 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { RangeGauge } from '@/components/charts';
+import { FactEditor } from '@/components/fact-editor';
+import { GlassCard } from '@/components/glass';
 import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { dateText, seriesName, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { Button, Muted, Screen } from '@/components/ui';
@@ -15,6 +17,8 @@ import { tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { documentUri, loadLabSeries, loadReport, usualRange, type LabSeries } from '@/lib/lab-store';
 import { usePeople } from '@/lib/people';
+import type { FactValue } from '@/lib/fact-edit';
+import { noticedValue, saveFactEdit } from '@/lib/noticed';
 import { labResults, type DocumentRow, type LabReportRow } from '@/lib/repo';
 
 type Rep = { report: LabReportRow; docs: DocumentRow[] };
@@ -28,6 +32,8 @@ export default function LabHistory() {
   const { key } = useLocalSearchParams<{ key?: string }>();
   const [s, setS] = useState<LabSeries | null | undefined>(undefined);
   const [reports, setReports] = useState<Record<string, Rep>>({});
+  const [editing, setEditing] = useState<{ id: string; value: FactValue; quote: string } | null>(null);
+  const [undo, setUndo] = useState<{ id: string; label: string } | null>(null);
 
   const load = useCallback(async () => {
     const all = await loadLabSeries(active).catch(() => []);
@@ -62,6 +68,25 @@ export default function LabHistory() {
   return (
     <Screen noTopInset>
       <Stack.Screen options={{ title: name || t('labres.youLink') }} />
+      {undo ? (
+        <GlassCard padding={12} testID="lab-history-undo">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text accessibilityLiveRegion="polite" style={[Type.subheadline, { color: c.text, flex: 1 }]}>
+              {t('learn.deleted', { name: undo.label })}
+            </Text>
+            <Text
+              accessibilityRole="button"
+              onPress={async () => {
+                await labResults.restore(undo.id);
+                setUndo(null);
+                load();
+              }}
+              style={[Type.headline, { color: c.link, paddingVertical: 8, paddingHorizontal: 4 }]}>
+              {t('learn.undo')}
+            </Text>
+          </View>
+        </GlassCard>
+      ) : null}
       {s === null ? <Muted>{t('labres.histGone')}</Muted> : null}
       {s ? (
         <PrivateResult test={s.test}>
@@ -106,12 +131,29 @@ export default function LabHistory() {
                     <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{valueText(p)}</Text>
                   </View>
                   <Pressable
+                    testID={`lab-history-edit-${p.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('learn.edit')}: ${name} ${valueText(p)}, ${dateText(p.date, lang, t)}`}
+                    hitSlop={6}
+                    onPress={() =>
+                      noticedValue({ table: 'lab_results', id: p.id, kind: 'lab', text: name }).then((value) =>
+                        setEditing({ id: p.id, value, quote: `${name} ${valueText(p)}` }),
+                      )
+                    }
+                    style={{ minHeight: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={[Type.subheadline, { color: c.link, fontWeight: '700' }]} importantForAccessibility="no">
+                      {t('learn.edit')}
+                    </Text>
+                  </Pressable>
+                  <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('labres.histDelete', { date: dateText(p.date, lang, t) })}
                     hitSlop={6}
                     onPress={async () => {
                       tick();
+                      // Soft delete (kept 7 days), with Undo at the top.
                       await labResults.remove(p.id);
+                      setUndo({ id: p.id, label: `${name} ${valueText(p)}` });
                       load();
                     }}
                     style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -152,6 +194,19 @@ export default function LabHistory() {
           })}
           <Muted>{t('labres.resOneResult')}</Muted>
         </PrivateResult>
+      ) : null}
+      {editing ? (
+        <FactEditor
+          kind="lab"
+          value={editing.value}
+          quote={editing.quote}
+          onCancel={() => setEditing(null)}
+          onSave={async (v) => {
+            await saveFactEdit({ table: 'lab_results', id: editing.id, kind: 'lab' }, v, { quote: editing.quote });
+            setEditing(null);
+            load();
+          }}
+        />
       ) : null}
     </Screen>
   );

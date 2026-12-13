@@ -16,7 +16,8 @@ import { usePeople } from "@/lib/people";
 import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "@/lib/tell";
 import { useDictation } from "@/lib/voice";
-import { saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
+import { learningAllowedNow } from "@/lib/learn-prefs";
+import { markExtracted, saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
 
 /**
  * "Tell me about you" (/you/tell).
@@ -48,6 +49,9 @@ export default function TellScreen() {
   const [found, setFound] = useState<{ items: Found[]; usedAI: boolean } | null>(null);
   // The words they pasted or said, kept as a document so every fact can point back to them.
   const [sourceText, setSourceText] = useState("");
+  // The pasted text is kept as a document before anything is read from it (store first).
+  const [docId, setDocId] = useState<string | null>(null);
+  const [learnOff, setLearnOff] = useState(false);
   const [savedFree, setSavedFree] = useState<number | null>(null);
   const [saved, setSaved] = useState(0);
   const [flag, setFlag] = useState<RedFlag | null>(null);
@@ -85,16 +89,31 @@ export default function TellScreen() {
     setBusy(true);
     setSavedFree(null);
     setProgress(t("you.tellThinking"));
+    const label = t("you.pasteLabel", { date: new Date().toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", { month: "short", day: "numeric", year: "numeric" }) });
+    const doc = await saveSourceText(active, a, label).catch(() => null);
+    setDocId(doc);
+    setSourceText(a);
+    // "Learn about me" → pasted text is off or paused: the text is kept, nothing is read from it.
+    const allowed = await learningAllowedNow("pastes");
+    setLearnOff(!allowed);
+    if (!allowed) {
+      await markExtracted(doc, "skipped");
+      setBusy(false);
+      setProgress("");
+      announce(t("you.learnOffPaste"));
+      return;
+    }
     try {
       const r = await extractFacts(a, {
         onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
       });
+      await markExtracted(doc, "done");
       setFound({ items: r.items, usedAI: r.usedAI });
-      setSourceText(a);
       announce(r.items.length ? t("you.foundTitle") : t("you.foundEmpty"));
       if (r.items.length) success();
     } catch (e) {
       console.warn("tell: extract failed", e);
+      await markExtracted(doc, "failed");
       setFound({ items: [], usedAI: false });
     } finally {
       setBusy(false);
@@ -112,10 +131,10 @@ export default function TellScreen() {
         year: "numeric",
       });
       const label = t("you.pasteLabel", { date: d });
-      const docId = sourceText ? await saveSourceText(active, sourceText, label).catch(() => null) : null;
+      const ref = docId ?? (sourceText ? await saveSourceText(active, sourceText, label).catch(() => null) : null);
       const n = await saveFound(active, found.items, {
         source: "interview",
-        ref: docId ? `doc:${docId}` : "tell:paste",
+        ref: ref ? `doc:${ref}` : "tell:paste",
         label,
         insurance: (name) => (name ? t("you.tellInsHas", { text: name }) : t("you.tellInsNone")),
       });
@@ -276,6 +295,12 @@ export default function TellScreen() {
                   title={t("you.foundSeeRecord")}
                   onPress={() => (router.canGoBack() ? router.back() : router.replace("/you" as never))}
                 />
+              </View>
+            ) : null}
+            {learnOff ? (
+              <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
+                <Text style={[Type.body, { color: c.text }]}>{t("you.learnOffPaste")}</Text>
+                <GlassButton testID="tell-learn-settings" title={t("you.learnSettings")} variant="glass" onPress={() => router.push("/more/learn" as never)} />
               </View>
             ) : null}
             <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>

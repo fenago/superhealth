@@ -1,4 +1,5 @@
 import type { MessageKey } from '@/i18n';
+import { learningAllowed, learningAllowedNow, learnPrefs } from '@/lib/learn-prefs';
 
 /**
  * Periodic check-in: every ~2 weeks, "6 quick questions to fine-tune your profile" (Home card, an
@@ -102,7 +103,9 @@ export type CheckInState = { lastAt: number; lastIds: string[]; snoozeUntil: num
 const EMPTY: CheckInState = { lastAt: 0, lastIds: [], snoozeUntil: 0, remind: false };
 const key = (pid: string) => `hsl-profile-checkin-v1-${pid}`;
 
+/** Due again (every 2 weeks), and only while "Learn about me" allows two-week check-ins. */
 export function isDue(s: CheckInState, now = Date.now()): boolean {
+  if (!learningAllowed('checkins', learnPrefs(), now)) return false;
   return now >= s.snoozeUntil && now - s.lastAt >= CHECKIN_EVERY_DAYS * 86_400_000;
 }
 
@@ -149,6 +152,8 @@ export async function scheduleReminder(personId: string, on: boolean, title: str
       await saveState(personId, { ...s, remind: false, notifId: undefined });
       return true;
     }
+    // Check-ins switched off in "Learn about me": no notification.
+    if (!(await learningAllowedNow('checkins'))) return false;
     const { askPermission } = await import('@/lib/reminders');
     if (!(await askPermission())) return false;
     const at = Math.max(Date.now() + 60_000, (s.lastAt || Date.now()) + CHECKIN_EVERY_DAYS * 86_400_000);
@@ -161,4 +166,15 @@ export async function scheduleReminder(personId: string, on: boolean, title: str
   } catch {
     return false;
   }
+}
+
+/** Cancel the scheduled check-in notification only (the person's "remind me" choice stays). */
+export async function cancelCheckInNotice(personId: string) {
+  const s = await loadCheckIn(personId);
+  if (!s.notifId) return;
+  try {
+    const Notifications = await import('expo-notifications');
+    await Notifications.cancelScheduledNotificationAsync(s.notifId).catch(() => {});
+  } catch {}
+  await saveState(personId, { ...s, notifId: undefined });
 }

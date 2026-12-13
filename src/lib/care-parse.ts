@@ -224,3 +224,17 @@ export const LOOSE_ADAPT: Record<Exclude<LooseCategory, 'other' | 'goal'>, strin
   caregiving: 'They care for others: keep steps short, and mention options that save time (telehealth, mail order, combining visits).',
   access: 'For access limits: no car → video visits, mail-order pharmacies and nearby options first; money tight → cheapest options first, with free and sliding-fee choices; no internet → phone options.',
 };
+
+/**
+ * An organization name as people write it → one spelling, so "LabCorp", "Labcorp" and
+ * "LABCORP, INC." are one place (care team grouping, lab re-import matching). Keeps the words.
+ */
+export function normOrg(org: string): string {
+  const t = org
+    .replace(/\s+/g, ' ')
+    .replace(/[,.]?\s*\b(inc|llc|l\.l\.c|corp|corporation|co|pa|p\.a|pllc|ltd)\.?$/i, '')
+    .trim();
+  if (/^labcorp|^laboratory corporation of america/i.test(t)) return 'Labcorp';
+  if (/^quest( diagnostics)?$/i.test(t)) return 'Quest Diagnostics';
+  return t === t.toUpperCase() && /[A-Z]{4}/.test(t) ? t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : t;
+}

@@ -75,7 +75,8 @@ function jobFor(p: ShareButtonProps, lang: Lang, tr: ReturnType<typeof useT>): J
       const id = p.personId ?? activeId();
       const person = activePerson();
       const name = person.id === id && person.relation !== 'me' ? person.name : undefined;
-      const series = () => loadLabSeries(id);
+      // Sensitive tests (HIV, STD, pregnancy, drug screen, or marked sensitive) are never in a share.
+      const series = () => loadLabSeries(id).then((all) => all.filter((x) => !x.sensitive));
       return {
         title: tr('share.labsTitle'),
         health: true,

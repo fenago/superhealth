@@ -3,8 +3,9 @@ import { dbAvailable } from '@/lib/db';
 import { labKeyOrSlug } from '@/lib/lab-name';
 import { classifyLooseFact } from '@/lib/care-parse';
 import { BLOOD_NAME, extractExchange, type Found } from '@/lib/extract';
+import { exchangeGate, looksPersonal } from '@/lib/learn-gate';
+import { learnReady } from '@/lib/learn-prefs';
 import { propose } from '@/lib/noticed';
-import { detectRedFlags } from '@/lib/red-flags';
 
 /**
  * Learn from every conversation (owner request): after each AI exchange (Ask tab, hub agents, the
@@ -20,12 +21,7 @@ import { detectRedFlags } from '@/lib/red-flags';
  * about the person themself, and uses the same engine they chose (Gemma on the phone, or their own key)
  * with the profile on. A message with emergency or crisis words is never learned from.
  */
-const PERSONAL =
-  /\b(my|i|i'm|i've|i'd|me|mine|we|our|mi|mis|tengo|tomo|soy|estoy|me dijo|mwen|m ap|m'|pran)\b|\b(dr|dra|doctor|doctora|dokt[eè])\b\.?/i;
-
-export function looksPersonal(text: string): boolean {
-  return text.trim().length >= 8 && PERSONAL.test(text);
-}
+export { looksPersonal };
 
 const APPOINTMENT = /\b(appointment|appt|visit|follow[- ]?up|check[- ]?up|cita|consulta|randevou|vizit)\b/i;
 
@@ -99,9 +95,10 @@ export async function learnFromExchange(
   opts: { flagged?: boolean; source?: 'chat' | 'interview'; ref?: string } = {},
 ): Promise<number> {
   try {
-    if (!dbAvailable || !question.trim() || opts.flagged || detectRedFlags(question).level) return 0;
-    const personal = looksPersonal(question);
-    if (!personal) return 0;
+    // "Learn about me" (chats; Tell / Visit count as pasted text), emergencies, and only messages
+    // about the person: when the gate says no, nothing is read or queued.
+    await learnReady();
+    if (!dbAvailable || exchangeGate(question, opts)) return 0;
     const found = await extractExchange(question, answer, { useAI: true });
     // The AI may miss personal notes; the rules add first-person ones it didn't list.
     const seen = new Set(found.filter((f) => f.type === 'fact').map((f) => f.name.toLowerCase()));

@@ -24,7 +24,7 @@ import { FORM_CHECKS } from '@/lib/repo/schema';
  * list. A fact's id is its row id. Web keeps the v1 kv blob.
  */
 export type FactKind = 'condition' | 'med' | 'allergy' | 'goal' | 'insurance' | 'money' | 'care' | 'life' | 'symptom' | 'other';
-export type Fact = { id: string; kind: FactKind; text: string; at: number; source: 'you' | 'ai' | 'interview' | 'scan' };
+export type Fact = { id: string; kind: FactKind; text: string; at: number; source: 'you' | 'ai' | 'interview' | 'scan'; sensitive?: boolean };
 
 export const KINDS: { id: FactKind; label: string; emoji: string }[] = [
   { id: 'condition', label: 'Health conditions', emoji: '🩺' },
@@ -83,11 +83,11 @@ export async function loadFacts(id = activeId()): Promise<Fact[]> {
       repo.facts.list(id),
     ]);
     const out: Fact[] = [
-      ...meds.map((r) => ({ id: r.id, kind: 'med' as const, text: r.display || r.raw_text, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+      ...meds.map((r) => ({ id: r.id, kind: 'med' as const, text: r.display || r.raw_text, at: r.created_at, source: fromSource(r.source, r.source_ref), sensitive: r.sensitive === 1 })),
       ...alls.map((r) => ({ id: r.id, kind: 'allergy' as const, text: r.substance, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
       ...conds
         .filter((r) => !r.code || !FORM_CHECKS[r.code])
-        .map((r) => ({ id: r.id, kind: 'condition' as const, text: r.label, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+        .map((r) => ({ id: r.id, kind: 'condition' as const, text: r.label, at: r.created_at, source: fromSource(r.source, r.source_ref), sensitive: r.sensitive === 1 })),
       ...care
         .filter((r) => r.kind !== 'emergency')
         .map((r) => ({ id: r.id, kind: 'care' as const, text: r.name, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
@@ -280,7 +280,10 @@ export function completeness(s: State = state): { score: number; missing: string
 /** Everything the AI should know about the active person, in a few compact lines. Stays on the phone unless a cloud model is chosen. */
 export async function memoryContext(id = activeId()): Promise<string> {
   await peopleReady;
-  const [f, facts, myName] = await Promise.all([loadForm(id), loadFacts(id), myNameNow()]);
+  const [f, all, myName] = await Promise.all([loadForm(id), loadFacts(id), myNameNow()]);
+  // Things marked sensitive never go to a cloud AI (they stay in on-phone answers).
+  const { aiState, usingCloud } = await import('@/lib/ai');
+  const facts = usingCloud(aiState()) ? all.filter((x) => !x.sensitive) : all;
   const p = activePerson();
   const who = p.id === 'me' ? `the person chatting${myName ? ` (${myName})` : ''}` : `${p.name}, the person chatting's ${p.relation}`;
   const lines: string[] = [`This is about ${who}.`];

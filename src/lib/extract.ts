@@ -75,6 +75,12 @@ export type Found = {
   none?: NoneWhat;
   /** Switched on in the confirm list. */
   on: boolean;
+  /** Set when the person fixed it (FactEditor): the words as found, kept in provenance. */
+  quote?: string;
+  /** Lab results: the catalog test the person picked. */
+  testId?: string;
+  /** Conditions: the person said it is over. */
+  resolved?: boolean;
 };
 
 const clip = (s: unknown, n = 160) =>
