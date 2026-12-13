@@ -19,6 +19,14 @@ Also check:
 - Large text mode doesn't break Home or the three hubs.
 - No red error screens or crashes.
 
+## Spirit check (run every time)
+Before calling a build good, confirm nothing in "Protected product decisions" (team brief) regressed:
+- The themed scene videos and animations (entrances, presses, transitions) play; they only go still when Reduce Motion is on.
+- The Ask tab offers Gemma 4 on the phone first, your own Google key second; no server AI.
+- The AI persona still loads from GitHub at launch (or the cached copy offline).
+- Every tool is listed on the features page (extras under "More tools").
+Any regression here is a Blocker.
+
 ## How you report
 
 - Pass or fail per step, with a screenshot of each failure.

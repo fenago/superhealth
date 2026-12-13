@@ -116,6 +116,10 @@ Use this shape so the orchestrator can merge findings from everyone:
 | Mobile engineer | `mobile-engineer` | agent |
 | QA tester | `qa-tester` | agent |
 | Release manager | `release-manager` | agent |
+| Design references (Mobbin) | `mobbin-researcher` | agent |
+| Performance | `performance-engineer` | agent |
+| Usability testing | `usability-tester` | agent |
+| Security | `security-reviewer` | agent |
 
 Shared skills: `journey-audit`, `disney-moment`, `plain-language`, `simulator-walkthrough`, `release-checklist`.
 
@@ -125,3 +129,13 @@ Shared skills: `journey-audit`, `disney-moment`, `plain-language`, `simulator-wa
 - Go ahead with the 4-tab layout (Home, You, Ask, More).
 - Keep the option for a personal Google AI key, behind clear per-type consent (see the privacy fixes).
 - Don't wait for the user on these. Ask only about things that need a person: native-speaker review, clinician sign-off, accounts, keys, spending.
+
+## Protected product decisions (never change without the owner's explicit OK)
+
+These are the spirit of the app. No agent may remove, replace or "simplify" them as a side effect of a fix. If a fix seems to need it, stop and ask the owner.
+- **AI:** Gemma 4 runs on the phone by default. Second: the person's own Google key for bigger Gemma models. Third, tucked away: their own Anthropic key. No server-side AI, ever.
+- **Beauty:** the themed scene videos (rain, forest, sunset, waves, dawn, day, dusk, night) and the animations are part of the product. Only Reduce Motion turns them still.
+- **AI persona** loads from `config/persona.json` on GitHub at launch, cached, with the built-in copy offline.
+- **Every tool stays reachable** and listed on the features page; extras can sit under "More tools".
+- **Privacy first:** health data stays on the phone, encrypted. Nothing leaves without the person's consent.
+- **Four tabs:** Home, You, Ask, More. Super Health Plus stays hidden until it unlocks something real.
