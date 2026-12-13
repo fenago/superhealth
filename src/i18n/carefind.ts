@@ -12,7 +12,6 @@ const en = {
   needPlace: 'Share your location or type a ZIP code to see real places near you.',
   approx: 'Distances are about, from your area, not your exact spot.',
   near: 'Near {where}',
-  nearZip: 'Near ZIP {zip}',
 
   centersH: 'Health centers near you',
   centersSub: 'Doctors, nurses and often dental care. Fees are based on your income, even with no insurance.',
@@ -67,7 +66,6 @@ const es: { [K in keyof typeof en]?: string } = {
   needPlace: 'Comparta su ubicación o escriba un código postal para ver lugares reales cerca de usted.',
   approx: 'Las distancias son aproximadas, desde su zona, no desde su lugar exacto.',
   near: 'Cerca de {where}',
-  nearZip: 'Cerca del código postal {zip}',
 
   centersH: 'Centros de salud cerca de usted',
   centersSub: 'Médicos, enfermeras y a menudo dentista. El costo depende de sus ingresos, aunque no tenga seguro.',
@@ -122,7 +120,6 @@ const ht: { [K in keyof typeof en]?: string } = {
   needPlace: 'Pataje kote ou ye oswa tape yon kòd postal pou wè vrè kote toupre ou.',
   approx: 'Distans yo se apeprè, depi zòn ou, pa depi kote egzak ou ye a.',
   near: 'Toupre {where}',
-  nearZip: 'Toupre kòd postal {zip}',
 
   centersH: 'Sant sante toupre ou',
   centersSub: 'Doktè, enfimyè e souvan dantis. Pri a depann de revni ou, menm si ou pa gen asirans.',

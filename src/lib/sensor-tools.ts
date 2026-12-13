@@ -134,7 +134,9 @@ export const SENSOR_TOOLS: SensorTool[] = [
       const { findCare } = require('@/lib/find-care');
       await prepareCareData();
       const f = !a.zip && mayLocate(ctx) ? await locate().catch(() => null) : null;
-      return findCare(a, f ? { lat: f.lat, lon: f.lon } : null);
+      // No ZIP said and no location: use the ZIP from the start questions, if they gave one.
+      const zip = a.zip || (f ? '' : require('@/lib/onboarding').savedZip());
+      return findCare({ ...a, zip: zip || undefined }, f ? { lat: f.lat, lon: f.lon } : null);
     },
   },
   {

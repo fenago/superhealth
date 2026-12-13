@@ -16,6 +16,7 @@ import { LAB_TESTS } from '@/data/lab-tests';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { CARE_COSTS, costText, isNight, openNow, type CareId } from '@/lib/care-costs';
 import { cleanZip, roundPoint, zipPoint, type Point } from '@/lib/care-finder';
+import { useStart } from '@/lib/onboarding';
 import { saveTriage, useLastTriage, type LastTriage } from '@/lib/care-loop';
 import { prepareCareData } from '@/lib/care-refresh';
 import { fwd } from '@/lib/rtl';
@@ -74,8 +75,12 @@ export default function Nearby() {
   const [tele, setTele] = useState(false);
   const [night] = useState(() => isNight());
   // Where the care finder searches from: always rounded (0.1 degree) or a ZIP code's center.
-  const [point, setPoint] = useState<Point | null>(null);
+  const [chosen, setPoint] = useState<Point | null>(null);
   const [zip, setZip] = useState('');
+  // Until they share a location or type a ZIP, use the ZIP from the start questions (it never leaves the phone).
+  const start = useStart();
+  const point = chosen ?? (start.zip ? zipPoint(start.zip) : null);
+  const shownWhere = where || (point && !chosen && start.zip ? start.zip : '');
   const [ready, setReady] = useState(false);
   const t = useT();
 
@@ -86,7 +91,7 @@ export default function Nearby() {
       .finally(() => setReady(true));
   }, []);
 
-  const useZip = () => {
+  const searchZip = () => {
     const z = cleanZip(zip);
     const p = z ? zipPoint(z) : null;
     if (!z || !p) {
@@ -95,7 +100,7 @@ export default function Nearby() {
     }
     setMsg('');
     setPoint(p);
-    if (!at) setWhere(t('carefind.nearZip', { zip: z }));
+    if (!at) setWhere(z);
   };
 
   const locate = async () => {
@@ -131,7 +136,7 @@ export default function Nearby() {
   return (
     <Screen noTopInset>
       <Card>
-        <H level={3}>{where ? t('steps.nNear', { where }) : t('steps.nTitle')}</H>
+        <H level={3}>{shownWhere ? t('steps.nNear', { where: shownWhere }) : t('steps.nTitle')}</H>
         <Muted>{t('steps.nBody')}</Muted>
         <Muted style={{ fontSize: 13.5 }}>{t('steps.nPrivacy')}</Muted>
         {!at ? <Button testID="nearby-locate" title={busy ? t('steps.nFinding') : t('steps.nLocate')} variant="ghost" onPress={locate} /> : null}
@@ -149,10 +154,10 @@ export default function Nearby() {
               maxLength={10}
               autoComplete="postal-code"
               textContentType="postalCode"
-              onSubmitEditing={useZip}
+              onSubmitEditing={searchZip}
               style={{ flex: 1 }}
             />
-            <Button testID="nearby-zip-go" title={t('carefind.zipGo')} variant="ghost" onPress={useZip} />
+            <Button testID="nearby-zip-go" title={t('carefind.zipGo')} variant="ghost" onPress={searchZip} />
           </View>
           <Muted style={{ fontSize: 13 }}>{t('carefind.zipPrivacy')}</Muted>
         </View>

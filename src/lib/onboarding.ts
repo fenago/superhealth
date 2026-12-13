@@ -56,6 +56,9 @@ export function markAnswered(step: StartStep) {
   AsyncStorage.setItem(ANSWERED_KEY, JSON.stringify(answered)).catch(() => {});
 }
 
+/** The ZIP code from the start questions ('' when not given). Stays on the phone. */
+export const savedZip = () => (state.loaded ? state.zip : '');
+
 export function saveZip(zip: string) {
   const z = zip.replace(/\D/g, '').slice(0, 5);
   if (z.length !== 5) return;
