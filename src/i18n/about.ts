@@ -19,7 +19,7 @@ const en = {
   pMed: 'Pay less for medicine',
   pMedChip: 'Generics often under $15',
   pLab: 'Affordable lab tests',
-  pLabChip: 'A1C about $29',
+  pLabChip: 'A1C about $33',
 
   // Before → after diagram
   whyTitle: 'Why it matters',
@@ -101,7 +101,7 @@ const es: Partial<typeof en> = {
   pMed: 'Pague menos por medicinas',
   pMedChip: 'Genéricos a menudo por menos de $15',
   pLab: 'Análisis a buen precio',
-  pLabChip: 'A1C cerca de $29',
+  pLabChip: 'A1C cerca de $33',
   whyTitle: 'Por qué importa',
   beforeTitle: 'Sin la app',
   before1: 'Los precios están escondidos',
@@ -168,7 +168,7 @@ const ht: Partial<typeof en> = {
   pMed: 'Peye mwens pou medikaman',
   pMedChip: 'Jenerik souvan anba $15',
   pLab: 'Tès laboratwa ki pa chè',
-  pLabChip: 'A1C anviwon $29',
+  pLabChip: 'A1C anviwon $33',
   whyTitle: 'Poukisa sa enpòtan',
   beforeTitle: 'San li',
   before1: 'Pri yo kache',

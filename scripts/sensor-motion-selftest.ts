@@ -278,7 +278,7 @@ function days(n: number, opts: { link?: boolean; noise?: number } = {}): DayLog[
 
   check('price: A1C at Quest is $39', visitPrice(v()) === 39);
   check('price: arrival text says about $39 cash', arrivalText(v(), tr).body === 'Bring your order and ID. Expected cash price: about $39.', arrivalText(v(), tr));
-  check('price: Vitamin D lowest when no lab chosen', visitPrice(v({ tests: ['vitd'], lab: null })) === 75);
+  check('price: Vitamin D lowest when no lab chosen', visitPrice(v({ tests: ['vitd'], lab: null })) === 63); // Jason Health's price, the lowest of the three
   check('price: two tests add up', visitPrice(v({ tests: ['a1c', 'lipid'] })) === 98);
 
   check('fasting: A1C needs none', fastingHours(v()) === 0 && fastingReminderAt(v(), Date.parse('2026-12-13T10:00:00')) === null);

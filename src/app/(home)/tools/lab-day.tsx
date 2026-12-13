@@ -169,7 +169,7 @@ export default function LabDay() {
 
         <H level={3}>{t('labday.labH')}</H>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {(['labcorp', 'quest'] as LabId[]).map((l) => (
+          {(['jason', 'quest', 'labcorp'] as LabId[]).map((l) => (
             <Chip key={l} label={LAB_NAMES[l]} selected={lab === l} onPress={() => setLab(l)} />
           ))}
           <Chip label={t('labday.labOther')} selected={lab === null} onPress={() => setLab(null)} />

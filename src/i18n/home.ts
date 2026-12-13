@@ -36,7 +36,7 @@ const en = {
   // Honest price hints on the three doors (typical self-pay prices)
   hintDoctor: 'Telehealth about $30–$90',
   hintMedicine: 'Generics often under $15',
-  hintLabs: 'A1C about $29',
+  hintLabs: 'A1C about $33',
 
   // Confirmed savings (only from wins the person confirmed)
   savedYear: 'You’ve saved {amount} this year',
@@ -146,7 +146,7 @@ const es: Partial<typeof en> = {
 
   hintDoctor: 'Telemedicina: unos $30–$90',
   hintMedicine: 'Genéricos: a menudo menos de $15',
-  hintLabs: 'A1C: unos $29',
+  hintLabs: 'A1C: unos $33',
 
   savedYear: 'Ha ahorrado {amount} este año',
   savedYearHint: 'Muestra sus logros.',
@@ -250,7 +250,7 @@ const ht: Partial<typeof en> = {
 
   hintDoctor: 'Telemedsin: anviwon $30–$90',
   hintMedicine: 'Jenerik yo souvan mwens pase $15',
-  hintLabs: 'A1C: anviwon $29',
+  hintLabs: 'A1C: anviwon $33',
 
   savedYear: 'Ou ekonomize {amount} ane sa a',
   savedYearHint: 'Montre siksè ou yo.',

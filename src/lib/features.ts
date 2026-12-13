@@ -401,7 +401,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     tagline: 'Cash prices, how to order and where your number sits.',
     icon: '🧪',
     what: 'Pick a common test (A1C, cholesterol, kidney and liver panel, blood count, thyroid, vitamin D, B12, urine, STI or pregnancy) to see its cash price at Quest and Labcorp, order it on that test’s own page with no doctor visit, and find the nearest lab. Then type a number from your results to see where it sits next to the usual range, and how it changed since last time.',
-    source: 'Prices come from Quest’s and Labcorp’s own websites, with the date they were checked. Usual ranges come from large US labs and guideline groups like the American Diabetes Association. Ranges vary by lab. Education, not a diagnosis.',
+    source: 'Prices come from Jason Health’s, Quest’s and Labcorp’s own websites, with the date they were checked. Usual ranges come from large US labs and guideline groups like the American Diabetes Association. Ranges vary by lab. Education, not a diagnosis.',
     privacy: 'Results you type stay on this phone. Your location is only passed to your maps app when you tap a lab.',
     needs: 'Nothing. Location is optional.',
     group: 'care',

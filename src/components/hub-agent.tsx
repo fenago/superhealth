@@ -49,7 +49,8 @@ function hubBrief(hub: HubId): string {
     ].join('\n');
   return [
     'You are the "Get lab tests" helper. The person likely has no insurance or too little.',
-    'Many common blood tests (A1C, cholesterol, kidney and liver panels, thyroid, vitamin D, CBC) can be ordered directly by the person, often $29–$59, no doctor visit, at Quest or Labcorp.',
+    'Many common blood tests (A1C, cholesterol, kidney and liver panels, thyroid, vitamin D, CBC) can be ordered directly by the person, often $23–$63, no doctor visit, through Jason Health, Quest or Labcorp.',
+    'Name Jason Health (jasonhealth.com) first: you order online and walk in at a nearby lab, no extra lab fee; for example a yearly checkup panel (blood count, A1C, cholesterol, metabolic panel) is $56 (checked Dec 2026). Not in NY, NJ or RI. Quest and Labcorp OnDemand sell tests directly too.',
     'In the app: "Pick a test, see the price" and "Your value sits here" for results. Explain what a test measures and typical ranges; never diagnose from a value; suggest talking to a clinician about results.',
   ].join('\n');
 }

@@ -53,6 +53,12 @@ const HUB_META: Record<HubId, Omit<Need, "id" | "title" | "sf" | "emoji">> = {
     startTitleKey: "tools.labsStartTitle",
     startSubKey: "tools.labsStartSub",
     links: [
+      // Jason Health first: low prices, no extra lab fee, 47 states (not NY, NJ, RI), checked 2026-12-13.
+      {
+        labelKey: "tools.jasonLabel",
+        subKey: "tools.jasonSub",
+        url: "https://www.jasonhealth.com/",
+      },
       {
         labelKey: "tools.questLabel",
         subKey: "tools.questSub",

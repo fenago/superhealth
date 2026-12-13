@@ -341,7 +341,7 @@ export function Hub({ id }: { id: HubId }) {
               <GlassButton
                 key={l.url}
                 testID={`hub-lab-site-${i}`}
-                title={t(l.url.includes("labcorp") ? "tools.labsTopLabcorp" : "tools.labsTopQuest")}
+                title={t(l.url.includes("jasonhealth") ? "tools.labsTopJason" : l.url.includes("labcorp") ? "tools.labsTopLabcorp" : "tools.labsTopQuest")}
                 size="lg"
                 variant={i === 0 ? "primary" : "glass"}
                 onPress={() => openLink(l.url)}

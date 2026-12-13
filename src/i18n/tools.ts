@@ -42,7 +42,7 @@ const en = {
   medIntro:
     "The same medicine can cost $10 at one pharmacy and $90 at another. Type, say or scan the name. We’ll find a lower price.",
   labsIntro:
-    "No insurance? You can order many common blood tests yourself, often for $29 to $59, with no doctor visit. Got results? Type a number or take a photo and we’ll show where it sits.",
+    "No insurance? You can order many common blood tests yourself, often for $23 to $63, with no doctor visit. Got results? Type a number or take a photo and we’ll show where it sits.",
   labsStartTitle: "Pick a test, see the price",
   labsStartSub: "Cash prices, how to order and the nearest lab.",
   questLabel: "Quest: all tests and prices",
@@ -261,12 +261,15 @@ const en = {
   appearanceLight: "Light",
   appearanceSystem: "Match my phone",
   appearanceSub: "Dark is the default. Light keeps the moving scenery with a paler mist and dark words.",
-  labsTop: "No insurance? Order your own blood test online, often $29–$59.",
+  labsTop: "No insurance? Order your own blood test online, often $23–$63.",
   labsTopSub: "No doctor visit needed. Pay online, then go to a nearby lab. Your results come to your phone. Not offered in every state.",
   labsTopQuest: "Shop tests at Quest",
   labsTopLabcorp: "Shop tests at Labcorp OnDemand",
   labsTopCompare: "Pick a test, compare prices",
-  labsTopNote: "We don’t get paid by these labs. Prices checked Dec 2026.",
+  labsTopNote: "Example: Jason Health’s yearly checkup panel (blood count, A1C, cholesterol and a metabolic panel) is $56, with no extra lab fee. We don’t get paid by these labs. Prices checked Dec 2026.",
+  labsTopJason: "Order at Jason Health",
+  jasonLabel: "Jason Health: all tests and prices",
+  jasonSub: "Pick a test, pay online, walk in at a nearby lab. Not in NY, NJ or RI.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -306,7 +309,7 @@ const es: Partial<typeof en> = {
   medIntro:
     "La misma medicina puede costar $10 en una farmacia y $90 en otra. Escriba, diga o escanee el nombre. Le buscamos un precio más bajo.",
   labsIntro:
-    "¿No tiene seguro? Puede pedir muchos análisis de sangre usted mismo, a menudo por $29 a $59, sin ver al médico. ¿Ya tiene resultados? Escriba un número o tome una foto y le mostramos dónde queda.",
+    "¿No tiene seguro? Puede pedir muchos análisis de sangre usted mismo, a menudo por $23 a $63, sin ver al médico. ¿Ya tiene resultados? Escriba un número o tome una foto y le mostramos dónde queda.",
   labsStartTitle: "Elija un análisis y vea el precio",
   labsStartSub:
     "Precios en efectivo, cómo pedirlo y el laboratorio más cercano.",
@@ -524,12 +527,15 @@ const es: Partial<typeof en> = {
   appearanceLight: "Claro",
   appearanceSystem: "Igual que mi teléfono",
   appearanceSub: "Oscuro es lo normal. Claro mantiene el paisaje en movimiento con una neblina más clara y letras oscuras.",
-  labsTop: "¿Sin seguro? Pida su propio análisis de sangre en línea, muchas veces por $29–$59.",
+  labsTop: "¿Sin seguro? Pida su propio análisis de sangre en línea, muchas veces por $23–$63.",
   labsTopSub: "No necesita ver a un médico. Pague en línea y vaya a un laboratorio cercano. Sus resultados llegan a su teléfono. No está disponible en todos los estados.",
   labsTopQuest: "Ver análisis en Quest",
   labsTopLabcorp: "Ver análisis en Labcorp OnDemand",
   labsTopCompare: "Elija un análisis y compare precios",
-  labsTopNote: "Estos laboratorios no nos pagan. Precios revisados en dic. de 2026.",
+  labsTopNote: "Ejemplo: el panel de chequeo anual de Jason Health (conteo sanguíneo, A1C, colesterol y panel metabólico) cuesta $56, sin cargo extra del laboratorio. Estos laboratorios no nos pagan. Precios revisados en dic. de 2026.",
+  labsTopJason: "Pedir en Jason Health",
+  jasonLabel: "Jason Health: todos los análisis y precios",
+  jasonSub: "Elija un análisis, pague en línea y vaya sin cita a un laboratorio cercano. No en NY, NJ ni RI.",
 };
 
 // NEEDS NATIVE REVIEW
@@ -570,7 +576,7 @@ const ht: Partial<typeof en> = {
   medIntro:
     "Menm medikaman an ka koute $10 nan yon famasi e $90 nan yon lòt. Tape, di oswa eskane non an. N ap chèche yon pi bon pri.",
   labsIntro:
-    "Ou pa gen asirans? Ou ka kòmande anpil tès san ou menm, souvan pou $29 rive $59, san vizit doktè. Ou gen rezilta deja? Tape yon nimewo oswa pran yon foto, n ap montre w ki kote li tonbe.",
+    "Ou pa gen asirans? Ou ka kòmande anpil tès san ou menm, souvan pou $23 rive $63, san vizit doktè. Ou gen rezilta deja? Tape yon nimewo oswa pran yon foto, n ap montre w ki kote li tonbe.",
   labsStartTitle: "Chwazi yon tès, gade pri a",
   labsStartSub: "Pri kach, kijan pou kòmande ak laboratwa ki pi pre a.",
   questLabel: "Quest: tout tès ak pri",
@@ -784,12 +790,15 @@ const ht: Partial<typeof en> = {
   appearanceLight: "Klè",
   appearanceSystem: "Menm jan ak telefòn mwen",
   appearanceSub: "Fonse se sa ki la deja. Klè kenbe peyizaj k ap bouje a ak yon bwouya pi pal epi mo fonse.",
-  labsTop: "Ou pa gen asirans? Kòmande pwòp tès san ou sou entènèt, souvan pou $29–$59.",
+  labsTop: "Ou pa gen asirans? Kòmande pwòp tès san ou sou entènèt, souvan pou $23–$63.",
   labsTopSub: "Ou pa bezwen wè yon doktè. Peye sou entènèt, epi ale nan yon laboratwa toupre w. Rezilta yo vin sou telefòn ou. Pa disponib nan tout eta.",
   labsTopQuest: "Gade tès yo nan Quest",
   labsTopLabcorp: "Gade tès yo nan Labcorp OnDemand",
   labsTopCompare: "Chwazi yon tès, konpare pri",
-  labsTopNote: "Laboratwa sa yo pa peye nou. Pri yo tcheke an des. 2026.",
+  labsTopNote: "Egzanp: panèl chekap anyèl Jason Health la (konte san, A1C, kolestewòl ak panèl metabolik) koute $56, san lòt frè laboratwa. Laboratwa sa yo pa peye nou. Pri yo tcheke an des. 2026.",
+  labsTopJason: "Kòmande nan Jason Health",
+  jasonLabel: "Jason Health: tout tès ak pri",
+  jasonSub: "Chwazi yon tès, peye sou entènèt, ale san randevou nan yon laboratwa toupre w. Pa nan NY, NJ oswa RI.",
 };
 
 export default { en, es, ht };

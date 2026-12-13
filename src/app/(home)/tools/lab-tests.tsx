@@ -262,7 +262,8 @@ export default function LabTests() {
         <GlassCard gap={10}>
           {!at ? <GlassButton title={locBusy ? t('labs.finding') : t('labs.useLocation')} variant="glass" icon="location" onPress={locate} testID="labs-locate" /> : null}
           {locMsg ? <Muted>{locMsg}</Muted> : null}
-          {test.offers.map((o) => (
+          {/* Jason Health draws blood at Quest labs, so its "nearest lab" is the Quest button. */}
+          {test.offers.filter((o) => o.lab !== 'jason').map((o) => (
             <GlassButton key={o.lab} title={t('labs.nearLab', { lab: LAB_NAMES[o.lab] })} variant="glass" icon="mappin.and.ellipse" onPress={() => openMaps(o.lab)} />
           ))}
           <Muted>{t('labs.locationPrivacy')}</Muted>
