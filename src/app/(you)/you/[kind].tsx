@@ -2,6 +2,7 @@ import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
+import { DoseEditor } from "@/components/dose-times";
 import { GlassButton, GlassCard } from "@/components/glass";
 import { Screen } from "@/components/ui";
 import { FactRow, RowForm, UndoBar } from "@/components/you-ui";
@@ -9,7 +10,16 @@ import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import { usePeople } from "@/lib/people";
-import { FIELDS, isYouKind, useYou } from "@/lib/you";
+import { guessTimes, saysAsNeeded, setDoseSchedule } from "@/lib/dose-times";
+import type { NoneWhat } from "@/lib/extract";
+import { doseOf, FIELDS, isYouKind, refreshYou, setNone, useYou, type YouKind } from "@/lib/you";
+
+/** Parts of the record where "none" is a real answer ("No known allergies"). */
+const NONE_OF: Partial<Record<YouKind, NoneWhat>> = {
+  meds: "meds",
+  allergies: "allergies",
+  conditions: "conditions",
+};
 
 /** One part of the record (medicines, allergies…): every fact with its source, Edit and Delete, and Add. */
 export default function YouKindScreen() {
@@ -19,9 +29,13 @@ export default function YouKindScreen() {
   const { active } = usePeople();
   const { data } = useYou(active);
   const [adding, setAdding] = useState(false);
+  // A medicine just added: ask when it's taken (nothing is assumed).
+  const [askDose, setAskDose] = useState<{ id: string; name: string; guess: string[] } | null>(null);
   if (!isYouKind(kind)) return <Redirect href={"/you" as never} />;
   const rows = data?.[kind] ?? [];
-  const canAdd = FIELDS[kind].length > 0;
+  const canAdd = FIELDS[kind].length > 0 && kind !== "visits";
+  const noneWhat = NONE_OF[kind];
+  const saidNone = !!noneWhat && !!data?.none.includes(noneWhat);
 
   return (
     <Screen noTopInset>
@@ -35,12 +49,48 @@ export default function YouKindScreen() {
       {/* One stable block, so adding or deleting doesn't reshuffle Screen's entrance animation. */}
       <View key="body" style={{ gap: 16 }}>
         <UndoBar key="undo" />
-        {data && !rows.length ? (
+        {askDose ? (
+          <DoseEditor
+            key="dose-new"
+            personId={active}
+            medId={askDose.id}
+            medName={askDose.name}
+            initial={null}
+            guess={askDose.guess}
+            onDone={() => setAskDose(null)}
+          />
+        ) : null}
+        {data && !rows.length && saidNone && noneWhat ? (
+          <GlassCard key="said-none" gap={6} testID={`you-none-${kind}`}>
+            <Text style={[Type.headline, { color: c.text }]}>
+              {`✓ ${t(`you.none_${noneWhat}` as never)}`}
+            </Text>
+            <Text
+              accessibilityRole="button"
+              onPress={() => setNone(active, noneWhat, false)}
+              style={[Type.subheadline, { color: c.link, fontWeight: "600", paddingVertical: 8 }]}
+            >
+              {t("you.noneUndo")}
+            </Text>
+          </GlassCard>
+        ) : data && !rows.length ? (
           <Text key="none" style={[Type.body, { color: c.text }]}>
             {kind === "documents"
               ? `${t("you.documentsNote")} ${t("you.noPhotosYet")}`
-              : t("you.none")}
+              : kind === "visits"
+                ? t("you.visitsNone")
+                : t("you.none")}
           </Text>
+        ) : null}
+        {data && !rows.length && noneWhat && !saidNone ? (
+          <GlassButton
+            key="mark-none"
+            testID={`you-mark-none-${kind}`}
+            title={t(`you.none_${noneWhat}` as never)}
+            variant="glass"
+            icon="checkmark"
+            onPress={() => setNone(active, noneWhat, true)}
+          />
         ) : null}
         {rows.length ? (
           <GlassCard
@@ -50,7 +100,13 @@ export default function YouKindScreen() {
             testID={`you-list-${kind}`}
           >
             {rows.map((r, i) => (
-              <FactRow key={r.id} row={r} personId={active} first={i === 0} />
+              <FactRow
+                key={r.id}
+                row={r}
+                personId={active}
+                first={i === 0}
+                dose={kind === "meds" && data ? doseOf(data, r) : undefined}
+              />
             ))}
           </GlassCard>
         ) : null}
@@ -61,6 +117,17 @@ export default function YouKindScreen() {
               kind={kind}
               personId={active}
               onDone={() => setAdding(false)}
+              onSaved={(id, vals) => {
+                if (kind !== "meds" || !id) return;
+                const raw = vals.raw_text?.trim() || "";
+                const name = raw.charAt(0).toUpperCase() + raw.slice(1);
+                // "As needed" said in the directions: no reminder, nothing to ask.
+                if (saysAsNeeded(vals.dose_text))
+                  setDoseSchedule(active, id, name, { mode: "as_needed", times: [] })
+                    .then(refreshYou)
+                    .catch(() => {});
+                else setAskDose({ id, name, guess: guessTimes(vals.dose_text) });
+              }}
             />
           ) : (
             <GlassButton
@@ -71,6 +138,15 @@ export default function YouKindScreen() {
               onPress={() => setAdding(true)}
             />
           )
+        ) : null}
+        {kind === "visits" ? (
+          <GlassButton
+            key="visit"
+            testID="you-visit-add"
+            title={t("you.visitBtn")}
+            icon="stethoscope"
+            onPress={() => router.push("/you/visit" as never)}
+          />
         ) : null}
         {kind === "meds" ? (
           <GlassButton

@@ -3,11 +3,13 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 
+import { DoseEditor, useDoseText } from "@/components/dose-times";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { Chip } from "@/components/ui";
 import { Radius, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { translateOr, useT } from "@/i18n";
+import { guessTimes, type DoseSchedule } from "@/lib/dose-times";
 import { useLang } from "@/lib/i18n";
 import {
   addRow,
@@ -20,6 +22,7 @@ import {
   removeRow,
   recentRows,
   restoreRow,
+  setNone,
   type ContactKind,
   type YouData,
   type YouKind,
@@ -72,11 +75,14 @@ export function RowForm({
   personId,
   row,
   onDone,
+  onSaved,
 }: {
   kind: YouKind;
   personId: string;
   row?: YouRow;
   onDone: () => void;
+  /** After a new row is added: its id and the values typed (medicines then ask when they're taken). */
+  onSaved?: (id: string | null, vals: Record<string, string>) => void;
 }) {
   const c = useTheme();
   const t = useT();
@@ -99,7 +105,10 @@ export function RowForm({
     try {
       const extra = kind === "contacts" ? { kind: ck } : {};
       if (row) await editRow(kind, row.id, vals, extra);
-      else await addRow(kind, personId, vals, extra);
+      else {
+        const id = await addRow(kind, personId, vals, extra);
+        onSaved?.(id, vals);
+      }
       onDone();
     } catch (e) {
       console.warn("save row", e);
@@ -214,18 +223,24 @@ export function FactRow({
   row,
   personId,
   first,
+  dose,
 }: {
   row: YouRow;
   personId: string;
   first?: boolean;
+  /** Medicines: when it's taken (null = not asked yet). */
+  dose?: (DoseSchedule & { medId?: string }) | null;
 }) {
   const c = useTheme();
   const t = useT();
   const title = useRowTitle()(row);
   const sourceLine = useSourceLine()(row);
+  const doseText = useDoseText();
   const [editing, setEditing] = useState(false);
+  const [doseOpen, setDoseOpen] = useState(false);
   const [big, setBig] = useState(false);
   const canEdit = FIELDS[row.kind].length > 0;
+  const isMed = row.kind === "meds" && !row.stoppedOn;
 
   if (editing)
     return (
@@ -297,6 +312,48 @@ export function FactRow({
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>
           {row.sub}
         </Text>
+      ) : null}
+      {row.followUp ? (
+        <Text style={[Type.subheadline, { color: c.text }]}>
+          {t("you.visitFollowLine", { what: row.followUp })}
+        </Text>
+      ) : null}
+      {row.stoppedOn ? (
+        <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+          {t("you.stoppedOn", { date: row.stoppedOn })}
+        </Text>
+      ) : null}
+      {isMed && !doseOpen ? (
+        dose ? (
+          <Text
+            accessibilityRole="button"
+            accessibilityLabel={t("you.doseChangeLabel", { name: title, when: doseText(dose) })}
+            onPress={() => setDoseOpen(true)}
+            style={[Type.subheadline, { color: c.text, paddingVertical: 6 }]}
+          >
+            {`⏰ ${doseText(dose)}  `}
+            <Text style={{ color: c.link, fontWeight: "600" }}>{t("you.doseChange")}</Text>
+          </Text>
+        ) : (
+          <Text
+            testID={`dose-ask-${row.id}`}
+            accessibilityRole="button"
+            onPress={() => setDoseOpen(true)}
+            style={[Type.subheadline, { color: c.link, fontWeight: "700", paddingVertical: 8 }]}
+          >
+            {t("you.doseAskShort")}
+          </Text>
+        )
+      ) : null}
+      {isMed && doseOpen ? (
+        <DoseEditor
+          personId={personId}
+          medId={dose?.medId ?? row.ids[0]}
+          medName={title}
+          initial={dose ?? null}
+          guess={guessTimes(row.values.dose_text)}
+          onDone={() => setDoseOpen(false)}
+        />
       ) : null}
       <Text style={[Type.footnote, { color: c.textSecondary }]}>
         {sourceLine}
@@ -514,7 +571,7 @@ export function LinkRow({
  * Top of You: how much of the basics the app knows (a bar, not a grade), the count of each part
  * with a tap to open it, what's still missing, and the newest things added, with their photos.
  */
-export function YouHeader({ data }: { data: YouData }) {
+export function YouHeader({ data, personId }: { data: YouData; personId?: string }) {
   const c = useTheme();
   const t = useT();
   const rowTitle = useRowTitle();
@@ -572,6 +629,14 @@ export function YouHeader({ data }: { data: YouData }) {
             })
           : t("you.headDone")}
       </Text>
+      {personId && missing.includes("allergies") ? (
+        <View style={{ flexDirection: "row" }}>
+          <Chip
+            label={t("you.none_allergies")}
+            onPress={() => setNone(personId, "allergies", true)}
+          />
+        </View>
+      ) : null}
       {recent.length ? (
         <View style={{ gap: 8, paddingTop: 4 }}>
           <Text

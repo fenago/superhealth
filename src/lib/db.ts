@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
-import { ensureLabSchema, migrateToV2, purgeSoftDeleted, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
+import { ensureLabSchema, ensureYouTables, migrateToV2, purgeSoftDeleted, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
 
 /**
  * Super Health's on-phone database (SQLite). One file inside the app's private folder: nothing in
@@ -61,6 +61,12 @@ export function getDB(): DB | null {
     purgeSoftDeleted(d);
   } catch (e) {
     console.warn('Purge failed', e);
+  }
+  // You-tab tables (loose facts, visits, dose times…): CREATE IF NOT EXISTS, every open.
+  try {
+    ensureYouTables(d);
+  } catch (e) {
+    console.warn('You tables failed', e);
   }
   db = d;
   return d;

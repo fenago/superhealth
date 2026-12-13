@@ -10,7 +10,9 @@ import { deduped } from '@/lib/repo/dedupe';
  * confirm(id) and reject(id). list() returns confirmed rows unless asked otherwise.
  */
 export { transaction, type ListOptions, type Source, type Status } from '@/lib/repo/base';
-export { groupSame, mergeDuplicates, provenanceMap, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
+export { groupSame, mergeDuplicates, mergeEveryone, provenanceMap, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
+// You-tab additions (loose facts, procedures, vaccines, vitals, visits, dose times, "none" answers).
+export * from '@/lib/repo/extra';
 
 export type Relation = 'me' | 'child' | 'partner' | 'parent' | 'other';
 export type Insurance = 'none' | 'medicaid' | 'medicare' | 'employer' | 'marketplace' | 'other' | 'unknown';

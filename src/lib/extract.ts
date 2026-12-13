@@ -1,0 +1,389 @@
+import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
+
+/**
+ * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
+ * said into the mic) is read by the AI the person chose (Gemma on the phone first, or their own
+ * Google / Anthropic key; never a Super Health server) and turned into:
+ * - structured items: conditions, medicines with dose, allergies, procedures and surgeries,
+ *   doctors and clinics, insurance, vaccines, family history and vitals, plus "none" answers
+ *   ("I don't have allergies"), and
+ * - loose facts: anything else worth remembering, with a date when the text gives one.
+ * Long text is read in chunks. Nothing is saved here: the screen shows "I found these. Save?" with
+ * a switch on each item, and only what stays on is saved (you.ts saveFound).
+ * Without an AI, simple rules still catch the obvious ("no known allergies", "allergic to…",
+ * a blood pressure) and each remaining sentence is offered as a loose fact.
+ */
+export type FoundType =
+  | 'condition'
+  | 'medication'
+  | 'allergy'
+  | 'procedure'
+  | 'provider'
+  | 'insurance'
+  | 'vaccine'
+  | 'family'
+  | 'vital'
+  | 'fact'
+  | 'none';
+export const FOUND_ORDER: FoundType[] = [
+  'none',
+  'medication',
+  'condition',
+  'allergy',
+  'procedure',
+  'vaccine',
+  'vital',
+  'family',
+  'provider',
+  'insurance',
+  'fact',
+];
+export type NoneWhat = 'allergies' | 'meds' | 'conditions';
+
+export type Found = {
+  /** Stable id for the switch. */
+  key: string;
+  type: FoundType;
+  /** The main words, as the text said them (a name, or the fact itself). */
+  name: string;
+  /** Strength ("10 mg"), reaction, role, unit… whatever fits the type. */
+  detail?: string;
+  /** How and when a medicine is taken, as said. */
+  how?: string;
+  /** YYYY-MM-DD, YYYY-MM or YYYY when the text gave one. */
+  date?: string;
+  /** Family history: who ("mother"). */
+  relation?: string;
+  /** Vitals: the reading ("128/82"). */
+  value?: string;
+  phone?: string;
+  /** For type 'none'. */
+  none?: NoneWhat;
+  /** Switched on in the confirm list. */
+  on: boolean;
+};
+
+const clip = (s: unknown, n = 160) =>
+  String(s ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, n);
+const lower = (s: string) => s.toLowerCase().replace(/[^a-z0-9áéíóúñèòàç/]+/g, ' ').trim();
+const DATE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+const cleanDate = (d: unknown) => {
+  const s = clip(d, 10);
+  return DATE.test(s) ? s : undefined;
+};
+
+/** "Dr. Ruiz" must not end a sentence: protect common short titles before splitting on periods. */
+const ABBR = /\b(Dr|Dra|Mr|Mrs|Ms|Sr|Sra|Jr|St|Mt|vs|approx|Dept|No)\.\s+/g;
+const protect = (s: string) => s.replace(ABBR, '$1.\u0001');
+const restore = (s: string) => s.replace(/\u0001/g, ' ');
+
+/** Split long text on paragraph, then sentence, boundaries into pieces of about `size` characters. */
+export function chunkText(text: string, size: number): string[] {
+  const t = text.replace(/\r/g, '').trim();
+  if (t.length <= size) return t ? [t] : [];
+  // Sentence ends become line breaks (no lookbehind: older JS engines lack it).
+  const pieces = protect(t)
+    .replace(/([.!?])\s+(?=[A-ZÁÉÍÓÚÑ0-9"“(])/g, '$1\n')
+    .split(/\n+/)
+    .map(restore);
+  const out: string[] = [];
+  let cur = '';
+  for (const raw of pieces) {
+    const p = raw.trim();
+    if (!p) continue;
+    // A single piece longer than a chunk is cut hard.
+    if (p.length > size) {
+      if (cur) out.push(cur);
+      cur = '';
+      for (let i = 0; i < p.length; i += size) out.push(p.slice(i, i + size));
+      continue;
+    }
+    if (cur && cur.length + p.length + 1 > size) {
+      out.push(cur);
+      cur = p;
+    } else cur = cur ? `${cur}\n${p}` : p;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+const today = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+const PROMPT = (chunk: string, part: string) => `Read the text below about one person's health${part}. List every health fact it states about them. Do not guess, explain or add anything that is not in the text.
+Today is ${today()}. Write dates as YYYY-MM-DD, YYYY-MM or YYYY, only when the text gives one.
+Reply with JSON only, in this shape (leave out types you do not find):
+{"items":[
+{"t":"condition","name":"","since":""},
+{"t":"medication","name":"medicine name","strength":"like 10 mg","how":"how and when they take it"},
+{"t":"allergy","name":"","reaction":""},
+{"t":"no_allergies"},{"t":"no_medications"},{"t":"no_conditions"},
+{"t":"procedure","name":"surgery or procedure","date":""},
+{"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":""},
+{"t":"insurance","name":"plan name, or none"},
+{"t":"vaccine","name":"","date":""},
+{"t":"family","relation":"like mother","name":"their condition"},
+{"t":"vital","name":"like blood pressure or weight","value":"","unit":"","date":""},
+{"t":"fact","text":"anything else worth remembering about their health or care, one short sentence","date":""}
+]}
+Use no_allergies, no_medications or no_conditions only when the text says they have none.
+Text:
+"""
+${chunk}
+"""`;
+
+/** Race a promise against a timer, and clear the timer either way. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((_, no) => (timer = setTimeout(() => no(new Error('timeout')), ms)))]).finally(() => clearTimeout(timer));
+}
+
+const SYSTEM = 'You pull health facts out of text a person gives you. You reply with JSON only. You never invent facts.';
+
+type RawItem = Record<string, unknown>;
+
+function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
+  const t = String(x.t ?? x.type ?? '').toLowerCase();
+  const name = clip(x.name ?? x.text, 200);
+  switch (t) {
+    case 'no_allergies':
+      return { type: 'none', name: '', none: 'allergies' };
+    case 'no_medications':
+    case 'no_medicines':
+      return { type: 'none', name: '', none: 'meds' };
+    case 'no_conditions':
+      return { type: 'none', name: '', none: 'conditions' };
+    case 'condition':
+      return name ? { type: 'condition', name, date: cleanDate(x.since ?? x.date) } : null;
+    case 'medication':
+    case 'medicine':
+      return name ? { type: 'medication', name, detail: clip(x.strength, 60) || undefined, how: clip(x.how, 160) || undefined } : null;
+    case 'allergy':
+      return name ? { type: 'allergy', name, detail: clip(x.reaction, 120) || undefined } : null;
+    case 'procedure':
+    case 'surgery':
+      return name ? { type: 'procedure', name, date: cleanDate(x.date) } : null;
+    case 'provider':
+    case 'doctor':
+      return name ? { type: 'provider', name, detail: clip(x.role, 80) || undefined, phone: clip(x.phone, 30) || undefined } : null;
+    case 'insurance':
+      return name ? { type: 'insurance', name } : null;
+    case 'vaccine':
+      return name ? { type: 'vaccine', name, date: cleanDate(x.date) } : null;
+    case 'family':
+      return name ? { type: 'family', name, relation: clip(x.relation, 40) || undefined } : null;
+    case 'vital': {
+      const value = clip(x.value, 40);
+      return name && value ? { type: 'vital', name, value, detail: clip(x.unit, 20) || undefined, date: cleanDate(x.date) } : null;
+    }
+    case 'fact':
+      return name ? { type: 'fact', name, date: cleanDate(x.date) } : null;
+    default:
+      return null;
+  }
+}
+
+/* ---------------- without the AI: simple, safe rules ---------------- */
+
+const NO_ALLERGY =
+  /\b(no (known )?(drug |food )?allergies|nkda|nka|not allergic to anything|no tengo (ninguna )?alergias?|sin alergias|no soy al[eé]rgic[oa]|pa gen (okenn )?al[eè]ji|mwen pa gen al[eè]ji)\b|\b(i )?(don'?t|do not) have (any )?allergies\b|\bnot allergic\b|\ballergies:\s*(none|no)\b/i;
+const NO_MEDS =
+  /\b(no (regular |daily )?(medications?|medicines?)|(don'?t|do not) take any (medications?|medicines?|pills)|not on any (medications?|medicines?)|no tomo (ning[uú]n )?medicamentos?|mwen pa pran (okenn )?medikaman)\b/i;
+const NO_CONDITIONS = /\b(no (known |chronic )?(health )?(conditions|medical problems|medical conditions)|(don'?t|do not) have any (health )?(conditions|problems))\b/i;
+
+function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
+  const out: Omit<Found, 'key' | 'on'>[] = [];
+  if (NO_ALLERGY.test(text)) out.push({ type: 'none', name: '', none: 'allergies' });
+  if (NO_MEDS.test(text)) out.push({ type: 'none', name: '', none: 'meds' });
+  if (NO_CONDITIONS.test(text)) out.push({ type: 'none', name: '', none: 'conditions' });
+  for (const m of text.matchAll(/\b(?:allergic to|allergy to|allergies?:)\s+([^.;\n]+)/gi)) {
+    for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80)))
+      if (a.length > 1 && !/^(none|no|nothing|anything)$/i.test(a)) out.push({ type: 'allergy', name: a });
+  }
+  for (const m of text.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
+    out.push({ type: 'vital', name: 'Blood pressure', value: m[1].replace(/\s+/g, ''), detail: 'mmHg' });
+  for (const m of text.matchAll(/\b(?:a1c|hba1c)\b[^0-9\n]{0,15}(\d{1,2}(?:\.\d)?)\s*%?/gi)) out.push({ type: 'vital', name: 'A1C', value: m[1], detail: '%' });
+  // Every other sentence that says something is offered as a loose fact (the person picks).
+  const caught = out.length;
+  const sentences = protect(text)
+    .replace(/([.!?])\s+/g, '$1\n')
+    .split(/\n+/)
+    .map((s) => clip(restore(s), 240))
+    .filter((s) => s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s));
+  for (const s of sentences.slice(0, 40)) {
+    // Already caught above as a "none", an allergy or a reading: don't offer it twice.
+    if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
+    if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}|\b(a1c|hba1c)\b/i.test(s)) continue;
+    out.push({ type: 'fact', name: s });
+  }
+  return out;
+}
+
+const keyOf = (f: Omit<Found, 'key' | 'on'>) =>
+  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}`;
+
+/** Merge items from several chunks: one per thing; later chunks fill in missing details. */
+function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
+  const map = new Map<string, Found>();
+  for (const it of items) {
+    const k = keyOf(it);
+    const had = map.get(k);
+    if (had) {
+      for (const f of ['detail', 'how', 'date', 'phone'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      continue;
+    }
+    map.set(k, { ...it, key: `${map.size}-${k}`.slice(0, 120), on: true });
+  }
+  // "No medicines" next to a medicine contradicts itself: keep the medicine, drop the "none".
+  const list = [...map.values()];
+  const has = (t: FoundType) => list.some((x) => x.type === t);
+  return list
+    .filter(
+      (x) =>
+        x.type !== 'none' ||
+        !((x.none === 'meds' && has('medication')) || (x.none === 'allergies' && has('allergy')) || (x.none === 'conditions' && has('condition'))),
+    )
+    .sort((a, b) => FOUND_ORDER.indexOf(a.type) - FOUND_ORDER.indexOf(b.type));
+}
+
+export type ExtractResult = { items: Found[]; usedAI: boolean; chunks: number; failedChunks: number };
+
+/**
+ * Read any amount of text and return what it says, for the person to confirm.
+ * `onProgress(done, total)` is called after each chunk (long pastes take a while on the phone).
+ */
+export async function extractFacts(text: string, opts: { onProgress?: (done: number, total: number) => void } = {}): Promise<ExtractResult> {
+  const t = text.trim();
+  if (!t) return { items: [], usedAI: false, chunks: 0, failedChunks: 0 };
+  const s = aiState();
+  if (!aiReady(s)) return { items: mergeItems(byRules(t)), usedAI: false, chunks: 1, failedChunks: 0 };
+  // Gemma on the phone reads short pieces best; a cloud model (own key) takes much longer ones.
+  const cloud = usingCloud(s);
+  const size = cloud ? 9000 : 1800;
+  const maxChunks = cloud ? 12 : 24;
+  const chunks = chunkText(t, size).slice(0, maxChunks);
+  const all: Omit<Found, 'key' | 'on'>[] = [];
+  let failed = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    const part = chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : '';
+    try {
+      const out = await withTimeout(
+        // profile: false, so the AI lists only what this text says, not what the app already knows.
+        runAI([{ type: 'text', text: PROMPT(chunks[i], part) }], undefined, undefined, SYSTEM, { profile: false, tools: false }),
+        cloud ? 60_000 : 120_000,
+      );
+      const j = parseJSON<{ items?: unknown }>(out);
+      if (!j || !Array.isArray(j.items)) throw new Error('no json');
+      for (const x of j.items) {
+        const f = x && typeof x === 'object' ? fromAI(x as RawItem) : null;
+        if (f) all.push(f);
+      }
+    } catch (e) {
+      console.warn('extract chunk failed', e);
+      failed++;
+      // That piece still counts: read it with the simple rules.
+      all.push(...byRules(chunks[i]));
+    }
+    opts.onProgress?.(i + 1, chunks.length);
+  }
+  // The rules are good at "no known allergies"; add it if the AI missed it.
+  if (NO_ALLERGY.test(t) && !all.some((x) => x.type === 'allergy' || x.none === 'allergies')) all.push({ type: 'none', name: '', none: 'allergies' });
+  return { items: mergeItems(all), usedAI: true, chunks: chunks.length, failedChunks: failed };
+}
+
+/* ---------------- doctor visit summary ---------------- */
+
+export type VisitSummary = {
+  summary: string;
+  found: string[];
+  medChanges: { name: string; change: 'new' | 'stop' | 'dose change' | 'keep'; how?: string }[];
+  tests: string[];
+  followUp?: { what: string; date?: string };
+  doctor?: string;
+};
+
+const VISIT_PROMPT = (text: string) => `Below is what a person said or wrote about a doctor visit (their own words; it may have mistakes).
+Today is ${today()}.
+Reply with JSON only:
+{"summary":"2 or 3 short, plain sentences","found":["what the doctor found or said is going on"],
+"med_changes":[{"name":"","change":"new|stop|dose change|keep","how":"how to take it, if said"}],
+"tests":["tests, scans or referrals ordered"],
+"follow_up":{"what":"","date":"YYYY-MM-DD if a date or a time like 'in 3 months' was said, else empty"},
+"doctor":"the doctor's or clinic's name, if said"}
+Only include what was said. Leave lists empty when nothing fits. Do not add advice.
+Text:
+"""
+${text.slice(0, 9000)}
+"""`;
+
+function addDays(n: number) {
+  const d = new Date(Date.now() + n * 86_400_000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+/** "in 3 months", "2 weeks", "en 6 meses" → a date, without the AI. */
+export function followUpDate(text: string): string | undefined {
+  const m = /\b(?:in|en|nan)\s+(\d{1,2}|one|two|three|four|six|a|un|una)\s+(day|days|week|weeks|month|months|year|d[ií]as?|semanas?|mes(?:es)?|a[nñ]os?|jou|semèn|mwa|ane)\b/i.exec(text);
+  if (!m) return undefined;
+  const words: Record<string, number> = { one: 1, a: 1, un: 1, una: 1, two: 2, three: 3, four: 4, six: 6 };
+  const n = Number(m[1]) || words[m[1].toLowerCase()] || 1;
+  const u = m[2].toLowerCase();
+  const days = /^(day|d[ií]a|jou)/.test(u) ? 1 : /^(week|semana|semèn)/.test(u) ? 7 : /^(month|mes|mwa)/.test(u) ? 30 : 365;
+  return addDays(n * days);
+}
+
+/** Turn what someone said about a visit into a short summary. Without an AI, their own words are kept. */
+export async function summarizeVisit(text: string): Promise<{ visit: VisitSummary; usedAI: boolean }> {
+  const t = text.trim();
+  const plainFollow = followUpDate(t);
+  const fallback: VisitSummary = {
+    summary: clip(t, 600),
+    found: [],
+    medChanges: [],
+    tests: [],
+    followUp: plainFollow ? { what: '', date: plainFollow } : undefined,
+  };
+  if (!t || !aiReady(aiState())) return { visit: fallback, usedAI: false };
+  try {
+    const out = await withTimeout(
+      runAI([{ type: 'text', text: VISIT_PROMPT(t) }], undefined, undefined, 'You write short, plain summaries of doctor visits from what the patient said. JSON only. Never invent.', {
+        profile: false,
+        tools: false,
+      }),
+      120_000,
+    );
+    const j = parseJSON<Record<string, unknown>>(out);
+    if (!j || !clip(j.summary)) return { visit: fallback, usedAI: false };
+    const list = (x: unknown) => (Array.isArray(x) ? x.map((y) => clip(y, 200)).filter(Boolean).slice(0, 12) : []);
+    const changes = Array.isArray(j.med_changes)
+      ? (j.med_changes as RawItem[])
+          .map((m) => ({
+            name: clip(m?.name, 80),
+            change: (['new', 'stop', 'dose change', 'keep'].includes(String(m?.change)) ? m.change : 'keep') as VisitSummary['medChanges'][number]['change'],
+            how: clip(m?.how, 160) || undefined,
+          }))
+          .filter((m) => m.name)
+      : [];
+    const fu = (j.follow_up ?? {}) as RawItem;
+    const fuDate = cleanDate(fu.date) ?? plainFollow;
+    const fuWhat = clip(fu.what, 160);
+    return {
+      usedAI: true,
+      visit: {
+        summary: clip(j.summary, 800),
+        found: list(j.found),
+        medChanges: changes,
+        tests: list(j.tests),
+        followUp: fuWhat || fuDate ? { what: fuWhat, date: fuDate } : undefined,
+        doctor: clip(j.doctor, 80) || undefined,
+      },
+    };
+  } catch (e) {
+    console.warn('visit summary failed', e);
+    return { visit: fallback, usedAI: false };
+  }
+}

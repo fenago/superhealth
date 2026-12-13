@@ -54,7 +54,8 @@ function trigger(r: Reminder): Notifications.NotificationTriggerInput {
 }
 
 export async function addReminder(r: Omit<Reminder, 'id' | 'notifId'>): Promise<Reminder[]> {
-  const rem: Reminder = { ...r, id: String(Date.now()) };
+  // Unique even when several are added in the same millisecond (one per dose time).
+  const rem: Reminder = { ...r, id: `${Date.now()}${Math.random().toString(36).slice(2, 7)}` };
   rem.notifId = await Notifications.scheduleNotificationAsync({
     content: { title: rem.title, body: 'Super Health reminder', sound: true },
     trigger: trigger(rem),
