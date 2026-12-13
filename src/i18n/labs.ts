@@ -5,7 +5,7 @@
  */
 const en = {
   name: 'Get lab tests',
-  subline: 'Low-cost blood tests and what results mean.',
+  subline: 'Low-cost lab tests and what results mean.',
   start: 'Find a lab near you',
   screenTitle: 'Get lab tests',
 
@@ -144,8 +144,8 @@ const en = {
   agentHint: 'Ask about which test, what it costs and what results mean.',
   agentQ1: 'How much is an A1C test without insurance?',
   agentQ2: 'Can I order a cholesterol test myself?',
-  agentQ3: 'What does my blood test result mean?',
-  agentFact1: 'You can order many common blood tests yourself, often for $23 to $63.',
+  agentQ3: 'What does my lab result mean?',
+  agentFact1: 'You can order many common lab tests yourself: blood, urine, even a stool kit at home. Most cost $23 to $63.',
   agentFact2: 'No doctor visit needed. You go to a nearby lab, like Quest or Labcorp.',
   agentFact3: 'Got results? Type a number and we’ll show where it sits.',
 };
@@ -153,7 +153,7 @@ const en = {
 // NEEDS NATIVE REVIEW
 const es: Partial<typeof en> = {
   name: 'Hacerse análisis',
-  subline: 'Análisis de sangre a bajo costo y qué significan.',
+  subline: 'Análisis de laboratorio a bajo costo y qué significan.',
   start: 'Buscar un laboratorio cerca',
   screenTitle: 'Hacerse análisis',
 
@@ -283,8 +283,8 @@ const es: Partial<typeof en> = {
   agentHint: 'Pregunte qué análisis hacerse, cuánto cuesta y qué significan los resultados.',
   agentQ1: '¿Cuánto cuesta un análisis de A1C sin seguro?',
   agentQ2: '¿Puedo pedir yo mismo un análisis de colesterol?',
-  agentQ3: '¿Qué significa el resultado de mi análisis de sangre?',
-  agentFact1: 'Puede pedir muchos análisis de sangre comunes usted mismo, a menudo por $23 a $63.',
+  agentQ3: '¿Qué significa el resultado de mi análisis?',
+  agentFact1: 'Puede pedir muchos análisis comunes usted mismo: de sangre, de orina y hasta un kit de heces en casa. La mayoría cuesta de $23 a $63.',
   agentFact2: 'No necesita ver al médico. Va a un laboratorio cercano, como Quest o Labcorp.',
   agentFact3: '¿Ya tiene resultados? Escriba un número y le mostramos dónde queda.',
 };
@@ -292,7 +292,7 @@ const es: Partial<typeof en> = {
 // NEEDS NATIVE REVIEW
 const ht: Partial<typeof en> = {
   name: 'Fè tès laboratwa',
-  subline: 'Tès san ki pa chè ak sa rezilta yo vle di.',
+  subline: 'Tès laboratwa ki pa chè ak sa rezilta yo vle di.',
   start: 'Jwenn yon laboratwa pre w',
   screenTitle: 'Fè tès laboratwa',
 
@@ -422,8 +422,8 @@ const ht: Partial<typeof en> = {
   agentHint: 'Mande ki tès pou fè, konbyen li koute ak sa rezilta yo vle di.',
   agentQ1: 'Konbyen yon tès A1C koute san asirans?',
   agentQ2: 'Èske mwen ka kòmande yon tès kolestewòl tèt mwen?',
-  agentQ3: 'Kisa rezilta tès san mwen an vle di?',
-  agentFact1: 'Ou ka kòmande anpil tès san tèt ou, souvan pou $23 rive $63.',
+  agentQ3: 'Kisa rezilta tès mwen an vle di?',
+  agentFact1: 'Ou ka kòmande anpil tès tèt ou: san, pipi, menm yon twous poupou lakay ou. Pifò koute $23 rive $63.',
   agentFact2: 'Ou pa bezwen wè doktè. Ou ale nan yon laboratwa toupre, tankou Quest oswa Labcorp.',
   agentFact3: 'Ou gen rezilta deja? Tape yon nimewo, n ap montre w ki kote li tonbe.',
 };
