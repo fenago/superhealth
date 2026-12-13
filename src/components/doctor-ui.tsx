@@ -15,15 +15,19 @@ import { tick } from '@/lib/haptics';
  * answer buttons for triage, and the short list of video visits people can pay for themselves.
  */
 
-/** 911 / 988 pinned to the bottom of the screen. Put a spacer of `height` at the end of the scroll content. */
-export function SafetyDock({ onHeight }: { onHeight?: (h: number) => void }) {
+/**
+ * Emergency help pinned to the bottom of the screen. Put a spacer of `height` at the end of the scroll content.
+ * Default: a small "Emergency?" link in the corner (opens the 911 / 988 / Poison Control sheet).
+ * `full`: the full 911 / 988 bar, for symptom and triage screens.
+ */
+export function SafetyDock({ onHeight, full }: { onHeight?: (h: number) => void; full?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View
       testID="safety-dock"
       onLayout={(e) => onHeight?.(e.nativeEvent.layout.height + 16)}
-      style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + BottomTabInset + 8 }}>
-      <SafetyBar />
+      style={{ position: 'absolute', left: full ? 12 : undefined, right: 12, bottom: insets.bottom + BottomTabInset + 8 }}>
+      <SafetyBar full={full} />
     </View>
   );
 }

@@ -121,7 +121,15 @@ const en = {
   // Emergency card and night check
   iceNotEntered: 'Not entered',
   iceCheckLines: 'Check each line. Some came from what Super Health remembers.',
-  nightNotMonitor: 'Not a baby monitor or a breathing monitor. It can’t wake you or call for help.',
+  nightNotMonitor: 'Not a baby monitor or a breathing monitor. It can’t wake you or call for help.',  // Calm "Emergency?" link and its sheet (two deliberate taps)
+  emergencyLink: 'Emergency?',
+  emergencyLinkHint: 'Opens the emergency numbers: 911, 988 and Poison Control.',
+  sheetTitle: 'Get help now',
+  sheetSub: 'Tap one to call or text. It opens your phone.',
+  sheet911Sub: 'Life in danger right now',
+  sheet988Sub: 'Crisis, suicide or emotional distress. Free, any time.',
+  sheetPoisonSub: 'Swallowed something, or took too much medicine',
+  sheetClose: 'Close',
 };
 
 // NEEDS NATIVE REVIEW: Spanish safety strings need a bilingual clinician check before release.
@@ -233,7 +241,14 @@ const es: Partial<typeof en> = {
   fallLimit: 'Solo funciona mientras Super Health está abierta en la pantalla. No puede pedir ayuda sola.',
   iceNotEntered: 'No anotado',
   iceCheckLines: 'Revise cada línea. Algunas vienen de lo que Super Health recuerda.',
-  nightNotMonitor: 'No es un monitor de bebé ni de respiración. No puede despertarle ni pedir ayuda.',
+  nightNotMonitor: 'No es un monitor de bebé ni de respiración. No puede despertarle ni pedir ayuda.',  emergencyLink: '¿Emergencia?',
+  emergencyLinkHint: 'Abre los números de emergencia: 911, 988 y Control de Envenenamientos.',
+  sheetTitle: 'Pida ayuda ahora',
+  sheetSub: 'Toque uno para llamar o enviar un texto. Se abre su teléfono.',
+  sheet911Sub: 'Su vida está en peligro ahora',
+  sheet988Sub: 'Crisis, suicidio o angustia emocional. Gratis, a cualquier hora.',
+  sheetPoisonSub: 'Tragó algo, o tomó demasiada medicina',
+  sheetClose: 'Cerrar',
 };
 
 // NEEDS NATIVE REVIEW: Haitian Creole drafts. A native speaker and a clinician must check every string.
@@ -345,7 +360,14 @@ const ht: Partial<typeof en> = {
   fallLimit: 'Li mache sèlman lè Super Health louvri sou ekran an. Li pa ka rele pou jwenn èd pou kont li.',
   iceNotEntered: 'Pa ekri',
   iceCheckLines: 'Tcheke chak liy. Gen kèk ki soti nan sa Super Health sonje.',
-  nightNotMonitor: 'Se pa yon monitè pou ti bebe ni pou respirasyon. Li pa ka reveye w ni rele pou jwenn èd.',
+  nightNotMonitor: 'Se pa yon monitè pou ti bebe ni pou respirasyon. Li pa ka reveye w ni rele pou jwenn èd.',  emergencyLink: 'Ijans?',
+  emergencyLinkHint: 'Louvri nimewo ijans yo: 911, 988 ak Kontwòl Pwazon.',
+  sheetTitle: 'Jwenn èd kounye a',
+  sheetSub: 'Tape youn pou rele oswa voye tèks. Li louvri telefòn ou.',
+  sheet911Sub: 'Lavi an danje kounye a',
+  sheet988Sub: 'Kriz, swisid oswa gwo doulè nan kè. Gratis, nenpòt lè.',
+  sheetPoisonSub: 'Ou vale yon bagay, oswa ou pran twòp medikaman',
+  sheetClose: 'Fèmen',
 };
 
 export default { en, es, ht };
