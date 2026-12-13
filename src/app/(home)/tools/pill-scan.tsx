@@ -17,6 +17,7 @@ import { noticeFromPill, settledFromPhoto, type Proposed } from '@/lib/ai-learn'
 import { addFacts } from '@/lib/memory';
 import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
+import { savePhoto } from '@/lib/repo/photos';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
 
 type Bottle = {
@@ -195,6 +196,8 @@ export default function PillScan() {
     await settledFromPhoto(noticed.current).catch(() => {});
     noticed.current = [];
     await addFacts([{ kind: 'med', text: `${title}${b.directions ? ': ' + b.directions : ''}` }], 'scan');
+    // Keep the bottle photo: it shows next to this medicine and in You → Documents and photos.
+    if (photo) await savePhoto(activeId(), photo.uri, 'pill_bottle', { medName: name, label: title });
     import('@/lib/widget-sync').then((m) => m.syncWidgets()).catch(() => {});
     setSaving(false);
     setDone(t('safety.pillDone', { parts: parts.join(', ') }));

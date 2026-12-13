@@ -16,6 +16,7 @@ export default function YouLayout() {
         options={{ headerShown: false, title: t("you.title") }}
       />
       <Stack.Screen name="you/[kind]" options={{ title: "" }} />
+      <Stack.Screen name="you/tell" options={{ title: t("you.tellBtn") }} />
       <Stack.Screen name="build" options={{ title: t("you.list") }} />
     </Stack>
   );

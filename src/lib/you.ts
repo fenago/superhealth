@@ -7,6 +7,8 @@ import { peopleReady } from "@/lib/people";
 import { saveForm, type FormState } from "@/lib/profile";
 import * as repo from "@/lib/repo";
 import type { Source, Status } from "@/lib/repo";
+import type { DedupeTable } from "@/lib/repo/dedupe";
+import { photoUri } from "@/lib/repo/photos";
 import { categoryOf, FORM_CHECKS } from "@/lib/repo/schema";
 import AsyncStorage from "@/lib/store";
 
@@ -89,10 +91,25 @@ export type YouRow = {
   values: Record<string, string>;
   /** Contact type, for care contacts. */
   contactKind?: ContactKind;
+  /** Every row folded into this one (duplicates of the same medicine, condition or allergy). */
+  ids: string[];
+  /** Where it came from, first source first (typed, photo, chat…). */
+  sources: Source[];
+  /** A photo to show next to it (pill bottle, the scanned page), as a file:// URI. */
+  thumb: string | null;
+  /** For notes: goal, worry, insurance… */
+  factKind?: string;
 };
 
-export type YouData = Record<YouKind, YouRow[]> & { pending: YouRow[] };
+/** What the You header needs about the person themself. */
+export type YouPerson = { insurance: string | null; lang: string | null };
+
+export type YouData = Record<YouKind, YouRow[]> & {
+  pending: YouRow[];
+  person: YouPerson | null;
+};
 const EMPTY: YouData = {
+  person: null,
   meds: [],
   conditions: [],
   allergies: [],
@@ -164,7 +181,67 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     createdAt: r.created_at,
     values,
     contactKind: kind === "contacts" ? (r.kind as ContactKind) : undefined,
+    ids: [r.id],
+    sources: [r.source],
+    thumb: null,
+    factKind: kind === "notes" ? str(r.kind) : undefined,
   };
+}
+
+const DEDUPE: Partial<Record<YouKind, DedupeTable>> = {
+  meds: "medications",
+  conditions: "conditions",
+  allergies: "allergies",
+};
+
+/**
+ * Rows of one kind as the person should see them: one row per real thing. Duplicates (same
+ * medicine typed and photographed) fold into the kept row, which lists every source. A waiting
+ * suggestion for something already confirmed is not shown again.
+ */
+function present(
+  kind: YouKind,
+  rows: AnyRow[],
+  prov: Map<string, Source[]>,
+  docs: AnyRow[],
+): { confirmed: YouRow[]; pending: YouRow[] } {
+  const table = DEDUPE[kind];
+  const groups = table
+    ? repo.groupSame(table, rows as never[]).map((g) => g as AnyRow[])
+    : rows.map((r) => [r]);
+  const confirmed: YouRow[] = [];
+  const pending: YouRow[] = [];
+  for (const g of groups) {
+    const keep = g[0];
+    const row = toRow(kind, keep);
+    row.ids = g.map((r) => r.id);
+    const tname = table ?? "";
+    row.sources = [
+      ...new Set(
+        g.flatMap((r) => [r.source, ...(prov.get(`${tname}:${r.id}`) ?? [])]),
+      ),
+    ];
+    if (kind === "documents") row.thumb = photoUri(keep as never);
+    if (kind === "meds") {
+      const keys = new Set(
+        g.flatMap((r) => [repo.medKey(r.raw_text), repo.medKey(r.display)]),
+      );
+      keys.delete("");
+      const doc = docs.find(
+        (d) =>
+          d.kind === "pill_bottle" &&
+          typeof d.source_ref === "string" &&
+          keys.has(d.source_ref.replace(/^med:/, "")),
+      );
+      row.thumb = doc ? photoUri(doc as never) : null;
+      if (doc && !row.sources.includes("photo")) row.sources.push("photo");
+    }
+    if (g.some((r) => (r.status ?? "confirmed") === "confirmed")) {
+      row.status = "confirmed";
+      confirmed.push(row);
+    } else pending.push(row);
+  }
+  return { confirmed, pending };
 }
 
 /* ---------------- phone: the v2 repositories ---------------- */
@@ -272,33 +349,77 @@ export async function loadYou(personId: string): Promise<YouData> {
     const w = await webLoad();
     for (const k of YOU_KINDS) {
       const rows = (w[k] ?? []).filter(
-        (r) => r.person_id === personId && !r.deleted_at,
+        (r) =>
+          r.person_id === personId && !r.deleted_at && r.status !== "rejected",
       );
-      out[k] = rows
-        .filter((r) => r.status === "confirmed")
-        .map((r) => toRow(k, r));
-      out.pending.push(
-        ...rows.filter((r) => r.status === "suggested").map((r) => toRow(k, r)),
-      );
+      const p = present(k, rows, new Map(), []);
+      out[k] = p.confirmed;
+      out.pending.push(...p.pending);
     }
     return out;
   }
+  // One-time cleanup of duplicates saved by older versions (no-op after the first run).
+  await repo.mergeDuplicates(personId).catch((e) => console.warn("dedupe", e));
+  const [prov, docs, person] = await Promise.all([
+    repo.provenanceMap().catch(() => new Map<string, Source[]>()),
+    repo.documents.list(personId) as unknown as Promise<AnyRow[]>,
+    repo.people.get(personId).catch(() => null),
+  ]);
+  out.person = person
+    ? { insurance: person.insurance, lang: person.lang }
+    : null;
   await Promise.all(
     YOU_KINDS.map(async (k) => {
-      const rows = await R(k).list(
-        personId,
-        HAS_STATUS[k] ? { status: ["confirmed", "suggested"] } : {},
-      );
-      out[k] = rows
-        .filter((r) => (r.status ?? "confirmed") === "confirmed")
-        .map((r) => toRow(k, r));
-      out.pending.push(
-        ...rows.filter((r) => r.status === "suggested").map((r) => toRow(k, r)),
-      );
+      const rows =
+        k === "documents"
+          ? docs
+          : await R(k).list(
+              personId,
+              HAS_STATUS[k] ? { status: ["confirmed", "suggested"] } : {},
+            );
+      const p = present(k, rows, prov, docs);
+      out[k] = p.confirmed;
+      out.pending.push(...p.pending);
     }),
   );
   out.pending.sort((a, b) => b.createdAt - a.createdAt);
   return out;
+}
+
+/** The newest things in the record, across every part, for the "Recently added" strip. */
+export function recentRows(d: YouData, n = 3): YouRow[] {
+  return YOU_KINDS.flatMap((k) => d[k])
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, n);
+}
+
+/**
+ * How much of the basics the app knows, 0–1, and which basics are still missing. The same six
+ * things "Tell me about you" asks about.
+ */
+export type Basic =
+  | "meds"
+  | "conditions"
+  | "allergies"
+  | "doctor"
+  | "insurance"
+  | "language";
+export function completeness(d: YouData): { score: number; missing: Basic[] } {
+  const has: Record<Basic, boolean> = {
+    meds: d.meds.length > 0,
+    conditions: d.conditions.length > 0,
+    allergies: d.allergies.length > 0,
+    doctor: d.contacts.some(
+      (c) => c.contactKind !== "emergency" && c.contactKind !== "pharmacy",
+    ),
+    insurance:
+      !!d.person?.insurance || d.notes.some((n) => n.factKind === "insurance"),
+    language:
+      !!d.person?.lang || d.notes.some((n) => n.sourceRef === "tell:language"),
+  };
+  const all = Object.keys(has) as Basic[];
+  const missing = all.filter((k) => !has[k]);
+  return { score: (all.length - missing.length) / all.length, missing };
 }
 
 /** One person's record, kept fresh: reloads on focus, on any write from this module and on database changes. */
@@ -431,27 +552,86 @@ async function webSet(
 }
 
 /** Soft delete: undo with restoreRow. Purged after 7 days. */
-export async function removeRow(kind: YouKind, id: string) {
-  if (dbAvailable) await R(kind).remove(id);
-  else await webSet(kind, id, { deleted_at: Date.now() });
+export async function removeRow(kind: YouKind, id: string | string[]) {
+  for (const x of Array.isArray(id) ? id : [id]) {
+    if (dbAvailable) await R(kind).remove(x);
+    else await webSet(kind, x, { deleted_at: Date.now() });
+  }
   emit();
 }
-export async function restoreRow(kind: YouKind, id: string) {
-  if (dbAvailable) await R(kind).restore(id);
-  else await webSet(kind, id, { deleted_at: null });
+export async function restoreRow(kind: YouKind, id: string | string[]) {
+  for (const x of Array.isArray(id) ? id : [id]) {
+    if (dbAvailable) await R(kind).restore(x);
+    else await webSet(kind, x, { deleted_at: null });
+  }
   emit();
 }
 /** "Yes, add it": a suggestion becomes part of the record. */
-export async function confirmRow(kind: YouKind, id: string) {
-  if (dbAvailable) await R(kind).confirm?.(id);
-  else await webSet(kind, id, { status: "confirmed" });
+export async function confirmRow(kind: YouKind, id: string | string[]) {
+  const [keep, ...rest] = Array.isArray(id) ? id : [id];
+  if (dbAvailable) await R(kind).confirm?.(keep);
+  else await webSet(kind, keep, { status: "confirmed" });
+  // Duplicate suggestions of the same thing go away with the yes.
+  if (rest.length) await removeRow(kind, rest);
   emit();
 }
 /** "That's wrong": kept as rejected so the same thing is never suggested again. */
-export async function rejectRow(kind: YouKind, id: string) {
-  if (dbAvailable) await R(kind).reject?.(id);
-  else await webSet(kind, id, { status: "rejected" });
+export async function rejectRow(kind: YouKind, id: string | string[]) {
+  for (const x of Array.isArray(id) ? id : [id]) {
+    if (dbAvailable) await R(kind).reject?.(x);
+    else await webSet(kind, x, { status: "rejected" });
+  }
   emit();
+}
+
+/**
+ * Save what "Tell me about you" heard as suggestions waiting for a yes. Never confirmed here.
+ * On the web preview (no database) they go into the local blob as suggested rows.
+ */
+export async function suggestRows(
+  personId: string,
+  items: {
+    kind: YouKind;
+    values: Record<string, string>;
+    extra?: Record<string, unknown>;
+    ref?: string;
+  }[],
+  source: Source = "interview",
+): Promise<number> {
+  let n = 0;
+  for (const it of items) {
+    const cols: Record<string, unknown> = {
+      ...toColumns(it.kind, it.values),
+      ...(it.extra ?? {}),
+      source,
+      source_ref: it.ref ?? "tell-me-about-you",
+    };
+    if (it.kind === "notes" && !cols.kind) cols.kind = "other";
+    if (it.kind === "contacts" && !cols.kind) cols.kind = "doctor";
+    if (it.kind === "conditions" && !cols.category) cols.category = "condition";
+    if (dbAvailable) {
+      const r = R(it.kind) as GenericRepo & {
+        suggest?: (pid: string, i: Record<string, unknown>) => Promise<unknown>;
+      };
+      if (r.suggest && (await r.suggest(personId, cols))) n++;
+    } else {
+      const w = await webLoad();
+      const t = Date.now();
+      (w[it.kind] ??= []).push({
+        id: webId(),
+        person_id: personId,
+        created_at: t,
+        updated_at: t,
+        deleted_at: null,
+        ...cols,
+        status: "suggested",
+      } as WebRow);
+      n++;
+    }
+  }
+  if (!dbAvailable) await webSave();
+  emit();
+  return n;
 }
 
 /* ---------------- the health form, one field at a time ---------------- */

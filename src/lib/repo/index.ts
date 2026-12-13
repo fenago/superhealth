@@ -1,4 +1,5 @@
 import { db, makeRepo, now, sameText, withStatus, write, type Bind, type RowBase, type WithStatus } from '@/lib/repo/base';
+import { deduped } from '@/lib/repo/dedupe';
 
 /**
  * Typed repositories over the v2 tables (schema: repo/schema.ts, decisions: docs/data-v2.md).
@@ -9,6 +10,7 @@ import { db, makeRepo, now, sameText, withStatus, write, type Bind, type RowBase
  * confirm(id) and reject(id). list() returns confirmed rows unless asked otherwise.
  */
 export { transaction, type ListOptions, type Source, type Status } from '@/lib/repo/base';
+export { groupSame, mergeDuplicates, provenanceMap, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
 
 export type Relation = 'me' | 'child' | 'partner' | 'parent' | 'other';
 export type Insurance = 'none' | 'medicaid' | 'medicare' | 'employer' | 'marketplace' | 'other' | 'unknown';
@@ -116,7 +118,9 @@ export type ConditionRow = RowBase &
     since: string | null;
     note: string | null;
   };
-export const conditions = withStatus(
+export const conditions = deduped(
+  'conditions',
+  withStatus(
   makeRepo<ConditionRow>({
     table: 'conditions',
     cols: ['code', 'label', 'category', 'since', 'note', 'status', 'source', 'source_ref'],
@@ -124,12 +128,15 @@ export const conditions = withStatus(
     order: 'created_at, id',
   }),
   (_p, i) => (i.code ? { where: 'code = ?', params: [i.code] } : sameText('label', i.label ?? '')),
+  ),
 );
 
 // ---- Allergies ---------------------------------------------------------------------------------
 export type AllergyRow = RowBase &
   WithStatus & { substance: string; rxcui: string | null; reaction: string | null; severity: 'mild' | 'moderate' | 'severe' | 'unknown' | null };
-export const allergies = withStatus(
+export const allergies = deduped(
+  'allergies',
+  withStatus(
   makeRepo<AllergyRow>({
     table: 'allergies',
     cols: ['substance', 'rxcui', 'reaction', 'severity', 'status', 'source', 'source_ref'],
@@ -137,6 +144,7 @@ export const allergies = withStatus(
     order: 'created_at, id',
   }),
   (_p, i) => (i.rxcui ? { where: 'rxcui = ?', params: [i.rxcui] } : sameText('substance', i.substance ?? '')),
+  ),
 );
 
 // ---- Medications -------------------------------------------------------------------------------
@@ -152,7 +160,9 @@ export type MedicationRow = RowBase &
     prescriber_id: string | null;
     monthly_cost_cents: number | null;
   };
-export const medications = withStatus(
+export const medications = deduped(
+  'medications',
+  withStatus(
   makeRepo<MedicationRow>({
     table: 'medications',
     cols: [
@@ -173,6 +183,7 @@ export const medications = withStatus(
     order: 'created_at, id',
   }),
   (_p, i) => (i.rxcui ? { where: 'rxcui = ?', params: [i.rxcui] } : sameText('raw_text', i.raw_text ?? '')),
+  ),
 );
 
 // ---- Medicine prices ---------------------------------------------------------------------------

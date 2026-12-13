@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 
-import { GlassCard } from "@/components/glass";
+import { GlassButton, GlassCard } from "@/components/glass";
 import { PersonSwitcher } from "@/components/person-switcher";
 import { Hero, Screen } from "@/components/ui";
 import {
@@ -9,6 +9,7 @@ import {
   LinkRow,
   UndoBar,
   useRowTitle,
+  YouHeader,
 } from "@/components/you-ui";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -37,7 +38,25 @@ export default function YouScreen() {
         subtitle={t("you.sub")}
       />
       <PersonSwitcher key="who" />
+      <View key="tell" style={{ gap: 6 }}>
+        <GlassButton
+          testID="you-tell"
+          title={t("you.tellBtn")}
+          icon="mic.fill"
+          size="lg"
+          onPress={() => router.push("/you/tell" as never)}
+        />
+        <Text
+          style={[
+            Type.footnote,
+            { color: c.textSecondary, textAlign: "center" },
+          ]}
+        >
+          {t("you.tellBtnSub")}
+        </Text>
+      </View>
       <View key="top" style={{ gap: 16 }}>
+        {data ? <YouHeader data={data} /> : null}
         <UndoBar />
         {data ? <LearnedCard rows={data.pending} /> : null}
       </View>
