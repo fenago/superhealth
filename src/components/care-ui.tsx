@@ -12,6 +12,7 @@ import { BLOOD_TYPES, setBloodType, type BloodAnswer } from '@/lib/blood-type';
 import type { CareMember } from '@/lib/care-team';
 import type { Cue } from '@/lib/cues';
 import { useLang } from '@/lib/i18n';
+import { mapsLink, mapsWebLink } from '@/lib/maps';
 
 /**
  * Small building blocks for the care team, the You dashboard and Home: one-tap actions (call,
@@ -30,10 +31,16 @@ export function fmtDate(d: string, lang: string): string {
 export function mapsUrl(m: Pick<CareMember, 'address' | 'name' | 'mapsUrl'>): string | null {
   const place = m.address || m.name;
   if (!place) return null;
-  if (Platform.OS === 'ios') return `https://maps.apple.com/?q=${encodeURIComponent(place)}`;
-  return m.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  // Apple Maps on iPhone; on Android a saved Google Maps link, else the default maps app (geo:).
+  if (Platform.OS === 'ios') return mapsLink(place);
+  return m.mapsUrl || mapsLink(place);
 }
-const open = (url: string) => Linking.openURL(url).catch(() => {});
+const open = (url: string) =>
+  Linking.openURL(url).catch(() => {
+    // No maps app for maps:/geo: links: try the same place on the web map.
+    const q = url.match(/[?&]q=([^&]*)/);
+    if (q && /^(maps|geo):/.test(url)) Linking.openURL(mapsWebLink(decodeURIComponent(q[1]))).catch(() => {});
+  });
 
 /** A pill button for one action. `primary` = filled. */
 export function ActionPill({ label, onPress, primary, icon, testID, a11y }: { label: string; onPress: () => void; primary?: boolean; icon?: string; testID?: string; a11y?: string }) {

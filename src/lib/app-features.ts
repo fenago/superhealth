@@ -11,6 +11,7 @@
  *   Lower prices for the medicines you take), personalized by the profile (language, medicines).
  */
 import { FEATURES, type Feature, type ToolPromise } from '@/lib/features';
+import { phoneWords } from '@/lib/platform-words';
 
 /** The three promises, plus Foundation (safety, you, settings) and Extra. Bills count under Doctor (cost of care). */
 export type Pillar = 'doctor' | 'medicine' | 'labs' | 'foundation' | 'extra';
@@ -104,7 +105,7 @@ export const APP_FEATURES: AppFeature[] = [
     route: f.route,
     title: f.title,
     what: f.tagline,
-    when: WHEN[f.id] ?? f.tagline,
+    when: phoneWords(WHEN[f.id] ?? f.tagline),
     promise: PILLAR[f.promise],
   })),
   ...CARE_FEATURES,

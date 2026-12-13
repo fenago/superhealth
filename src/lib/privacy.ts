@@ -3,12 +3,13 @@ import { DevSettings, Platform } from 'react-native';
 
 import { clearKey } from '@/lib/cloud-ai';
 import { resetCloudConsent } from '@/lib/consent';
+import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 import { forgetEverything } from '@/lib/repo/forget';
 
 /** Privacy policy shown in the app (More > Privacy policy) and published at docs/privacy.html. Keep both in sync. */
 export const PRIVACY_UPDATED = 'December 12, 2026';
 
-export const PRIVACY: { h: string; p: string }[] = [
+const PRIVACY_IOS: { h: string; p: string }[] = [
   {
     h: 'The short version',
     p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google or Anthropic AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
@@ -84,6 +85,41 @@ export const PRIVACY: { h: string; p: string }[] = [
     p: 'If this policy changes, we will update this page and the date below. Questions about privacy? Use “Report a mistake” in the More tab, or the support contact on our App Store page.',
   },
 ];
+
+/**
+ * Android wording of the same policy. Sections that differ in substance (Lock Screen, Face ID, Apple
+ * services, payments) are rewritten here; then forAndroid (platform-words.ts) swaps the rest
+ * (Apple Health → Health Connect, iPhone → phone). docs/privacy.html still has the iPhone wording.
+ */
+const ANDROID_SECTIONS: Record<string, { h: string; p: string }> = {
+  'Lock Screen emergency card': {
+    h: 'Emergency card widget',
+    p: 'If you add the emergency card widget to your home screen, your name, emergency contact, allergies, medicines and conditions show on it, so anyone using your phone can read them. For first responders, you can also add these details to Emergency information in your phone’s Safety app or Settings, which Android shows without unlocking. You can hide the card in the emergency card settings or remove the widget.',
+  },
+  'Face ID': { h: 'Fingerprint and face unlock', p: 'Your fingerprint, face unlock or screen lock for the app lock is handled by Android. Super Health only learns whether the unlock worked.' },
+};
+const ANDROID_WORDS: [string, string][] = [
+  ['(Apple and RevenueCat)', '(Google Play and RevenueCat)'],
+  ['If you sign in with Apple, Google or email', 'If you sign in with Google or email'],
+  ['your name if Apple or Google shares it', 'your name if Google shares it'],
+  ['Apple or Google confirm who you are', 'Google confirms who you are'],
+  [', asks Apple to cancel Sign in with Apple for Super Health,', ','],
+  ['When it opens, Apple will handle payment.', 'When it opens, Google Play will handle payment.'],
+  ['iPhone Keychain', 'phone’s secure storage (Android Keystore)'],
+  ['otherwise Apple’s speech service does it under Apple’s privacy policy', 'otherwise Google’s speech service does it under Google’s privacy policy'],
+  ['RevenueCat and Apple (purchases, once Plus opens)', 'RevenueCat and Google Play (purchases, once Plus opens)'],
+  ['Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone)', 'Google (speech recognition, maps, and Health Connect on your phone)'],
+  ['the support contact on our App Store page', 'the support contact on our Google Play page'],
+];
+function privacyForAndroid(s: { h: string; p: string }): { h: string; p: string } {
+  const fixed = ANDROID_SECTIONS[s.h];
+  if (fixed) return fixed;
+  let p = s.p;
+  for (const [from, to] of ANDROID_WORDS) p = p.split(from).join(to);
+  return { h: forAndroid(s.h), p: forAndroid(p) };
+}
+/** The policy for this phone: iPhone wording on iOS, Android wording on Android. */
+export const PRIVACY: { h: string; p: string }[] = isAndroidOS ? PRIVACY_IOS.map(privacyForAndroid) : PRIVACY_IOS;
 
 /**
  * "Erase everything on this phone": deletes every piece of personal data Super Health keeps on the phone,

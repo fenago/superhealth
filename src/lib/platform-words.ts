@@ -1,6 +1,14 @@
-import { Platform } from 'react-native';
-
+/* eslint-disable @typescript-eslint/no-require-imports */
 import type { Lang } from '@/lib/i18n';
+
+/** Platform.OS, read so this file stays pure: plain bun scripts (scripts/*-selftest.ts) can't load react-native. */
+function platformOS(): string {
+  try {
+    return (require('react-native') as typeof import('react-native')).Platform.OS;
+  } catch {
+    return 'ios';
+  }
+}
 
 /**
  * Words that depend on the phone. The app was written for iPhone, so on Android the message catalog
@@ -8,7 +16,7 @@ import type { Lang } from '@/lib/i18n';
  * in a catalog replaces `<key>` on Android (for steps that differ, like where a setting lives).
  * iPhone strings are never changed.
  */
-export const isAndroidOS = Platform.OS === 'android';
+export const isAndroidOS = platformOS() === 'android';
 
 /** "Health Connect" on Android; Apple Health in the person's language on iPhone. */
 export function healthName(lang: Lang = 'en'): string {
@@ -44,4 +52,9 @@ export function forAndroid(s: string, lang: Lang = 'en'): string {
   let out = s.replace(/Salud de Apple|Apple (Health|Salud|Sante)/g, 'Health Connect');
   for (const [re, to] of WORDS[lang] ?? WORDS.en) out = out.replace(re, to);
   return out;
+}
+
+/** English (or `lang`) text outside the i18n catalog: reworded for Android, unchanged on iPhone. */
+export function phoneWords(s: string, lang: Lang = 'en'): string {
+  return isAndroidOS ? forAndroid(s, lang) : s;
 }

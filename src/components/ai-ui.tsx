@@ -8,7 +8,7 @@ import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { aiDownloaded, aiReady, aiSupported, cloudProvider, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
+import { aiDownloaded, aiReady, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
 import { PLACE_NAME } from '@/lib/care-costs';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
@@ -98,6 +98,19 @@ export function DownloadPrecautions() {
   const ai = useAI();
   const size = MODEL.sizeGB;
   if (ai.status === 'downloading') return ai.offWifi ? <Muted style={{ fontSize: 14 }}>{t('ai.dlOffWifi')}</Muted> : null;
+  if (ai.hold === 'memory') {
+    // Too little RAM for this size (mostly older Android phones): offer the smaller size if it fits,
+    // and the person's own Google key, which runs on Google's computers instead of the phone.
+    const known = ai.ramGB > 0 && ai.ramGB < ai.needRamGB;
+    const smaller = MODEL.id === 'e4b' && deviceFits('e2b');
+    return (
+      <View style={{ gap: 6 }} accessibilityLiveRegion="polite" testID="ai-no-memory">
+        <Muted style={{ fontSize: 14 }}>{known ? t('ai.dlNoMemory', { ram: ai.ramGB, need: ai.needRamGB }) : t('ai.dlNoMemoryUnknown')}</Muted>
+        {smaller ? <Button testID="ai-use-smaller" title={t('ai.dlUseSmaller')} onPress={() => chooseDeviceModel('e2b').then(startAI)} /> : null}
+        <Button testID="ai-open-settings" title={t('ai.dlOpenSettings')} variant="ghost" onPress={() => router.push('/tools/ai-settings')} />
+      </View>
+    );
+  }
   if (ai.hold === 'space')
     return (
       <View style={{ gap: 6 }}>

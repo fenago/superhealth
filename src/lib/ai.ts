@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
 import { engineKind } from '@/lib/ai-engine';
@@ -9,7 +10,8 @@ import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
-import { inExpoGo, isIOS } from '@/lib/native';
+import { inExpoGo } from '@/lib/native';
+import { phoneWords } from '@/lib/platform-words';
 import { loadForm, toProfile } from '@/lib/profile';
 
 /**
@@ -27,7 +29,7 @@ export const DEVICE_MODELS: DeviceModel[] = [
   {
     id: 'e2b',
     name: 'Gemma 4 E2B',
-    blurb: 'Smaller and faster. Works on most iPhones.',
+    blurb: phoneWords('Smaller and faster. Works on most iPhones.'),
     url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
     sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
     sizeGB: 2.6,
@@ -35,7 +37,7 @@ export const DEVICE_MODELS: DeviceModel[] = [
   {
     id: 'e4b',
     name: 'Gemma 4 E4B',
-    blurb: '3.7 GB — best on newer Pro iPhones, Wi-Fi recommended',
+    blurb: phoneWords('3.7 GB — best on newer Pro iPhones, Wi-Fi recommended'),
     url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
     sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
     sizeGB: 3.7,
@@ -47,8 +49,13 @@ const MODEL_KEY = 'hsl-ai-device-model';
 // E2B keeps the original key so people who already downloaded it are not asked again.
 const readyKey = (id: string) => (id === 'e2b' ? 'hsl-ai-ready' : `hsl-ai-ready-${id}`);
 
+/**
+ * LiteRT-LM runs Gemma 4 on iPhone and on Android (arm64, API 26+; the config plugin sets that up).
+ * On Android the model file is kept in the app's private files folder (files/models) and the GPU
+ * runs it through OpenCL, falling back to the CPU by itself when a phone has no usable GPU driver.
+ */
 function lib(): any | null {
-  if (inExpoGo || !isIOS) return null;
+  if (inExpoGo || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return null;
   try {
     return require('react-native-litert-lm');
   } catch {
@@ -56,6 +63,38 @@ function lib(): any | null {
   }
 }
 export const aiSupported = () => !!lib();
+
+/**
+ * The least memory (total RAM the phone reports) each size needs on Android. Phones sold as "4 GB"
+ * report about 3.6 GB, so these sit a little under the 4 GB and 6 GB that LiteRT-LM lists.
+ * iPhones are not checked here: the library's own pre-flight check covers them, as before.
+ */
+const MIN_RAM_GB: Record<DeviceModel['id'], number> = { e2b: 3.4, e4b: 5.4 };
+type DeviceFacts = { totalMemoryBytes: number; gpuAvailable: boolean };
+function deviceFacts(): DeviceFacts | null {
+  try {
+    const d = lib()?.getDeviceInfo?.();
+    return d && typeof d.totalMemoryBytes === 'number' ? d : null;
+  } catch {
+    return null;
+  }
+}
+/** This phone's memory in GB (rounded), or null if it can't be read. */
+export function deviceRamGB(): number | null {
+  const d = deviceFacts();
+  return d && d.totalMemoryBytes > 0 ? Math.round((d.totalMemoryBytes / 1e9) * 10) / 10 : null;
+}
+/** False when an Android phone has too little memory for this size (then offer E2B or the person's own Google key). */
+export function deviceFits(id: DeviceModel['id'] = MODEL.id): boolean {
+  if (Platform.OS !== 'android') return true;
+  const ram = deviceRamGB();
+  return ram === null || ram >= MIN_RAM_GB[id];
+}
+/** GPU when the phone has a GPU driver LiteRT-LM can use; otherwise CPU (slower, still private). */
+function backendFor(): 'gpu' | 'cpu' {
+  if (Platform.OS !== 'android') return 'gpu';
+  return deviceFacts()?.gpuAvailable === false ? 'cpu' : 'gpu';
+}
 /** The on-phone AI library, for the embedder (knowledge graph search). */
 export const aiLib = () => lib();
 /** Current AI state outside React. */
@@ -79,8 +118,11 @@ type State = {
   hasKey: boolean; // a Google key is saved
   hasAnthropicKey: boolean;
   deviceModel: DeviceModel['id'];
-  /** Why the model download didn't start: on cellular (ask first), offline, or not enough free space. */
-  hold: 'none' | 'cellular' | 'offline' | 'space';
+  /** Why the model download didn't start: on cellular (ask first), offline, not enough free space, or not enough memory (RAM). */
+  hold: 'none' | 'cellular' | 'offline' | 'space' | 'memory';
+  /** For hold 'memory': this phone's RAM in GB (0 when unknown) and what the chosen size needs. */
+  ramGB: number;
+  needRamGB: number;
   /** GB of free space the download needs, and GB free now (for hold 'space'). */
   needGB: number;
   freeGB: number;
@@ -99,6 +141,8 @@ let state: State = {
   hasAnthropicKey: false,
   deviceModel: 'e2b',
   hold: 'none',
+  ramGB: 0,
+  needRamGB: 0,
   needGB: 0,
   freeGB: 0,
   waitingWifi: false,
@@ -272,6 +316,11 @@ export async function startAI() {
   const L = lib();
   if (!L || state.status === 'ready' || state.status === 'downloading' || state.status === 'loading') return;
   try {
+    // Android phones with too little memory: say so kindly before a 2.6 GB download that can't run.
+    if (!deviceFits()) {
+      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: Math.ceil(MIN_RAM_GB[MODEL.id]), waitingWifi: false, error: '' });
+      return;
+    }
     const cached = (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
     if (!cached) {
       const free = freeBytes();
@@ -296,7 +345,7 @@ export async function startAI() {
     llm = llm ?? L.createLLM();
     await llm.loadModel(
       MODEL.url,
-      { backend: 'gpu', systemPrompt: SYSTEM, maxContextTokens: 8192, maxOutputTokens: 1024, temperature: 0.4, tools: LITERT_TOOLS },
+      { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: 8192, maxOutputTokens: 1024, temperature: 0.4, tools: LITERT_TOOLS },
       {
         sha256: MODEL.sha256,
         onProgress: (p: number) => {
@@ -310,6 +359,12 @@ export async function startAI() {
     watchNet(false);
     set({ status: 'ready', progress: 1, offWifi: false });
   } catch (e: any) {
+    // The library's pre-flight found the model won't fit in this phone's free memory: same kind message.
+    if (L.isMemoryError?.(e)) {
+      watchNet(false);
+      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: Math.ceil(MIN_RAM_GB[MODEL.id]), offWifi: false, error: '' });
+      return;
+    }
     // Lost Wi-Fi mid-download (and no OK for cellular): wait for Wi-Fi. The library keeps what was
     // downloaded and picks up from there.
     const k = aiState().status === 'downloading' ? await currentNet() : 'wifi';

@@ -84,6 +84,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.drlee.superhealth",
       "permissions": [
         "android.permission.health.READ_STEPS",
@@ -239,6 +240,7 @@
       ],
       "expo-apple-authentication",
       "expo-mail-composer",
+      "./plugins/health-connect-rationale",
       "react-native-health-connect",
       [
         "expo-build-properties",
