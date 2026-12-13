@@ -57,14 +57,15 @@ export const NEEDS: Need[] = [
     sf: 'testtube.2',
     emoji: '🧪',
     intro:
-      'Most blood tests start with your doctor, and insurance often covers them. Without insurance, community health centers charge by income, and you can order many common tests yourself at a lab near you for a set cash price. When results come back, take a photo and we’ll explain them in plain words.',
-    start: 'nearby',
-    startLabel: { title: 'Find a lab near you', sub: 'Lab test centers and low-cost clinics close by.' },
+      'No insurance? You can order many common blood tests yourself, often for $29–$59, with no doctor visit. Or a community health center can order them at a price based on your income. Got results? Type a number or take a photo and we’ll show where it sits.',
+    start: 'labtests',
+    startLabel: { title: 'Pick a test, see the price', sub: 'Cash prices, how to order and the nearest lab.' },
     links: [
-      { label: 'Quest: order your own test', sub: 'Pick a test, pay online, go to a Quest lab', url: 'https://www.questhealth.com' },
-      { label: 'Labcorp OnDemand', sub: 'Pick a test, pay online, go to a Labcorp lab', url: 'https://www.ondemand.labcorp.com' },
+      { label: 'Quest: all tests and prices', sub: 'Pick a test, pay online, go to a Quest lab', url: 'https://www.questhealth.com/shop-tests' },
+      { label: 'Labcorp OnDemand: all tests and prices', sub: 'Pick a test, pay online, go to a Labcorp lab', url: 'https://www.ondemand.labcorp.com/lab-tests' },
     ],
-    also: ['labphoto', 'explain', 'coverage', 'report', 'insights'],
+    // "Which tests do I need" (insights) first, then understanding results.
+    also: ['insights', 'labphoto', 'nearby', 'explain', 'coverage', 'report'],
     learn: ['paying'],
     tint: 'accent',
   },
