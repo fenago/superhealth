@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { detailsOf, PrivateResult, QualBadge, ReportAnalysisCard, ReportDetailsCard, RowExtras } from '@/components/lab-report-ui';
 import { dateText, seriesName, valueText } from '@/components/lab-ui';
+import { ShareButton } from '@/components/share-button';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -122,6 +123,7 @@ export default function LabReport() {
             </View>
           ))}
           <ReportDetailsCard d={detailsOf(rep.report)} testID="lab-report-details" />
+          <ShareButton kind="labs" reportId={rep.report.id} personId={active} testID="lab-report-share" />
           {rep.docs[0] ? <Button title={t('labres.histOpen')} variant="ghost" onPress={() => openDoc(rep.docs[0])} /> : null}
           <Muted>{t('labres.resOneResult')}</Muted>
         </>

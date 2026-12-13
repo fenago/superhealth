@@ -24,9 +24,15 @@ export default function SourceScreen() {
   const { data } = useYou(active);
   const doc = data?.documents.find((d) => d.id === id || d.ids.includes(id));
   let meta: { sender?: string | null; sentOn?: string | null; subject?: string | null; label?: string } = {};
-  try {
-    meta = JSON.parse(doc?.sourceRef ?? '{}');
-  } catch {}
+  // Build 29 keeps these in columns; documents saved before it had them as JSON in source_ref.
+  if (doc?.values.subkind) {
+    const v = doc.values;
+    const at = Number(v.received_at);
+    meta = { subject: v.title || null, sender: [v.sender_name, v.sender_email && `<${v.sender_email}>`].filter(Boolean).join(' ') || null, sentOn: at > 0 ? new Date(at).toLocaleDateString() : null };
+  } else
+    try {
+      meta = JSON.parse(doc?.sourceRef ?? '{}');
+    } catch {}
   const kinds: YouKind[] = ['labs', 'contacts', 'meds', 'conditions', 'allergies', 'loose', 'vitals', 'notes', 'visits', 'procedures', 'vaccines'];
   const from = data ? kinds.flatMap((k) => data[k].filter((r) => docIdOf(r.sourceRef) === id || r.values.related_ref === `doc:${id}`).map((r) => ({ k, r }))) : [];
 

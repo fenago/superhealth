@@ -12,7 +12,8 @@ import {
   type DoseSchedule,
 } from "@/lib/dose-times";
 import { classifyLooseFact, doctorLinks, isLooseCategory, roleFromText } from "@/lib/care-parse";
-import { labKeyOrSlug } from "@/lib/lab-name";
+import { labKeyOrSlug, matchLabTest } from "@/lib/lab-name";
+import { clinicalDate } from "@/lib/partial-date";
 import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
@@ -208,8 +209,8 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 /** Columns copied into YouRow.values besides the editable FIELDS (care-team.ts, cues.ts). */
 const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   contacts: ["role", "is_primary", "hours", "reviews_summary", "reviews_url", "maps_url", "links", "looked_up_at", "organization", "department", "phone_ext", "related_ref"],
-  labs: ["flag", "name", "ref_text"],
-  documents: ["extracted_text", "mime"],
+  labs: ["flag", "name", "ref_text", "catalog_id", "source_detail"],
+  documents: ["extracted_text", "mime", "subkind", "origin", "title", "sender_name", "sender_email", "received_at", "extract_state"],
   visits: ["follow_up", "follow_up_on"],
   loose: ["category"],
 };
@@ -288,14 +289,14 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     kind,
     title,
     sub,
-    source: r.source,
+    source: repo.realSource(r),
     sourceRef: r.source_ref,
     status: r.status ?? "confirmed",
     createdAt: r.created_at,
     values,
     contactKind: kind === "contacts" ? (r.kind as ContactKind) : undefined,
     ids: [r.id],
-    sources: [r.source],
+    sources: [repo.realSource(r)],
     thumb: null,
     factKind: kind === "notes" ? str(r.kind) : undefined,
     // A ticked box (it has a form code) was tapped, not typed.
@@ -338,7 +339,7 @@ function present(
     const tname = table ?? "";
     row.sources = [
       ...new Set(
-        g.flatMap((r) => [r.source, ...(prov.get(`${tname}:${r.id}`) ?? [])]),
+        g.flatMap((r) => [repo.realSource(r), ...(prov.get(`${tname}:${r.id}`) ?? [])]),
       ),
     ];
     if (kind === "documents") row.thumb = photoUri(keep as never);
@@ -1006,14 +1007,18 @@ export async function saveFound(
     insurance: (name: string | null) => string;
   },
 ): Promise<number> {
-  const keep = items.filter((x) => x.on);
+  // Clinical dates are partial ISO, resolved against when it was said ("last July" → 2026-07).
+  const saidAt = new Date();
+  const keep = items.filter((x) => x.on).map((f) => (f.date ? { ...f, date: clinicalDate(f.date, saidAt) ?? undefined } : f));
   if (!keep.length) return 0;
   const cur = await loadYou(personId).catch(() => EMPTY);
   const known = (kind: YouKind, title: string) =>
     cur[kind].some((r) => loose(r.title) === loose(title) || loose(r.values.name) === loose(title));
-  const base = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
+  const base0 = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
   let n = 0;
   for (const f of keep) {
+    // Provenance keeps what the source said; a person's fix (FactEditor) is marked as theirs.
+    const base = { ...base0, ...(f.quote ? { quote: f.quote, extractor: "edited-by-person" } : { quote: f.name }) };
     try {
       switch (f.type) {
         case "none":
@@ -1021,7 +1026,7 @@ export async function saveFound(
           n++;
           break;
         case "condition":
-          await addRow("conditions", personId, { label: f.name, since: f.date ?? "" }, { ...base, category: "condition" }, true);
+          await addRow("conditions", personId, { label: f.name, since: f.date ?? "" }, { ...base, category: "condition", ...(f.resolved ? { clinical_status: "resolved" } : {}) }, true);
           n++;
           break;
         case "family":
@@ -1091,8 +1096,9 @@ export async function saveFound(
             "labs",
             personId,
             { test_key: test, value_text: f.value, unit: f.detail ?? "", observed_on: f.date ?? "" },
-            // "said" is kept in source_ref: the source column only allows the original set of values.
-            { ...base, source_ref: `said|${opts.ref}`.slice(0, 120), name: f.name.slice(0, 120) },
+            // Said, not read from a report: the channel stays in `source` (a CHECK value) and the finer
+            // kind goes in source_detail (schema.ts checkedValue). source_ref keeps the doc:/chat: link.
+            { ...base, source_detail: "said", name: f.name.slice(0, 120), catalog_id: f.testId || (matchLabTest(f.name)?.id ?? null) },
             true,
           );
           n++;
@@ -1190,9 +1196,13 @@ export async function saveVisit(
     followUp?: { what: string; date?: string };
     raw: string;
     video?: boolean;
+    /** The visit notes as a document (saved before summarizing): doc:<id> on everything from it. */
+    docId?: string | null;
   },
-): Promise<string | null> {
+): Promise<{ id: string | null; eventId: string | null; followUpOrderId: string | null }> {
   let eventId: string | null = null;
+  let followUpOrderId: string | null = null;
+  const ref = v.docId ? `doc:${v.docId}` : null;
   if (dbAvailable) {
     let contactId: string | null = null;
     if (v.doctor) {
@@ -1205,7 +1215,7 @@ export async function saveVisit(
             kind: contactKindOf(v.doctor),
             name: v.doctor.slice(0, 200),
             source: "interview",
-            source_ref: "visit",
+            source_ref: ref ?? "visit",
           })
         ).id;
     }
@@ -1215,10 +1225,36 @@ export async function saveVisit(
       at: isNaN(at) ? Date.now() : at,
       notes: v.summary.slice(0, 1000),
       contact_id: contactId,
+      state: "done",
+      tz: localTz(),
       source: "interview",
-      source_ref: "visit-summary",
+      source_ref: ref ?? "visit-summary",
     });
     eventId = ev.id;
+    // Tests ordered and the follow-up become open care orders, closed when the lab report comes in
+    // (lab-store closeLabOrders) or the follow-up happens: nothing the doctor asked for gets lost.
+    const orderedOn = v.visitedOn;
+    for (const what of v.tests.slice(0, 12)) {
+      const w = what.trim().slice(0, 200);
+      if (!w) continue;
+      const kind = /x-?ray|mri|ct\b|scan|ultrasound|mammo|imaging|radiograf|ecograf/i.test(w) ? "imaging" : /refer|specialist|especialista|cardiolog|dermatolog|see a /i.test(w) ? "referral" : "lab";
+      await repo.careOrders.add(personId, { kind, what: w, from_contact_id: contactId, ordered_on: orderedOn, state: "open", status: "confirmed", source: "interview", source_ref: ref ?? `event:${ev.id}` });
+    }
+    if (v.followUp?.what || v.followUp?.date) {
+      const o = await repo.careOrders.add(personId, {
+        kind: "follow_up",
+        what: (v.followUp.what || "Follow-up").slice(0, 200),
+        from_contact_id: contactId,
+        to_contact_id: contactId,
+        ordered_on: orderedOn,
+        due_by: v.followUp.date ?? null,
+        state: "open",
+        status: "confirmed",
+        source: "interview",
+        source_ref: ref ?? `event:${ev.id}`,
+      });
+      followUpOrderId = o.id;
+    }
   }
   const json = (x: unknown[]) => (x.length ? JSON.stringify(x) : null);
   const id = await addRow(
@@ -1227,7 +1263,8 @@ export async function saveVisit(
     { summary: v.summary, visited_on: v.visitedOn, doctor: v.doctor ?? "" },
     {
       source: "interview",
-      source_ref: v.video ? "visit:video" : "visit",
+      source_ref: ref ?? (v.video ? "visit:video" : "visit"),
+      source_detail: v.video ? "video" : null,
       found: json(v.found),
       med_changes: json(v.medChanges),
       tests: json(v.tests),
@@ -1237,7 +1274,41 @@ export async function saveVisit(
       event_id: eventId,
     },
   );
-  return id;
+  return { id, eventId, followUpOrderId };
+}
+
+const localTz = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Add to calendar saved a phone event for a visit's follow-up: the follow-up becomes a scheduled
+ * appointment (contact_events, with the phone calendar event id) and its care order is "scheduled".
+ */
+export async function scheduleFollowUp(personId: string, orderId: string | null, at: number, calendarEventId: string, notes?: string): Promise<void> {
+  if (!dbAvailable || !orderId) return;
+  try {
+    const order = await repo.careOrders.get(orderId);
+    await repo.contactEvents.add(personId, {
+      kind: "visit",
+      at,
+      state: "scheduled",
+      tz: localTz(),
+      contact_id: order?.to_contact_id ?? null,
+      notes: (notes ?? order?.what ?? "").slice(0, 1000) || null,
+      calendar_event_id: calendarEventId,
+      order_id: orderId,
+      source: "typed",
+      source_ref: order?.source_ref ?? null,
+    });
+    await repo.careOrders.update(orderId, { state: "scheduled" });
+  } catch (e) {
+    console.warn("scheduleFollowUp", e);
+  }
 }
 
 
@@ -1254,28 +1325,33 @@ export function emailHeader(text: string): { sender: string | null; sentOn: stri
  * fact taken from it can say "From this message". Returns the document id (null on failure). Saved
  * once per text (same words → same document).
  */
-export async function saveSourceText(personId: string, text: string, label: string): Promise<string | null> {
+export async function saveSourceText(
+  personId: string,
+  text: string,
+  label: string,
+  opts: { origin?: "paste" | "share_sheet" | "voice" | "chat"; subkind?: "visit_notes" | "voice_note"; extractState?: "pending" | "done" | "skipped" } = {},
+): Promise<string | null> {
   const raw = text.trim();
   if (raw.length < 20) return null;
-  const cur = await loadYou(personId).catch(() => EMPTY);
-  const same = cur.documents.find((d) => (d.values.extracted_text ?? "") === raw.slice(0, 20000));
-  if (same) return same.id;
-  const h = emailHeader(raw);
-  const kind = /^\s*(from|de|subject|asunto)\s*:/im.test(raw) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(raw) ? "email" : "text";
-  return addRow(
-    "documents",
-    personId,
-    {},
-    {
-      kind: "other",
-      file_path: "",
-      mime: kind === "email" ? "message/rfc822" : "text/plain",
-      extracted_text: raw.slice(0, 20000),
-      keep_file: 0,
-      source: "typed",
-      // Who sent it and when, if the paste says so; the label says when it was saved.
-      source_ref: JSON.stringify({ kind, label: label.slice(0, 80), sender: h.sender, sentOn: h.sentOn, subject: h.subject }).slice(0, 400),
-    },
-    true,
-  );
+  if (!dbAvailable) {
+    const cur = await loadYou(personId).catch(() => EMPTY);
+    const same = cur.documents.find((d) => (d.values.extracted_text ?? "") === raw.slice(0, 20000));
+    if (same) return same.id;
+    const h = emailHeader(raw);
+    return addRow("documents", personId, {}, { kind: "other", file_path: "", extracted_text: raw.slice(0, 20000), keep_file: 0, source: "typed", source_ref: JSON.stringify({ label, sender: h.sender, subject: h.subject }) }, true);
+  }
+  const email = /^\s*(from|de|subject|asunto)\s*:/im.test(raw) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(raw);
+  const d = await repo.saveSourceDocument(personId, {
+    text: raw,
+    subkind: opts.subkind ?? (email ? "email" : "pasted_text"),
+    origin: opts.origin ?? "paste",
+    title: email ? undefined : label.slice(0, 80),
+    source: opts.origin === "voice" ? "interview" : "typed",
+    extractState: opts.extractState ?? "pending",
+  });
+  emit();
+  return d.id;
 }
+
+/** After extraction: done, failed, or skipped ("Learn about me" is off for pasted text). */
+export const markExtracted = (docId: string | null | undefined, state: "done" | "failed" | "skipped") => (dbAvailable ? repo.setExtractState(docId, state) : Promise.resolve());

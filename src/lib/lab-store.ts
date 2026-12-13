@@ -14,8 +14,10 @@ import { catalogRange, matchTest, sameUnit, testById, type LabTest } from '@/dat
 import { RANGES, type RangeKey } from '@/data/ranges';
 import { dbAvailable } from '@/lib/db';
 import { bloodTypeOf, cleanRow, previousRow, type ReportProvider, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
-import { careContacts, documents, facts, labReports, labResults, people, transaction, type CareContactRow, type DocumentRow, type LabResultRow } from '@/lib/repo';
+import { careContacts, careOrders, documents, facts, labReports, labResults, people, transaction, writeProvenance, type CareContactRow, type DocumentRow, type LabReportRow, type LabResultRow } from '@/lib/repo';
+import { resultMeta } from '@/lib/lab-interpret';
 import { db, uuid } from '@/lib/repo/base';
+import { normOrg, roleFromText } from '@/lib/care-team';
 
 export type Source = { uri: string; name?: string; mime?: string | null; kind: 'photo' | 'pdf' | 'docx'; text?: string };
 
@@ -60,7 +62,12 @@ async function keepFile(personId: string, src: Source, label: string): Promise<D
       extracted_text: (src.text ? src.text.slice(0, 20000) : label.slice(0, 200)) || null,
       keep_file: 1,
       source: src.kind === 'photo' ? 'photo' : 'other',
+      source_detail: src.kind === 'photo' ? null : src.kind,
       source_ref: null,
+      subkind: src.kind === 'pdf' ? 'pdf' : 'lab_report',
+      origin: src.kind === 'photo' ? 'camera' : 'files',
+      title: (src.name ?? label).slice(0, 160) || null,
+      extract_state: 'done',
     });
   } catch (e) {
     console.warn('lab report file not kept', e);
@@ -89,10 +96,12 @@ const PREV_REF = 'prev:report:';
 async function saveDoctor(personId: string, p: ReportProvider, add: boolean, source: 'photo' | 'other', ref: string): Promise<SaveResult['doctor']> {
   const name = p.name.trim().slice(0, 120);
   if (!name) return null;
-  const notes = p.practice.trim() ? `Practice: ${p.practice.trim()}`.slice(0, 200) : null;
+  // The practice goes in its own columns (care team), not in notes.
+  const practice = p.practice.trim().slice(0, 160) || null;
   const fields = { npi: p.npi.trim() || null, phone: p.phone.trim() || null, address: p.address.trim() || null };
+  const team = { practice, organization: practice ? normOrg(practice) : null, role: roleFromText(p.practice) ?? ('other' as const), related_ref: ref };
   if (!add) {
-    const r = await careContacts.suggest(personId, { kind: 'doctor', name, ...fields, notes, source, source_ref: ref }).catch(() => null);
+    const r = await careContacts.suggest(personId, { kind: 'doctor', name, ...fields, ...team, source, source_ref: ref }).catch(() => null);
     return r ? 'suggested' : null;
   }
   const hit = await db().getFirstAsync<CareContactRow>(
@@ -108,12 +117,14 @@ async function saveDoctor(personId: string, p: ReportProvider, add: boolean, sou
     if (!hit.npi && fields.npi) patch.npi = fields.npi;
     if (!hit.phone && fields.phone) patch.phone = fields.phone;
     if (!hit.address && fields.address) patch.address = fields.address;
-    if (!hit.notes && notes) patch.notes = notes;
+    if (!hit.practice && team.practice) patch.practice = team.practice;
+    if (!hit.organization && team.organization) patch.organization = team.organization;
+    if (!hit.role || hit.role === 'other') if (team.role !== 'other') patch.role = team.role;
     if (Object.keys(patch).length) await careContacts.update(hit.id, patch);
     if (hit.status !== 'confirmed') await careContacts.confirm(hit.id);
     return 'updated';
   }
-  await careContacts.add(personId, { kind: 'doctor', name, ...fields, notes, status: 'confirmed', source, source_ref: ref });
+  await careContacts.add(personId, { kind: 'doctor', name, ...fields, ...team, status: 'confirmed', source, source_ref: ref });
   return 'added';
 }
 
@@ -153,8 +164,39 @@ export async function saveLabReport(
   let updated = 0;
   let previous = 0;
   let reportId = '';
+  const specimen = t(d.specimenId, 60);
+  const company = t(d.labCompany, 80) ?? (meta.lab.trim() || null);
+  const reportStatus = d.status ?? null;
+  let reused: LabReportRow | null = null;
+  const superseded: string[] = [];
   await transaction(async () => {
-    const rep = await labReports.add(personId, {
+    // The same report imported twice (a photo, then the PDF): match on lab + specimen ID, then link
+    // the new files to the first report instead of making a second one.
+    reused = specimen
+      ? await db().getFirstAsync<LabReportRow>(
+          'SELECT * FROM lab_reports WHERE person_id = ? AND specimen_id = ? AND lower(COALESCE(lab_company, lab_name, \'\')) = lower(?) AND deleted_at IS NULL ORDER BY created_at LIMIT 1',
+          personId,
+          specimen,
+          company ?? '',
+        )
+      : null;
+    if (reused) {
+      let ids: string[] = [];
+      try {
+        ids = JSON.parse(reused.document_ids ?? '[]');
+      } catch {}
+      await labReports.update(
+        reused.id,
+        {
+          document_ids: JSON.stringify([...new Set([...ids, ...docs.map((x) => x.id)])]),
+          result_count: Math.max(reused.result_count, clean.length),
+          report_status: reportStatus ?? reused.report_status ?? null,
+          reported_at: t(d.reportedAt, 40) ?? reused.reported_at ?? null,
+        },
+        'import',
+      );
+    }
+    const rep = reused ?? await labReports.add(personId, {
       collected_on: meta.collected,
       lab_name: meta.lab.trim() || null,
       ordering_doctor: meta.doctor.trim() || null,
@@ -182,28 +224,56 @@ export async function saveLabReport(
       ordering_provider_npi: t(prov?.npi, 20),
       source_pages: d.sourcePages ?? (sources.length > 1 ? sources.length : null),
       source,
+      source_detail: kind === 'photo' ? null : kind,
       source_ref: null,
     });
     reportId = rep.id;
+    // Every source file of the report, in provenance (deleting a document then finds its report).
+    for (const doc of docs)
+      await writeProvenance({ personId, table: 'lab_reports', entityId: rep.id, documentId: doc.id, sourceRef: `doc:${doc.id}`, source, status: 'confirmed', extractor: 'parser' });
     const existing = (key: string, date: string) =>
-      db().getFirstAsync<{ id: string }>(
-        `SELECT id FROM lab_results WHERE person_id = ? AND test_key = ? AND observed_on = ? AND deleted_at IS NULL AND status != 'rejected' LIMIT 1`,
+      db().getFirstAsync<{ id: string; value_text: string | null; result_status: string | null }>(
+        `SELECT id, value_text, result_status FROM lab_results WHERE person_id = ? AND test_key = ? AND observed_on = ? AND deleted_at IS NULL AND status != 'rejected'
+           AND id NOT IN (SELECT supersedes_id FROM lab_results WHERE supersedes_id IS NOT NULL) LIMIT 1`,
         personId,
         key,
         date,
       );
+    const corrected = reportStatus === 'corrected' || (reportStatus as string | null) === 'amended';
     for (const r of clean) {
-      const row = { ...r, observed_on: meta.collected, report_id: rep.id, status: 'confirmed' as const, source, source_ref: `report:${rep.id}` };
-      // The same test on the same date is the same result: a real report also replaces a "previous" copy.
+      const m = resultMeta(r, testById(r.catalog_id), reportStatus);
+      const row = {
+        ...r,
+        value: r.value ?? m.comparedValue,
+        observed_on: meta.collected,
+        report_id: rep.id,
+        result_type: m.result_type,
+        interpretation: m.interpretation,
+        comparator: m.comparator,
+        ref_source: m.ref_source,
+        result_status: m.result_status,
+        sensitive: m.sensitive,
+        status: 'confirmed' as const,
+        source,
+        source_ref: `report:${rep.id}`,
+      };
+      // The same test on the same date is the same result: a real report also replaces a "previous" copy,
+      // and a re-import fills a result that was pending. A corrected report with a different value keeps
+      // the old row (hidden from trends) and adds the new one pointing at it.
       const hit = await existing(r.test_key, meta.collected);
-      if (hit) {
-        await labResults.update(hit.id, row);
+      if (hit && corrected && hit.result_status !== 'pending' && (hit.value_text ?? '') !== r.value_text) {
+        await labResults.add(personId, { ...row, supersedes_id: hit.id });
+        superseded.push(hit.id);
+        added++;
+      } else if (hit) {
+        await labResults.update(hit.id, row, 'import');
         updated++;
       } else {
         await labResults.add(personId, row);
         added++;
       }
     }
+    if (!reused && clean.some((r) => testById(r.catalog_id)?.sensitive)) await labReports.update(rep.id, { sensitive: 1 }, 'import');
     for (const r of ready) {
       const p = previousRow(r);
       if (!p || p.date >= meta.collected) continue;
@@ -223,12 +293,15 @@ export async function saveLabReport(
     await careContacts
       .suggest(personId, { kind: 'lab', name: meta.lab.trim().slice(0, 120), address: lab0?.address || null, phone: lab0?.phone || null, source, source_ref: ref })
       .catch(() => null);
-  // Blood type goes to the "I noticed" inbox for a yes (source_ref "profile:blood_type=O+" is the contract for the profile field).
+  // Blood type goes to the "I noticed" inbox for a yes (noticed.ts proposeBloodType; a yes fills the
+  // profile field). The person started this import, so it is not gated by "Learn about me".
   const bloodType = bloodTypeOf(ready);
   if (bloodType) {
-    const { propose } = require('@/lib/noticed') as typeof import('@/lib/noticed');
-    await propose(personId, [{ kind: 'other', text: `Blood type: ${bloodType}` }], { source, source_ref: `profile:blood_type=${bloodType}` }).catch(() => []);
+    const { proposeBloodType } = require('@/lib/noticed') as typeof import('@/lib/noticed');
+    await proposeBloodType(personId, bloodType, { source, source_ref: ref, personInitiated: true }).catch(() => []);
   }
+  // Open lab orders for these tests are done now (the doctor → labs loop).
+  await careOrders.closeLabOrders(personId, reportId, clean.map((r) => r.name)).catch(() => 0);
   // Patient details: only what the person switched on.
   const pt = meta.patient ?? {};
   const personPatch: { birth_year?: number; zip?: string; us_state?: string } = {};
@@ -284,6 +357,9 @@ export type LabSeries = {
   latest: LabPoint;
   /** The catalog test (data/lab-catalog.ts), when known: category, plain words, fallback range. */
   test: LabTest | null;
+  /** HIV, STD, pregnancy, drug screen (catalog), or marked sensitive: left out of sharing, the
+   * emergency card and cloud AI unless the person chooses. */
+  sensitive: boolean;
 };
 
 const point = (r: LabResultRow): LabPoint => ({
@@ -309,7 +385,10 @@ const point = (r: LabResultRow): LabPoint => ({
 /** Every confirmed result for a person, one series per test, newest test activity first. */
 export async function loadLabSeries(personId: string): Promise<LabSeries[]> {
   if (!dbAvailable) return [];
-  const rows = await labResults.list(personId);
+  const all = await labResults.list(personId);
+  // A corrected result replaces the one it supersedes; the old row stays (history) but not in trends.
+  const gone = new Set(all.map((r) => r.supersedes_id).filter(Boolean));
+  const rows = all.filter((r) => !gone.has(r.id));
   const by = new Map<string, LabResultRow[]>();
   for (const r of rows) by.set(r.test_key, [...(by.get(r.test_key) ?? []), r]);
   const out: LabSeries[] = [];
@@ -321,7 +400,8 @@ export async function loadLabSeries(personId: string): Promise<LabSeries[]> {
     const panel = [...sorted].reverse().find((r) => r.panel)?.panel ?? null;
     const catId = [...sorted].reverse().find((r) => r.catalog_id)?.catalog_id;
     const test = testById(catId) ?? (named?.name ? matchTest(named.name, { panel: panel ?? '' }) : null);
-    out.push({ key, name: named?.name ?? '', panel, points: pts, latest: point(last), test });
+    const sensitive = !!test?.sensitive || sorted.some((r) => r.sensitive === 1);
+    out.push({ key, name: named?.name ?? '', panel, points: pts, latest: point(last), test, sensitive });
   }
   return out.sort((a, b) => (b.latest.date ?? '').localeCompare(a.latest.date ?? '') || a.name.localeCompare(b.name));
 }
@@ -394,7 +474,7 @@ export const positionWord = (v: number, r: [number, number]) => (v < r[0] ? 'bel
  */
 export async function labProfileLines(personId: string, max = 30): Promise<string[]> {
   // Sensitive results (HIV, STD, pregnancy, drug screen) stay private: never in the AI's profile.
-  const series = (await loadLabSeries(personId).catch(() => [])).filter((s) => !s.test?.sensitive);
+  const series = (await loadLabSeries(personId).catch(() => [])).filter((s) => !s.sensitive);
   return series.slice(0, max).map((s) => {
     const p = s.latest;
     const name = s.name || s.key;

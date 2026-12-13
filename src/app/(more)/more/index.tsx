@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Switch, Text, View } from 'react-native';
 
 import { FirstRun } from '@/components/first-run';
 import { EmergencyLink } from '@/components/safety-bar';
+import { ShareButton } from '@/components/share-button';
 import { PressableScale } from '@/components/glass';
 import { Card, Chip, H, Hero, LanguagePicker, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -108,7 +109,7 @@ export default function More() {
         {sep}
         <Row testID="more-needs" title="Answer the get-to-know-you questions" sub="About 2 minutes. Tap or talk." onPress={() => router.push('/tools/interview' as never)} />
         {sep}
-        <Row testID="more-welcome" title="See the welcome screens again" sub="Language, safety, AI helper and Apple Health" onPress={() => setOnboard(0)} />
+        <Row testID="more-welcome" title="See the welcome screens again" sub={`Language, safety, AI helper and ${Platform.OS === 'android' ? 'Health Connect' : 'Apple Health'}`} onPress={() => setOnboard(0)} />
         {sep}
         <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
         {sep}
@@ -118,7 +119,12 @@ export default function More() {
         {sep}
         <Row title="Set up the AI helper" sub="Pick the on-phone model size, or use your own Google key" onPress={() => router.push('/tools/ai-settings')} />
         {sep}
+        <Row testID="more-learn-about-me" title={tr('learn.title')} sub={tr('learn.moreSub')} onPress={() => router.push('/more/learn' as never)} />
+        {sep}
         <Row testID="more-premium-search" title={tr('care.premium')} sub={tr('care.premiumOff')} onPress={() => router.push('/you/premium-search' as never)} />
+      </View>
+      <View style={{ alignItems: 'flex-start' }}>
+        <ShareButton kind="invite" variant="link" testID="more-invite" />
       </View>
       <View style={group}>
         <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />

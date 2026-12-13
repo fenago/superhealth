@@ -398,6 +398,9 @@ const lastDeleted = {
   },
 };
 
+/** Other screens (care team, a doctor's page) report a delete so the Undo bar can offer it back. */
+export const noteDeleted = (d: Deleted) => lastDeleted.set(d);
+
 /** "“Metformin” deleted. Undo" bar, shown after a delete until the next one or a tap. */
 export function UndoBar() {
   const c = useTheme();

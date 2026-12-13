@@ -1,4 +1,5 @@
-import { db, now, transaction, write, type Bind, type Source } from '@/lib/repo/base';
+import { db, now, transaction, write, writeHistory, writeProvenance, type Bind, type Source } from '@/lib/repo/base';
+import { stableHash } from '@/lib/repo/schema';
 
 /**
  * One row per real thing. The same medicine typed once and photographed twice used to be three
@@ -17,7 +18,9 @@ import { db, now, transaction, write, type Bind, type Source } from '@/lib/repo/
  * - conditions: same form code, or the same words within the same category (so a family history of
  *   high cholesterol never merges with your own), plus a short, safe synonym list.
  * - allergies: same RxNorm id or the same words.
- * Where each merged row came from (typed, photo, chat…) is kept as provenance in kv.
+ * Where each merged row came from is kept in the provenance table (moved to the kept row), the
+ * folded rows get `merged_into`, and every field where they disagreed becomes a `conflicts` row
+ * ("Bottle says 10 mg, you typed 20 mg") instead of being dropped.
  */
 export type DedupeTable = 'medications' | 'conditions' | 'allergies';
 type Row = Record<string, unknown> & { id: string; status?: string; source: Source; created_at: number };
@@ -172,12 +175,17 @@ export function allergyKey(substance: unknown): string {
 /** True when two rows of the same table describe the same thing. */
 export function sameItem(table: DedupeTable, a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   if (table === 'medications') {
+    // A supplement never merges with a prescription ("vitamin D" vs Rx ergocalciferol).
+    const sup = (x: Record<string, unknown>) => x.kind === 'supplement' || x.kind === 'herbal';
+    if (a.kind && b.kind && sup(a) !== sup(b)) return false;
     if (a.rxcui && b.rxcui && a.rxcui === b.rxcui) return true;
     const ka = [medKey(a.raw_text), medKey(a.display)].filter(Boolean);
     const kb = [medKey(b.raw_text), medKey(b.display)].filter(Boolean);
     return ka.some((k) => kb.includes(k));
   }
   if (table === 'conditions') {
+    // Family history: "diabetes in mother" and "diabetes in brother" are two rows.
+    if ((a.relative || b.relative) && String(a.relative ?? '').toLowerCase() !== String(b.relative ?? '').toLowerCase()) return false;
     if (a.code && b.code) return a.code === b.code;
     const k = conditionKey(a.label, a.category);
     return !!k && k === conditionKey(b.label, b.category);
@@ -245,33 +253,84 @@ function fillPatch(table: DedupeTable, keep: Row, from: Record<string, unknown>)
 
 /* ---------------- provenance (where a merged row came from) ---------------- */
 
-const provKey = (table: string, id: string) => `prov:${table}:${id}`;
-
-/** Remember that a row was also learned from these sources. */
-export async function addProvenance(table: string, id: string, sources: Source[]): Promise<void> {
+/** Remember that a row was also learned from these sources (provenance table; kv prov:* was build 28). */
+export async function addProvenance(table: string, id: string, sources: Source[], sourceRef: string | null = null): Promise<void> {
   if (!sources.length) return;
-  const cur = await db().getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', provKey(table, id));
-  let have: Source[] = [];
-  try {
-    have = cur ? (JSON.parse(cur.value) as Source[]) : [];
-  } catch {
-    have = [];
+  const row = await db().getFirstAsync<{ person_id: string; status?: string }>(`SELECT * FROM ${table} WHERE id = ?`, id);
+  if (!row) return;
+  const have = new Set(
+    (await db().getAllAsync<{ source: string }>('SELECT DISTINCT source FROM provenance WHERE entity_table = ? AND entity_id = ?', table, id)).map((r) => r.source),
+  );
+  for (const src of new Set(sources)) {
+    if (have.has(src) && !sourceRef) continue;
+    await writeProvenance({ personId: row.person_id, table, entityId: id, source: src, sourceRef, status: row.status ?? 'confirmed' });
   }
-  const next = [...new Set([...have, ...sources])];
-  if (next.length === have.length) return;
-  await write(() => db().runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', provKey(table, id), JSON.stringify(next)));
 }
 
-/** Every remembered extra source, keyed "table:id". */
+/** Every source a row was learned from, keyed "table:id" (provenance table plus build-28 kv lists). */
 export async function provenanceMap(): Promise<Map<string, Source[]>> {
-  const rows = await db().getAllAsync<{ key: string; value: string }>("SELECT key, value FROM kv WHERE key LIKE 'prov:%'");
   const out = new Map<string, Source[]>();
+  const add = (k: string, s: Source[]) => out.set(k, [...new Set([...(out.get(k) ?? []), ...s])]);
+  const rows = await db().getAllAsync<{ key: string; value: string }>("SELECT key, value FROM kv WHERE key LIKE 'prov:%'");
   for (const r of rows) {
     try {
-      out.set(r.key.slice(5), JSON.parse(r.value) as Source[]);
+      add(r.key.slice(5), JSON.parse(r.value) as Source[]);
     } catch {}
   }
+  const prov = await db()
+    .getAllAsync<{ entity_table: string; entity_id: string; source: string }>('SELECT DISTINCT entity_table, entity_id, source FROM provenance WHERE source IS NOT NULL')
+    .catch(() => []);
+  for (const p of prov) add(`${p.entity_table}:${p.entity_id}`, [p.source as Source]);
   return out;
+}
+
+/* ---------------- conflicts (two sources disagree) ---------------- */
+
+/** Fields compared when two rows (or a row and a new capture) describe the same thing. */
+const COMPARE: Record<DedupeTable, string[]> = {
+  medications: ['dose_text', 'strength', 'sig', 'started_on', 'stopped_on', 'monthly_cost_cents', 'taking'],
+  conditions: ['since', 'clinical_status', 'resolved_on', 'onset_age'],
+  allergies: ['reaction', 'severity', 'type', 'category'],
+};
+const sameVal = (a: unknown, b: unknown) =>
+  String(a ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ') ===
+  String(b ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
+/**
+ * Write an open conflict for every compared field where both have a different non-empty value. The
+ * id is deterministic, so the same disagreement is never asked twice. Returns how many were new.
+ */
+export async function recordConflicts(table: DedupeTable, keep: Row, other: Record<string, unknown>, otherProvenanceId: string | null = null): Promise<number> {
+  let n = 0;
+  for (const f of COMPARE[table]) {
+    const a = keep[f];
+    const b = other[f];
+    if (empty(a) || empty(b) || sameVal(a, b)) continue;
+    const id = `cf:${table}:${keep.id}:${f}:${stableHash(String(b).toLowerCase())}`;
+    const r = await write(() =>
+      db().runAsync(
+        `INSERT OR IGNORE INTO conflicts (id, person_id, entity_table, entity_id, field, current_value, other_value, other_provenance_id, state, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+        id,
+        String(keep.person_id),
+        table,
+        keep.id,
+        f,
+        String(a).slice(0, 300),
+        String(b).slice(0, 300),
+        otherProvenanceId,
+        now(),
+      ),
+    );
+    n += r.changes;
+  }
+  return n;
 }
 
 /* ---------------- write-time dedupe ---------------- */
@@ -280,7 +339,7 @@ type Addable = {
   table: string;
   add: (personId: string, input: any) => Promise<any>;
   get: (id: string) => Promise<any>;
-  update: (id: string, patch: any) => Promise<void>;
+  update: (id: string, patch: any, by?: string) => Promise<void>;
   suggest: (personId: string, input: any) => Promise<any>;
 };
 
@@ -309,9 +368,19 @@ export function deduped<X extends Addable>(table: DedupeTable, repo: X): X {
       const patch: Record<string, Bind> = fillPatch(table, hit, input);
       const st = (input.status as string | undefined) ?? 'confirmed';
       if (st === 'confirmed' && hit.status === 'suggested') patch.status = 'confirmed';
-      if (Object.keys(patch).length) await repo.update(hit.id, patch);
-      const src = input.source as Source | undefined;
-      if (src && src !== hit.source) await addProvenance(table, hit.id, [src]);
+      if (Object.keys(patch).length) await repo.update(hit.id, patch, 'merge');
+      // This source saw it too; anything it says differently waits as a conflict, never silently dropped.
+      const provId = await writeProvenance({
+        personId,
+        table,
+        entityId: hit.id,
+        sourceRef: (input.source_ref as string) ?? null,
+        source: (input.source as string) ?? 'typed',
+        status: st,
+        quote: input.quote as string | undefined,
+        extractor: input.extractor as string | undefined,
+      });
+      await recordConflicts(table, { ...hit, ...patch } as Row, input, provId);
       return repo.get(hit.id);
     },
     async suggest(personId: string, input: Record<string, unknown>) {
@@ -359,13 +428,22 @@ export async function mergeDuplicates(personId: string, opts: { force?: boolean 
         for (const r of rest) patch = { ...fillPatch(table, { ...keep, ...patch } as Row, r), ...patch };
         if (keep.status === 'suggested' && rest.some((r) => r.status === 'confirmed')) patch.status = 'confirmed';
         const keys = Object.keys(patch);
-        if (keys.length)
+        if (keys.length) {
+          await writeHistory(table, keep, patch, 'merge');
           await write(() =>
             db().runAsync(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...keys.map((k) => patch[k]), now(), keep.id),
           );
-        const sources = rest.flatMap((r) => [r.source, ...(prov.get(`${table}:${r.id}`) ?? [])]).filter((s) => s !== keep.source);
+        }
+        // Build-28 kv sources that have no provenance row yet.
+        const sources = rest.flatMap((r) => prov.get(`${table}:${r.id}`) ?? []).filter((s) => s !== keep.source);
         await addProvenance(table, keep.id, sources);
         for (const r of rest) {
+          // The folded row's sources become the kept row's (its own source_ref included, so nothing is lost).
+          const moved = await write(() => db().runAsync('UPDATE provenance SET entity_id = ? WHERE entity_table = ? AND entity_id = ?', keep.id, table, r.id));
+          if (!moved.changes)
+            await writeProvenance({ personId: String(r.person_id), table, entityId: keep.id, sourceRef: (r.source_ref as string) ?? null, source: r.source, status: r.status ?? 'confirmed' });
+          await recordConflicts(table, { ...keep, ...patch } as Row, r);
+          await write(() => db().runAsync(`UPDATE ${table} SET merged_into = ? WHERE id = ?`, keep.id, r.id));
           if (table === 'medications') {
             await write(() => db().runAsync('UPDATE med_prices SET medication_id = ? WHERE medication_id = ?', keep.id, r.id));
             // Dose times follow the kept row (the kept row's own schedule wins).

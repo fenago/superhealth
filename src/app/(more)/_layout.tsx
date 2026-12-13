@@ -31,6 +31,8 @@ export default function MoreLayout() {
         options={{ title: t("tools.signIn"), presentation: "modal" }}
       />
       <Stack.Screen name="more/plus" options={{ title: t("tools.plus") }} />
+      <Stack.Screen name="more/learn" options={{ title: t("learn.title") }} />
+      <Stack.Screen name="more/learned" options={{ title: t("learn.reviewTitle") }} />
       <Stack.Screen name="more/auth" options={{ title: t("tools.signIn") }} />
       <Stack.Screen name="guide/index" options={{ title: t("tools.guide") }} />
       <Stack.Screen name="guide/[id]" options={{ title: "" }} />

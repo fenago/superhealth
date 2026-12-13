@@ -44,6 +44,10 @@ export async function savePhoto(
       keep_file: 1,
       source: 'photo',
       source_ref: key ? `med:${key}` : null,
+      subkind: kind,
+      origin: 'camera',
+      title: (opts.label ?? opts.medName ?? '').slice(0, 160) || null,
+      extract_state: 'done',
     });
   } catch (e) {
     console.warn('savePhoto failed', e);

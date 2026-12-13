@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { EXPIRES_DAYS, type NoticedKind, type ProposedFact } from '@/lib/ai-summary';
 import { dbAvailable } from '@/lib/db';
+import type { FactKind, FactValue } from '@/lib/fact-edit';
+import { learningAllowedNow, learnSourceOf } from '@/lib/learn-prefs';
 import * as repo from '@/lib/repo';
 import { db, type Bind } from '@/lib/repo/base';
 
@@ -18,7 +20,12 @@ import { db, type Bind } from '@/lib/repo/base';
  */
 export type NoticedTable = 'medications' | 'allergies' | 'conditions' | 'lab_results' | 'facts' | 'care_contacts' | 'loose_facts';
 export type NoticedItem = { table: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; created_at: number };
-export type ProposeFrom = { source: repo.Source; source_ref: string };
+export type ProposeFrom = {
+  source: repo.Source;
+  source_ref: string;
+  /** The person started this themself (their own lab import): not gated by "Learn about me". */
+  personInitiated?: boolean;
+};
 
 const TEXT_COL: Record<NoticedTable, string> = {
   medications: 'raw_text',
@@ -95,6 +102,8 @@ async function known(personId: string, table: NoticedTable, kind: NoticedKind): 
 /** Propose facts for the inbox. Returns the rows actually added (duplicates and turned-down ones are skipped). */
 export async function propose(personId: string, facts: ProposedFact[], from: ProposeFrom): Promise<{ table: NoticedTable; id: string }[]> {
   if (!dbAvailable || !facts.length) return [];
+  // "Learn about me": when this source is switched off or paused, nothing is queued.
+  if (!from.personInitiated && !(await learningAllowedNow(learnSourceOf(from.source)))) return [];
   const added: { table: NoticedTable; id: string }[] = [];
   const src = { source: from.source, source_ref: from.source_ref.slice(0, 120) };
   try {
@@ -114,7 +123,10 @@ export async function propose(personId: string, facts: ProposedFact[], from: Pro
             value_text: f.valueText ?? String(f.value),
             unit: f.unit ?? null,
             observed_on: f.date ?? null,
+            name: f.name?.slice(0, 120) ?? null,
             ...src,
+            // Said in words, not read from a report (schema.ts checkedValue: the channel stays in source).
+            source_detail: f.kind === 'lab' && from.source !== 'photo' ? 'said' : null,
           });
         else if (table === 'care_contacts' && f.kind === 'contact') {
           const s = `${f.org ?? ''} ${f.role ?? ''}`;
@@ -293,3 +305,169 @@ export function useNoticed(personId: string, limit = 3) {
   useEffect(refresh, [refresh, v]);
   return { ...state, refresh };
 }
+
+/* ---------------- structured edit (FactEditor) ---------------- */
+
+/** Which fact editor a suggestion opens. */
+export function noticedFactKind(kind: NoticedKind): FactKind {
+  switch (kind) {
+    case 'med':
+      return 'medicine';
+    case 'allergy':
+    case 'condition':
+    case 'lab':
+    case 'blood':
+      return kind;
+    case 'doctor':
+    case 'contact':
+      return 'contact';
+    case 'care':
+      return 'appointment';
+    default:
+      return 'fact';
+  }
+}
+
+type AnyRow = Record<string, unknown>;
+const s = (x: unknown) => (x == null ? '' : String(x));
+
+/** The saved values of a suggestion (or a saved row), for the editor. */
+export async function noticedValue(item: Pick<NoticedItem, 'table' | 'id' | 'kind' | 'text'>): Promise<FactValue> {
+  const r = ((await REPO[item.table].get(item.id).catch(() => null)) ?? {}) as AnyRow;
+  switch (noticedFactKind(item.kind)) {
+    case 'medicine':
+      return { name: s(r.display ?? r.raw_text), dose: s(r.strength), often: s(r.dose_text), times: '' };
+    case 'allergy':
+      return { name: s(r.substance), reaction: s(r.reaction), severity: s(r.severity) === 'unknown' ? '' : s(r.severity) };
+    case 'condition':
+      return { name: s(r.label), since: s(r.since), resolved: r.clinical_status === 'resolved' ? '1' : '' };
+    case 'lab': {
+      const n = r.value != null && Number.isFinite(Number(r.value));
+      return { testId: s(r.catalog_id), name: s(r.name) || s(r.test_key).replace(/^(said|x):/, ''), value: n ? s(r.value) : '', qual: n ? '' : s(r.value_text), unit: s(r.unit), date: s(r.observed_on) };
+    }
+    case 'contact':
+      return { name: s(r.name), role: s(r.specialty), org: s(r.organization ?? r.practice), phone: s(r.phone), ext: s(r.phone_ext), email: s(r.email) };
+    case 'blood':
+      return { blood: bloodOf(s(r.text)) ?? item.text };
+    case 'appointment':
+      return { name: s(r.text), date: '', time: '' };
+    default:
+      return { text: s(r.text), category: s(r.category) || 'other' };
+  }
+}
+
+/**
+ * Save the person's fix to a suggestion or a saved row, field by field. What the source said stays
+ * in provenance (extractor 'edited-by-person'); the old values go to field history. `confirm`
+ * also says yes to a suggestion (the inbox Edit).
+ */
+export async function saveFactEdit(item: Pick<NoticedItem, 'table' | 'id' | 'kind'>, v: FactValue, opts: { confirm?: boolean; quote?: string } = {}) {
+  if (!dbAvailable) return;
+  const tr = (k: string) => (v[k] ?? '').trim();
+  const before = ((await REPO[item.table].get(item.id).catch(() => null)) ?? {}) as AnyRow;
+  const kind = noticedFactKind(item.kind);
+  try {
+    switch (kind) {
+      case 'medicine':
+        await repo.medications.update(item.id, { raw_text: [tr('name'), tr('dose')].filter(Boolean).join(' '), display: null, rxcui: null, strength: tr('dose') || null, dose_text: [tr('often'), tr('times')].filter(Boolean).join(', ') || null }, 'user');
+        break;
+      case 'allergy': {
+        const sev = tr('severity');
+        await repo.allergies.update(item.id, { substance: tr('name'), reaction: tr('reaction') || null, severity: sev === 'mild' || sev === 'moderate' || sev === 'severe' ? sev : null }, 'user');
+        break;
+      }
+      case 'condition':
+        await repo.conditions.update(item.id, { label: tr('name'), since: tr('since') || null, clinical_status: tr('resolved') ? 'resolved' : before.clinical_status === 'resolved' ? 'active' : ((before.clinical_status as never) ?? null) }, 'user');
+        break;
+      case 'lab': {
+        const { labKeyOrSlug } = await import('@/lib/lab-name');
+        const { testById } = await import('@/data/lab-catalog');
+        const t = testById(tr('testId'));
+        const num = parseFloat(tr('value').replace(',', '.'));
+        const key = t?.engine && t.specimen === 'blood' ? t.engine : labKeyOrSlug(t?.name ?? tr('name'));
+        await repo.labResults.update(
+          item.id,
+          { test_key: key, name: (t?.name ?? tr('name')).slice(0, 120), catalog_id: t?.id ?? null, value: Number.isFinite(num) ? num : null, value_text: tr('value') || tr('qual'), unit: tr('unit') || null, observed_on: tr('date') || null },
+          'user',
+        );
+        break;
+      }
+      case 'contact':
+        await repo.careContacts.update(item.id, { name: tr('name'), specialty: tr('role') || null, organization: tr('org') || null, phone: tr('phone') || null, phone_ext: tr('ext') || null, email: tr('email') || null }, 'user');
+        break;
+      case 'blood':
+        if (item.table === 'facts') await repo.facts.update(item.id, { text: `${BLOOD_PREFIX}${tr('blood')}` }, 'user');
+        break;
+      case 'appointment':
+        await REPO[item.table].update(item.id, { text: [tr('name'), tr('date'), tr('time')].filter(Boolean).join(' ') } as never, 'user');
+        break;
+      default:
+        if (item.table === 'loose_facts') {
+          const { isLooseCategory } = await import('@/lib/care-parse');
+          await repo.looseFacts.update(item.id, { text: tr('text'), ...(isLooseCategory(tr('category')) ? { category: tr('category') } : {}) }, 'user');
+        } else await REPO[item.table].update(item.id, { text: tr('text') } as never, 'user');
+    }
+    const { writeProvenance } = await import('@/lib/repo/base');
+    await writeProvenance({
+      personId: String(before.person_id ?? 'me'),
+      table: item.table,
+      entityId: item.id,
+      sourceRef: (before.source_ref as string | null) ?? null,
+      source: 'typed',
+      status: 'confirmed',
+      quote: opts.quote ?? null,
+      extractor: 'edited-by-person',
+    });
+  } catch (e) {
+    console.warn('saveFactEdit', e);
+  }
+  if (opts.confirm) await answerNoticed(item, 'yes');
+  else bump();
+}
+
+/* ---------------- "Review what I've learned" ---------------- */
+
+export type LearnedItem = NoticedItem & { status: string; source_ref: string | null; source_detail: string | null };
+
+/**
+ * Everything the app learned for a person (not typed by them, not imported from a lab report), with
+ * where it came from and when: waiting suggestions and the ones they said yes to. Newest first.
+ */
+export async function listLearned(personId: string, limit = 300): Promise<LearnedItem[]> {
+  if (!dbAvailable) return [];
+  const parts: string[] = [];
+  const params: Bind[] = [];
+  for (const table of Object.keys(TEXT_COL) as NoticedTable[]) {
+    const kind = table === 'facts' ? 'kind' : table === 'care_contacts' ? "CASE WHEN role = 'staff' THEN 'contact' ELSE 'doctor' END" : `'${KIND_OF_TABLE[table]}'`;
+    const text = table === 'care_contacts' ? "name || COALESCE(' (' || organization || ')', '')" : TEXT_COL[table];
+    parts.push(
+      `SELECT '${table}' AS tbl, id, ${kind} AS kind, ${text} AS text, source, source_ref, source_detail, status, created_at FROM ${table}
+        WHERE person_id = ? AND deleted_at IS NULL AND status IN ('suggested', 'confirmed') AND source IN ('chat', 'photo', 'interview', 'ai', 'barcode')
+          AND COALESCE(source_ref, '') NOT LIKE 'report:%'`,
+    );
+    params.push(personId);
+  }
+  const rows = await db().getAllAsync<{ tbl: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; source_ref: string | null; source_detail: string | null; status: string; created_at: number }>(
+    `${parts.join(' UNION ALL ')} ORDER BY created_at DESC LIMIT ?`,
+    ...params,
+    limit,
+  );
+  return rows.map((r) => {
+    const b = r.tbl === 'facts' ? bloodOf(r.text) : null;
+    return { table: r.tbl, id: r.id, kind: b ? 'blood' : r.kind, text: b ?? r.text, source: r.source, created_at: r.created_at, status: r.status, source_ref: r.source_ref, source_detail: r.source_detail };
+  });
+}
+
+/** Soft delete (kept 7 days, so Undo works); restore brings it back. */
+export async function removeLearned(item: Pick<NoticedItem, 'table' | 'id'>) {
+  if (!dbAvailable) return;
+  await REPO[item.table].remove(item.id);
+  bump();
+}
+export async function restoreLearned(item: Pick<NoticedItem, 'table' | 'id'>) {
+  if (!dbAvailable) return;
+  await REPO[item.table].restore(item.id);
+  bump();
+}
+/** Re-render on any inbox or learned-list change. */
+export const useNoticedVersion = useVersion;

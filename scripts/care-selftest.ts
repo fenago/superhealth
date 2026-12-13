@@ -10,7 +10,10 @@ import { draftLabRequest } from '@/lib/lab-request';
 import { labKeyOrSlug, matchLabName } from '@/lib/lab-name';
 import { parseNppes } from '@/lib/npi';
 import { contactsByRules, labsByRules } from '@/lib/said-rules';
-import { buildCandidates, pickQuestions } from '@/lib/profile-checkin';
+import { buildCandidates, isDue, pickQuestions } from '@/lib/profile-checkin';
+import { exchangeGate } from '@/lib/learn-gate';
+import { DEFAULT_LEARN, learningAllowed, learnSourceOf, setLearnCache } from '@/lib/learn-prefs';
+import { foundKind, foundToValue, valueToFound } from '@/lib/fact-edit';
 
 let fails = 0;
 const check = (name: string, ok: boolean, got?: unknown) => {
@@ -95,6 +98,38 @@ check('no signature → nothing', contactsByRules('I feel fine today').length ==
 // Lab request draft
 const d = draftLabRequest({ how: 'email', doctorName: 'Dr. Lee', patientName: 'Ana' });
 check('draft asks for PDF', /PDF/.test(d) && /Dr\. Lee's office/.test(d), d);
+
+// "Learn about me": with the switch off, learnFromExchange stops at its gate (nothing extracted or queued)
+const personal = 'My cardiologist Dr. Patel put me on metformin 500 mg';
+const ON = { ...DEFAULT_LEARN };
+check('learn: on by default', DEFAULT_LEARN.on && DEFAULT_LEARN.chats && DEFAULT_LEARN.pastes && DEFAULT_LEARN.photos && DEFAULT_LEARN.checkins);
+check('learn: on → chat is read', exchangeGate(personal, { source: 'chat' }, ON) === null, exchangeGate(personal, { source: 'chat' }, ON));
+check('learn: master off → queues nothing', exchangeGate(personal, { source: 'chat' }, { ...ON, on: false }) === 'learning_off');
+check('learn: chats off → chat not read', exchangeGate(personal, { source: 'chat' }, { ...ON, chats: false }) === 'learning_off');
+check('learn: chats off, Tell still read', exchangeGate(personal, { source: 'interview' }, { ...ON, chats: false }) === null);
+check('learn: pastes off → Tell/Visit not read', exchangeGate(personal, { source: 'interview' }, { ...ON, pastes: false }) === 'learning_off');
+check('learn: paused 24 h', exchangeGate(personal, {}, { ...ON, pausedUntil: Date.now() + 3_600_000 }) === 'learning_off');
+check('learn: pause ends', exchangeGate(personal, {}, { ...ON, pausedUntil: Date.now() - 1 }) === null);
+check('learn: crisis never read', exchangeGate('I want to kill myself, my doctor is Dr. Patel', {}, ON) === 'flagged');
+check('learn: photo source → photos switch', learnSourceOf('photo') === 'photos' && !learningAllowed('photos', { ...ON, photos: false }));
+setLearnCache({ checkins: false });
+check('learn: check-ins off → never due', !isDue({ lastAt: 0, lastIds: [], snoozeUntil: 0, remind: true }));
+setLearnCache({ checkins: true });
+check('learn: check-ins on → due', isDue({ lastAt: 0, lastIds: [], snoozeUntil: 0, remind: true }));
+
+// Fact editor: a found item → fields → back, keeping what it said
+const med = { key: 'm', type: 'medication' as const, name: 'Metformin', detail: '50 mg', how: 'twice a day', on: true };
+const mv = foundToValue(med);
+check('editor: medicine fields', foundKind(med) === 'medicine' && mv.name === 'Metformin' && mv.dose === '50 mg' && mv.often === 'twice a day', mv);
+const fixed = valueToFound(med, { ...mv, dose: '500 mg' });
+check('editor: fix keeps quote', fixed.detail === '500 mg' && fixed.quote === 'Metformin 50 mg twice a day', fixed);
+const lab = { key: 'l', type: 'lab' as const, name: 'my A1c', value: '7.2', detail: '%', on: true };
+const lv = foundToValue(lab);
+check('editor: lab picks catalog test', lv.testId === 'hemoglobin-a1c' && lv.value === '7.2', lv);
+const neg = foundToValue({ key: 'h', type: 'lab', name: 'hep C test', value: 'negative', on: true });
+check('editor: word result → qual', neg.qual === 'negative' && neg.value === '', neg);
+const cond = valueToFound({ key: 'c', type: 'condition', name: 'asthma', on: true }, { name: 'Asthma', since: '2019', resolved: '1' });
+check('editor: condition resolved', cond.resolved === true && cond.date === '2019' && cond.quote === 'asthma', cond);
 
 if (fails) {
   console.log(`\n${fails} failed`);

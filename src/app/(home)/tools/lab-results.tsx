@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { categoryOf, dateText, MiniRange, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
+import { ShareButton } from '@/components/share-button';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -132,6 +133,8 @@ export default function LabResults() {
           ))}
         </View>
       ) : null}
+      {/* Newest report when there is one, else the newest result of every test. */}
+      {series?.length ? <ShareButton kind="labs" reportId={reports[0]?.id} personId={active} testID="lab-results-share" /> : null}
       {series?.length ? <Muted>{t('labres.resOneResult')}</Muted> : null}
       <NextSteps id="labresults" />
     </Screen>

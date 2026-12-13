@@ -10,8 +10,10 @@ import { externalSource, isAvailable, readRange, markSynced, type HealthSample, 
  * - Each row keeps where it came from and the store's own id in `source_ref`
  *   ("healthkit:<uuid>" or "health_connect:<record id>"). A reading already saved, or one the person
  *   deleted or said no to, is never saved again.
- * - `source` is 'healthkit' on iPhone. The vitals table doesn't allow 'health_connect' yet
- *   (repo/schema.ts SOURCE check), so Android rows use 'other' until that column allows it.
+ * - The store and its id are also in `external_source` / `external_id` (unique per person, so a
+ *   re-sync can't save a sample twice), and `measured_at` keeps the time.
+ * - `source` is 'healthkit' (iPhone) or 'health_connect' (Android). The repo stores the Android one
+ *   as source 'other' + source_detail 'health_connect' (the v1 CHECK on `source`; repo/base.ts).
  */
 const KINDS: { type: HealthType; name: string; text: (s: HealthSample) => string; unit: string }[] = [
   { type: 'bloodPressure', name: 'Blood pressure', text: (s) => `${s.value}/${s.value2}`, unit: 'mmHg' },
@@ -42,7 +44,10 @@ export async function importHealthReadings(personId: string, days = 30): Promise
   const from = new Date(to.getTime() - days * 86_400_000);
   // Every row, including deleted and rejected ones, so nothing comes back after the person removed it.
   const have = await repo.vitals.list(personId, { status: ['suggested', 'confirmed', 'rejected'], includeDeleted: true }).catch(() => []);
-  const known = new Set(have.map((r) => r.source_ref).filter(Boolean));
+  const known = new Set([
+    ...have.map((r) => r.source_ref).filter(Boolean),
+    ...have.filter((r) => r.external_id).map((r) => `${r.external_source ?? externalSource}:${r.external_id}`),
+  ]);
   let added = 0;
   for (const k of KINDS) {
     const xs = latestPerDay(await readRange(k.type, from, to)).filter((s) => k.type !== 'bloodPressure' || s.value2 != null);
@@ -54,9 +59,12 @@ export async function importHealthReadings(personId: string, days = 30): Promise
         value_text: k.text(s),
         unit: k.unit,
         measured_on: ymd(s.end),
+        measured_at: s.end.getTime(),
         status: 'confirmed',
-        source: externalSource === 'healthkit' ? 'healthkit' : 'other',
+        source: externalSource,
         source_ref: ref,
+        external_source: externalSource,
+        external_id: s.id,
       });
       known.add(ref);
       added++;

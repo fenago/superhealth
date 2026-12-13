@@ -72,7 +72,9 @@ export const ICE_FROM_RECORD = dbAvailable;
 const LIVE: (keyof EmergencyInfo)[] = ['allergies', 'meds', 'conditions', 'contacts'];
 
 async function fromRecord(id: string): Promise<Pick<EmergencyInfo, 'allergies' | 'meds' | 'conditions' | 'doctor' | 'contacts'>> {
-  const [alls, meds, conds, contacts] = await Promise.all([allergies.list(id), medications.list(id), conditions.list(id), careContacts.list(id)]);
+  // Sensitive items (marked by the person, or a sensitive diagnosis) are left off the card.
+  const open = <T extends { sensitive?: number }>(rows: T[]) => rows.filter((r) => r.sensitive !== 1);
+  const [alls, meds, conds, contacts] = await Promise.all([allergies.list(id), medications.list(id).then(open), conditions.list(id).then(open), careContacts.list(id)]);
   // The primary doctor first (care team), then any doctor.
   const docs = contacts.filter((c) => c.kind === 'doctor' && c.status !== 'rejected' && c.role !== 'staff');
   const doc = docs.find((c) => c.is_primary) ?? docs[0];
