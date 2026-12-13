@@ -6,6 +6,7 @@ import { cloudAllows, type CloudKind } from '@/lib/consent';
 import Engine from '@/lib/engine';
 import { NON_EXPANSION, fplPercent } from '@/lib/fpl';
 import { healthAvailable, healthTrends, readHealth } from '@/lib/health';
+import { healthName, isAndroidOS } from '@/lib/platform-words';
 import { loadHousehold } from '@/lib/household';
 import { HEALTH_LINKED_KEY, loadFacts } from '@/lib/memory';
 import { inExpoGo } from '@/lib/native';
@@ -118,12 +119,12 @@ export const SENSOR_TOOLS: SensorTool[] = [
     name: 'get_steps',
     consent: 'health',
     label: '👟 Steps',
-    description: 'Steps today and for each of the last 7 days, from the phone’s motion chip and Apple Health.',
+    description: `Steps today and for each of the last 7 days, from the phone’s motion chip and ${healthName()}.`,
     parameters: noArgs,
     run: async () => {
       if (await linked()) {
         const t = await healthTrends();
-        if (t.stepsByDay.some((d) => d.steps > 0)) return { source: 'Apple Health', days: t.stepsByDay, today: t.stepsByDay.at(-1)?.steps };
+        if (t.stepsByDay.some((d) => d.steps > 0)) return { source: healthName(), days: t.stepsByDay, today: t.stepsByDay.at(-1)?.steps };
       }
       const P = pedometer();
       if (!P || !(await P.isAvailableAsync())) return { error: 'Step counting is not available on this phone.' };
@@ -162,11 +163,13 @@ export const SENSOR_TOOLS: SensorTool[] = [
   {
     name: 'get_health_data',
     consent: 'health',
-    label: '❤️ Apple Health',
-    description: 'Latest readings from Apple Health and Apple Watch: steps today, heart rate, resting heart rate, sleep last night, blood pressure, weight, blood sugar.',
+    label: `❤️ ${healthName()}`,
+    description: isAndroidOS
+      ? 'Latest readings from Health Connect and a connected watch: steps today, heart rate, resting heart rate, sleep last night, blood pressure, weight, blood sugar, oxygen.'
+      : 'Latest readings from Apple Health and Apple Watch: steps today, heart rate, resting heart rate, sleep last night, blood pressure, weight, blood sugar.',
     parameters: noArgs,
     run: async () => {
-      if (!(await linked())) return { error: 'Apple Health is not connected. They can connect it in Super Health.' };
+      if (!(await linked())) return { error: `${healthName()} is not connected. They can connect it in Super Health.` };
       const h = await readHealth();
       return {
         stepsToday: h.stepsToday,
@@ -183,9 +186,9 @@ export const SENSOR_TOOLS: SensorTool[] = [
     name: 'get_health_trends',
     consent: 'health',
     label: '📈 Trends',
-    description: 'This week vs last week averages from Apple Health: resting heart rate, blood pressure, weight, blood sugar, plus daily steps. Use to spot changes and celebrate wins.',
+    description: `This week vs last week averages from ${healthName()}: resting heart rate, blood pressure, weight, blood sugar, plus daily steps. Use to spot changes and celebrate wins.`,
     parameters: noArgs,
-    run: async () => ((await linked()) ? healthTrends() : { error: 'Apple Health is not connected.' }),
+    run: async () => ((await linked()) ? healthTrends() : { error: `${healthName()} is not connected.` }),
   },
   {
     name: 'get_saved_readings',

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { ACK } from '@/lib/consent';
-import { connectHealth, healthAvailable, readHealth, type HealthSummary } from '@/lib/health';
+import { isAvailable as healthAvailable, openHealthStore, readSummary as readHealth, requestAccess, type HealthSummary } from '@/lib/health-source';
 import type { Lang } from '@/lib/i18n';
 import { HEALTH_LINKED_KEY, type useMemory } from '@/lib/memory';
 import AsyncStorage from '@/lib/store';
@@ -146,13 +146,13 @@ export function hidePlan(hidden = true) {
 }
 export const planComplete = (p: Plan) => FIRST_STEPS.every((s) => !!p.done[s]);
 
-// ---------------------------------------------------------------- Apple Health
+// ---------------------------------------------------------------- Apple Health / Health Connect
 
 /**
- * Apple Health in the story and on Home. Reuses src/lib/health.ts (read only) and the same
- * "connected" flag the Health tool and Today use (HEALTH_LINKED_KEY). `got` is what actually came
- * in on the last read, so Home can say "Connected: steps, heart rate, sleep".
- * Android (Health Connect) isn't built yet, so there it's not offered.
+ * The phone's health store in the story and on Home: Apple Health on iPhone, Health Connect on
+ * Android (src/lib/health-source.ts, read only). Uses the same "connected" flag the Health tool and
+ * Today use (HEALTH_LINKED_KEY). `got` is what actually came in on the last read, so Home can say
+ * "Connected: steps, heart rate, sleep". Words come from the catalog, which says Health Connect on Android.
  */
 export type HealthKind = 'steps' | 'heart' | 'bp' | 'weight' | 'sleep' | 'glucose';
 const HEALTH_GOT_KEY = 'hsl-health-got-v1';
@@ -197,12 +197,16 @@ export function healthKinds(h: HealthSummary): HealthKind[] {
 }
 
 /**
- * Ask Apple Health for read access, then read once to see what came in. Returns what was found
+ * Ask the health store for read access, then read once to see what came in. Returns what was found
  * (empty when the person said no, or there's nothing yet: Apple doesn't tell apps which it is).
+ * Android: when Health Connect is missing or out of date, opens it in the Play Store.
  */
 export async function linkHealth(): Promise<HealthKind[]> {
-  const ok = await connectHealth().catch(() => false);
-  if (!ok) return [];
+  const r = await requestAccess();
+  if (!r.ok) {
+    if (r.reason === 'not_installed' || r.reason === 'update_required') openHealthStore();
+    return [];
+  }
   AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
   const got = healthKinds(await readHealth().catch(() => ({})));
   const at = Date.now();
@@ -211,7 +215,7 @@ export async function linkHealth(): Promise<HealthKind[]> {
   return got;
 }
 
-/** Re-read after the person changed access in the Health app. */
+/** Re-read after the person changed access in the Health app or Health Connect. */
 export async function refreshHealthLink() {
   if (!hl.linked || !healthAvailable()) return;
   const got = healthKinds(await readHealth().catch(() => ({})));

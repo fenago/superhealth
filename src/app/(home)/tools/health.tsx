@@ -1,4 +1,3 @@
-import AsyncStorage from '@/lib/store';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -7,9 +6,22 @@ import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { HEALTH_LINKED_KEY } from '@/lib/memory';
-import { connectHealth, healthAvailable, readHealth, type HealthSummary } from '@/lib/health';
+import { useT } from '@/i18n';
+import { importHealthReadings } from '@/lib/health-import';
+import {
+  healthName,
+  isAndroid,
+  isAvailable,
+  lastSync,
+  openHealthSettings,
+  openHealthStore,
+  readSummary,
+  requestAccess,
+  type AccessResult,
+  type HealthSummary,
+} from '@/lib/health-source';
 import { success } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
 import { fullAppNote, inExpoGo } from '@/lib/native';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 
@@ -26,18 +38,46 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   );
 }
 
-/** Reads a few numbers from Apple Health (never writes) and can copy them into My list. */
+type Fix = Exclude<AccessResult, { ok: true }>['reason'];
+
+/** What to do when access didn't work: install or update Health Connect, or allow it in settings. */
+function FixCard({ fix, name }: { fix: Fix; name: string }) {
+  const t = useT();
+  const store = fix === 'not_installed' || fix === 'update_required';
+  return (
+    <Card>
+      <Muted>{t(fix === 'not_installed' ? 'steps.hFixInstall' : fix === 'update_required' ? 'steps.hFixUpdate' : 'steps.hFixDenied')}</Muted>
+      {store ? (
+        <Button testID="health-store" title={t('steps.hGetApp')} onPress={openHealthStore} />
+      ) : (
+        <Button testID="health-settings" title={t('steps.hOpenSettings', { name })} variant="ghost" onPress={openHealthSettings} />
+      )}
+    </Card>
+  );
+}
+
+/** Reads a few numbers from Apple Health or Health Connect and can copy them into My list. */
 export default function Health() {
+  const t = useT();
+  const { lang } = useLang();
+  const name = healthName(lang);
   const [h, setH] = useState<HealthSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const available = healthAvailable();
+  const [fix, setFix] = useState<Fix | null>(null);
+  const [imported, setImported] = useState(0);
+  const [synced, setSynced] = useState<Date | null>(null);
+  const available = isAvailable();
 
   const load = async () => {
     setBusy(true);
     try {
-      if (await connectHealth().catch(() => false)) AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
-      setH(await readHealth());
+      const r = await requestAccess();
+      setFix(r.ok || r.reason === 'error' ? null : r.reason);
+      setH(await readSummary());
+      // Copy recent readings into the health record; duplicates are skipped by their store id.
+      if (r.ok) setImported(await importHealthReadings('me').catch(() => 0));
+      setSynced(await lastSync());
     } finally {
       setBusy(false);
     }
@@ -45,7 +85,8 @@ export default function Health() {
 
   useEffect(() => {
     // Apple doesn't say whether read access was granted, so just try once on open.
-    if (available) readHealth().then((r) => Object.keys(r).length && setH(r)).catch(() => {});
+    if (available) readSummary().then((r) => Object.keys(r).length && setH(r)).catch(() => {});
+    lastSync().then(setSynced).catch(() => {});
   }, [available]);
 
   const useInList = async () => {
@@ -65,8 +106,8 @@ export default function Health() {
     return (
       <Screen noTopInset>
         <Card>
-          <H level={3}>Apple Health</H>
-          <Muted>{inExpoGo ? fullAppNote : 'Apple Health is only on iPhone. On this device it isn’t available.'}</Muted>
+          <H level={3}>{name}</H>
+          <Muted>{inExpoGo ? fullAppNote : `${name} isn’t available on this device.`}</Muted>
         </Card>
       </Screen>
     );
@@ -76,13 +117,17 @@ export default function Health() {
   return (
     <Screen noTopInset>
       <Card>
-        <H level={3}>Your numbers from Apple Health</H>
+        <H level={3}>{`Your numbers from ${name}`}</H>
         <Muted>
-          Super Health can read steps, heart rate, sleep, blood pressure, weight and blood sugar from the Health app. It only reads, never
-          writes, and nothing leaves your phone.
+          {isAndroid
+            ? 'Super Health can read steps, heart rate, sleep, blood pressure, weight, blood sugar and oxygen from Health Connect. It only reads, and nothing leaves your phone.'
+            : 'Super Health can read steps, heart rate, sleep, blood pressure, weight and blood sugar from the Health app. It only reads, never writes, and nothing leaves your phone.'}
         </Muted>
-        <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : 'Connect Apple Health'} onPress={load} />
+        <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : t('steps.hConnect')} onPress={load} />
+        {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}
+        {imported > 0 ? <Muted>{t('steps.hImported', { n: imported })}</Muted> : null}
       </Card>
+      {fix && fix !== 'unsupported' ? <FixCard fix={fix} name={name} /> : null}
 
       {has ? (
         <>
@@ -94,6 +139,7 @@ export default function Health() {
             {h!.sleepHours != null ? <Tile label="Sleep last night" value={`${h!.sleepHours} h`} /> : null}
             {h!.weight ? <Tile label="Weight" value={`${Math.round(h!.weight.value)} lb`} sub={when(h!.weight.date)} /> : null}
             {h!.glucose ? <Tile label="Blood sugar" value={`${Math.round(h!.glucose.value)} mg/dL`} sub={when(h!.glucose.date)} /> : null}
+            {h!.oxygen ? <Tile label="Oxygen level" value={`${Math.round(h!.oxygen.value)}%`} sub={when(h!.oxygen.date)} /> : null}
           </View>
           {h!.bloodPressure ? (
             <Card>
@@ -107,7 +153,11 @@ export default function Health() {
       ) : (
         <Muted>No numbers yet. Tap Connect, then allow the types you want to share. If something is missing, Health may have no data for it yet.</Muted>
       )}
-      <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>You can change what Super Health can read any time in the Health app: Sharing › Apps › Super Health.</Muted>
+      <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>
+        {isAndroid
+          ? 'You can change what Super Health can read any time in Health Connect: App permissions › Super Health.'
+          : 'You can change what Super Health can read any time in the Health app: Sharing › Apps › Super Health.'}
+      </Muted>
       <NextSteps id="health" />
     </Screen>
   );

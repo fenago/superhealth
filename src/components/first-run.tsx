@@ -17,8 +17,8 @@ import { translate, useT } from '@/i18n';
 import { ACK, useAck } from '@/lib/consent';
 import { aiSupported, MODEL, startAI, useAI } from '@/lib/ai';
 import { tick } from '@/lib/haptics';
-import { connectHealth, healthAvailable } from '@/lib/health';
-import { applyProfile, HEALTH_LINKED_KEY, INTERVIEW_KEY, useMemory } from '@/lib/memory';
+import { isAvailable as healthAvailable, openHealthStore, requestAccess } from '@/lib/health-source';
+import { applyProfile, INTERVIEW_KEY, useMemory } from '@/lib/memory';
 import { LANGS, useLang, type Lang } from '@/lib/i18n';
 import { useWins } from '@/lib/wins';
 
@@ -485,7 +485,9 @@ function WelcomeSteps({ startStep, onClose }: { startStep: number; onClose: () =
                 title={t('onboarding.connect')}
                 size="lg"
                 onPress={async () => {
-                  if (await connectHealth().catch(() => false)) AsyncStorage.setItem(HEALTH_LINKED_KEY, '1').catch(() => {});
+                  // Saves the "connected" flag on success. Android: Health Connect missing or old opens the Play Store.
+                  const r = await requestAccess();
+                  if (!r.ok && (r.reason === 'not_installed' || r.reason === 'update_required')) openHealthStore();
                   setStep(4);
                 }}
               />

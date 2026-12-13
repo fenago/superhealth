@@ -15,6 +15,7 @@ import { cloudAllows, useCloudConsent } from '@/lib/consent';
 import { parseReply } from '@/lib/agent';
 import { getFeature, type Feature } from '@/lib/features';
 import { healthAvailable, readHealth } from '@/lib/health';
+import { healthName } from '@/lib/platform-words';
 import { completeness, displayName, HEALTH_LINKED_KEY, INTERVIEW_KEY, memoryContext, useMemory } from '@/lib/memory';
 import { chatSystem } from '@/lib/persona';
 import { findNudges } from '@/lib/proactive';
@@ -130,7 +131,7 @@ export function TodayBrief() {
         <Muted>
           {loading
             ? `Your AI helper is getting ready (${Math.round(ai.progress * 100)}%). Your first brief appears here when it’s done.`
-            : 'Turn on your AI helper and it will write you a short brief every day from your health memory and Apple Health.'}
+            : `Turn on your AI helper and it will write you a short brief every day from your health memory and ${healthName()}.`}
         </Muted>
         {!loading ? <GlassButton title={aiSupported() ? 'Turn on the AI helper' : 'Set up the AI helper'} variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} /> : null}
       </GlassCard>
@@ -178,7 +179,7 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
     { id: 'ai', title: 'Turn on your AI helper', sub: 'Free and private, on your phone', sf: 'sparkles', emoji: '✨', done: aiReady(ai), go: () => router.push('/tools/ai-settings') },
     { id: 'interview', title: 'Tell me about you', sub: '2 minutes. Tap or talk.', sf: 'mic.fill', emoji: '🎙️', done: flags.interview || score >= 0.6, go: () => router.push('/tools/interview' as never) },
     { id: 'meds', title: 'Add your medicines', sub: 'Checks mixes and finds lower prices', sf: 'pills.fill', emoji: '💊', done: !!mem.form.meds || mem.facts.some((f) => f.kind === 'med'), go: () => router.push('/tools/interview' as never) },
-    ...(healthAvailable() ? [{ id: 'health', title: 'Connect Apple Health', sub: 'Steps, sleep, heart and blood pressure', sf: 'heart.fill', emoji: '❤️', done: flags.health, go: () => router.push('/tools/health') }] : []),
+    ...(healthAvailable() ? [{ id: 'health', title: `Connect ${healthName()}`, sub: 'Steps, sleep, heart and blood pressure', sf: 'heart.fill', emoji: '❤️', done: flags.health, go: () => router.push('/tools/health') }] : []),
     { id: 'family', title: 'Add your family', sub: 'Help everyone you care for', sf: 'person.3', emoji: '👨‍👩‍👧', done: people.length > 1, go: () => router.push('/build') },
     { id: 'reminders', title: 'Set a reminder', sub: 'Medicines and checkups, on time', sf: 'bell.fill', emoji: '⏰', done: flags.reminders, go: () => router.push('/tools/reminders') },
   ];
