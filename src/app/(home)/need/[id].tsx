@@ -1,13 +1,16 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Blocks } from '@/components/blocks';
+import { SafetyDock } from '@/components/doctor-ui';
 import { FeatureList, IconBadge } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
 import { Disclosure, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { content, getSection, plain, type Block } from '@/lib/content';
 import { getFeature } from '@/lib/features';
 import { pickRuns, useLang } from '@/lib/i18n';
@@ -17,6 +20,8 @@ import { getNeed } from '@/lib/needs';
 export default function NeedHub() {
   const c = useTheme();
   const { lang } = useLang();
+  const t = useT();
+  const [dockH, setDockH] = useState(96);
   const { id } = useLocalSearchParams<{ id: string }>();
   const need = getNeed(id ?? '');
   if (!need) {
@@ -27,13 +32,15 @@ export default function NeedHub() {
     );
   }
   const start = getFeature(need.start);
+  const isDoctor = need.id === 'doctor';
+  const safety = isDoctor || need.id === 'sick';
   const label = (text: string) => (
     <Text accessibilityRole="header" style={[Type.footnote, { color: c.textSecondary, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 }]}>
       {text}
     </Text>
   );
 
-  return (
+  const body = (
     <Screen noTopInset>
       <Stack.Screen options={{ title: need.title }} />
       <FadeIn index={0}>
@@ -45,17 +52,8 @@ export default function NeedHub() {
         </View>
       </FadeIn>
 
-      {need.id === 'sick' || need.id === 'doctor' ? (
-        <FadeIn index={1}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <GlassButton title="Call 911" variant="danger" icon="phone.fill" onPress={() => openLink('tel:911')} style={{ flex: 1 }} />
-            <GlassButton title="Crisis line 988" variant="glass" icon="heart.fill" onPress={() => openLink('tel:988')} style={{ flex: 1 }} />
-          </View>
-        </FadeIn>
-      ) : null}
-
       <FadeIn index={2}>
-        <Text style={[Type.body, { color: c.text }]}>{need.intro}</Text>
+        <Text style={[Type.body, { color: c.text }]}>{isDoctor ? t('doctor.hubIntro') : need.intro}</Text>
       </FadeIn>
 
       {start ? (
@@ -69,7 +67,7 @@ export default function NeedHub() {
                 <Text style={[Type.subheadline, { color: c.textSecondary }]}>{need.startLabel?.sub ?? start.tagline}</Text>
               </View>
             </View>
-            <GlassButton testID="hub-start" title="Start" size="lg" onPress={() => router.push(start.route as never)} />
+            <GlassButton testID="hub-start" title={isDoctor ? t('doctor.start') : 'Start'} size="lg" onPress={() => router.push(start.route as never)} />
           </GlassCard>
         </FadeIn>
       ) : null}
@@ -100,7 +98,7 @@ export default function NeedHub() {
       </FadeIn>
 
       {need.id === 'sick' || need.id === 'doctor' ? (
-        <Disclosure title="When to call 911 or go to the ER">
+        <Disclosure title={t('safety.whenTo911')}>
           <Blocks blocks={content.home.help as Block[]} />
         </Disclosure>
       ) : null}
@@ -125,6 +123,15 @@ export default function NeedHub() {
           </GlassCard>
         </FadeIn>
       ) : null}
+      {safety ? <View style={{ height: dockH }} /> : null}
     </Screen>
+  );
+  if (!safety) return body;
+  // Doctor (and "I feel sick"): 911 and 988 stay pinned above the tab bar while scrolling.
+  return (
+    <View style={{ flex: 1, backgroundColor: c.meshBase }}>
+      {body}
+      <SafetyDock onHeight={setDockH} />
+    </View>
   );
 }

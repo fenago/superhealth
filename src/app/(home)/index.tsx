@@ -1,17 +1,19 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
+import { CareCheckIn } from '@/components/care-check-in';
 import { FadeIn, PressableScale } from '@/components/glass';
 import { NowCard } from '@/components/now-card';
-import { openLink } from '@/components/rich-text';
+import { SafetyBar } from '@/components/safety-bar';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { DockedSession } from '@/components/session';
 import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
 import { BottomTabInset, Colors } from '@/constants/theme';
+import { useT } from '@/i18n';
 import { getFeature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 import { getNeed } from '@/lib/needs';
@@ -38,6 +40,9 @@ export default function Home() {
   const simple = useSimple();
   const pins = usePins();
   const { lang } = useLang();
+  const t = useT();
+  // At large text sizes the bottom of Home is screens away, so 911/988 moves to the top.
+  const bigText = useWindowDimensions().fontScale > 1.3;
   if (simple) return <SimpleHome />;
 
   return (
@@ -53,14 +58,14 @@ export default function Home() {
               {greeting(displayName(mem))}
             </Text>
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <PressableScale testID="home-search" accessibilityRole="search" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('home.askLabel')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
               </PressableScale>
-              <PressableScale accessibilityRole="button" accessibilityLabel="Everything Super Health can do" haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+              <PressableScale accessibilityRole="button" accessibilityLabel={t('home.everything')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="square.grid.2x2" size={17} color={OnScene.text} />
               </PressableScale>
             </Frost>
-            <PressableScale accessibilityRole="button" accessibilityLabel="Settings" haptic="selection" onPress={() => router.push('/more' as never)}>
+            <PressableScale accessibilityRole="button" accessibilityLabel={t('home.settings')} hitSlop={6} haptic="selection" onPress={() => router.push('/more' as never)}>
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>
           </View>
@@ -70,8 +75,10 @@ export default function Home() {
         <View style={{ flex: 1, minHeight: 28 }} />
 
         <FadeIn index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
+          {bigText ? <SafetyBar /> : null}
+          <CareCheckIn />
           <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow }}>
-            What do you need help with?
+            {t('home.question')}
           </Text>
           {DOORS.map((id) => {
             if (!getNeed(id)) return null;
@@ -93,21 +100,28 @@ export default function Home() {
               </PressableScale>
             );
           })}
-          <PressableScale accessibilityRole="button" accessibilityLabel="Ask anything" haptic="selection" onPress={() => router.push('/tools/chat')}>
-            <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingLeft: 20, paddingRight: 5 }}>
-              <Text style={{ flex: 1, color: OnScene.soft, fontSize: 16 }}>Or ask anything</Text>
-              <PressableScale
-                testID="home-talk"
-                accessibilityRole="button"
-                accessibilityLabel="Talk to your AI helper"
-                haptic="selection"
-                onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
-                style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
-                <Breathe size={46} color="#FFFFFF" />
-                <Icon sf="mic.fill" size={20} color="#1B2033" />
-              </PressableScale>
-            </Frost>
-          </PressableScale>
+          {/* Two sibling buttons, so VoiceOver can reach the mic (it was nested inside "Ask"). */}
+          <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 4, paddingRight: 5, gap: 4 }}>
+            <PressableScale
+              testID="home-ask"
+              accessibilityRole="button"
+              accessibilityLabel={t('home.askLabel')}
+              haptic="selection"
+              onPress={() => router.push('/tools/chat')}
+              style={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingLeft: 16 }}>
+              <Text style={{ color: OnScene.soft, fontSize: 16 }}>{t('home.askQuestion')}</Text>
+            </PressableScale>
+            <PressableScale
+              testID="home-talk"
+              accessibilityRole="button"
+              accessibilityLabel={t('home.talkLabel')}
+              haptic="selection"
+              onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
+              style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+              <Breathe size={46} color="#FFFFFF" />
+              <Icon sf="mic.fill" size={20} color="#1B2033" />
+            </PressableScale>
+          </Frost>
         </FadeIn>
 
         <FadeIn index={2} style={{ gap: 12, marginTop: 14 }}>
@@ -132,12 +146,10 @@ export default function Home() {
           <PressableScale testID="home-everything" accessibilityRole="button" haptic="selection" onPress={() => router.push('/tools')} style={{ alignSelf: 'center' }}>
             <Frost dark radius={999} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 16 }}>
               <Icon sf="square.grid.2x2" size={15} color={OnScene.text} />
-              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>Everything else Super Health can do</Text>
+              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('home.moreWays')}</Text>
             </Frost>
           </PressableScale>
-          <PressableScale testID="emergency" accessibilityRole="button" onPress={() => openLink('tel:911')} style={{ alignItems: 'center', paddingTop: 8 }}>
-            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '500', ...sceneShadow }}>Emergency? Call 911</Text>
-          </PressableScale>
+          {bigText ? null : <SafetyBar style={{ marginHorizontal: 20, marginTop: 6 }} />}
         </FadeIn>
       </ScrollView>
     </View>

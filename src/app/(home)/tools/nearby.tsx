@@ -3,11 +3,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
+import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { isNight } from '@/lib/care-costs';
 
 type Place = { q: string; label: string; sub: string };
 
@@ -35,6 +38,9 @@ export default function Nearby() {
   const [state, setState] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tele, setTele] = useState(false);
+  const [night] = useState(() => isNight());
+  const t = useT();
 
   const locate = async () => {
     setBusy(true);
@@ -71,6 +77,24 @@ export default function Nearby() {
       </Card>
 
       <View style={{ gap: 8 }}>
+        {/* Telehealth first: no travel, often open any time, and usually the cheapest visit. */}
+        <Pressable
+          testID="nearby-tele"
+          accessibilityRole="button"
+          accessibilityLabel={`${t('doctor.nearbyTele')}. ${t('doctor.nearbyTeleSub')}`}
+          accessibilityState={{ expanded: tele }}
+          onPress={() => setTele((v) => !v)}
+          style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.doctor, borderWidth: 1, borderRadius: Radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
+          <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: c.doctor }} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t('doctor.nearbyTele')}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t('doctor.nearbyTeleSub')}</Text>
+          </View>
+          <Text accessible={false} importantForAccessibility="no" style={{ color: c.textSecondary, fontSize: 20 }}>
+            {tele ? '⌄' : '›'}
+          </Text>
+        </Pressable>
+        {tele ? <TelehealthOptions night={night} /> : null}
         {PLACES.map((p) => (
           <Pressable
             key={p.q}
