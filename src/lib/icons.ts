@@ -3,6 +3,13 @@
  * real icons instead of emoji. Unknown names fall back to the emoji passed in.
  */
 export const MATERIAL: Record<string, string> = {
+  'cabinet.fill': 'inventory_2',
+  'camera.metering.center.weighted': 'center_focus_strong',
+  'chart.xyaxis.line': 'show_chart',
+  'doc.text.viewfinder': 'document_scanner',
+  'lungs': 'pulmonology',
+  'mic.circle': 'mic',
+  'video.fill': 'videocam',
   'antenna.radiowaves.left.and.right': 'sensors',
   'arrow.clockwise.circle': 'autorenew',
   'arrow.triangle.merge': 'merge',
