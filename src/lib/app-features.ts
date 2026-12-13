@@ -62,6 +62,7 @@ const WHEN: Record<string, string> = {
   widgets: 'wants Home Screen widgets or Siri',
   progress: 'wants to see streaks and progress',
   week: 'wants a weekly summary to share',
+  weekly: 'wants to know how their health is going overall, what changed (new results, trends), what is coming up (refills, follow-ups, tests due) or what to do next; good after new lab results or a visit',
   wrapped: 'wants their year in health',
   wins: 'wants to see money saved and wins',
   snap: 'has anything to photograph (pill, bill, meal, result) and isn’t sure which tool fits',
@@ -154,6 +155,7 @@ const R = {
   interpreter: /\b(interpreter|translate|translator|spanish|creole|my english)\b|int(é|e)rprete|traduc|entèprèt|tradui/i,
   phone: /\b(call|phone)\b.{0,20}\b(clinic|hospital|insurance|pharmacy|office)\b|qu(é|e) decir|kisa pou m di/i,
   pillBottle: /\b(pill bottle|bottle label)\b|frasco|bokal/i,
+  overall: /\b(how am i doing|how('?s| is) my health|my week in health|weekly (review|summary)|what should i do next)\b|c(ó|o)mo voy|mi semana de salud|kijan m ap fè|semèn sante/i,
 };
 
 /**
@@ -186,6 +188,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.reading.test(t)) add('meter');
   if (R.phone.test(t)) add('call');
   if (R.sick.test(t) && profile.uninsured) add('nearby');
+  if (R.overall.test(t)) add('weekly');
   return out.slice(0, 3);
 }
 

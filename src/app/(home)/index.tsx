@@ -17,6 +17,7 @@ import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { DockedSession } from '@/components/session';
 import { greetingT, SimpleHome } from '@/components/simple-home';
 import { SetupChecklist } from '@/components/today';
+import { WeekCard } from '@/components/weekly-ui';
 import { BottomTabInset, Colors } from '@/constants/theme';
 import { useT, type MessageKey } from '@/i18n';
 import { ACK, useAck } from '@/lib/consent';
@@ -184,6 +185,7 @@ export default function Home() {
 
         <Entrance index={2} style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
+            <WeekCard />
             <HomeStartCards />
             <ProfileInvite />
             <NowCard scene />

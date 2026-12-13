@@ -39,6 +39,13 @@ export default function RootLayout() {
     }, 4000);
     return () => clearTimeout(id);
   }, []);
+  // "Your week in health": made when the app opens and 7+ days have passed, well after the first screen.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      import('@/lib/weekly-run').then((m) => m.weeklyAtStartup()).catch((e) => console.warn('weekly review', e));
+    }, 8000);
+    return () => clearTimeout(id);
+  }, []);
   return (
     <ThemePrefProvider>
       <LanguageProvider>
