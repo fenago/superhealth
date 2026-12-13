@@ -2,6 +2,7 @@
 import AsyncStorage from '@/lib/store';
 import { Platform } from 'react-native';
 
+import { cloudAllows, type CloudKind } from '@/lib/consent';
 import Engine from '@/lib/engine';
 import { NON_EXPANSION, fplPercent } from '@/lib/fpl';
 import { healthAvailable, healthTrends, readHealth } from '@/lib/health';
@@ -26,8 +27,16 @@ export type SensorTool = {
   parameters: { type: 'object'; properties: Record<string, { type: string; description?: string; enum?: string[] }>; required?: string[] };
   /** Shown under the answer, e.g. "📍 Location". */
   label: string;
-  run: (args: Record<string, unknown>) => Promise<unknown>;
+  /**
+   * The kind of personal data this tool reads. When answers come from Google (the person's own key),
+   * the tool is only offered and run if the person allowed this kind in AI settings.
+   */
+  consent?: CloudKind;
+  run: (args: Record<string, unknown>, ctx?: ToolCtx) => Promise<unknown>;
 };
+/** cloud: the result goes to Google, so personal data needs the person's consent. */
+export type ToolCtx = { cloud: boolean };
+const mayLocate = (ctx?: ToolCtx) => !ctx?.cloud || cloudAllows('location');
 
 const noArgs = { type: 'object' as const, properties: {} };
 
@@ -67,6 +76,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_location',
+    consent: 'location',
     label: '📍 Location',
     description: "The person's approximate location (city, state and rough coordinates). Use for anything about places, local prices, clinics or weather.",
     parameters: noArgs,
@@ -77,6 +87,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_weather',
+    consent: 'location',
     label: '☀️ Weather and air',
     description: 'Current temperature, feels-like and today’s max heat index, humidity, air quality (AQI) and any official weather alerts where the person is. Use before advice about going outside, exercise, heat, asthma or storms.',
     parameters: noArgs,
@@ -91,8 +102,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
     label: '🏥 Care nearby',
     description: 'Map searches for low-cost care near the person: community health centers (sliding-scale fees), free clinics, urgent care, pharmacies, or another kind of place.',
     parameters: { type: 'object', properties: { kind: { type: 'string', description: 'What to look for, e.g. "free clinic", "community health center", "urgent care", "pharmacy", "dentist sliding scale"' } }, required: ['kind'] },
-    run: async (a) => {
-      const f = await locate().catch(() => null);
+    run: async (a, ctx) => {
+      const f = mayLocate(ctx) ? await locate().catch(() => null) : null;
       const q = String(a.kind ?? 'community health center');
       const near = f ? `&sll=${f.lat},${f.lon}` : '';
       return {
@@ -105,6 +116,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_steps',
+    consent: 'health',
     label: '👟 Steps',
     description: 'Steps today and for each of the last 7 days, from the phone’s motion chip and Apple Health.',
     parameters: noArgs,
@@ -129,6 +141,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_motion',
+    consent: 'health',
     label: '📱 Motion',
     description: 'A 2-second reading of the phone’s motion sensor: whether the person seems still, walking or moving a lot right now.',
     parameters: noArgs,
@@ -148,6 +161,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_health_data',
+    consent: 'health',
     label: '❤️ Apple Health',
     description: 'Latest readings from Apple Health and Apple Watch: steps today, heart rate, resting heart rate, sleep last night, blood pressure, weight, blood sugar.',
     parameters: noArgs,
@@ -167,6 +181,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_health_trends',
+    consent: 'health',
     label: '📈 Trends',
     description: 'This week vs last week averages from Apple Health: resting heart rate, blood pressure, weight, blood sugar, plus daily steps. Use to spot changes and celebrate wins.',
     parameters: noArgs,
@@ -174,6 +189,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_saved_readings',
+    consent: 'health',
     label: '🩺 Saved readings',
     description: 'Blood pressure and blood sugar readings the person saved in Super Health (most recent first).',
     parameters: noArgs,
@@ -185,6 +201,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_medicines',
+    consent: 'list',
     label: '💊 Medicines',
     description: 'The person’s medicines and supplements with what each is for and lower-cost options.',
     parameters: noArgs,
@@ -205,6 +222,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'get_reminders',
+    consent: 'list',
     label: '⏰ Reminders',
     description: 'Medicine and checkup reminders the person has set.',
     parameters: noArgs,
@@ -212,6 +230,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'search_health_history',
+    consent: 'notes',
     label: '🕸️ Health history',
     description: 'Search everything the person has shared over time (doctor visits, scanned bills and labs, translated conversations, saved facts) and how those things connect. Use when the question touches their past care, a doctor, a medicine change, a bill or a result.',
     parameters: { type: 'object', properties: { query: { type: 'string', description: 'What to look for, e.g. "blood pressure medicine changes" or "St. Mary bill"' } }, required: ['query'] },
@@ -223,6 +242,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   },
   {
     name: 'check_coverage',
+    consent: 'list',
     label: '🪪 Coverage',
     description: 'Estimate which low-cost coverage the person may qualify for from their saved household size, income and state (Medicaid, Marketplace savings, hospital financial aid). Use for any question about insurance, bills or affording care.',
     parameters: noArgs,
@@ -283,10 +303,10 @@ export const SENSOR_TOOLS: SensorTool[] = [
       type: 'object',
       properties: { specialty: { type: 'string' }, last_name: { type: 'string' }, first_name: { type: 'string' }, zip: { type: 'string' } },
     },
-    run: async (a) => {
+    run: async (a, ctx) => {
       const { findClinicians } = require('@/lib/health-apis');
       let where: { city?: string; state?: string; zip?: string } = { zip: a.zip ? String(a.zip) : undefined };
-      if (!where.zip) {
+      if (!where.zip && mayLocate(ctx)) {
         const f = await locate().catch(() => null);
         if (f) where = { city: f.city, state: f.region && f.region.length === 2 ? f.region : stateCode(f.region) };
       }
@@ -301,12 +321,17 @@ const stateCode = (s?: string) => (s ? STATES[s.toLowerCase()] : undefined);
 
 export const toolByName = (n: string) => SENSOR_TOOLS.find((t) => t.name === n);
 
-/** Run one tool safely; errors come back as data the model can explain. */
-export async function runTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+/** May this tool run? On the phone, always. For Google, only with the person's consent for its kind of data. */
+export const toolAllowed = (t: SensorTool, cloud: boolean) => !cloud || !t.consent || cloudAllows(t.consent);
+
+/** Run one tool safely; errors come back as data the model can explain. `cloud`: the result goes to Google. */
+export async function runTool(name: string, args: Record<string, unknown> = {}, cloud = false): Promise<unknown> {
   const t = toolByName(name);
   if (!t) return { error: `No tool named ${name}.` };
+  if (!toolAllowed(t, cloud))
+    return { error: 'The person has not allowed sending this to Google. Answer without it. They can allow it in AI settings.' };
   try {
-    return (await Promise.race([t.run(args ?? {}), new Promise((_, rej) => setTimeout(() => rej(new Error('Took too long.')), 15000))])) ?? { result: 'nothing found' };
+    return (await Promise.race([t.run(args ?? {}, { cloud }), new Promise((_, rej) => setTimeout(() => rej(new Error('Took too long.')), 15000))])) ?? { result: 'nothing found' };
   } catch (e: any) {
     return { error: e?.message ?? 'Could not read that.' };
   }
@@ -315,15 +340,15 @@ export async function runTool(name: string, args: Record<string, unknown> = {}):
 /** For Gemma 4 on the phone (LiteRT tool definitions). */
 export const LITERT_TOOLS = SENSOR_TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJson: JSON.stringify(t.parameters) }));
 
-/** For Gemini with a key (function declarations). */
-export const GEMINI_TOOLS = [{ functionDeclarations: SENSOR_TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters.properties).length ? { parameters: t.parameters } : {}) })) }];
+/** For Gemini with a key (function declarations): only the tools the person allowed for Google. */
+export const geminiTools = () => [{ functionDeclarations: SENSOR_TOOLS.filter((t) => toolAllowed(t, true)).map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters.properties).length ? { parameters: t.parameters } : {}) })) }];
 
-/** For models without function calling (Gemma through Google's API): a plain-text protocol. */
-export const TEXT_TOOL_PROMPT = `You can check the person's phone sensors and data before answering. To check one, reply with ONLY this and nothing else:
+/** For models without function calling (Gemma through Google's API): a plain-text protocol, allowed tools only. */
+export const textToolPrompt = () => `You can check the person's phone sensors and data before answering. To check one, reply with ONLY this and nothing else:
 \`\`\`tool
 {"name":"get_weather","args":{}}
 \`\`\`
-The app replies with the result and you continue. Available: ${SENSOR_TOOLS.map((t) => `${t.name} (${t.description})`).join('; ')}.`;
+The app replies with the result and you continue. Available: ${SENSOR_TOOLS.filter((t) => toolAllowed(t, true)).map((t) => `${t.name} (${t.description})`).join('; ')}.`;
 
 export function textToolCalls(reply: string): { name: string; args: Record<string, unknown> }[] {
   const out: { name: string; args: Record<string, unknown> }[] = [];

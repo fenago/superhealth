@@ -19,7 +19,7 @@ export default function Account() {
   const del = () =>
     Alert.alert(
       'Delete your account?',
-      'This removes your sign-in from our servers. Health notes on this phone stay on this phone. A paid plan must be cancelled separately in your App Store or Google Play settings.',
+      'This deletes your account and everything linked to it on our servers, and cancels Sign in with Apple for Super Health. Health notes on this phone stay on this phone (use “Erase everything” in More to remove them). A paid plan must be cancelled separately in your App Store or Google Play settings.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -41,20 +41,20 @@ export default function Account() {
   return (
     <Screen>
       <Hero title="Account" subtitle={session ? displayName(session) : 'You’re using Super Health without an account.'} />
-      <Card>
-        <H level={3}>Super Health Plus</H>
-        <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>
-          {plus.plus ? (plus.trial ? 'Free trial' : 'Active') : 'Free plan'}
-        </Text>
-        {plus.plus && plus.renews ? <Muted>Renews or ends {new Date(plus.renews).toLocaleDateString()}</Muted> : null}
-        {!plus.plus ? <Button title="See Plus" onPress={() => router.push('/more/plus' as never)} /> : null}
-        {plusAvailable ? (
-          <View style={{ gap: 8 }}>
-            {plus.plus ? <Button title="Change or cancel plan" variant="ghost" onPress={() => managePlus()} /> : null}
-            <Button title="Restore purchases" variant="ghost" onPress={restore} />
-          </View>
-        ) : null}
-      </Card>
+      {/* Plus is hidden until it unlocks something real. Anyone who already has a plan can still manage it. */}
+      {plus.plus ? (
+        <Card>
+          <H level={3}>Super Health Plus</H>
+          <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>{plus.trial ? 'Free trial' : 'Active'}</Text>
+          {plus.renews ? <Muted>Renews or ends {new Date(plus.renews).toLocaleDateString()}</Muted> : null}
+          {plusAvailable ? (
+            <View style={{ gap: 8 }}>
+              <Button title="Change or cancel plan" variant="ghost" onPress={() => managePlus()} />
+              <Button title="Restore purchases" variant="ghost" onPress={restore} />
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
       {authAvailable ? (
         <Card>
           <H level={3}>Sign-in</H>
@@ -70,8 +70,7 @@ export default function Account() {
         </Card>
       ) : null}
       <Muted style={{ fontSize: 13 }}>
-        Your health notes, memory and results are kept on this phone. An account only carries your plan (and, later, a backup you choose
-        to turn on).
+        Your health notes, memory and results are kept on this phone. An account only lets you sign in on a new phone.
       </Muted>
     </Screen>
   );

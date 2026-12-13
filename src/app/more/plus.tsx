@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
 
 import { Button, Card, H, Hero, Muted, Screen } from '@/components/ui';
@@ -23,7 +23,18 @@ function Dot({ color }: { color: string }) {
   return <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color, marginTop: 4 }} />;
 }
 
+/**
+ * Plus is hidden for now: it doesn't unlock anything yet, and the trial reminder isn't built (App Review 2.1, 3.1.2).
+ * Before turning this on: gate real features, show price, period and trial terms from the offering,
+ * link the Terms of Use and privacy policy here, and schedule the day-5 reminder (or drop that step).
+ */
+const PLUS_OPEN = false;
+
 export default function Plus() {
+  return PLUS_OPEN ? <PlusScreen /> : <Redirect href={'/more' as never} />;
+}
+
+function PlusScreen() {
   const c = useTheme();
   const plus = usePlus();
 

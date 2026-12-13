@@ -77,27 +77,37 @@ async function done(method: Method, session: Session | null) {
 
 export const lastMethod = async () => (await AsyncStorage.getItem(LAST)) as Method | null;
 
-/** Which sign-in ways are switched on in the Supabase dashboard, so we only show buttons that work. */
-export async function providers(): Promise<{ apple: boolean; google: boolean; email: boolean }> {
-  const off = { apple: false, google: false, email: false };
-  if (!authAvailable) return off;
-  try {
-    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
-    const j = await r.json();
-    return { apple: !!j?.external?.apple, google: !!j?.external?.google, email: !!j?.external?.email };
-  } catch {
-    return { apple: false, google: true, email: true };
-  }
-}
-
-export async function appleAvailable() {
-  if (Platform.OS !== 'ios' || !authAvailable) return false;
-  if (!(await providers()).apple) return false;
+async function appleNative(): Promise<boolean> {
   try {
     return await require('expo-apple-authentication').isAvailableAsync();
   } catch {
     return false;
   }
+}
+
+/**
+ * Which sign-in ways are switched on in the Supabase dashboard, so we only show buttons that work.
+ * On iPhone, Google is shown only when Sign in with Apple is shown too (App Review 4.8).
+ */
+export async function providers(): Promise<{ apple: boolean; google: boolean; email: boolean }> {
+  const off = { apple: false, google: false, email: false };
+  if (!authAvailable) return off;
+  let p: { apple: boolean; google: boolean; email: boolean };
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+    const j = await r.json();
+    p = { apple: !!j?.external?.apple, google: !!j?.external?.google, email: !!j?.external?.email };
+  } catch {
+    p = { apple: Platform.OS === 'ios', google: true, email: true };
+  }
+  if (Platform.OS === 'ios' && p.google && !(p.apple && (await appleNative()))) p.google = false;
+  return p;
+}
+
+export async function appleAvailable() {
+  if (Platform.OS !== 'ios' || !authAvailable) return false;
+  if (!(await providers()).apple) return false;
+  return appleNative();
 }
 
 /** Sign in with Apple: Apple's own sheet, then Supabase checks Apple's token. */
@@ -187,12 +197,24 @@ export async function signOut() {
 
 /**
  * Apple requires a way to delete the account inside the app. This calls a small server function
- * ("delete-account") that removes the person from Supabase; everything on the phone stays theirs.
+ * ("delete-account") that deletes the person's rows and account in Supabase, revokes Sign in with Apple
+ * and deletes their RevenueCat customer. Everything on the phone stays theirs.
  */
 export async function deleteAccount() {
   const c = sb();
   if (!c) return;
-  const { error } = await c.functions.invoke('delete-account', { method: 'POST' });
+  // Apple asks us to revoke Sign in with Apple when an account is deleted. A fresh code from Apple lets
+  // the server do that; if the person cancels, the account is still deleted.
+  let apple_authorization_code: string | undefined;
+  const u = state.session?.user;
+  const isApple = u?.app_metadata?.provider === 'apple' || (u?.identities ?? []).some((i) => i.provider === 'apple');
+  if (isApple && Platform.OS === 'ios') {
+    try {
+      const r = await require('expo-apple-authentication').signInAsync({ requestedScopes: [] });
+      apple_authorization_code = r?.authorizationCode ?? undefined;
+    } catch {}
+  }
+  const { error } = await c.functions.invoke('delete-account', { method: 'POST', body: { apple_authorization_code } });
   if (error) throw error;
   await signOut();
 }

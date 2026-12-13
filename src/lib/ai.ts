@@ -3,6 +3,7 @@ import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
+import { cloudAllows, cloudConsent, cloudReady } from '@/lib/consent';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
@@ -89,10 +90,11 @@ let llm: any = null;
 
 /** Read the saved engine choice once at startup. */
 export async function loadEngine() {
-  const [engine, key, dm] = await Promise.all([getEngine(), getKey().catch(() => null), AsyncStorage.getItem(MODEL_KEY).catch(() => null)]);
+  const [engine, key, dm] = await Promise.all([getEngine(), getKey().catch(() => null), AsyncStorage.getItem(MODEL_KEY).catch(() => null), cloudReady]);
   const m = DEVICE_MODELS.find((x) => x.id === dm) ?? DEVICE_MODELS[0];
   if (m.id !== MODEL.id && !llm) Object.assign(MODEL, m);
-  set({ engine: key ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
+  // A Google model is used only after the person has read and agreed to what is sent (AI settings).
+  set({ engine: key && cloudConsent().agreed ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
 }
 
 /** Switch between the two on-phone sizes. The other file stays on the phone unless removed. */
@@ -202,16 +204,37 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
   return run;
 }
 
+const NOT_SHARED = '(Their saved health details are private: they have not allowed sending them to Google.)';
+
+/**
+ * Before anything goes to Google: take out the person's saved list and memory unless they allowed it.
+ * Screens paste memoryContext() into prompts, so the exact same text is found and replaced here.
+ */
+async function redactForCloud(parts: Part[]): Promise<Part[]> {
+  if (cloudAllows('list')) return parts;
+  const { memoryContext } = require('@/lib/memory') as typeof import('@/lib/memory');
+  const mem = await memoryContext().catch(() => '');
+  if (!mem) return parts;
+  return parts.map((p) => (p.type === 'text' && p.text.includes(mem) ? { ...p, text: p.text.split(mem).join(NOT_SHARED) } : p));
+}
+
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+  // Jobs the person didn't start (daily brief, deep memory) never go to Google without consent:
+  // they use the AI on the phone if it's loaded, or are skipped.
+  if (usingCloud(state) && opts.background && !cloudAllows('background')) {
+    if (state.status !== 'ready') throw new Error('busy');
+    return ask(parts, onToken, system, opts);
+  }
   if (usingCloud(state)) {
     set({ busy: true });
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
+      const safe = await redactForCloud(parts);
       const out = await askCloud(
         state.engine,
-        [...prior, ...parts.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
+        [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
         system,
-        opts.tools ? { run: (n, a) => runTool(n, a), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+        opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
       );
       onToken?.(out);
       return out;
@@ -280,8 +303,9 @@ export const COND: Record<string, string> = {
   s_alc: 'drinks most days',
 };
 
-/** A short, private summary of the person's saved list, given to Gemma as context. Stays on the phone. */
+/** A short, private summary of the person's saved list, given to the AI as context. Not sent to Google unless allowed. */
 export async function listContext(): Promise<string> {
+  if (usingCloud(state) && !cloudAllows('list')) return NOT_SHARED;
   const f = await loadForm();
   if (!f) return 'The person has not built their list yet.';
   const p = toProfile(f);

@@ -10,7 +10,8 @@ import { Frost, OnScene } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiReady, aiSupported, runAI, useAI } from '@/lib/ai';
+import { aiReady, aiState, aiSupported, runAI, useAI, usingCloud } from '@/lib/ai';
+import { cloudAllows, useCloudConsent } from '@/lib/consent';
 import { parseReply } from '@/lib/agent';
 import { getFeature, type Feature } from '@/lib/features';
 import { healthAvailable, readHealth } from '@/lib/health';
@@ -29,10 +30,15 @@ export function greeting(name: string) {
   return name ? `${part}, ${name}` : part;
 }
 
-/** What the phone knows right now (Apple Health, saved readings, reminders), in a few lines for the AI. */
-async function sensorContext(): Promise<string> {
+/**
+ * What the phone knows right now (Apple Health, saved readings, reminders), in a few lines for the AI.
+ * `cloud`: the brief will be written by Google, so only what the person allowed is included.
+ */
+async function sensorContext(cloud: boolean): Promise<string> {
   const out: string[] = [];
-  if (healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1') {
+  const health = !cloud || cloudAllows('health');
+  const list = !cloud || cloudAllows('list');
+  if (health && healthAvailable() && (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1') {
     const h = await readHealth().catch(() => null);
     if (h) {
       if (h.stepsToday != null) out.push(`Steps so far today: ${Math.round(h.stepsToday)}.`);
@@ -43,13 +49,13 @@ async function sensorContext(): Promise<string> {
       if (h.weight) out.push(`Weight: ${h.weight.value.toFixed(1)} ${h.weight.unit}.`);
     }
   }
-  const rs = (await loadReadings().catch(() => [])).slice(-6);
+  const rs = health ? (await loadReadings().catch(() => [])).slice(-6) : [];
   for (const r of rs) {
     const d = new Date(r.t).toDateString();
     if (r.kind === 'bp') out.push(`Saved blood pressure ${r.sys}/${r.dia} on ${d}.`);
     else out.push(`Saved blood sugar ${r.mgdl} mg/dL${r.fasting ? ' fasting' : ''} on ${d}.`);
   }
-  const rem = (await loadReminders().catch(() => [])).slice(0, 4);
+  const rem = list ? (await loadReminders().catch(() => [])).slice(0, 4) : [];
   if (rem.length) out.push(`Reminders set: ${rem.map((r) => describe(r)).join('; ')}.`);
   return out.join('\n') || 'No sensor data or readings yet.';
 }
@@ -62,13 +68,20 @@ export function TodayBrief() {
   const [brief, setBrief] = useState<{ text: string; actions: Feature[] } | null>(null);
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
+  const consent = useCloudConsent();
   const key = `hsl-today-${active}-${today()}`;
-  const ready = aiReady(ai);
+  // With Google chosen but no consent for background work, the brief needs the AI on the phone.
+  const needsDevice = usingCloud(ai) && !(consent.agreed && consent.background) && ai.status !== 'ready';
+  const ready = aiReady(ai) && !needsDevice;
 
   const make = useCallback(async () => {
     setErr('');
     try {
-      const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext()}\n\nThings the app noticed: ${(await findNudges().catch(() => [])).slice(0, 3).map((n) => n.title).join('; ') || 'nothing urgent'}.\n\nWrite today's brief for this person. First check the weather and their health trends with your functions. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
+      // The brief runs by itself. It goes to Google only if the person allowed background work (runAI checks),
+      // and then only with the kinds of data they allowed.
+      const cloud = usingCloud(aiState()) && cloudAllows('background');
+      const nudges = !cloud || (cloudAllows('list') && cloudAllows('health')) ? (await findNudges().catch(() => [])).slice(0, 3).map((n) => n.title).join('; ') : '';
+      const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext(cloud)}\n\nThings the app noticed: ${nudges || 'nothing urgent'}.\n\nWrite today's brief for this person. First check the weather and their health trends with your functions. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
       const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), { tools: true, background: true });
       const r = parseReply(out);
       setBrief({ text: r.text, actions: r.actions });
@@ -98,6 +111,16 @@ export function TodayBrief() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ready]);
+
+  if (needsDevice) {
+    return (
+      <GlassCard gap={8}>
+        <Text style={[Type.headline, { color: c.text }]}>☀️ Your daily brief</Text>
+        <Muted>Your daily brief is written by the AI on your phone, so your health stays private. Turn on the phone’s AI helper to get it.</Muted>
+        <GlassButton title="AI settings" variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} />
+      </GlassCard>
+    );
+  }
 
   if (!ready) {
     const loading = ai.status === 'downloading' || ai.status === 'loading';

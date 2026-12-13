@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Share, Text, TextInput, View } from 'react-native';
 
@@ -9,10 +10,17 @@ import { useTheme } from '@/hooks/use-theme';
 import { ADMIN_EDIT_URL, clearAdminTest, refreshAdmin, SAFETY, testAdminPersona, usePersona } from '@/lib/persona';
 
 /**
- * Admin: the app-wide default persona. Hidden (tap the version line in More 5 times).
+ * Admin: the app-wide default persona. Development builds only (tap the version line in More 5 times).
+ * Release builds redirect away, so normal users can never reach it, even by deep link (App Review 2.3.1).
  * The live default comes from config/persona.json on GitHub, so editing that file updates every phone.
+ * If that download fails or looks wrong, the copy built into the app is used, and the SAFETY rules are
+ * always added locally (src/lib/persona.ts), so a remote edit can never remove them.
  */
 export default function Admin() {
+  return __DEV__ ? <AdminScreen /> : <Redirect href={'/more' as never} />;
+}
+
+function AdminScreen() {
   const c = useTheme();
   const s = usePersona();
   const [name, setName] = useState(s.adminName);

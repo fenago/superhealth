@@ -12,13 +12,69 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, and for the overnight cough and snore check, which counts sounds as they happen. Nothing is recorded or saved.",
-        "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label or meter reading so it can be read on your phone. Photos are not saved or shared.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on the pharmacy arrival tip, your phone notices when you arrive at your pharmacy and shows a reminder of what to ask to pay less. Your location is not tracked, saved or sent to us.",
-        "NSLocationAlwaysUsageDescription": "Super Health uses your location only to find pharmacies and clinics near you in your maps app. It is not saved or sent to us."
+        "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+        "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label, bill, meal or meter reading so the AI helper can read it. Photos are not saved by Super Health. They are read on your phone, or sent to Google only if you add your own Google AI key.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us.",
+        "NSLocationAlwaysUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us."
       },
       "deploymentTarget": "16.4",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          }
+        ],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -50,23 +106,23 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Super Health uses the camera to scan the barcode on a medicine box and look it up. Pictures stay on your phone.",
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, and for the overnight cough and snore check, which counts sounds as they happen. Nothing is recorded or saved.",
+          "cameraPermission": "Super Health uses the camera to scan medicine barcodes and to take photos of medicine labels, meals, meters, bills and lab reports so the AI helper can read them. Pictures are not saved. They are read on your phone, or sent to Google only if you add your own Google AI key.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies and clinics near you and to save where your pharmacy is. It is not saved over time or sent to us.",
-          "locationAlwaysAndWhenInUsePermission": "If you turn on the pharmacy arrival tip, your phone notices when you arrive at your pharmacy and shows a reminder of what to ask to pay less. Your location is not tracked, saved or sent to us.",
+          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. It is not tracked over time or sent to us.",
+          "locationAlwaysAndWhenInUsePermission": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us.",
           "isAndroidBackgroundLocationEnabled": true
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "Super Health reads your step count to show your daily steps and goal. Steps stay on your phone."
+          "motionPermission": "Super Health reads your step count and motion to show your daily steps and goal. Steps stay on your phone unless you add your own Google AI key and allow sharing health data."
         }
       ],
       [
@@ -78,7 +134,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, and for the overnight cough and snore check, which counts sounds as they happen. Nothing is recorded or saved.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
           "enableBackgroundRecording": true,
           "enableBackgroundPlayback": false
         }
@@ -86,7 +142,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Super Health reads steps, heart rate, sleep, blood pressure, weight and blood sugar to show them to you and, if you choose, add your blood pressure to your list. Health data stays on your phone and is never used for advertising.",
+          "NSHealthShareUsageDescription": "Super Health reads steps, heart rate, sleep, blood pressure, weight and blood sugar to show your numbers and trends and, if you choose, add them to your list. Health data is never sent to us or used for advertising. It is sent to Google only if you add your own Google AI key and turn on sharing Apple Health.",
           "NSHealthUpdateUsageDescription": "Super Health saves blood pressure and blood sugar readings you photograph from your meter to Apple Health, only when you tap Save.",
           "background": false
         }
@@ -94,8 +150,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, and for the overnight cough and snore check, which counts sounds as they happen. Nothing is recorded or saved.",
-          "speechRecognitionPermission": "Super Health turns what you say into text, on your phone when possible, so you can speak instead of typing.",
+          "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
+          "speechRecognitionPermission": "Super Health turns what you say into text for voice typing, doctor visit notes and the translator. Your iPhone does this on the phone when it can; otherwise Apple’s speech service does.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox"
           ]
@@ -140,7 +196,7 @@
             {
               "name": "EmergencyWidget",
               "displayName": "Emergency card",
-              "description": "Allergies, medicines and who to call, for first responders.",
+              "description": "Allergies, medicines and who to call, for first responders. On the Lock Screen, anyone can read it without unlocking.",
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
@@ -158,7 +214,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Super Health looks for doctor appointments on your calendar so it can help you prepare the night before. Your calendar stays on your phone.",
+          "calendarPermission": "Super Health looks for doctor appointments on your calendar so it can help you prepare the night before. Your calendar is read on your phone and not sent to us.",
           "remindersPermission": false
         }
       ],
