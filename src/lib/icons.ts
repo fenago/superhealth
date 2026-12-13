@@ -3,6 +3,7 @@
  * real icons instead of emoji. Unknown names fall back to the emoji passed in.
  */
 export const MATERIAL: Record<string, string> = {
+  'cloud.sun': 'partly_cloudy_day',
   'cabinet.fill': 'inventory_2',
   'camera.metering.center.weighted': 'center_focus_strong',
   'chart.xyaxis.line': 'show_chart',
