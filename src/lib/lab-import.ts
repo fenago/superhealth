@@ -9,27 +9,96 @@
  * The AI only copies what is printed. Code does everything else: dates, numbers, ranges and unit
  * conversion (ranges.ts), so a misread can be fixed on the review screen and nothing is guessed.
  */
+import { matchTest } from '@/data/lab-catalog';
 import { RANGES, readPrinted, roundTo, toCanonical, type RangeKey } from '@/data/ranges';
 import { norm } from '@/lib/repo/schema';
 
 /** One result as the AI copied it (all strings, exactly as printed). */
-export type RawResult = { panel?: string; name?: string; value?: string | number; unit?: string; low?: string | number; high?: string | number; range?: string; flag?: string };
-export type RawReport = { collected?: string; lab?: string; doctor?: string; results?: RawResult[] };
+export type RawResult = {
+  panel?: string;
+  name?: string;
+  value?: string | number;
+  unit?: string;
+  low?: string | number;
+  high?: string | number;
+  range?: string;
+  flag?: string;
+  previous?: string | number;
+  previous_date?: string;
+  note?: string;
+};
+export type RawReport = {
+  collected?: string;
+  lab?: string;
+  doctor?: string;
+  specimen_id?: string;
+  account_number?: string;
+  doctor_npi?: string;
+  results?: RawResult[];
+};
 
 /** One editable row on the review screen. Strings so the fields stay editable. */
-export type ReviewRow = { id: string; panel: string; name: string; value: string; unit: string; range: string; flag: string };
-export type ReviewMeta = { collected: string; lab: string; doctor: string };
+export type ReviewRow = {
+  id: string;
+  panel: string;
+  name: string;
+  value: string;
+  unit: string;
+  range: string;
+  flag: string;
+  /** The previous result printed on the same report, with its date (YYYY-MM-DD or as printed). */
+  prev?: string;
+  prevDate?: string;
+  /** The previous result had a different reference interval (the "*" mark); prevRange is that interval. */
+  prevStar?: boolean;
+  prevRange?: string;
+  /** The lab's interpretive note under the test (A1c bands, method notes…). */
+  note?: string;
+  /** Worked out from other results (no performing-lab code on the row): eGFR, LDL calc, ratios. */
+  calculated?: boolean;
+  /** Performing-lab code printed with the row ("01"). */
+  labCode?: string;
+  /** The flag word as printed ("High", "Low"). */
+  flagText?: string;
+};
+
+export type PerformingLab = { code: string; name: string; address: string; director: string; phone: string };
+export type ReportProvider = { name: string; practice: string; address: string; phone: string; npi: string };
+/** Everything else printed on a report. Kept only on this phone (encrypted database). */
+export type ReportDetails = {
+  labCompany?: string;
+  specimenId?: string;
+  controlId?: string;
+  altControlId?: string;
+  accountNumber?: string;
+  labPatientId?: string;
+  /** "YYYY-MM-DD HH:MM Local/ET" when a time is printed, else "YYYY-MM-DD". */
+  collectedAt?: string;
+  receivedAt?: string;
+  enteredAt?: string;
+  reportedAt?: string;
+  fasting?: string;
+  orderedItems?: string[];
+  status?: 'final' | 'preliminary' | 'corrected';
+  performingLabs?: PerformingLab[];
+  provider?: ReportProvider;
+  sourcePages?: number;
+};
+/** The patient block printed on the report. Never saved on its own: offered as "Add to your profile?". */
+export type PatientDetails = { name?: string; dob?: string; address?: string; phone?: string; sex?: string };
+export type ReviewMeta = { collected: string; lab: string; doctor: string; details?: ReportDetails; patient?: PatientDetails };
 
 export const EXTRACT_PROMPT = `You are reading a medical lab report. Copy out EVERY test result on it, one item per result line.
 Do not skip any result: include normal ones, results that are words (like "Negative" or "Clear"), and every line of every panel (for example every line of a CBC or metabolic panel).
 Reply with ONLY one JSON object in exactly this shape, and nothing else:
 {"collected": "date the sample was collected, as printed", "lab": "lab company name", "doctor": "ordering doctor's name",
- "results": [{"panel": "panel or section heading the result is under", "name": "test name exactly as printed", "value": "result exactly as printed", "unit": "unit exactly as printed", "range": "reference range or interval exactly as printed", "flag": "H, L or A if printed next to the result, else empty"}]}
+ "specimen_id": "specimen or accession ID as printed", "account_number": "account number as printed", "doctor_npi": "ordering doctor's NPI as printed",
+ "results": [{"panel": "panel or section heading the result is under", "name": "test name exactly as printed", "value": "result exactly as printed", "unit": "unit exactly as printed", "range": "reference range or interval exactly as printed", "flag": "H, L or A if printed next to the result, else empty", "previous": "previous result if the report prints one, else empty", "previous_date": "date of that previous result, else empty", "note": "the lab's note printed under this test, else empty"}]}
 Rules:
 - Copy numbers, units and ranges exactly as printed. Never convert units. Never round.
 - Use "" for anything that is not printed. Never guess a number you cannot read.
 - If several dates are printed, "collected" is the collection date (not the reported or printed date).
-- Do not copy the patient's name, birth date, address, phone, or any ID or account number.`;
+- Copy IDs (specimen ID, account number, NPI) exactly as printed: they stay on this phone. Do not copy the patient's home address or phone.`;
 
 /** For a page that continues an earlier one: same shape, results only. */
 export const extractPrompt = (part: number, total: number) =>
@@ -67,8 +136,26 @@ export function mergeReports(parts: (RawReport | null)[]): { meta: ReviewMeta; r
       const key = `${norm(name)}|${value}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      rows.push({ id: rowId(), panel, name, value, unit: s(r.unit), range, flag });
+      const prev = s(r.previous);
+      const prevDate = s(r.previous_date);
+      rows.push({
+        id: rowId(),
+        panel,
+        name,
+        value,
+        unit: s(r.unit),
+        range,
+        flag,
+        ...(prev && prevDate ? { prev: prev.replace(/\*$/, ''), prevStar: prev.endsWith('*'), prevDate: toISODate(prevDate) ?? prevDate } : {}),
+        ...(s(r.note) ? { note: s(r.note).slice(0, 1000) } : {}),
+      });
     }
+    const d: ReportDetails = meta.details ?? {};
+    if (!d.specimenId && s(p.specimen_id)) d.specimenId = s(p.specimen_id).slice(0, 40);
+    if (!d.accountNumber && s(p.account_number)) d.accountNumber = s(p.account_number).slice(0, 40);
+    if (s(p.doctor_npi) && /^\d{10}$/.test(s(p.doctor_npi)) && !d.provider?.npi)
+      d.provider = { name: meta.doctor || s(p.doctor), practice: '', address: '', phone: '', ...d.provider, npi: s(p.doctor_npi) };
+    if (Object.keys(d).length) meta.details = d;
   }
   return { meta, rows };
 }
@@ -188,6 +275,12 @@ export type CleanRow = {
   ref_text: string | null;
   flag: string | null;
   printed: string | null;
+  prev_ref_text: string | null;
+  lab_note: string | null;
+  calculated: number;
+  performing_lab_code: string | null;
+  flag_text: string | null;
+  catalog_id: string | null;
 };
 
 export function cleanRow(r: ReviewRow): CleanRow {
@@ -208,8 +301,17 @@ export function cleanRow(r: ReviewRow): CleanRow {
     ref_text: r.range.trim().slice(0, 80) || null,
     flag: normFlag(r.flag) || null,
     printed: null,
+    prev_ref_text: r.prevStar && r.prevRange ? r.prevRange.trim().slice(0, 80) : null,
+    lab_note: r.note?.trim().slice(0, 2000) || null,
+    calculated: r.calculated ? 1 : 0,
+    performing_lab_code: r.labCode?.trim().slice(0, 8) || null,
+    flag_text: r.flagText?.trim().slice(0, 30) || null,
+    catalog_id: null,
   };
-  const k = engineKey(name);
+  // The catalog (data/lab-catalog.ts) knows the test; a urine, stool or swab test never takes a blood test's id.
+  const cat = matchTest(name, { panel: r.panel });
+  base.catalog_id = cat?.id ?? null;
+  const k = cat && cat.specimen !== 'blood' ? null : (engineKey(name) ?? cat?.engine ?? null);
   if (!k || num == null) return base;
   const printed = `${valueText}${unit ? ` ${unit}` : ''}`;
   if (k in RANGES) {
@@ -260,4 +362,55 @@ export function possiblyMissed(text: string, rows: ReviewRow[]): string[] {
     if (out.length >= 20) break;
   }
   return out;
+}
+
+/**
+ * The previous result printed on a report, as its own row for its own date (so one report gives a
+ * two-point trend). Uses the previous reference interval when the report marks it with "*".
+ * null when there is no previous value or its date can't be read.
+ */
+export function previousRow(r: ReviewRow): { row: ReviewRow; date: string } | null {
+  if (!r.prev?.trim() || !r.prevDate) return null;
+  const date = toISODate(r.prevDate);
+  if (!date) return null;
+  const row: ReviewRow = {
+    id: rowId(),
+    panel: r.panel,
+    name: r.name,
+    value: r.prev.trim(),
+    unit: r.unit,
+    range: r.prevStar && r.prevRange ? r.prevRange : r.range,
+    flag: '',
+    calculated: r.calculated,
+    labCode: r.labCode,
+  };
+  return { row, date };
+}
+
+/**
+ * Combine the deterministic parser's rows with the AI's: the parser's rows win (they are exact), the
+ * AI adds only tests the parser did not find, and fills header fields the parser left empty.
+ */
+export function mergeParsed(parsed: { meta: ReviewMeta; rows: ReviewRow[] }, ai: { meta: ReviewMeta; rows: ReviewRow[] }) {
+  const have = new Set(parsed.rows.map((r) => norm(r.name)));
+  const meta: ReviewMeta = {
+    ...parsed.meta,
+    collected: parsed.meta.collected || ai.meta.collected,
+    lab: parsed.meta.lab || ai.meta.lab,
+    doctor: parsed.meta.doctor || ai.meta.doctor,
+    details: { ...ai.meta.details, ...parsed.meta.details },
+  };
+  return { meta, rows: [...parsed.rows, ...ai.rows.filter((r) => !have.has(norm(r.name)))] };
+}
+
+/** "O Positive", "O+", "AB neg" from ABO / Rh rows (or a single "Blood Type" row) → "O+". null when not on the report. */
+export function bloodTypeOf(rows: Pick<ReviewRow, 'name' | 'value'>[]): string | null {
+  const find = (re: RegExp) => rows.find((r) => re.test(r.name))?.value.trim() ?? '';
+  const one = find(/^blood\s*type\b|abo\s*(and|&)\s*rh|abo\/rh/i);
+  const abo = find(/\babo\b(?!.*rh)/i) || (one.match(/^(AB|A|B|O)\b/i)?.[1] ?? '');
+  const rh = find(/\brh\b(?!.*abo)/i) || one;
+  const g = /^(AB|A|B|O)\b/i.exec(abo)?.[1]?.toUpperCase();
+  if (!g) return null;
+  const sign = /neg|−|-\s*$|\(-\)/i.test(rh) && !/pos/i.test(rh) ? '-' : /pos|\+/i.test(rh) ? '+' : '';
+  return sign ? `${g}${sign}` : null;
 }

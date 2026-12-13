@@ -351,7 +351,16 @@ export type RunOpts = {
   background?: boolean;
   /** Add the person's profile block to the instructions (default true). The chat passes false when its "Use what Super Health knows" switch is off. */
   profile?: boolean;
+  /**
+   * Use this Google model (the person's own key) for this one call, whatever engine is chosen. Used for
+   * an optional "deeper analysis" the person asks for. Needs a saved Google key and the person's yes in
+   * the cloud consent switches (agreed + health); the profile goes only if they allowed their saved list.
+   */
+  cloudModel?: string;
 };
+
+/** True when a one-time Google call (RunOpts.cloudModel) is allowed: key saved, consent agreed, health details allowed. */
+export const googleOnceAllowed = () => state.hasKey && cloudConsent('google').agreed && cloudConsent('google').health;
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
 let chain: Promise<unknown> = Promise.resolve();
@@ -389,8 +398,8 @@ const NOT_SHARED = '(Their saved health details are private: they have not allow
  * Before anything goes to a cloud AI (own key): take out the person's saved list and memory unless they allowed it.
  * Screens paste memoryContext() into prompts, so the exact same text is found and replaced here.
  */
-async function redactForCloud(parts: Part[]): Promise<Part[]> {
-  if (cloudAllows('list')) return parts;
+async function redactForCloud(parts: Part[], allowsList: boolean = cloudAllows('list')): Promise<Part[]> {
+  if (allowsList) return parts;
   const { memoryContext } = require('@/lib/memory') as typeof import('@/lib/memory');
   const mem = await memoryContext().catch(() => '');
   if (!mem) return parts;
@@ -404,13 +413,26 @@ async function redactForCloud(parts: Part[]): Promise<Part[]> {
  */
 async function withProfile(system: string, opts: RunOpts): Promise<string> {
   if (opts.profile === false) return system;
-  const withheld = usingCloud(state) && !cloudAllows('list');
+  const withheld = opts.cloudModel ? !cloudConsent('google').list : usingCloud(state) && !cloudAllows('list');
   const block = withheld ? null : await profileBlock().catch(() => null);
   return composeSystem(system, block, withheld);
 }
 
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, baseSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   const system = await withProfile(baseSystem, opts);
+  // One call to the person's own Google model, after their consent (the deeper lab analysis).
+  if (opts.cloudModel) {
+    if (!googleOnceAllowed()) throw new Error('google-not-allowed');
+    set({ busy: true });
+    try {
+      const safe = await redactForCloud(parts, cloudConsent('google').list);
+      const out = await askCloud(opts.cloudModel, safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p)), system);
+      onToken?.(out);
+      return out;
+    } finally {
+      set({ busy: false });
+    }
+  }
   // Jobs the person didn't start (daily brief, deep memory) never go to the cloud without consent:
   // they use the AI on the phone if it's loaded, or are skipped.
   if (usingCloud(state) && opts.background && !cloudAllows('background')) {

@@ -236,11 +236,46 @@ const LAB_RESULT_COLS: [string, string][] = [
   ['ref_text', 'TEXT'], // the reference range exactly as printed
   ['printed', 'TEXT'], // value and unit as printed, when we converted it ("3.4 mmol/L")
   ['report_id', 'TEXT'], // lab_reports.id
+  ['prev_ref_text', 'TEXT'], // the previous result's reference interval, when the report footnotes a different one ("*")
+  ['lab_note', 'TEXT'], // the lab's interpretive note under the test
+  ['calculated', 'INTEGER NOT NULL DEFAULT 0'], // 1 = worked out from other results (eGFR, LDL calc, ratios)
+  ['performing_lab_code', 'TEXT'], // "01" → lab_reports.performing_labs
+  ['flag_text', 'TEXT'], // the flag word as printed ("High")
+  ['catalog_id', 'TEXT'], // data/lab-catalog.ts id ("ldl-cholesterol", "u-glucose")
+];
+/**
+ * Everything else printed on a report (a full report is "gold": every field kept). IDs stay only in
+ * this phone's encrypted database. JSON columns hold arrays/objects as text.
+ */
+const LAB_REPORT_COLS: [string, string][] = [
+  ['lab_company', 'TEXT'], // "Labcorp"
+  ['specimen_id', 'TEXT'],
+  ['control_id', 'TEXT'],
+  ['alt_control_id', 'TEXT'],
+  ['account_number', 'TEXT'],
+  ['lab_patient_id', 'TEXT'],
+  ['collected_at', 'TEXT'], // "YYYY-MM-DD HH:MM Local" (date + time as printed)
+  ['received_at', 'TEXT'],
+  ['entered_at', 'TEXT'],
+  ['reported_at', 'TEXT'],
+  ['fasting', 'TEXT'],
+  ['ordered_items', 'TEXT'], // JSON string[]
+  ['report_status', 'TEXT'], // final | preliminary | corrected
+  ['performing_labs', 'TEXT'], // JSON [{code,name,address,director,phone}]
+  ['ordering_provider_name', 'TEXT'],
+  ['ordering_provider_practice', 'TEXT'],
+  ['ordering_provider_address', 'TEXT'],
+  ['ordering_provider_phone', 'TEXT'],
+  ['ordering_provider_npi', 'TEXT'],
+  ['source_pages', 'INTEGER'],
+  ['analysis', 'TEXT'], // JSON {basic?: {text, engine, at}, deep?: {text, model, at}}: the saved AI read of the report
 ];
 export function ensureLabSchema(d: Conn) {
   d.execSync(LAB_REPORTS_DDL);
   const have = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(lab_results)').map((c) => c.name));
   for (const [col, type] of LAB_RESULT_COLS) if (!have.has(col)) d.execSync(`ALTER TABLE lab_results ADD COLUMN ${col} ${type}`);
+  const haveRep = new Set(d.getAllSync<{ name: string }>('PRAGMA table_info(lab_reports)').map((c) => c.name));
+  for (const [col, type] of LAB_REPORT_COLS) if (!haveRep.has(col)) d.execSync(`ALTER TABLE lab_reports ADD COLUMN ${col} ${type}`);
   d.execSync('CREATE INDEX IF NOT EXISTS labs_person_test_date ON lab_results (person_id, test_key, observed_on, status) WHERE deleted_at IS NULL');
 }
 

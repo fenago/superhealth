@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Radius, Type } from '@/constants/theme';
+import { LAB_CATEGORIES } from '@/data/lab-catalog';
 import { useTheme } from '@/hooks/use-theme';
 import { translateOr, useT, type MessageKey, type TFn } from '@/i18n';
 import { useLang, type Lang } from '@/lib/i18n';
@@ -216,6 +217,13 @@ const KNOWN_PANEL: Record<string, MessageKey> = {
   psa: 'labres.p_hormones',
 };
 export const panelOf = (s: LabSeries, t: TFn) => s.panel || (KNOWN_PANEL[s.key] ? t(KNOWN_PANEL[s.key]) : t('labres.p_other'));
+
+/** The group a test sits in on "Your lab results": the catalog's category when known, else its panel. */
+export function categoryOf(s: LabSeries, t: TFn, lang: Lang): { label: string; order: number } {
+  if (!s.test) return { label: panelOf(s, t), order: 100 };
+  const slug = s.test.category.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return { label: translateOr(`labres.cat_${slug}`, lang, s.test.category), order: LAB_CATEGORIES.indexOf(s.test.category) };
+}
 
 /** The display name: as printed, else the app's name for a test it knows, else the key. */
 export function seriesName(s: LabSeries, t: TFn, lang: Lang): string {
