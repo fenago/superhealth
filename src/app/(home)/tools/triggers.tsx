@@ -12,11 +12,10 @@ import { Button, Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT, type MessageKey } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { fetchAirNow } from '@/lib/airnow';
 import { ensureChannel } from '@/lib/geofence';
 import { announce, tick } from '@/lib/haptics';
 import { useMemory } from '@/lib/memory';
-import { pickNotify, tuneAll, type AirNowReading, type OfficialAlert } from '@/lib/official-weather';
+import { pickNotify, tuneAll, type OfficialAlert } from '@/lib/official-weather';
 import { activeId } from '@/lib/people';
 import { loadDayLogs, saveWeatherDays, setSymptomDay } from '@/lib/sensor-store';
 import AsyncStorage from '@/lib/store';
@@ -46,7 +45,6 @@ export default function Triggers() {
   const [warn, setWarn] = useState(false);
   const [official, setOfficial] = useState<{ alerts: OfficialAlert[]; at: Date } | null>(null);
   const [officialFailed, setOfficialFailed] = useState(false);
-  const [air, setAir] = useState<{ reading: AirNowReading; at: Date } | null>(null);
 
   const day = today();
   const todayLog = logs.find((l) => l.date === day);
@@ -62,11 +60,10 @@ export default function Triggers() {
         if (!perm.granted) return setState('noLoc');
         const pos = await Location.getLastKnownPositionAsync().then((p) => p ?? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
         const { latitude: la, longitude: lo } = pos.coords;
-        const [w, b, o, an] = await Promise.all([fetchWeather(la, lo), readBarometer(), fetchOfficialAlerts(la, lo).catch(() => null), fetchAirNow(la, lo).catch(() => null)]);
+        const [w, b, o] = await Promise.all([fetchWeather(la, lo), readBarometer(), fetchOfficialAlerts(la, lo).catch(() => null)]);
         setBaro(b);
         setOfficial(o);
         setOfficialFailed(!o);
-        setAir(an);
         if (!w) return setState('error');
         setWx(w);
         setState('ok');
@@ -104,7 +101,7 @@ export default function Triggers() {
     mem.facts.map((f) => f.text),
     Number.isFinite(age) ? age : null,
   );
-  const alerts = riskAlerts(wx ? { ...wx.days[wx.today], ...maxDay(wx.days[wx.today], tomorrow, air?.reading.aqi) } : null, groups);
+  const alerts = riskAlerts(wx ? { ...wx.days[wx.today], ...maxDay(wx.days[wx.today], tomorrow) } : null, groups);
   const groupKey = groups.join(',');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const tuned = useMemo(() => (official ? tuneAll(official.alerts, groups) : null), [official, groupKey]);
@@ -205,7 +202,7 @@ export default function Triggers() {
         </GlassCard>
       ) : null}
 
-      <OfficialAlerts tuned={tuned} checkedAt={official?.at ?? null} failed={officialFailed && state === 'ok'} air={air} groupWords={groupWords} />
+      <OfficialAlerts tuned={tuned} checkedAt={official?.at ?? null} failed={officialFailed && state === 'ok'} groupWords={groupWords} />
 
       {warnings.length || alerts.length ? (
         <GlassCard tint="accent" gap={10} testID="triggers-warnings">
@@ -291,7 +288,7 @@ export default function Triggers() {
 }
 
 /** The worse of today and tomorrow, for heat and air heads-ups. */
-function maxDay(a: WeatherPack['days'][string] | undefined, b: WeatherPack['days'][string] | null, officialAqi?: number | null) {
+function maxDay(a: WeatherPack['days'][string] | undefined, b: WeatherPack['days'][string] | null) {
   const m = (x?: number | null, y?: number | null) => (x == null ? (y ?? null) : y == null ? x : Math.max(x, y));
-  return { feelsMaxF: m(a?.feelsMaxF, b?.feelsMaxF), tempMaxF: m(a?.tempMaxF, b?.tempMaxF), aqiMax: m(m(a?.aqiMax, b?.aqiMax), officialAqi), pollenMax: m(a?.pollenMax, b?.pollenMax) };
+  return { feelsMaxF: m(a?.feelsMaxF, b?.feelsMaxF), tempMaxF: m(a?.tempMaxF, b?.tempMaxF), aqiMax: m(a?.aqiMax, b?.aqiMax), pollenMax: m(a?.pollenMax, b?.pollenMax) };
 }

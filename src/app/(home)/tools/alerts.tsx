@@ -11,8 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { loadForm } from '@/lib/profile';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
 import { useT, type MessageKey } from '@/i18n';
-import { fetchAirNow } from '@/lib/airnow';
-import { tuneAll, type AirNowReading, type OfficialAlert, type Tuned } from '@/lib/official-weather';
+import { tuneAll, type OfficialAlert, type Tuned } from '@/lib/official-weather';
 import { riskGroups, type RiskGroup } from '@/lib/triggers';
 import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
 import { fetchOfficialAlerts } from '@/lib/weather-triggers';
@@ -29,7 +28,6 @@ export default function Alerts() {
   const [tuned, setTuned] = useState<Tuned[] | null>(null);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
   const [failed, setFailed] = useState(false);
-  const [airNow, setAirNow] = useState<{ reading: AirNowReading; at: Date } | null>(null);
   const [now, setNow] = useState<Conditions | null>(null);
   const [sensitive, setSensitive] = useState(false);
   const [daily, setDaily] = useState(false);
@@ -42,14 +40,13 @@ export default function Alerts() {
       if (!granted) throw new Error(t('toolsa.alertsLocationOff'));
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
       const { latitude: la, longitude: lo } = pos.coords;
-      const [o, w, f, an] = await Promise.all([fetchOfficialAlerts(la, lo).catch(() => null), conditions(la, lo), loadForm(), fetchAirNow(la, lo).catch(() => null)]);
+      const [o, w, f] = await Promise.all([fetchOfficialAlerts(la, lo).catch(() => null), conditions(la, lo), loadForm()]);
       const a = o?.alerts ?? [];
       const age = parseInt(f?.age ?? '', 10);
       setAlerts(a);
       setTuned(o ? tuneAll(a, riskGroups(f?.on ?? [], [], Number.isFinite(age) ? age : null)) : null);
       setCheckedAt(o?.at ?? null);
       setFailed(!o);
-      setAirNow(an);
       setNow(w);
       setSensitive(!!f && (f.on.some((id) => HEAT_RISK.includes(id)) || parseInt(f.age, 10) >= 65));
     } catch (e: any) {
@@ -71,7 +68,7 @@ export default function Alerts() {
       <Button title={busy ? t('toolsa.alertsChecking') : alerts ? t('toolsa.alertsCheckAgain') : t('toolsa.alertsCheckHere')} onPress={check} testID="alerts-go" />
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
 
-      {alerts ? <OfficialAlerts tuned={tuned} checkedAt={checkedAt} failed={failed} air={airNow} groupWords={groupWords} /> : null}
+      {alerts ? <OfficialAlerts tuned={tuned} checkedAt={checkedAt} failed={failed} groupWords={groupWords} /> : null}
 
       {heat ? (
         <Card style={{ borderColor: col(heat.level) }}>

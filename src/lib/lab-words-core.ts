@@ -9,9 +9,6 @@
  *   are sent, and never when they spell a private test or medicine (HIV, pregnancy, STI, drug screen).
  * - MyHealthfinder (HHS / ODPHP): screenings and shots recommended for an age and sex. Nothing else.
  *   Cached for a month.
- * - USPSTF Prevention TaskForce: the official recommendation and its grade. Needs a free key the
- *   owner signs up for; read from the Keychain or optional config, never written in code. No key:
- *   the feature is simply not shown.
  *
  * Every result carries its source and the date it was checked, so the AI can cite it.
  */
@@ -23,7 +20,6 @@ export const SOURCES = {
   medline: { name: 'MedlinePlus (U.S. National Library of Medicine)', short: 'MedlinePlus', url: 'https://medlineplus.gov/' },
   clinical: { name: 'NLM Clinical Tables (U.S. National Library of Medicine)', short: 'NLM Clinical Tables', url: 'https://clinicaltables.nlm.nih.gov/' },
   healthfinder: { name: 'MyHealthfinder (U.S. Department of Health and Human Services)', short: 'MyHealthfinder', url: 'https://odphp.health.gov/myhealthfinder' },
-  uspstf: { name: 'U.S. Preventive Services Task Force', short: 'USPSTF', url: 'https://www.uspreventiveservicestaskforce.org/' },
 } as const;
 export type SourceId = keyof typeof SOURCES;
 
@@ -285,42 +281,6 @@ export function parseHealthfinder(j: any): { heading: string; items: PreventionI
 }
 
 export const healthfinderKey = (age: number, sex: Sex, lang: string) => `hsl-hf:${Math.floor(age)}:${sex}:${pageLang(lang)}`;
-
-/* ---------------------------------- USPSTF ---------------------------------- */
-
-export type UspstfFlags = { age: number; sex: Sex; pregnant?: boolean; tobacco?: boolean };
-export type UspstfRec = { title: string; grade: string; text: string; often?: string };
-export type UspstfResult = Cited & { recs: UspstfRec[] };
-
-/** A key looks like letters and digits. Anything else is treated as no key. */
-export const validKey = (k: string | null | undefined): k is string => !!k && /^[A-Za-z0-9_-]{8,128}$/.test(k.trim());
-
-export function uspstfUrl(key: string, f: UspstfFlags): string | null {
-  if (!validKey(key)) return null;
-  const a = Math.floor(Number(f.age));
-  if (!Number.isFinite(a) || a < 0 || a > 120 || (f.sex !== 'M' && f.sex !== 'F')) return null;
-  const q = [`key=${encodeURIComponent(key.trim())}`, `age=${a}`, `sex=${f.sex === 'F' ? 'Female' : 'Male'}`];
-  if (f.pregnant != null) q.push(`pregnant=${f.pregnant ? 'Y' : 'N'}`);
-  if (f.tobacco != null) q.push(`tobacco=${f.tobacco ? 'Y' : 'N'}`);
-  return `https://data.uspreventiveservicestaskforce.org/api/json?${q.join('&')}`;
-}
-
-/** Only grade A and B recommendations (the ones to do), and none from the "no key" warning reply. */
-export function parseUspstf(j: any): UspstfRec[] {
-  if (!j || j.apiKeyWarning) return [];
-  const list: any[] = Array.isArray(j.specificRecommendations) ? j.specificRecommendations : [];
-  const out: UspstfRec[] = [];
-  for (const r of list) {
-    const grade = String(r?.grade ?? '').trim().toUpperCase();
-    const title = htmlToText(String(r?.title ?? ''));
-    if (!title || !/^[AB]$/.test(grade) || title.startsWith('!')) continue;
-    out.push({ title, grade, text: htmlToText(String(r?.text ?? '')).slice(0, 600), often: htmlToText(String(r?.servFreq ?? '')).slice(0, 200) || undefined });
-  }
-  return out.slice(0, 20);
-}
-
-/** Never let a key reach a log or an error message. */
-export const redactKey = (s: string) => s.replace(/([?&]key=)[^&]+/g, '$1•••');
 
 /* ---------------------------------- caching ---------------------------------- */
 

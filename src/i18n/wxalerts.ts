@@ -44,18 +44,6 @@ const en = {
   nudgeLabel: 'See my plan',
   warnAlso: 'This also tells you once about a serious official alert for your area.',
   privacy: 'Official alerts come from the National Weather Service, using the same rough area. Nothing else is sent.',
-  airOfficial: 'Official air quality: {aqi} ({category})',
-  airSource: 'AirNow, U.S. EPA, {time}',
-  keyH: 'Official air quality (AirNow)',
-  keySub: 'Optional. Paste a free AirNow API key to use the EPA’s official air quality index. Without one, Super Health uses Open-Meteo.',
-  keyPh: 'AirNow API key',
-  keySave: 'Save key',
-  keyOn: 'AirNow is on.',
-  keyOk: 'The key works.',
-  keyBad: "That key didn't work. Check it and try again.",
-  keyRemove: 'Remove key',
-  keyGet: 'Get a free key',
-  keyStored: 'Kept in this phone’s secure storage. Sent only to airnowapi.org, with a rough area (about 7 miles).',
 };
 
 const es: Partial<Record<keyof typeof en, string>> = {
@@ -102,18 +90,6 @@ const es: Partial<Record<keyof typeof en, string>> = {
   nudgeLabel: 'Ver mi plan',
   warnAlso: 'Esto también le avisa una vez sobre una alerta oficial grave en su área.',
   privacy: 'Las alertas oficiales vienen del Servicio Meteorológico Nacional, con la misma área aproximada. No se envía nada más.',
-  airOfficial: 'Calidad del aire oficial: {aqi} ({category})',
-  airSource: 'AirNow, EPA de EE. UU., {time}',
-  keyH: 'Calidad del aire oficial (AirNow)',
-  keySub: 'Opcional. Pegue una clave gratis de AirNow para usar el índice oficial de la EPA. Sin ella, Super Health usa Open-Meteo.',
-  keyPh: 'Clave de AirNow',
-  keySave: 'Guardar clave',
-  keyOn: 'AirNow está activo.',
-  keyOk: 'La clave funciona.',
-  keyBad: 'Esa clave no funcionó. Revísela e intente de nuevo.',
-  keyRemove: 'Quitar clave',
-  keyGet: 'Obtener una clave gratis',
-  keyStored: 'Se guarda en el almacenamiento seguro de este teléfono. Solo se envía a airnowapi.org, con un área aproximada (unas 7 millas).',
 };
 
 const ht: Partial<Record<keyof typeof en, string>> = {
@@ -160,18 +136,6 @@ const ht: Partial<Record<keyof typeof en, string>> = {
   nudgeLabel: 'Wè plan mwen',
   warnAlso: 'Sa a ap avèti w tou yon fwa pou yon alèt ofisyèl grav nan zòn ou.',
   privacy: 'Alèt ofisyèl yo soti nan Sèvis Meteyowolojik Nasyonal, avèk menm zòn apeprè a. Anyen lòt pa voye.',
-  airOfficial: 'Kalite lè ofisyèl: {aqi} ({category})',
-  airSource: 'AirNow, EPA Etazini, {time}',
-  keyH: 'Kalite lè ofisyèl (AirNow)',
-  keySub: 'Si w vle. Kole yon kle AirNow gratis pou w sèvi ak endis ofisyèl EPA a. San li, Super Health sèvi ak Open-Meteo.',
-  keyPh: 'Kle AirNow',
-  keySave: 'Sove kle a',
-  keyOn: 'AirNow limen.',
-  keyOk: 'Kle a mache.',
-  keyBad: 'Kle sa a pa mache. Tcheke l epi eseye ankò.',
-  keyRemove: 'Retire kle a',
-  keyGet: 'Jwenn yon kle gratis',
-  keyStored: 'Kenbe nan depo sekirize telefòn sa a. Voye sèlman bay airnowapi.org, avèk yon zòn apeprè (anviwon 7 mil).',
 };
 
 export default { en, es, ht };

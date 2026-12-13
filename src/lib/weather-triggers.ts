@@ -13,7 +13,6 @@ import { dailyFromHourly, roundCoord, type DayWeather, type Hourly } from '@/lib
  *   (about 7 miles) are sent. Nothing else: no name, no id, no symptoms.
  * - National Weather Service (no key): official heat, cold, storm and air alerts for the same
  *   rounded point (fetchOfficialAlerts, below). The barometer stays the main pressure source.
- * - AirNow (optional key, lib/airnow.ts): the official AQI when a key is saved.
  */
 
 /** Average a few seconds of barometer readings (hPa). null when there's no barometer. */

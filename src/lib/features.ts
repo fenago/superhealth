@@ -428,7 +428,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     title: 'Screenings and shots for you',
     tagline: 'What experts recommend for your age, from HHS.',
     icon: '🩺',
-    what: 'The screenings, checkups and shots recommended for your age and sex, in English or Spanish: blood pressure, colon and breast cancer screening, vaccines and more. Each one links to a plain-language page, and to a home test kit or a lab price when there is one (for example a FIT colon test from the drugstore). With an optional USPSTF key it also shows the official grade behind each one. Your weekly review uses the same list.',
+    what: 'The screenings, checkups and shots recommended for your age and sex, in English or Spanish: blood pressure, colon and breast cancer screening, vaccines and more. Each one links to a plain-language page, and to a home test kit or a lab price when there is one (for example a FIT colon test from the drugstore). Your weekly review uses the same list.',
     source: 'MyHealthfinder from the U.S. Department of Health and Human Services (ODPHP), checked monthly. Optional: the U.S. Preventive Services Task Force. Education, not a diagnosis.',
     privacy: 'Only your age and sex are sent, never your name. The list is saved on this phone for a month. Private topics (HIV, STIs, pregnancy, drug use) stay folded, never show on Home and are never sent to a cloud AI.',
     needs: 'Your age and sex in your profile.',

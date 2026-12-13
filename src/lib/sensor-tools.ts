@@ -14,7 +14,6 @@ import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
-import { fetchAirNow } from '@/lib/airnow';
 import { officialForAI, tuneAll } from '@/lib/official-weather';
 import { riskGroups } from '@/lib/triggers';
 import { conditions } from '@/lib/weather';
@@ -109,10 +108,9 @@ export const SENSOR_TOOLS: SensorTool[] = [
       const person = activeId();
       // Tuning to conditions reads health data: for a cloud AI, only with the person's health consent.
       const mayTune = !ctx?.cloud || cloudAllows('health');
-      const [c, off, air, form, facts] = await Promise.all([
+      const [c, off, form, facts] = await Promise.all([
         conditions(f.lat, f.lon),
         fetchOfficialAlerts(f.lat, f.lon).catch(() => null),
-        fetchAirNow(f.lat, f.lon).catch(() => null),
         mayTune ? loadForm(person).catch(() => null) : null,
         mayTune ? loadFacts(person).catch(() => []) : [],
       ]);
@@ -121,8 +119,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
       return {
         place: f.city,
         ...c,
-        aqiSource: air ? 'AirNow (official)' : 'Open-Meteo forecast',
-        ...(off ? officialForAI(tuneAll(off.alerts, groups), off.at, air) : { officialAlerts: { error: 'The National Weather Service could not be reached.' } }),
+        aqiSource: 'Open-Meteo forecast',
+        ...(off ? officialForAI(tuneAll(off.alerts, groups), off.at) : { officialAlerts: { error: 'The National Weather Service could not be reached.' } }),
       };
     },
   },
@@ -455,7 +453,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
     consent: 'list',
     label: '🩺 Screenings for you',
     description:
-      'Screenings, checkups and shots recommended for the person’s age and sex (MyHealthfinder, U.S. Department of Health and Human Services), with the official USPSTF grade when available, and a home test from the drugstore where one exists (e.g. a FIT colon test). Use for "what tests should I get?", prevention, or planning ahead. Cite the source and date it returns, and suggest the prevention feature.',
+      'Screenings, checkups and shots recommended for the person’s age and sex (MyHealthfinder, U.S. Department of Health and Human Services), and a home test from the drugstore where one exists (e.g. a FIT colon test). Use for "what tests should I get?", prevention, or planning ahead. Cite the source and date it returns, and suggest the prevention feature.',
     parameters: { type: 'object', properties: { spanish: { type: 'boolean', description: 'true for Spanish' } } },
     run: async (a, ctx) => {
       const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
@@ -467,13 +465,11 @@ export const SENSOR_TOOLS: SensorTool[] = [
       if (!r) return { result: 'No list available right now.' };
       // Private topics (HIV, STIs, pregnancy, drug use) are left out for a cloud AI.
       const items = lw.forAI(r.items, !!ctx?.cloud);
-      const usp = await lw.uspstfFor({ age, sex, tobacco: !!f?.on?.includes('s_smoke') }).catch(() => null);
       return {
         source: r.source,
         checked: r.checked,
         forAge: age,
         screenings: items.map((x) => ({ title: x.title, type: x.kind, url: x.url, homeTest: x.homeTest, labTest: x.labTest })),
-        official: usp?.recs.length ? { source: usp.source, checked: usp.checked, recommendations: usp.recs.filter((x) => !ctx?.cloud || !isSensitiveName(x.title)).map((x) => ({ title: x.title, grade: x.grade, often: x.often })) } : undefined,
         note: 'General list for this age and sex, not a diagnosis. Most insurance covers these at no cost; community health centers charge by income.',
       };
     },

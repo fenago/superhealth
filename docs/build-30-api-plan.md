@@ -48,14 +48,18 @@ Rules that apply to all of them:
 3. **Lab and prevention words (rows 12–15):** MedlinePlus explanations in Spanish, autocomplete,
    recommended screenings for the weekly review.
 4. **Weather (16, 17):** official alerts for the triggers feature.
-5. **Marketplace (10)** once the key is in place.
-6. **Records (18–20):** start the Epic registration now; build after the above.
+5. **Marketplace (10):** on hold, owner's decision (2026-12-13).
+6. **Health Records in Apple Health and Health Connect (19):** next. No key or registration needed;
+   HealthKit is already on for the app ID (checked 2026-12-13). Needs a new development build.
+
+## Out of scope (owner's decision, 2026-12-13)
+
+- **AirNow (17):** Open-Meteo's air quality is enough. Code removed.
+- **USPSTF (15):** no key; MyHealthfinder covers screenings. Code removed.
+- **Patient portals / Epic (18) and Medicare Blue Button (20).**
 
 ## Owner to-dos (free sign-ups and emails; I can't create accounts)
 
-- Healthcare.gov Marketplace API key (developer.cms.gov)
-- AirNow API key (docs.airnowapi.org)
-- USPSTF Prevention TaskForce API key (uspreventiveservicestaskforce.org)
-- Epic patient-app registration (open.epic.com), and CMS Blue Button 2.0 registration
+- Healthcare.gov Marketplace API key (developer.cms.gov), when Marketplace comes off hold
 - Courtesy email to Cost Plus Drugs about showing API prices (already on the list)
 - GoodRx decision: keep the plain drug-page link, or ask them

@@ -1,13 +1,12 @@
 /**
  * Build 30, track 4: official weather and air alerts (lib/official-weather.ts, i18n/wxalerts.ts).
  * Pure logic, no phone needed: classifying NWS events, parsing and deduping, tuning to the person's
- * risk groups, once-per-alert notifications, AirNow parsing, the AI tool result (source and time),
+ * risk groups, once-per-alert notifications, the AI tool result (source and time),
  * privacy (0.1° rounding, generic User-Agent) and en/es/ht coverage.
  * Run: bun scripts/build30-weather-selftest.ts   (LIVE=1 also calls api.weather.gov for a fixed public point)
  */
 import wx from '@/i18n/wxalerts';
 import {
-  airNowUrl,
   classify,
   clockLabel,
   dedupeAlerts,
@@ -16,7 +15,6 @@ import {
   NWS_USER_AGENT,
   nwsUrl,
   officialForAI,
-  parseAirNow,
   parseNws,
   pickNotify,
   tuneAlert,
@@ -72,9 +70,6 @@ for (const [e, k] of kinds) check(`classify ${e}`, classify(e) === k, classify(e
   check('NWS url rounded to 0.1°', u.endsWith('point=40.7,-74'), u);
   check('NWS url: no finer coordinates', !/\d+\.\d{2,}/.test(u), u);
   check('User-Agent is generic (no email, no name)', NWS_USER_AGENT === 'SuperHealth app' && !/@|mailto|\.com/i.test(NWS_USER_AGENT));
-  const a = airNowUrl(25.76174, -80.19179, 'k&y=1');
-  check('AirNow url rounded to 0.1°', a.includes('latitude=25.8') && a.includes('longitude=-80.2') && !/titude=-?\d+\.\d{2,}/.test(a), a);
-  check('AirNow key is URL-encoded', a.includes('API_KEY=k%26y%3D1'), a);
 }
 
 /* ---------- parse + dedupe ---------- */
@@ -159,36 +154,20 @@ const mk = (event: string, severity: OfficialAlert['severity'] = 'Moderate', ext
   check('seen entries older than 4 days are pruned', !('x|2026-07-01' in old.seen) && 'y|2026-07-15' in old.seen);
 }
 
-/* ---------- AirNow ---------- */
-{
-  const r = parseAirNow([
-    { DateObserved: '2026-07-15 ', HourObserved: 14, LocalTimeZone: 'EST', ReportingArea: 'Miami', ParameterName: 'O3', AQI: 48, Category: { Number: 1, Name: 'Good' } },
-    { DateObserved: '2026-07-15 ', HourObserved: 14, LocalTimeZone: 'EST', ReportingArea: 'Miami', ParameterName: 'PM2.5', AQI: 112, Category: { Number: 3, Name: 'Unhealthy for Sensitive Groups' } },
-  ]);
-  check('AirNow: worst pollutant is the AQI', r?.aqi === 112 && r.pollutant === 'PM2.5' && r.level === 3, r);
-  check('AirNow: observed time', r?.observed === '2026-07-15 14:00 EST', r?.observed);
-  check('AirNow: empty → null', parseAirNow([]) === null && parseAirNow(null) === null && parseAirNow({ error: 'bad key' }) === null);
-  check('AirNow: negative AQI (no data) ignored', parseAirNow([{ AQI: -1, ParameterName: 'O3' }]) === null);
-}
-
 /* ---------- AI tool result: source and time, plan tips ---------- */
 {
   check('clock 14:10 → 2:10 pm', clockLabel(new Date(2026, 6, 15, 14, 10)) === '2:10 pm');
   check('clock 0:05 → 12:05 am', clockLabel(new Date(2026, 6, 15, 0, 5)) === '12:05 am');
   check('clock 12:00 → 12:00 pm', clockLabel(new Date(2026, 6, 15, 12, 0)) === '12:00 pm');
   const at = new Date(2026, 6, 15, 14, 10);
-  const ai = officialForAI(tuneAll([mk('Heat Advisory', 'Moderate', { instruction: 'Drink plenty of fluids.' })], ['heart', 'older']), at, {
-    reading: { aqi: 112, pollutant: 'PM2.5', category: 'Unhealthy for Sensitive Groups', level: 3, area: 'Miami' },
-    at,
-  });
+  const ai = officialForAI(tuneAll([mk('Heat Advisory', 'Moderate', { instruction: 'Drink plenty of fluids.' })], ['heart', 'older']), at);
   check('AI: cite line "National Weather Service, 2:10 pm"', ai.officialAlerts.cite === `${NWS_SOURCE}, 2:10 pm`, ai.officialAlerts.cite);
   const a0 = ai.officialAlerts.alerts[0];
   check('AI: plan tips are real sentences', a0.planTips.length >= 2 && a0.planTips.every((s) => typeof s === 'string' && s.length > 20), a0.planTips);
   check('AI: says why it is harder on this person', a0.harderOnThisPersonBecauseOf.includes('heart disease'));
-  check('AI: official air with source', ai.officialAir?.source.startsWith('AirNow') && ai.officialAir.aqi === 112);
   check('AI: no coordinates in the result', !/"lat|"lon|latitude|longitude/.test(JSON.stringify(ai)));
   const none = officialForAI([], at);
-  check('AI: none → says so, with source and time', none.officialAlerts.alerts.length === 0 && none.officialAlerts.note.includes('2:10 pm') && !('officialAir' in none));
+  check('AI: none → says so, with source and time', none.officialAlerts.alerts.length === 0 && none.officialAlerts.note.includes('2:10 pm') );
   check('AI: at most 3 alerts', officialForAI(tuneAll([mk('A Warning'), mk('B Warning'), mk('C Warning'), mk('D Warning')], []), at).officialAlerts.alerts.length === 3);
 }
 

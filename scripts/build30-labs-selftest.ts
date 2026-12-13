@@ -3,7 +3,7 @@
  * - MedlinePlus Connect: only a clean code and the language are sent; parsing; private codes.
  * - NLM Clinical Tables: only the letters typed are sent, never private names; parsing.
  * - MyHealthfinder: only age, sex and language; parsing; home-test links; private topics.
- * - USPSTF: no key → nothing; the key never shows in errors; only grade A and B.
+ * - USPSTF is out of scope: no call to it anywhere.
  * - The weekly review's prescriptive step, the AI tools (source and date), i18n coverage.
  * Run: bun scripts/build30-labs-selftest.ts        (add --live to also call the real services)
  */
@@ -34,13 +34,9 @@ import {
   parseHealthfinder,
   parseMedline,
   parseSuggest,
-  parseUspstf,
-  redactKey,
   shortSummary,
   suggestQuery,
   suggestUrl,
-  uspstfUrl,
-  validKey,
 } from '@/lib/lab-words-core';
 import { buildWeeklyReview, WEEK_MS, type WeeklyInput } from '@/lib/weekly-review';
 
@@ -181,26 +177,11 @@ const qs = (url: string) => Object.fromEntries(new URL(url).searchParams.entries
   check('nothing cached is not fresh', !isFresh(null, now, MONTH_MS));
 }
 
-/* ---------------------------------- 4. USPSTF (optional key) ---------------------------------- */
+/* ---------------------------------- 4. USPSTF is out of scope ---------------------------------- */
 {
-  check('no key → no request', uspstfUrl('', { age: 50, sex: 'F' }) === null && uspstfUrl('short', { age: 50, sex: 'F' }) === null && !validKey(null));
-  const u = uspstfUrl('abcDEF123456', { age: 50, sex: 'M', tobacco: true })!;
-  check('sends key, age, sex, tobacco only', Object.keys(qs(u)).sort().join(',') === 'age,key,sex,tobacco' && qs(u).sex === 'Male' && qs(u).tobacco === 'Y', qs(u));
-  check('pregnancy is not sent unless asked', !('pregnant' in qs(u)));
-  check('key never in a message', !redactKey(`fetch failed ${u}`).includes('abcDEF123456'));
-  check('the "no key" reply gives nothing', parseUspstf({ apiKeyWarning: '! needs a key', specificRecommendations: [{ title: '! Starting 2021', grade: 'A' }] }).length === 0);
-  const recs = parseUspstf({ specificRecommendations: [
-    { title: 'Colorectal Cancer: Screening -- Adults aged 50 to 75 years', grade: 'A', text: '<p>The USPSTF recommends screening…</p>', servFreq: 'See text' },
-    { title: 'Something with grade C', grade: 'C', text: 'x' },
-    { title: 'Insufficient', grade: 'I', text: 'x' },
-  ] });
-  check('only grade A and B kept', recs.length === 1 && recs[0].grade === 'A' && recs[0].text.startsWith('The USPSTF'), recs);
-  // No key may ever be written in the app's code.
   for (const f of ['src/lib/lab-words.ts', 'src/lib/lab-words-core.ts', 'src/app/(home)/tools/prevention.tsx', 'src/lib/sensor-tools.ts']) {
-    const src = readFileSync(f, 'utf8');
-    check(`no key in ${f}`, !/key=[A-Za-z0-9]{12,}/.test(src) && !/USPSTF_KEY\s*=\s*['"][A-Za-z0-9]/.test(src));
+    check(`no USPSTF call in ${f}`, !/uspstf/i.test(readFileSync(f, 'utf8')));
   }
-  check('key read from secure storage or optional config', /SecureStore\.getItemAsync\(KEY\)/.test(readFileSync('src/lib/lab-words.ts', 'utf8')) && /EXPO_PUBLIC_USPSTF_KEY/.test(readFileSync('src/lib/lab-words.ts', 'utf8')));
 }
 
 /* ---------------------------------- 5. Sources and dates for the AI ---------------------------------- */

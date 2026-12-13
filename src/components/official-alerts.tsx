@@ -8,7 +8,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { useLang } from '@/lib/i18n';
-import type { AirNowReading, AlertKind, Tuned } from '@/lib/official-weather';
+import type { AlertKind, Tuned } from '@/lib/official-weather';
 
 const ICON: Record<AlertKind, string> = {
   heat: 'thermometer.sun.fill',
@@ -45,21 +45,19 @@ export function OfficialAlerts({
   tuned,
   checkedAt,
   failed,
-  air,
   groupWords,
   testID = 'official-alerts',
 }: {
   tuned: Tuned[] | null;
   checkedAt: Date | null;
   failed?: boolean;
-  air?: { reading: AirNowReading; at: Date } | null;
   groupWords: (g: Tuned['forYou']) => string;
   testID?: string;
 }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
-  if (!tuned && !failed && !air) return null;
+  if (!tuned && !failed) return null;
 
   return (
     <GlassCard gap={12} testID={testID}>
@@ -115,15 +113,6 @@ export function OfficialAlerts({
         );
       })}
 
-      {air ? (
-        <View accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} testID="official-air">
-          <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: tone(c, Math.max(0, air.reading.level - 1)).fg }} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: c.text, fontSize: 16 }}>{t('wxalerts.airOfficial', { aqi: air.reading.aqi, category: air.reading.category })}</Text>
-            <Muted style={{ fontSize: 13 }}>{t('wxalerts.airSource', { time: clock(air.at, lang) })}</Muted>
-          </View>
-        </View>
-      ) : null}
     </GlassCard>
   );
 }

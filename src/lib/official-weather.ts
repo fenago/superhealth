@@ -5,8 +5,7 @@
  * - National Weather Service (api.weather.gov, no key): active heat, cold, storm, flood, fire and air
  *   alerts for a point. Only the location rounded to 0.1° (about 7 miles) is sent, with a generic
  *   User-Agent ("SuperHealth app"): no name, no contact details, nothing about health.
- * - AirNow (EPA): the official air quality index. Needs a key the person (or owner) pastes into
- *   settings (lib/airnow.ts); without one nothing is sent and Open-Meteo's AQI is used.
+ * - Air quality comes from Open-Meteo's forecast (lib/weather.ts), not from here.
  * - Alerts are tuned to the person's risk groups (asthma, COPD, heart, pregnancy, 65+ from
  *   lib/triggers.ts riskGroups): they rank higher and come with plan tips for those groups.
  * - Dedupe: the NWS sends one alert per zone and a new id for every update, so alerts are folded by
@@ -18,7 +17,6 @@ import cat from '@/i18n/wxalerts';
 import { roundCoord, type RiskGroup } from '@/lib/triggers';
 
 export const NWS_SOURCE = 'National Weather Service';
-export const AIRNOW_SOURCE = 'AirNow (U.S. EPA)';
 /** Generic on purpose: never personal contact info. */
 export const NWS_USER_AGENT = 'SuperHealth app';
 
@@ -172,34 +170,6 @@ export function pickNotify(tuned: Tuned[], seen: Record<string, number>, now = D
   return { notify, seen: kept };
 }
 
-/* ---------------- AirNow ---------------- */
-
-export type AirNowReading = { aqi: number; pollutant: string; category: string; level: number; area?: string; observed?: string };
-
-export function airNowUrl(lat: number, lon: number, key: string) {
-  return `https://www.airnowapi.org/aq/observation/latLong/current/?format=application/json&latitude=${roundCoord(lat)}&longitude=${roundCoord(lon)}&distance=25&API_KEY=${encodeURIComponent(key)}`;
-}
-
-/** AirNow current observations → the worst pollutant (that's the area's AQI). null when empty. */
-export function parseAirNow(json: any): AirNowReading | null {
-  if (!Array.isArray(json)) return null;
-  let best: AirNowReading | null = null;
-  for (const o of json) {
-    const aqi = Number(o?.AQI);
-    if (!Number.isFinite(aqi) || aqi < 0) continue;
-    if (!best || aqi > best.aqi)
-      best = {
-        aqi,
-        pollutant: String(o.ParameterName ?? ''),
-        category: String(o.Category?.Name ?? ''),
-        level: Number(o.Category?.Number) || 0,
-        area: o.ReportingArea ?? undefined,
-        observed: o.DateObserved ? `${String(o.DateObserved).trim()} ${o.HourObserved ?? ''}:00 ${o.LocalTimeZone ?? ''}`.trim() : undefined,
-      };
-  }
-  return best;
-}
-
 /* ---------------- for the AI: tool results with source and time ---------------- */
 
 /** "2:10 pm" */
@@ -215,7 +185,7 @@ const GROUP_WORDS: Record<RiskGroup, string> = { asthma: 'asthma', copd: 'COPD',
  * What the AI sees from get_weather. English (the model answers in the person's language). The
  * `cite` line tells it how to name the source; `planTips` are what it adds for this person.
  */
-export function officialForAI(tuned: Tuned[], checkedAt: Date, air?: { reading: AirNowReading; at: Date } | null) {
+export function officialForAI(tuned: Tuned[], checkedAt: Date) {
   const checked = clockLabel(checkedAt);
   return {
     officialAlerts: {
@@ -235,17 +205,5 @@ export function officialForAI(tuned: Tuned[], checkedAt: Date, air?: { reading: 
         ? `Name the source as "${NWS_SOURCE}, ${checked}". Then give the person's plan tips above in short steps.`
         : `No active official alerts for this area (${NWS_SOURCE}, ${checked}).`,
     },
-    ...(air
-      ? {
-          officialAir: {
-            source: AIRNOW_SOURCE,
-            checked: clockLabel(air.at),
-            aqi: air.reading.aqi,
-            category: air.reading.category,
-            pollutant: air.reading.pollutant,
-            area: air.reading.area,
-          },
-        }
-      : {}),
   };
 }
