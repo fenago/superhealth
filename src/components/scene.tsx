@@ -52,10 +52,11 @@ export function timeOfDay(h = new Date().getHours()): When {
   return 'night';
 }
 
-function SceneView({ playing, dim, kind }: { playing: boolean; dim: boolean; kind?: SceneKind }) {
+function SceneView({ playing, dim, kind, forceStill }: { playing: boolean; dim: boolean; kind?: SceneKind; forceStill?: boolean }) {
   const path = usePathname();
   const [when] = useState<SceneKind>(() => kind ?? sceneFor(path));
-  const still = useReduceMotion();
+  const reduceMotion = useReduceMotion();
+  const still = reduceMotion || !!forceStill;
   const [active, setActive] = useState(AppState.currentState === 'active');
   const player = useVideoPlayer(still ? null : SCENES[when].video, (p) => {
     p.loop = true;
@@ -104,8 +105,8 @@ export function Scene({ dim = false, kind }: { dim?: boolean; kind?: SceneKind }
 }
 
 /** The scenery for overlays outside the navigation (welcome screens). Always plays. */
-export function FreeScene({ dim = false }: { dim?: boolean }) {
-  return <SceneView playing dim={dim} />;
+export function FreeScene({ dim = false, still = false }: { dim?: boolean; still?: boolean }) {
+  return <SceneView playing dim={dim} forceStill={still} />;
 }
 
 /** Text and icon colors on the scene. */

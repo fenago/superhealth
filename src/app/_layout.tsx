@@ -26,8 +26,10 @@ SplashScreen.preventAutoHideAsync();
 
 
 export default function RootLayout() {
+  // FirstRun hides the splash once it has read the welcome-seen flag. This is only the fallback.
   useEffect(() => {
-    SplashScreen.hideAsync();
+    const id = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 2500);
+    return () => clearTimeout(id);
   }, []);
   return (
     <ThemePrefProvider>

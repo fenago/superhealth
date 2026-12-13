@@ -1,6 +1,7 @@
 import AsyncStorage from '@/lib/store';
 import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,6 +64,12 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
   const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 4 ? rawStep : 0;
   const header = useRef<ComponentRef<typeof Text>>(null);
 
+  // Keep the splash up until we know whether to show the welcome, so nothing half-drawn is tappable.
+  // (_layout.tsx also hides it after a short fallback, so it can never stick.)
+  useEffect(() => {
+    if (done !== null) SplashScreen.hideAsync().catch(() => {});
+  }, [done]);
+
   // Pre-select the phone's language once, if we support it.
   useEffect(() => {
     if (done !== false) return;
@@ -102,7 +109,8 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
   return (
     <Shell asModal={!!forceOpen} onRequestClose={() => onClose?.()}>
       <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-        <FreeScene />
+        {/* Still picture, no video: one less native view starting up during the first seconds. */}
+        <FreeScene still />
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
