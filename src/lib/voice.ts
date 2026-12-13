@@ -21,6 +21,8 @@ const localeOf = (lang: string) => LOCALES[lang] ?? (lang.includes('-') ? lang :
 export function useDictation(onText: (text: string) => void, lang = 'en') {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
+  /** What has been heard so far in this phrase (live, before it is final). */
+  const [partial, setPartial] = useState('');
   const cb = useRef(onText);
   useEffect(() => {
     cb.current = onText;
@@ -32,12 +34,19 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
     const subs = [
       m.addListener('result', (e: any) => {
         const t = e.results?.[0]?.transcript;
-        if (t && e.isFinal) cb.current(t);
+        if (t && e.isFinal) {
+          setPartial('');
+          cb.current(t);
+        } else if (t) setPartial(t);
       }),
-      m.addListener('end', () => setListening(false)),
+      m.addListener('end', () => {
+        setListening(false);
+        setPartial('');
+      }),
       m.addListener('error', (e: any) => {
         setListening(false);
-        setError(e.message || 'Voice input stopped.');
+        setPartial('');
+        if (e.error !== 'aborted') setError(e.message || 'Voice input stopped.');
       }),
     ];
     return () => subs.forEach((s: any) => s.remove());
@@ -49,7 +58,8 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
     const p = await m.requestPermissionsAsync();
     if (!p.granted) return setError('Microphone or speech access is off. You can allow it in Settings.');
     const locale = localeOf(lang);
-    m.start({ lang: locale, interimResults: false, continuous: false, addsPunctuation: false, requiresOnDeviceRecognition: m.supportsOnDeviceRecognition?.() ?? false });
+    setPartial('');
+    m.start({ lang: locale, interimResults: true, continuous: false, addsPunctuation: false, requiresOnDeviceRecognition: m.supportsOnDeviceRecognition?.() ?? false });
     setListening(true);
   };
   const stop = () => {
@@ -57,7 +67,7 @@ export function useDictation(onText: (text: string) => void, lang = 'en') {
     setListening(false);
   };
 
-  return { available: !!m, listening, error, start, stop };
+  return { available: !!m, listening, partial, error, start, stop };
 }
 
 /** Long, continuous transcription (doctor visit recorder). Keeps everything said until stopped. */

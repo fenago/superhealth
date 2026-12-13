@@ -1,7 +1,7 @@
 import { Markdown } from '@/components/markdown';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { Button, Card, H, Muted } from '@/components/ui';
@@ -11,6 +11,11 @@ import { useT } from '@/i18n';
 import { aiDownloaded, aiReady, aiSupported, cloudProvider, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
 import { PLACE_NAME } from '@/lib/care-costs';
+import { loadProfileSnapshot } from '@/lib/ai-profile';
+import { toolName, toolTagline } from '@/components/feature-ui';
+import type { Feature } from '@/lib/features';
+import { press } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
 
 /**
  * Until an AI can answer, shows "Turn on your AI helper" (docs/ai-v2.md). The main choice is Gemma 4
@@ -195,4 +200,77 @@ export function PhotoButtons({ onPhoto, label = 'Take a photo' }: { onPhoto: (p:
 
 export function PhotoPreview({ uri }: { uri: string }) {
   return <Image source={{ uri }} style={{ width: '100%', height: 220, borderRadius: Radius.md }} resizeMode="cover" accessibilityIgnoresInvertColors />;
+}
+
+/**
+ * "Open <feature>" chips under an AI answer (from askAI's `actions`). Each one navigates to the feature.
+ * Shared by the Ask tab and hub agents.
+ */
+export function FeatureChips({ features }: { features: Feature[] }) {
+  const c = useTheme();
+  const t = useT();
+  const { lang } = useLang();
+  if (!features.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="list" accessibilityLabel={t('ai.suggestedFeatures')}>
+      {features.map((f) => {
+        const name = toolName(f, lang);
+        return (
+          <Pressable
+            key={f.id}
+            testID={`action-${f.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={t('ai.openFeature', { name })}
+            accessibilityHint={toolTagline(f, lang)}
+            hitSlop={4}
+            onPress={() => {
+              press();
+              router.push(f.route as never);
+            }}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 44,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: Radius.pill,
+              borderWidth: 1,
+              borderColor: c.primary,
+              backgroundColor: c.glassFill,
+              opacity: pressed ? 0.7 : 1,
+            })}>
+            <Text style={{ fontSize: 16 }}>{f.icon}</Text>
+            <Text style={{ color: c.primary, fontSize: 15, fontWeight: '700', flexShrink: 1 }}>{t('ai.openFeature', { name })}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Sample questions for the empty chat, about the three promises, for people with little or no insurance.
+ * Personalized: a saved medicine or condition becomes the first question.
+ */
+export function useStarters(): string[] {
+  const t = useT();
+  const [first, setFirst] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadProfileSnapshot()
+      .then((s) => {
+        if (!live) return;
+        const med = s.meds?.[0]?.split(/\s+\d/)[0]?.trim();
+        const cond = s.conditions?.[0];
+        if (med) setFirst(t('ai.starterMyMed', { med }));
+        else if (cond) setFirst(t('ai.starterMyCondition', { condition: cond }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [t]);
+  const base = [t('ai.starterUninsured'), t('ai.starterOzempic'), t('ai.starterCholesterol'), t('ai.starterLabs'), t('ai.starterTelehealth')];
+  return first ? [first, ...base.filter((x) => x !== first)].slice(0, 5) : base;
 }

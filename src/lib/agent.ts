@@ -1,4 +1,5 @@
 import { CHECKS, type ProfileUpdate } from '@/lib/memory';
+import { catalogPrompt } from '@/lib/app-features';
 import { FEATURES, getFeature, type Feature } from '@/lib/features';
 
 /**
@@ -7,18 +8,21 @@ import { FEATURES, getFeature, type Feature } from '@/lib/features';
  * which the app strips out and turns into buttons. Nothing is saved without a tap.
  */
 
-// Tools the AI may open. Settings-only screens are left out.
-const HIDDEN = new Set(['chat', 'persona', 'lock', 'voice', 'aisettings', 'ask', 'brief']);
+// The AI knows and may open every feature (app-features.ts), except the chat it is already in.
+const HIDDEN = new Set(['chat', 'ask']);
 export const AGENT_TOOLS: Feature[] = FEATURES.filter((f) => !HIDDEN.has(f.id));
 
 const CHECK_LIST = Object.entries(CHECKS)
   .map(([id, label]) => `${id}=${label}`)
   .join('; ');
 
-export function agentInstructions(): string {
+export function agentInstructions(focus?: 'doctor' | 'medicine' | 'labs'): string {
   return `You are built into the Super Health app. You can check the person's phone (location, weather, steps, motion, Apple Health, saved readings, medicines, reminders, coverage) with your functions before answering. Do it whenever it makes the answer fit better: weather before outdoor or exercise advice, location for clinics and prices, steps and trends for progress and wins, medicines for anything about drugs, coverage for insurance or bills. Never ask the person for something a function can tell you. Celebrate real progress warmly.
-You can also open Super Health tools for the person.
-Tools (id: what it does): ${AGENT_TOOLS.map((f) => `${f.id}: ${f.title}`).join('; ')}.
+You know everything Super Health can do, and you open its features for the person. The person is often uninsured or underinsured: think "talk to a doctor, affordable medicine, affordable lab tests" first.
+Every Super Health feature (id: name — when to suggest it):
+${catalogPrompt(focus)}
+As the conversation goes, proactively recommend the feature that gets the person to a real win (a place to go, a lower price, a test booked), even if they didn't ask. Name it in your answer in plain words ("Open Pay less for your medicine to compare prices") and list its id in the actions block below. Use what you know about the person: if they speak Spanish or Haitian Creole and talk about a doctor visit, suggest translate and visitprep; if they take a medicine and mention cost, suggest cheaper.
+Show, don't just tell: whenever it fits, use the visual blocks described above. Medicine costs → a price comparison (compare). The person's own lab value → a range block. "How do I see a doctor without insurance?" or "where should I go?" → a step diagram (flow) plus a compare of care prices. Follow-up plans → a timeline. Use only real numbers (from tools, the person, or the care prices above).
 
 At the very end of your answer, after everything else, you may add up to two hidden blocks. The person never sees them; the app turns them into buttons.
 1) When one or more tools would help with what they asked, list up to 3 tool ids, best first:

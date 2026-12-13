@@ -1,0 +1,120 @@
+/**
+ * askAI: the one stable entry point for asking Super Health's AI a question. Build hub agents on this.
+ *
+ *   import { askAI } from '@/lib/ai-ask';
+ *   const r = await askAI({ text: 'How can I pay less for my Ozempic?', hub: 'medicine', onToken: setLive });
+ *   r.text     // the answer to show (markdown with visual blocks; render with <AIAnswer text={r.text} />)
+ *   r.actions  // up to 3 Feature objects to show as "Open <feature>" chips (<FeatureChips features={r.actions} />)
+ *   r.memory   // a "Remember this?" suggestion, or null
+ *   r.flag     // red-flag check of the question (911/988); show <RedFlagCard> when flag.level is set
+ *
+ * Input (AskAIInput):
+ * - text (required): what the person asked.
+ * - hub: 'doctor' | 'medicine' | 'labs' adds a specialist focus and hub facts. Leave out for the general Ask tab.
+ * - history: earlier turns [{ role: 'me' | 'ai', text }], newest last. The last 6 are used.
+ * - lang: 'en' | 'es' | 'ht'. Defaults to the app language.
+ * - useProfile: default true. false = a private chat that ignores the saved profile.
+ * - tools: let the AI check sensors (location, weather, Apple Health). Default true.
+ * - onToken(soFar): live text while answering (streams on the phone; arrives whole from the cloud).
+ * - onTool(label): called when the AI checks a sensor, for a "Checking …" line.
+ *
+ * What every call includes, whichever engine answers (Gemma on the phone, own Google key, own Anthropic key):
+ * the persona and layout rules with visual blocks (persona.ts), the full feature catalog (app-features.ts via
+ * agent.ts), the safety rules, and the profile block (ai-profile.ts, added in runAI, consent-aware).
+ * Safety: the question is checked by code for emergency/crisis words before the AI answers.
+ */
+import { mergeActions, suggestFeatures } from '@/lib/app-features';
+import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
+import { loadProfileSnapshot } from '@/lib/ai-profile';
+import { runAI, aiState, usingCloud } from '@/lib/ai';
+import { cloudAllows } from '@/lib/consent';
+import type { Feature } from '@/lib/features';
+import { graphContext } from '@/lib/graph';
+import type { Lang } from '@/lib/i18n';
+import { chatSystem } from '@/lib/persona';
+import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
+import AsyncStorage from '@/lib/store';
+
+export type Hub = 'doctor' | 'medicine' | 'labs';
+export type AskAIInput = {
+  text: string;
+  hub?: Hub;
+  history?: { role: 'me' | 'ai'; text: string }[];
+  lang?: Lang;
+  useProfile?: boolean;
+  tools?: boolean;
+  onToken?: (soFar: string) => void;
+  onTool?: (label: string) => void;
+};
+export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[] };
+
+/** Specialist focus and hub facts added to the system prompt for a hub. */
+export const HUB_FOCUS: Record<Hub, string> = {
+  doctor: `Specialist focus: getting this person to the right care at a price they can afford (they may have no insurance).
+Hub facts: a video (telehealth) visit is usually the cheapest way to see a clinician for common problems; community health centers charge on a sliding scale by income; urgent care is for problems that can't wait but aren't emergencies; the ER is for emergencies only (911). Nonprofit hospitals must have financial aid (charity care). Ask the clinic for the self-pay price before the visit.
+Show it: a step diagram (flow) for "where to go", and a price comparison (compare) of video visit, clinic, urgent care and ER using the care prices above.
+Features to lean on: triage, nearby, visitprep, translate, call, coverage, aid.`,
+  medicine: `Specialist focus: paying less for the medicines this person takes.
+Hub facts: ask for the generic or a cheaper medicine in the same class (the prescriber decides); compare cash prices with free discount cards; 90-day supplies and mail order often cost less per month; Mark Cuban Cost Plus Drugs and big-box pharmacies have low generic prices; brand makers often run patient assistance programs for people without insurance; community health centers can get 340B prices. Never tell anyone to stop or change a medicine.
+Show it: a price comparison (compare) of their options, cheapest first, only with real prices from tools or the person; otherwise words.
+Features to lean on: cheaper, refills, pillscan, interactions, reminders, pharmacy.`,
+  labs: `Specialist focus: getting lab tests at a fair cash price and understanding results.
+Hub facts: in most states people can order many common tests (cholesterol, A1C, thyroid, vitamin D) themselves from direct-to-consumer labs at cash prices; a few states limit this. Results should go to a clinician who can act on them. Never diagnose from a number; say "above or below the usual range" and to ask their doctor.
+Show it: a range block for the person's own number (with the range printed on their report), and a price comparison of labs when prices are known.
+Features to lean on: labtests, labphoto, explain, insights.`,
+};
+
+/** The system prompt for a hub (or the general chat when hub is undefined). Pure apart from chatSystem. */
+export function hubSystem(base: string, hub?: Hub): string {
+  return hub ? `${base}\n\n${HUB_FOCUS[hub]}` : base;
+}
+
+/** The hub's main feature, offered when nothing more specific fits. */
+const HUB_START: Record<Hub, string> = { doctor: 'triage', medicine: 'cheaper', labs: 'labtests' };
+
+async function appLang(): Promise<Lang> {
+  const v = await AsyncStorage.getItem('hsl-lang').catch(() => null);
+  return v === 'es' || v === 'ht' ? v : 'en';
+}
+
+export async function askAI(input: AskAIInput): Promise<AskAIResult> {
+  const text = input.text.trim();
+  const lang = input.lang ?? (await appLang());
+  const useProfile = input.useProfile !== false;
+  // Checked by code first, so the 911/988 card shows whatever the AI says.
+  const flag = detectRedFlags(text);
+  const history = (input.history ?? [])
+    .slice(-6)
+    .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
+    .join('\n');
+  // Related notes from deep memory (visits, scans). graphContext checks cloud consent itself.
+  const graph = useProfile && (!usingCloud(aiState()) || cloudAllows('list')) ? await graphContext(text).catch(() => '') : '';
+  const note = safetyNoteForAI(flag);
+  const prompt =
+    (graph ? `Related notes from their health memory (private):\n${graph}\n\n` : '') +
+    (history ? `Conversation so far:\n${history}\n\nPerson: ${text}` : text) +
+    (note ? `\n\n${note}` : '');
+  const checked: string[] = [];
+  const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
+    tools: input.tools ?? true,
+    profile: useProfile,
+    onTool: (tool) => {
+      if (!checked.includes(tool.label)) {
+        checked.push(tool.label);
+        input.onTool?.(tool.label);
+      }
+    },
+  });
+  const r = parseReply(out);
+  let actions = r.actions;
+  if (!flag.level) {
+    const snap = useProfile ? await loadProfileSnapshot().catch(() => ({}) as Awaited<ReturnType<typeof loadProfileSnapshot>>) : {};
+    const uninsured = (snap.insurance ?? []).some((x) => /none|uninsured|no insurance/i.test(x));
+    const ids = suggestFeatures(text, { lang, meds: snap.meds, uninsured });
+    if (input.hub) ids.push(HUB_START[input.hub]);
+    actions = mergeActions(r.actions, ids);
+  }
+  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked };
+}
+
+export { describeSuggestion };
