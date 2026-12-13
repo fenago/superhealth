@@ -13,6 +13,8 @@ import medicine from './medicine';
 import onboarding from './onboarding';
 import profile from './profile';
 import safety from './safety';
+import tools from './tools';
+import you from './you';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -24,7 +26,7 @@ import safety from './safety';
  *   Missing es/ht strings fall back to English. Outside React: `translate(key, lang, vars)`.
  * - Coverage: `node scripts/i18n-coverage.mjs` lists keys that still lack es or ht.
  */
-export const CATALOGS = { ai, common, safety, doctor, medicine, labs, home, onboarding, profile, charts, celebrate } as const;
+export const CATALOGS = { ai, common, safety, doctor, medicine, labs, home, onboarding, profile, charts, celebrate, tools, you } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;
@@ -43,6 +45,14 @@ export function translate(key: MessageKey, lang: Lang, vars?: Vars): string {
 }
 
 export type TFn = (key: MessageKey, vars?: Vars) => string;
+
+/** For keys built at runtime (like `tools.n_${id}`): the string, or `fallback` when the key doesn't exist. */
+export function translateOr(key: string, lang: Lang, fallback: string, vars?: Vars): string {
+  const dot = key.indexOf('.');
+  const cat = CATALOGS[key.slice(0, dot) as Area] as { en: Record<string, string> } | undefined;
+  if (!cat || !(key.slice(dot + 1) in cat.en)) return fallback;
+  return translate(key as MessageKey, lang, vars);
+}
 
 /** `t(key, vars)` in the person's language. Re-renders when the language changes. */
 export function useT(): TFn {

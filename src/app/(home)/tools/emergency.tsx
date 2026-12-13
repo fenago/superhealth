@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Share, Switch, Text, View } from 'react-native';
 
@@ -10,7 +11,7 @@ import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { draftIce, EMPTY_ICE, iceText, loadIce, saveIce, type Contact, type EmergencyInfo } from '@/lib/emergency';
+import { draftIce, EMPTY_ICE, ICE_FROM_RECORD, iceText, loadIce, saveIce, type Contact, type EmergencyInfo } from '@/lib/emergency';
 import { success } from '@/lib/haptics';
 import { escapeHTML, PDF_CSS, savePDF } from '@/lib/pdf';
 import { usePeople } from '@/lib/people';
@@ -29,6 +30,8 @@ const L: Record<string, string> = {
   notes: 'Notes · Notas',
 };
 const FIELDS: (keyof EmergencyInfo)[] = ['allergies', 'conditions', 'meds', 'devices', 'blood', 'language', 'birth', 'doctor', 'insurance', 'notes'];
+// On a phone these come live from the person's record in You, so they are shown, not typed again.
+const FROM_RECORD: Partial<Record<keyof EmergencyInfo, string>> = ICE_FROM_RECORD ? { allergies: '/you/allergies', conditions: '/you/conditions', meds: '/you/meds' } : {};
 
 /** Emergency card: what first responders need in the first minute. QR code, wallet card and Lock Screen widget. */
 export default function Emergency() {
@@ -110,12 +113,21 @@ export default function Emergency() {
           {FIELDS.map((k) => (
             <View key={k} style={{ gap: 6 }}>
               <Label>{L[k]}</Label>
+              {FROM_RECORD[k] ? (
+                <View style={{ gap: 2 }}>
+                  <Text style={[Type.body, { color: c.text }]}>{String(draft[k] ?? '') || t('safety.iceNotEntered')}</Text>
+                  <Text accessibilityRole="link" onPress={() => router.push(FROM_RECORD[k] as never)} style={[Type.subheadline, { color: c.link, fontWeight: '600', paddingVertical: 6 }]}>
+                    {t('you.changeInYou')} ›
+                  </Text>
+                </View>
+              ) : (
               <Field
                 value={String(draft[k] ?? '')}
                 onChangeText={(t) => set(k, t)}
                 multiline={k === 'meds' || k === 'conditions' || k === 'notes'}
                 placeholder={k === 'allergies' ? 'e.g. penicillin, peanuts, or "none"' : k === 'devices' ? 'e.g. pacemaker, insulin pump, oxygen' : k === 'language' ? 'e.g. Spanish' : ''}
               />
+              )}
             </View>
           ))}
         </GlassCard>

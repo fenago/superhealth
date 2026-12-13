@@ -1,16 +1,18 @@
 import AsyncStorage from '@/lib/store';
 
+import { dbAvailable } from '@/lib/db';
 import Engine from '@/lib/engine';
 import { loadFacts } from '@/lib/memory';
 import { activeId, activePerson } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
+import { allergies, careContacts, conditions, medications } from '@/lib/repo';
 
 /**
  * The emergency card (ICE): what a paramedic or ER needs in the first minute. Kept on the phone,
  * per person. Shown in the app, on the Lock Screen widget, as a QR code any phone camera can read,
  * and as a printable wallet card.
  */
-export type Contact = { name: string; relation: string; phone: string };
+export type Contact = { id?: string; name: string; relation: string; phone: string };
 export type EmergencyInfo = {
   name: string;
   birth: string;
@@ -45,17 +47,61 @@ export const EMPTY_ICE: EmergencyInfo = {
 
 const key = (id = activeId()) => `hsl-ice-${id}`;
 
+/**
+ * On a phone, allergies, medicines, conditions, the doctor and the people to call come straight from
+ * the person's record (the v2 tables), so the card never shows a stale copy made weeks ago. Only
+ * what the record doesn't hold (name, birth, blood type, language, devices, insurance, notes, Lock
+ * Screen choice, a doctor typed only here) is kept in the card's own blob.
+ */
+export const ICE_FROM_RECORD = dbAvailable;
+const LIVE: (keyof EmergencyInfo)[] = ['allergies', 'meds', 'conditions', 'contacts'];
+
+async function fromRecord(id: string): Promise<Pick<EmergencyInfo, 'allergies' | 'meds' | 'conditions' | 'doctor' | 'contacts'>> {
+  const [alls, meds, conds, contacts] = await Promise.all([allergies.list(id), medications.list(id), conditions.list(id), careContacts.list(id)]);
+  const doc = contacts.find((c) => c.kind === 'doctor');
+  return {
+    allergies: alls.map((a) => a.substance + (a.reaction ? ` (${a.reaction})` : '')).join(', '),
+    meds: meds.map((m) => [m.display || m.raw_text, m.dose_text].filter(Boolean).join(' ')).join(', '),
+    conditions: conds.filter((c) => c.category === 'condition').map((c) => c.label).join(', '),
+    doctor: doc ? [doc.name, doc.phone].filter(Boolean).join(' ') : '',
+    contacts: contacts.filter((c) => c.kind === 'emergency').map((c) => ({ id: c.id, name: c.name, relation: c.relation ?? '', phone: c.phone ?? '' })),
+  };
+}
+
 export async function loadIce(id = activeId()): Promise<EmergencyInfo | null> {
   try {
     const s = await AsyncStorage.getItem(key(id));
-    return s ? { ...EMPTY_ICE, ...JSON.parse(s) } : null;
+    const blob: EmergencyInfo | null = s ? { ...EMPTY_ICE, ...JSON.parse(s) } : null;
+    if (!dbAvailable) return blob;
+    const live = await fromRecord(id);
+    const hasLive = !!(live.allergies || live.meds || live.conditions || live.doctor || live.contacts.length);
+    if (!blob && !hasLive) return null;
+    // A doctor typed into the card (not in the record yet) still shows.
+    return { ...(blob ?? EMPTY_ICE), ...live, doctor: live.doctor || blob?.doctor || '' };
   } catch {
     return null;
   }
 }
 
 export async function saveIce(v: EmergencyInfo, id = activeId()) {
-  await AsyncStorage.setItem(key(id), JSON.stringify(v));
+  if (dbAvailable) {
+    // People to call are rows in the record: change only the ones that changed.
+    const have = (await careContacts.list(id)).filter((c) => c.kind === 'emergency');
+    const keep = new Set<string>();
+    for (const c of v.contacts) {
+      const row = { name: c.name.trim().slice(0, 200), relation: c.relation.trim() || null, phone: c.phone.trim() || null };
+      if (!row.name && !row.phone) continue;
+      const cur = c.id ? have.find((h) => h.id === c.id) : undefined;
+      if (cur) {
+        keep.add(cur.id);
+        if (cur.name !== row.name || (cur.relation ?? null) !== row.relation || (cur.phone ?? null) !== row.phone) await careContacts.update(cur.id, row);
+      } else await careContacts.add(id, { ...row, name: row.name || row.phone!, kind: 'emergency', source: 'typed' });
+    }
+    for (const h of have) if (!keep.has(h.id)) await careContacts.remove(h.id);
+    const blob: Partial<EmergencyInfo> = { ...v };
+    for (const k of LIVE) delete blob[k];
+    await AsyncStorage.setItem(key(id), JSON.stringify(blob));
+  } else await AsyncStorage.setItem(key(id), JSON.stringify(v));
   import('@/lib/widget-sync').then((m) => m.syncWidgets()).catch(() => {});
 }
 
