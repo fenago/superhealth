@@ -64,7 +64,19 @@ const en = {
   // Safety lines added after an answer
   safetyMeds: 'Don’t start, stop or change a medicine without your prescriber or pharmacist.',
   safetyDiagnosis: 'Only your doctor can say what this means for you.',
-  careCostTitle: 'About what each place costs (self-pay)',
+  careCostTitle: 'About what each place costs (self-pay)',  // Download precautions (Wi-Fi, data, space)
+  dlCellTitle: 'You’re on cellular data',
+  dlCellBody: 'This is a big download. Many phone plans charge for data, so it’s best to wait for Wi-Fi.',
+  dlWaitWifi: 'Wait for Wi-Fi',
+  dlUseCell: 'Download now on cellular (about {size} GB of your data)',
+  dlOffline: 'Connect to Wi-Fi to download.',
+  dlWaiting: 'Waiting for Wi-Fi. The download starts by itself when you connect, while the app is open.',
+  dlStopWaiting: 'Stop waiting',
+  dlNoSpace: 'Not enough space on this phone. It needs about {need} GB free, and {free} GB is free now. Free up some space, then try again.',
+  dlPlugIn: 'Tip: keep your phone plugged in for this big download.',
+  dlOffWifi: 'You left Wi-Fi. The download may use cellular data now. To stop it, close the app. It picks up where it left off next time.',
+  e2bBlurb: 'Smaller and faster. Works on most iPhones.',
+  e4bBlurb: '3.7 GB — best on newer Pro iPhones, Wi-Fi recommended',
 };
 
 // NEEDS NATIVE REVIEW
@@ -122,7 +134,18 @@ const es: Partial<typeof en> = {
   hideText: 'Ocultar texto',
   safetyMeds: 'No empiece, deje ni cambie una medicina sin hablar con quien se la recetó o con su farmacéutico.',
   safetyDiagnosis: 'Solo su médico puede decir qué significa esto para usted.',
-  careCostTitle: 'Más o menos lo que cuesta cada lugar (sin seguro)',
+  careCostTitle: 'Más o menos lo que cuesta cada lugar (sin seguro)',  dlCellTitle: 'Está usando datos celulares',
+  dlCellBody: 'Es una descarga grande. Muchos planes cobran por los datos, así que es mejor esperar a tener Wi-Fi.',
+  dlWaitWifi: 'Esperar a tener Wi-Fi',
+  dlUseCell: 'Descargar ahora con datos celulares (unos {size} GB de sus datos)',
+  dlOffline: 'Conéctese a Wi-Fi para descargar.',
+  dlWaiting: 'Esperando Wi-Fi. La descarga empieza sola cuando se conecte, mientras la app esté abierta.',
+  dlStopWaiting: 'Dejar de esperar',
+  dlNoSpace: 'No hay espacio suficiente en este teléfono. Necesita unos {need} GB libres y ahora hay {free} GB. Libere espacio y vuelva a intentarlo.',
+  dlPlugIn: 'Consejo: deje el teléfono conectado al cargador durante esta descarga grande.',
+  dlOffWifi: 'Salió del Wi-Fi. La descarga puede usar datos celulares ahora. Para detenerla, cierre la app. Seguirá donde quedó la próxima vez.',
+  e2bBlurb: 'Más pequeño y rápido. Funciona en la mayoría de los iPhone.',
+  e4bBlurb: '3.7 GB — mejor en iPhone Pro más nuevos; se recomienda Wi-Fi',
 };
 
 // NEEDS NATIVE REVIEW
@@ -163,7 +186,18 @@ const ht: Partial<typeof en> = {
   readAsText: 'Li l kòm tèks',
   hideText: 'Kache tèks la',
   safetyMeds: 'Pa kòmanse, pa sispann epi pa chanje yon medikaman san w pa pale ak moun ki preskri l la oswa famasyen an.',
-  safetyDiagnosis: 'Se sèlman doktè ou ki ka di sa sa vle di pou ou.',
+  safetyDiagnosis: 'Se sèlman doktè ou ki ka di sa sa vle di pou ou.',  dlCellTitle: 'W ap sèvi ak done selilè',
+  dlCellBody: 'Se yon gwo telechajman. Anpil plan telefòn fè w peye pou done, kidonk pi bon pou w tann Wi-Fi.',
+  dlWaitWifi: 'Tann Wi-Fi',
+  dlUseCell: 'Telechaje kounye a ak done selilè (anviwon {size} GB nan done ou)',
+  dlOffline: 'Konekte ak Wi-Fi pou w telechaje.',
+  dlWaiting: 'N ap tann Wi-Fi. Telechajman an ap kòmanse pou kont li lè w konekte, pandan aplikasyon an louvri.',
+  dlStopWaiting: 'Sispann tann',
+  dlNoSpace: 'Pa gen ase plas sou telefòn sa a. Li bezwen anviwon {need} GB lib, epi gen {free} GB lib kounye a. Libere plas, epi eseye ankò.',
+  dlPlugIn: 'Konsèy: kite telefòn ou branche pandan gwo telechajman sa a.',
+  dlOffWifi: 'Ou kite Wi-Fi. Telechajman an ka sèvi ak done selilè kounye a. Pou w kanpe l, fèmen aplikasyon an. L ap kontinye kote l te rive pwochen fwa.',
+  e2bBlurb: 'Pi piti epi pi rapid. Mache sou pifò iPhone.',
+  e4bBlurb: '3.7 GB — pi bon sou nouvo iPhone Pro yo, yo rekòmande Wi-Fi',
 };
 
 export default { en, es, ht };

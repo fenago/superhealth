@@ -8,7 +8,7 @@ import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { aiDownloaded, aiReady, aiSupported, cloudProvider, MODEL, startAI, useAI } from '@/lib/ai';
+import { aiDownloaded, aiReady, aiSupported, cloudProvider, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
 import { PLACE_NAME } from '@/lib/care-costs';
 
@@ -53,13 +53,18 @@ export function AIGate({ children }: { children: ReactNode }) {
                   <View style={{ width: `${pct}%`, height: '100%', backgroundColor: c.primary }} />
                 </View>
                 <Muted>{t('ai.privateDownloading', { pct })}</Muted>
+                <DownloadPrecautions />
+                <Muted style={{ fontSize: 13 }}>{t('ai.dlPlugIn')}</Muted>
               </View>
             ) : ai.status === 'loading' ? (
               <Muted>{t('ai.privateLoading')}</Muted>
+            ) : ai.hold !== 'none' || ai.waitingWifi ? (
+              <DownloadPrecautions />
             ) : (
               <>
                 {ai.status === 'error' ? <Muted style={{ color: c.danger }}>{ai.error}</Muted> : null}
                 <Button testID="ai-download" title={ai.status === 'error' ? t('ai.tryAgain') : t('ai.privateDownload', { size })} onPress={startAI} />
+                <Muted style={{ fontSize: 13 }}>{t('ai.dlPlugIn')}</Muted>
               </>
             )}
           </>
@@ -75,6 +80,46 @@ export function AIGate({ children }: { children: ReactNode }) {
       </View>
     </Card>
   );
+}
+
+/**
+ * Before the big Gemma download (lib/ai.ts startAI): on cellular, ask first, with "Wait for Wi-Fi"
+ * as the main choice; offline or waiting, say so with a way to stop waiting; not enough space, say
+ * how much is needed; and if the phone leaves Wi-Fi mid-download, say so. Shows nothing otherwise.
+ */
+export function DownloadPrecautions() {
+  const c = useTheme();
+  const t = useT();
+  const ai = useAI();
+  const size = MODEL.sizeGB;
+  if (ai.status === 'downloading') return ai.offWifi ? <Muted style={{ fontSize: 14 }}>{t('ai.dlOffWifi')}</Muted> : null;
+  if (ai.hold === 'space')
+    return (
+      <View style={{ gap: 6 }}>
+        <Muted style={{ color: c.danger }}>{t('ai.dlNoSpace', { need: ai.needGB, free: ai.freeGB })}</Muted>
+        <Button testID="ai-download-retry" title={t('ai.tryAgain')} variant="ghost" onPress={startAI} />
+      </View>
+    );
+  if (ai.hold === 'cellular' && !ai.waitingWifi)
+    return (
+      <View style={{ gap: 6 }} testID="ai-cellular-choice">
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }} accessibilityRole="header">
+          {t('ai.dlCellTitle')}
+        </Text>
+        <Muted style={{ fontSize: 14 }}>{t('ai.dlCellBody')}</Muted>
+        <Button testID="ai-wait-wifi" title={t('ai.dlWaitWifi')} onPress={waitForWifi} />
+        <Button testID="ai-use-cellular" title={t('ai.dlUseCell', { size })} variant="ghost" onPress={downloadOnCellular} />
+      </View>
+    );
+  if (ai.waitingWifi)
+    return (
+      <View style={{ gap: 6 }} accessibilityLiveRegion="polite">
+        {ai.hold === 'offline' ? <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{t('ai.dlOffline')}</Text> : null}
+        <Muted style={{ fontSize: 14 }}>{t('ai.dlWaiting')}</Muted>
+        <Button testID="ai-stop-waiting" title={t('ai.dlStopWaiting')} variant="ghost" onPress={stopWaiting} />
+      </View>
+    );
+  return null;
 }
 
 /**

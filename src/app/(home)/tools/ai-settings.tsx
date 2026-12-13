@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Switch, Text, TextInput, View } from 'react-native';
 
+import { DownloadPrecautions } from '@/components/ai-ui';
 import { openLink } from '@/components/rich-text';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -237,7 +238,7 @@ export default function AISettings() {
               selected={ai.engine === 'device' && ai.deviceModel === m.id}
               onPress={() => pickDevice(m.id)}
             />
-            <Muted style={{ fontSize: 12.5, marginLeft: 4 }}>{m.blurb}</Muted>
+            <Muted style={{ fontSize: 12.5, marginLeft: 4 }}>{t(m.id === 'e4b' ? 'ai.e4bBlurb' : 'ai.e2bBlurb')}</Muted>
           </View>
         ))}
         <Muted style={{ fontSize: 13.5 }}>
@@ -247,6 +248,7 @@ export default function AISettings() {
               : `Needs a one-time ${MODEL.sizeGB} GB download.`
             : 'The on-phone AI needs the full app on an iPhone.'}
         </Muted>
+        {aiSupported() && !downloaded ? <DownloadPrecautions /> : null}
         {downloaded ? (
           <Button
             title={`Remove ${MODEL.name} (frees ${MODEL.sizeGB} GB)`}

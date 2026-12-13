@@ -34,7 +34,7 @@ export const DEVICE_MODELS: DeviceModel[] = [
   {
     id: 'e4b',
     name: 'Gemma 4 E4B',
-    blurb: 'Larger and smarter. Best on newer Pro and Pro Max iPhones.',
+    blurb: '3.7 GB — best on newer Pro iPhones, Wi-Fi recommended',
     url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
     sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
     sizeGB: 3.7,
@@ -78,8 +78,31 @@ type State = {
   hasKey: boolean; // a Google key is saved
   hasAnthropicKey: boolean;
   deviceModel: DeviceModel['id'];
+  /** Why the model download didn't start: on cellular (ask first), offline, or not enough free space. */
+  hold: 'none' | 'cellular' | 'offline' | 'space';
+  /** GB of free space the download needs, and GB free now (for hold 'space'). */
+  needGB: number;
+  freeGB: number;
+  /** The person chose "Wait for Wi-Fi": the download starts by itself when Wi-Fi is back (while the app is open). */
+  waitingWifi: boolean;
+  /** The phone left Wi-Fi while the model was downloading. */
+  offWifi: boolean;
 };
-let state: State = { status: 'off', progress: 0, error: '', busy: false, engine: 'device', hasKey: false, hasAnthropicKey: false, deviceModel: 'e2b' };
+let state: State = {
+  status: 'off',
+  progress: 0,
+  error: '',
+  busy: false,
+  engine: 'device',
+  hasKey: false,
+  hasAnthropicKey: false,
+  deviceModel: 'e2b',
+  hold: 'none',
+  needGB: 0,
+  freeGB: 0,
+  waitingWifi: false,
+  offWifi: false,
+};
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => {
   state = { ...state, ...p };
@@ -126,7 +149,8 @@ export async function chooseDeviceModel(id: DeviceModel['id']) {
   llm = null;
   Object.assign(MODEL, m);
   await AsyncStorage.setItem(MODEL_KEY, id);
-  set({ status: 'off', progress: 0, error: '', deviceModel: id });
+  stopWaiting();
+  set({ status: 'off', progress: 0, error: '', deviceModel: id, hold: 'none' });
 }
 loadEngine();
 
@@ -146,13 +170,128 @@ export function cloudProvider(s: State): CloudProvider | null {
 export const aiReady = (s: State) => !!cloudProvider(s) || s.status === 'ready';
 export const usingCloud = (s: State) => !!cloudProvider(s);
 
-/** Download (first time) and load the model. Safe to call repeatedly. */
+// ---- Download precautions: Wi-Fi first, enough free space, no surprise data charges ----
+
+type Net = typeof import('expo-network');
+function net(): Net | null {
+  try {
+    return require('expo-network');
+  } catch {
+    return null; // a build made before expo-network was added: download as before
+  }
+}
+type NetKind = 'wifi' | 'cellular' | 'offline' | 'unknown';
+function netKind(s: { isConnected?: boolean; type?: string } | null | undefined): NetKind {
+  const N = net();
+  if (!N || !s) return 'unknown';
+  if (s.isConnected === false || s.type === N.NetworkStateType.NONE) return 'offline';
+  if (s.type === N.NetworkStateType.WIFI || s.type === N.NetworkStateType.ETHERNET) return 'wifi';
+  if (s.type === N.NetworkStateType.CELLULAR) return 'cellular';
+  return 'unknown';
+}
+async function currentNet(): Promise<NetKind> {
+  try {
+    return netKind(await net()!.getNetworkStateAsync());
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Free space in bytes, or null if it can't be read. */
+function freeBytes(): number | null {
+  try {
+    const { Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const b = Paths.availableDiskSpace;
+    return typeof b === 'number' && b > 0 ? b : null;
+  } catch {
+    return null;
+  }
+}
+const GB = 1e9;
+const HEADROOM_GB = 1;
+const roundGB = (b: number) => Math.round((b / GB) * 10) / 10;
+
+// The person said yes to cellular data for this download (until the app closes or the download ends).
+let cellularOK = false;
+let sub: { remove: () => void } | null = null;
+function watchNet(on: boolean) {
+  if (!on) {
+    sub?.remove();
+    sub = null;
+    return;
+  }
+  if (sub) return;
+  try {
+    sub = net()?.addNetworkStateListener(onNetChange) ?? null;
+  } catch {
+    sub = null;
+  }
+}
+function onNetChange(s: { isConnected?: boolean; type?: string }) {
+  const k = netKind(s);
+  if (state.waitingWifi && k === 'wifi') {
+    set({ waitingWifi: false, hold: 'none' });
+    startAI();
+  } else if (state.hold === 'offline' && k === 'cellular') {
+    set({ hold: 'cellular', waitingWifi: false }); // back online, but on cellular: ask first
+  } else if (state.status === 'downloading') {
+    // The library can't pause a download by hand. Leaving Wi-Fi usually drops it; then it waits for Wi-Fi below.
+    set({ offWifi: k !== 'wifi' && k !== 'unknown' && !cellularOK });
+  }
+}
+
+/** "Wait for Wi-Fi": start by itself as soon as the phone is on Wi-Fi (while the app is open). */
+export async function waitForWifi() {
+  cellularOK = false;
+  set({ hold: 'none', waitingWifi: true, error: '' });
+  watchNet(true);
+  if ((await currentNet()) === 'wifi') {
+    set({ waitingWifi: false });
+    startAI();
+  }
+}
+/** Stop waiting for Wi-Fi. Nothing downloads. */
+export function stopWaiting() {
+  if (state.waitingWifi || state.hold !== 'none') set({ waitingWifi: false, hold: 'none' });
+  if (state.status !== 'downloading') watchNet(false);
+}
+/** The person chose to use cellular data for this download. */
+export function downloadOnCellular() {
+  cellularOK = true;
+  set({ hold: 'none', waitingWifi: false });
+  startAI();
+}
+
+/**
+ * Download (first time) and load the model. Safe to call repeatedly. Before a download it checks
+ * free space (model size + about 1 GB) and the connection: on Wi-Fi it starts; on cellular it asks
+ * first (hold 'cellular'); offline it waits for Wi-Fi. A model already on the phone just loads.
+ */
 export async function startAI() {
   const L = lib();
   if (!L || state.status === 'ready' || state.status === 'downloading' || state.status === 'loading') return;
   try {
     const cached = (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
-    set({ status: cached ? 'loading' : 'downloading', progress: 0, error: '' });
+    if (!cached) {
+      const free = freeBytes();
+      const need = MODEL.sizeGB + HEADROOM_GB;
+      if (free !== null && free < need * GB) {
+        set({ status: 'off', hold: 'space', needGB: need, freeGB: roundGB(free), waitingWifi: false, error: '' });
+        return;
+      }
+      const k = await currentNet();
+      if (k === 'offline') {
+        set({ status: 'off', hold: 'offline', waitingWifi: true, error: '' });
+        watchNet(true);
+        return;
+      }
+      if (k === 'cellular' && !cellularOK) {
+        set({ status: 'off', hold: 'cellular', waitingWifi: false, error: '' });
+        return;
+      }
+      watchNet(true);
+    }
+    set({ status: cached ? 'loading' : 'downloading', progress: 0, error: '', hold: 'none', waitingWifi: false, offWifi: false });
     llm = llm ?? L.createLLM();
     await llm.loadModel(
       MODEL.url,
@@ -160,15 +299,26 @@ export async function startAI() {
       {
         sha256: MODEL.sha256,
         onProgress: (p: number) => {
-          if (p >= 1) set({ status: 'loading', progress: 1 });
+          if (p >= 1) set({ status: 'loading', progress: 1, offWifi: false });
           else set({ progress: p });
         },
       },
     );
     await AsyncStorage.setItem(readyKey(MODEL.id), '1');
-    set({ status: 'ready', progress: 1 });
+    cellularOK = false;
+    watchNet(false);
+    set({ status: 'ready', progress: 1, offWifi: false });
   } catch (e: any) {
-    set({ status: 'error', error: e?.message ?? 'Could not load the model.' });
+    // Lost Wi-Fi mid-download (and no OK for cellular): wait for Wi-Fi. The library keeps what was
+    // downloaded and picks up from there.
+    const k = aiState().status === 'downloading' ? await currentNet() : 'wifi';
+    if (k !== 'wifi' && k !== 'unknown' && !cellularOK) {
+      set({ status: 'off', waitingWifi: true, offWifi: false, error: '' });
+      watchNet(true);
+      return;
+    }
+    watchNet(false);
+    set({ status: 'error', offWifi: false, error: e?.message ?? 'Could not load the model.' });
   }
 }
 
@@ -185,6 +335,7 @@ export async function removeAI() {
     L?.ModelRegistry?.deleteFile(MODEL.url);
   } catch {}
   await AsyncStorage.removeItem(readyKey(MODEL.id));
+  stopWaiting();
   set({ status: 'off', progress: 0 });
 }
 
