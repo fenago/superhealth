@@ -247,7 +247,7 @@ export function TranslationStatusCard() {
     return (
       <View style={box} testID="mt-needs-engine">
         <Text style={[Type.body, { color: c.text }]}>
-          {t("language.needsGemma", { lang: name })}
+          {t(langInfo(lang).shipped ? "language.needsGemmaShipped" : "language.needsGemma", { lang: name })}
         </Text>
         {linkBtn(
           t("language.getGemma"),
