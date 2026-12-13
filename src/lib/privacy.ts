@@ -3,8 +3,7 @@ import { DevSettings, Platform } from 'react-native';
 
 import { clearKey } from '@/lib/cloud-ai';
 import { resetCloudConsent } from '@/lib/consent';
-import { getDB } from '@/lib/db';
-import { deleteLegacyCopy } from '@/lib/store';
+import { forgetEverything } from '@/lib/repo/forget';
 
 /** Privacy policy shown in the app (More > Privacy policy) and published at docs/privacy.html. Keep both in sync. */
 export const PRIVACY_UPDATED = 'December 12, 2026';
@@ -62,10 +61,7 @@ export const PRIVACY: { h: string; p: string }[] = [
     h: 'Lock Screen emergency card',
     p: 'If you add the emergency card widget to your Lock Screen, your name, emergency contact, allergies, medicines and conditions can be read without unlocking your phone. That is so first responders can see them. You can hide it in the emergency card settings or remove the widget.',
   },
-  {
-    h: 'Face ID',
-    p: 'Face ID or Touch ID for the app lock is handled by your iPhone. Super Health only learns whether the unlock worked.',
-  },
+  { h: 'Face ID', p: 'Face ID or Touch ID for the app lock is handled by your iPhone. Super Health only learns whether the unlock worked.' },
   {
     h: 'AI personality and app updates',
     p: 'When the app opens, it downloads the default AI personality text from our public GitHub page, so we can improve how the helper talks. Nothing about you is sent, but GitHub sees a normal internet request. If the download fails, the copy built into the app is used. The safety rules (such as calling 911 or 988) are built into the app and cannot be changed this way. The app may also download updates from Expo, which sees the app version and phone type.',
@@ -78,10 +74,7 @@ export const PRIVACY: { h: string; p: string }[] = [
     h: 'Sharing and links',
     p: 'If you tap Share or Copy, your phone’s share sheet or clipboard is used, and you choose where it goes. Links to pharmacies, clinics and government sites open those sites, which have their own privacy policies.',
   },
-  {
-    h: 'Children',
-    p: 'Super Health is meant for adults. It is not directed to children under 13, and we do not knowingly collect information from children.',
-  },
+  { h: 'Children', p: 'Super Health is meant for adults. It is not directed to children under 13, and we do not knowingly collect information from children.' },
   {
     h: 'Changes and contact',
     p: 'If this policy changes, we will update this page and the date below. Questions about privacy? Use “Report a mistake” in the More tab, or the support contact on our App Store page.',
@@ -92,8 +85,9 @@ export const PRIVACY: { h: string; p: string }[] = [
  * "Erase everything on this phone": deletes every piece of personal data Super Health keeps on the phone,
  * then restarts the app so nothing stays in memory. Returns false if a step failed (the rest still ran).
  *
- * Removes: the whole database (every kv key and every entries row: list, family, memory, graph, readings,
- * logs, emergency card, household, reminders list, settings, cached briefs), the old AsyncStorage copy,
+ * Removes: the whole database file and its encryption key (every health table, kv key and entries row:
+ * list, family, memory, graph, readings, logs, emergency card, household, reminders list, settings,
+ * cached briefs), the old AsyncStorage copy, saved health photos,
  * scheduled notifications, the pharmacy geofence, the widgets' copy, the Google key and its consent,
  * and the sign-in session. Keeps only the downloaded AI model file, which holds nothing personal.
  */
@@ -128,19 +122,10 @@ export async function eraseEverything(): Promise<boolean> {
     const { signOut } = require('@/lib/auth') as typeof import('@/lib/auth');
     await signOut();
   });
+  // Last, because the steps above may still read settings: delete the database file and its key
+  // (crypto-shred), the raw AsyncStorage and saved health photos. The database stays closed until restart.
   await step(async () => {
-    const db = getDB();
-    if (db) {
-      // Keep only the "already imported" marker, so the (now empty) old copy is never re-imported.
-      await db.withTransactionAsync(async () => {
-        await db.runAsync('DELETE FROM entries');
-        await db.runAsync("DELETE FROM kv WHERE key != 'db-imported-v1'");
-      });
-      await deleteLegacyCopy();
-    } else {
-      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-      await AsyncStorage.clear();
-    }
+    if (!(await forgetEverything())) throw new Error('forgetEverything incomplete');
   });
   return ok;
 }

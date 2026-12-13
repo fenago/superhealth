@@ -1,9 +1,10 @@
-import AsyncStorage from '@/lib/store';
+import AsyncStorage, { appendToList, removeFromList } from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
-/** Wins and money saved, kept on the phone, so the app can celebrate real progress. */
+/** Wins and money saved, kept on the phone, so the app can celebrate real progress. Each win is one row (entries, kind 'win'). */
 export type Win = { t: number; text: string; saved?: number; emoji?: string };
 const KEY = 'hsl-wins';
+const MAX = 300;
 let wins: Win[] = [];
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -23,9 +24,9 @@ export function onCelebrate(f: (w: Win) => void) {
 /** Record a win and throw confetti. */
 export async function addWin(text: string, opts: { saved?: number; emoji?: string; quiet?: boolean } = {}) {
   const w: Win = { t: Date.now(), text, saved: opts.saved && opts.saved > 0 ? Math.round(opts.saved) : undefined, emoji: opts.emoji };
-  wins = [...wins, w].slice(-300);
+  wins = [...wins, w].slice(-MAX);
   emit();
-  await AsyncStorage.setItem(KEY, JSON.stringify(wins)).catch(() => {});
+  await appendToList(KEY, w, MAX).catch(() => {});
   if (!opts.quiet) celebrateHook?.(w);
   // Then see if this win earned a badge (after the confetti settles).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -40,7 +41,7 @@ export function celebrate(text: string, emoji = '🎉') {
 export async function removeWin(t: number) {
   wins = wins.filter((w) => w.t !== t);
   emit();
-  await AsyncStorage.setItem(KEY, JSON.stringify(wins)).catch(() => {});
+  await removeFromList(KEY, t).catch(() => {});
 }
 
 export function useWins() {

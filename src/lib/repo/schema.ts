@@ -1,0 +1,449 @@
+import FORM from '@/data/form.json';
+
+/**
+ * Schema v2 for the on-phone database, and the one-time move of v1 JSON blobs into rows.
+ * Decision record: docs/data-v2.md. Design: docs/audits/2026-12-12/architecture.md §5.
+ *
+ * Rules
+ * - Every health row has `person_id` (people.id; 'me' is the owner) and integer ms timestamps.
+ * - `status` says how sure we are: suggested | confirmed | rejected. Only confirmed rows drive
+ *   hubs, prices and the AI. Suggested rows wait in the "I noticed" inbox. Rejected rows stay so
+ *   the same thing is never proposed twice.
+ * - `source` says where a row came from; `source_ref` points at the photo, chat summary or the
+ *   original v1 source.
+ * - `deleted_at` is a soft delete (undo). Rows soft-deleted more than 7 days ago are purged on open.
+ *
+ * This file has no imports from the rest of the app, so db.ts can use it without import cycles.
+ */
+type Conn = import('expo-sqlite').SQLiteDatabase;
+
+export const SCHEMA_VERSION = 2;
+
+/** The v1 tables (kept: kv is for settings, entries for logs). */
+export const V1_DDL = `
+  CREATE TABLE IF NOT EXISTS kv (
+    key   TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS entries (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    src_key TEXT NOT NULL,
+    seq     INTEGER NOT NULL,
+    person  TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    at      INTEGER NOT NULL,
+    day     TEXT NOT NULL,
+    value   REAL,
+    data    TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS entries_src ON entries (src_key, seq);
+  CREATE INDEX IF NOT EXISTS entries_person_kind_at ON entries (person, kind, at);
+  CREATE INDEX IF NOT EXISTS entries_person_day ON entries (person, day);
+`;
+
+const STATUS = `status TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('suggested','confirmed','rejected'))`;
+const SOURCE = `source TEXT NOT NULL DEFAULT 'typed' CHECK (source IN ('typed','interview','photo','barcode','chat','ai','healthkit','migrated','other')), source_ref TEXT`;
+const TIMES = `created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER`;
+const PERSON = `person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE`;
+
+export const V2_DDL = `
+  CREATE TABLE IF NOT EXISTS people (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    relation TEXT NOT NULL CHECK (relation IN ('me','child','partner','parent','other')),
+    birth_year INTEGER,
+    sex TEXT CHECK (sex IN ('F','M','X')),
+    lang TEXT CHECK (lang IN ('en','es','ht')),
+    zip TEXT,
+    insurance TEXT CHECK (insurance IN ('none','medicaid','medicare','employer','marketplace','other','unknown')),
+    us_state TEXT, household_size INTEGER, income TEXT,
+    hh_kids INTEGER NOT NULL DEFAULT 0, hh_pregnant INTEGER NOT NULL DEFAULT 0,
+    hh_over65 INTEGER NOT NULL DEFAULT 0, hh_disabled INTEGER NOT NULL DEFAULT 0,
+    ${TIMES}
+  );
+
+  CREATE TABLE IF NOT EXISTS conditions (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    code TEXT,
+    label TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'condition' CHECK (category IN ('condition','symptom','family_history','diet','about','other')),
+    since TEXT, note TEXT,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS cond_person ON conditions (person_id, status, category) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS allergies (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    substance TEXT NOT NULL, rxcui TEXT, reaction TEXT,
+    severity TEXT CHECK (severity IN ('mild','moderate','severe','unknown')),
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS allergy_person ON allergies (person_id, status) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS care_contacts (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL CHECK (kind IN ('doctor','clinic','chc','pharmacy','lab','urgent_care','hospital','telehealth','emergency','other')),
+    name TEXT NOT NULL, relation TEXT, npi TEXT, phone TEXT, address TEXT, lat REAL, lng REAL, url TEXT,
+    sliding_fee INTEGER NOT NULL DEFAULT 0, notes TEXT, is_primary INTEGER NOT NULL DEFAULT 0,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS care_person_kind ON care_contacts (person_id, kind) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS medications (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    raw_text TEXT NOT NULL,
+    rxcui TEXT, display TEXT, dose_text TEXT,
+    started_on TEXT, stopped_on TEXT,
+    pharmacy_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    prescriber_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    monthly_cost_cents INTEGER,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS meds_person ON medications (person_id, status) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS meds_rxcui ON medications (person_id, rxcui) WHERE rxcui IS NOT NULL AND deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS med_prices (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    medication_id TEXT NOT NULL REFERENCES medications(id) ON DELETE CASCADE,
+    rxcui TEXT,
+    seller TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'cash' CHECK (kind IN ('cash','coupon','discount_card','mail_order','nadac','insurance','other')),
+    price_cents INTEGER NOT NULL,
+    quantity_text TEXT, url TEXT,
+    checked_at INTEGER NOT NULL,
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS prices_med ON med_prices (medication_id, price_cents) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL CHECK (kind IN ('pill_bottle','lab_report','bill','insurance_card','visit_audio','visit_notes','other')),
+    file_path TEXT NOT NULL,
+    mime TEXT, extracted_text TEXT,
+    keep_file INTEGER NOT NULL DEFAULT 1,
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS docs_person ON documents (person_id, kind, created_at) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS contact_events (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    contact_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('visit','telehealth','call','fill','lab_draw','er','other')),
+    at INTEGER NOT NULL, cost_cents INTEGER, notes TEXT,
+    document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS events_person_at ON contact_events (person_id, at) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS lab_results (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    test_key TEXT NOT NULL,
+    loinc TEXT, value REAL, value_text TEXT, unit TEXT,
+    ref_low REAL, ref_high REAL,
+    observed_on TEXT,
+    lab_id TEXT REFERENCES care_contacts(id) ON DELETE SET NULL,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS labs_person_test ON lab_results (person_id, test_key, observed_on) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS chat_summaries (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    period_start INTEGER NOT NULL, period_end INTEGER NOT NULL,
+    summary TEXT NOT NULL,
+    engine TEXT NOT NULL CHECK (engine IN ('device','cloud')),
+    ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS summaries_person ON chat_summaries (person_id, period_end) WHERE deleted_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS facts (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    kind TEXT NOT NULL CHECK (kind IN ('goal','worry','money','life','symptom','care','insurance','other')),
+    text TEXT NOT NULL,
+    promise TEXT CHECK (promise IN ('doctor','medicine','labs')),
+    expires_at INTEGER,
+    ${STATUS}, ${SOURCE}, ${TIMES}
+  );
+  CREATE INDEX IF NOT EXISTS facts_person ON facts (person_id, status, kind) WHERE deleted_at IS NULL;
+`;
+
+/** Tables with person data, in delete-safe order (children first). */
+export const HEALTH_TABLES = [
+  'med_prices',
+  'contact_events',
+  'lab_results',
+  'medications',
+  'allergies',
+  'conditions',
+  'facts',
+  'chat_summaries',
+  'documents',
+  'care_contacts',
+] as const;
+
+/** Every form checkbox id → plain label, e.g. c_bp → "High blood pressure". */
+export const FORM_CHECKS: Record<string, string> = Object.fromEntries(
+  (FORM as { groups: { checks: { id: string; label: string }[] }[] }).groups.flatMap((g) => g.checks.map((c) => [c.id, c.label])),
+);
+const SYMPTOM_IDS = new Set(
+  ((FORM as { groups: { title?: string; checks: { id: string }[] }[] }).groups.find((g) => /bother/i.test(g.title ?? ''))?.checks ?? []).map((c) => c.id),
+);
+
+/** Which conditions.category a form checkbox id belongs to. */
+export function categoryOf(code: string): 'condition' | 'symptom' | 'family_history' | 'diet' | 'about' {
+  if (SYMPTOM_IDS.has(code)) return 'symptom';
+  if (code.startsWith('c_')) return 'condition';
+  if (code.startsWith('f_')) return 'family_history';
+  if (code.startsWith('d_')) return 'diet';
+  return 'about';
+}
+
+/** Lowercase words only, for de-duplicating free text. */
+export const norm = (t: string) =>
+  String(t ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+/** Split a free-text list ("metformin 500, lisinopril; aspirin") into items. */
+export const splitList = (s: string) =>
+  String(s ?? '')
+    .split(/[,;\n]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+const PURGE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Hard-delete rows soft-deleted more than 7 days ago. Cheap; runs on open. */
+export function purgeSoftDeleted(d: Conn) {
+  const cutoff = Date.now() - PURGE_AFTER_MS;
+  for (const t of [...HEALTH_TABLES, 'people']) d.runSync(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff);
+}
+
+/**
+ * v1 → v2, inside one transaction with `PRAGMA user_version = 2` (so a crash leaves v1 intact and it
+ * re-runs). Deterministic ids + INSERT OR IGNORE make a re-run a no-op. The v1 kv rows are kept for
+ * one release (marked 'v1-migrated-at') so an OTA update can roll back; v3 deletes them.
+ */
+export function migrateToV2(d: Conn) {
+  d.withTransactionSync(() => {
+    d.execSync(V2_DDL);
+    copyV1Blobs(d);
+    d.execSync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
+}
+
+/**
+ * Re-run the v1 → v2 copy after the one-time AsyncStorage import (phones upgrading from a version
+ * older than the database put their v1 blobs into kv only after v2 was created). Safe to repeat.
+ */
+export function copyV1BlobsAgain(d: Conn) {
+  d.withTransactionSync(() => copyV1Blobs(d));
+}
+
+function copyV1Blobs(d: Conn) {
+  const now = Date.now();
+  const year = new Date().getFullYear();
+  const kv = (k: string) => d.getFirstSync<{ value: string }>('SELECT value FROM kv WHERE key = ?', k)?.value ?? null;
+  const json = <T>(k: string): T | null => {
+    try {
+      const s = kv(k);
+      return s ? (JSON.parse(s) as T) : null;
+    } catch {
+      return null;
+    }
+  };
+  const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+
+  // People: 'me' plus the family list. Ids are kept, because v1 kv keys and entries use them.
+  const lang = str(kv('hsl-lang'));
+  const hh = json<Record<string, unknown>>('hsl-household') ?? {};
+  d.runSync(
+    `INSERT OR IGNORE INTO people (id, name, relation, lang, us_state, household_size, income, hh_kids, hh_pregnant, hh_over65, hh_disabled, created_at, updated_at)
+       VALUES ('me', ?, 'me', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    str(kv('hsl-my-name')),
+    ['en', 'es', 'ht'].includes(lang) ? lang : null,
+    str(hh.state) || null,
+    Number(hh.size) > 0 ? Math.round(Number(hh.size)) : null,
+    hh.income != null && String(hh.income) !== '' ? String(hh.income) : null,
+    hh.kids ? 1 : 0,
+    hh.pregnant ? 1 : 0,
+    hh.over65 ? 1 : 0,
+    hh.disabled ? 1 : 0,
+    now,
+    now,
+  );
+  const family = (json<{ id: string; name: string; relation: string }[]>('hsl-people') ?? []).filter((p) => p && typeof p.id === 'string' && p.id !== 'me');
+  for (const p of family) {
+    const rel = ['child', 'partner', 'parent', 'other'].includes(p.relation) ? p.relation : 'other';
+    d.runSync('INSERT OR IGNORE INTO people (id, name, relation, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', p.id, str(p.name), rel, now, now);
+  }
+
+  for (const pid of ['me', ...family.map((p) => p.id)]) {
+    const medSeen = new Set<string>();
+    const allergySeen = new Set<string>();
+    const condSeen = new Set<string>();
+    const factSeen = new Set<string>();
+    const med = (id: string, text: string, ref: string | null, at = now) => {
+      const n = norm(text);
+      if (!n || medSeen.has(n)) return;
+      medSeen.add(n);
+      d.runSync(
+        `INSERT OR IGNORE INTO medications (id, person_id, raw_text, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, 'migrated', ?, ?, ?)`,
+        id,
+        pid,
+        text.slice(0, 200),
+        ref,
+        at,
+        at,
+      );
+    };
+    const allergy = (id: string, text: string, ref: string | null, at = now) => {
+      const n = norm(text);
+      if (!n || allergySeen.has(n)) return;
+      allergySeen.add(n);
+      d.runSync(
+        `INSERT OR IGNORE INTO allergies (id, person_id, substance, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, 'migrated', ?, ?, ?)`,
+        id,
+        pid,
+        text.slice(0, 200),
+        ref,
+        at,
+        at,
+      );
+    };
+    const freeCondition = (id: string, text: string, ref: string | null, at = now) => {
+      const n = norm(text);
+      if (!n || condSeen.has(n)) return;
+      condSeen.add(n);
+      d.runSync(
+        `INSERT OR IGNORE INTO conditions (id, person_id, code, label, category, source, source_ref, created_at, updated_at) VALUES (?, ?, NULL, ?, 'condition', 'migrated', ?, ?, ?)`,
+        id,
+        pid,
+        text.slice(0, 200),
+        ref,
+        at,
+        at,
+      );
+    };
+    const care = (id: string, kind: string, name: string, extra: { relation?: string; phone?: string } = {}, ref: string | null = null, at = now) => {
+      if (!name) return;
+      d.runSync(
+        `INSERT OR IGNORE INTO care_contacts (id, person_id, kind, name, relation, phone, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'migrated', ?, ?, ?)`,
+        id,
+        pid,
+        kind,
+        name.slice(0, 200),
+        extra.relation || null,
+        extra.phone || null,
+        ref,
+        at,
+        at,
+      );
+    };
+    const fact = (id: string, kind: string, text: string, ref: string | null, at = now) => {
+      const k = ['goal', 'worry', 'money', 'life', 'symptom', 'care', 'insurance', 'other'].includes(kind) ? kind : 'other';
+      const n = k + ':' + norm(text);
+      if (!norm(text) || factSeen.has(n)) return;
+      factSeen.add(n);
+      d.runSync(
+        `INSERT OR IGNORE INTO facts (id, person_id, kind, text, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, 'migrated', ?, ?, ?)`,
+        id,
+        pid,
+        k,
+        text.slice(0, 200),
+        ref,
+        at,
+        at,
+      );
+    };
+
+    // 1. The health form ("Build my list").
+    const form = json<{ age?: string; sex?: string; on?: string[]; meds?: string; allergy?: string; labs?: Record<string, string>; lpaU?: string }>(
+      pid === 'me' ? 'hsl-profile' : `hsl-profile-${pid}`,
+    );
+    if (form) {
+      const age = parseInt(String(form.age ?? ''), 10);
+      const sex = form.sex === 'M' || form.sex === 'F' ? form.sex : null;
+      d.runSync(
+        'UPDATE people SET birth_year = COALESCE(birth_year, ?), sex = COALESCE(sex, ?) WHERE id = ?',
+        age > 0 && age < 130 ? year - age : null,
+        sex,
+        pid,
+      );
+      const on = Array.isArray(form.on) ? form.on.filter((x) => typeof x === 'string') : [];
+      for (const code of on) {
+        const label = FORM_CHECKS[code] ?? code;
+        condSeen.add(norm(label));
+        d.runSync(
+          `INSERT OR IGNORE INTO conditions (id, person_id, code, label, category, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'migrated', 'form', ?, ?)`,
+          `v1:cond:${pid}:${code}`,
+          pid,
+          code,
+          label,
+          categoryOf(code),
+          now,
+          now,
+        );
+      }
+      if (on.includes('i_none')) d.runSync(`UPDATE people SET insurance = 'none' WHERE id = ? AND insurance IS NULL`, pid);
+      splitList(form.meds ?? '').forEach((m, i) => med(`v1:med:${pid}:${i}`, m, 'form'));
+      splitList(form.allergy ?? '').forEach((a, i) => allergy(`v1:allergy:${pid}:${i}`, a, 'form'));
+      for (const [k, raw] of Object.entries(form.labs ?? {})) {
+        const t = String(raw ?? '').trim();
+        if (!t) continue;
+        const v = parseFloat(t);
+        d.runSync(
+          `INSERT OR IGNORE INTO lab_results (id, person_id, test_key, value, value_text, unit, source, source_ref, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'migrated', 'form', ?, ?)`,
+          `v1:lab:${pid}:${k}`,
+          pid,
+          k,
+          isNaN(v) ? null : v,
+          t,
+          k === 'lpa' ? (form.lpaU === 'mg' ? 'mg/dL' : 'nmol/L') : null,
+          now,
+          now,
+        );
+      }
+    }
+
+    // 2. What the AI and the interview remembered.
+    const memory = json<{ id: string; kind: string; text: string; at?: number; source?: string }[]>(`hsl-memory-${pid}`) ?? [];
+    for (const f of memory) {
+      const text = str(f?.text);
+      if (!text) continue;
+      const at = Number(f.at) > 0 ? Number(f.at) : now;
+      const ref = ['you', 'ai', 'interview', 'scan'].includes(String(f.source)) ? String(f.source) : 'you';
+      const id = `v1:mem:${pid}:${String(f.id ?? norm(text))}`;
+      if (f.kind === 'med') med(id, text, ref, at);
+      else if (f.kind === 'allergy') allergy(id, text, ref, at);
+      else if (f.kind === 'condition') freeCondition(id, text, ref, at);
+      else if (f.kind === 'care') care(id, 'other', text, {}, ref, at);
+      else fact(id, String(f.kind), text, ref, at);
+    }
+
+    // 3. The emergency card. Its kv copy stays the live card until the ICE screen moves to these tables.
+    const ice = json<{
+      birth?: string;
+      allergies?: string;
+      meds?: string;
+      conditions?: string;
+      doctor?: string;
+      insurance?: string;
+      contacts?: { name?: string; relation?: string; phone?: string }[];
+    }>(`hsl-ice-${pid}`);
+    if (ice) {
+      const by = /(19|20)\d{2}/.exec(str(ice.birth));
+      if (by) d.runSync('UPDATE people SET birth_year = COALESCE(birth_year, ?) WHERE id = ?', Number(by[0]), pid);
+      splitList(ice.allergies ?? '').forEach((a, i) => allergy(`v1:ice:allergy:${pid}:${i}`, a, 'emergency_card'));
+      splitList(ice.meds ?? '').forEach((m, i) => med(`v1:ice:med:${pid}:${i}`, m, 'emergency_card'));
+      splitList(ice.conditions ?? '').forEach((c, i) => freeCondition(`v1:ice:cond:${pid}:${i}`, c, 'emergency_card'));
+      if (str(ice.doctor)) care(`v1:ice:doctor:${pid}`, 'doctor', str(ice.doctor), {}, 'emergency_card');
+      if (str(ice.insurance)) fact(`v1:ice:ins:${pid}`, 'insurance', str(ice.insurance), 'emergency_card');
+      (Array.isArray(ice.contacts) ? ice.contacts : []).forEach((c, i) => {
+        if (str(c?.name) || str(c?.phone))
+          care(`v1:ice:contact:${pid}:${i}`, 'emergency', str(c.name) || str(c.phone), { relation: str(c.relation), phone: str(c.phone) }, 'emergency_card');
+      });
+    }
+  }
+
+  d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', 'v1-migrated-at', String(now));
+}

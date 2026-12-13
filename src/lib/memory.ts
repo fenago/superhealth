@@ -3,16 +3,25 @@ import AsyncStorage from '@/lib/store';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import FORM from '@/data/form.json';
+import { dbAvailable } from '@/lib/db';
 import Engine from '@/lib/engine';
 import { fplPercent } from '@/lib/fpl';
 import { loadHousehold } from '@/lib/household';
 import { activeId, activePerson, peopleReady, usePeople } from '@/lib/people';
 import { EMPTY_FORM, loadForm, saveForm, toProfile, type FormState } from '@/lib/profile';
+import * as repo from '@/lib/repo';
+import type { Source } from '@/lib/repo';
+import { FORM_CHECKS } from '@/lib/repo/schema';
 
 /**
  * Health memory: everything Super Health knows about a person, beyond the checklist form.
  * Filled by the get-to-know-you interview, by the AI (only after the person taps Save) and by hand.
  * Stays on the phone. One memory per family member.
+ *
+ * On a phone, "facts" are a view over the v2 tables (adapter until screens use src/lib/repo):
+ * med → medications, allergy → allergies, condition → conditions without a form code,
+ * care → care_contacts, everything else → facts. So the health form and memory share one medicine
+ * list. A fact's id is its row id. Web keeps the v1 kv blob.
  */
 export type FactKind = 'condition' | 'med' | 'allergy' | 'goal' | 'insurance' | 'money' | 'care' | 'life' | 'symptom' | 'other';
 export type Fact = { id: string; kind: FactKind; text: string; at: number; source: 'you' | 'ai' | 'interview' | 'scan' };
@@ -46,26 +55,64 @@ let state: State = { person: '', facts: [], form: EMPTY_FORM, myName: '', loaded
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
+const toSource = (s: Fact['source']): Source => (s === 'ai' ? 'ai' : s === 'interview' ? 'interview' : s === 'scan' ? 'photo' : 'typed');
+function fromSource(source: Source, ref: string | null): Fact['source'] {
+  if (source === 'migrated') return ref === 'ai' || ref === 'interview' || ref === 'scan' ? ref : 'you';
+  if (source === 'interview') return 'interview';
+  if (source === 'photo' || source === 'barcode') return 'scan';
+  if (source === 'ai' || source === 'chat') return 'ai';
+  return 'you';
+}
+const FACT_TABLE_KINDS: FactKind[] = ['goal', 'insurance', 'money', 'life', 'symptom', 'other'];
+const asFactKind = (k: string): FactKind => (FACT_TABLE_KINDS.includes(k as FactKind) ? (k as FactKind) : 'other');
+
 export async function loadFacts(id = activeId()): Promise<Fact[]> {
   await peopleReady;
   try {
-    const s = await AsyncStorage.getItem(factsKey(id));
-    return s ? (JSON.parse(s) as Fact[]) : [];
+    if (!dbAvailable) {
+      const s = await AsyncStorage.getItem(factsKey(id));
+      return s ? (JSON.parse(s) as Fact[]) : [];
+    }
+    const [meds, alls, conds, care, rest] = await Promise.all([
+      repo.medications.list(id),
+      repo.allergies.list(id),
+      repo.conditions.list(id),
+      repo.careContacts.list(id),
+      repo.facts.list(id),
+    ]);
+    const out: Fact[] = [
+      ...meds.map((r) => ({ id: r.id, kind: 'med' as const, text: r.display || r.raw_text, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+      ...alls.map((r) => ({ id: r.id, kind: 'allergy' as const, text: r.substance, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+      ...conds
+        .filter((r) => !r.code || !FORM_CHECKS[r.code])
+        .map((r) => ({ id: r.id, kind: 'condition' as const, text: r.label, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+      ...care
+        .filter((r) => r.kind !== 'emergency')
+        .map((r) => ({ id: r.id, kind: 'care' as const, text: r.name, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+      ...rest.map((r) => ({ id: r.id, kind: asFactKind(r.kind), text: r.text, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
+    ];
+    return out.sort((a, b) => a.at - b.at);
   } catch {
     return [];
   }
 }
 
+/** Web only: the v1 blob. */
 async function saveFacts(facts: Fact[], id: string) {
   await AsyncStorage.setItem(factsKey(id), JSON.stringify(facts)).catch(() => {});
+}
+
+async function myNameNow(): Promise<string> {
+  if (!dbAvailable) return (await AsyncStorage.getItem(NAME_KEY).catch(() => null)) ?? '';
+  return (await repo.people.get('me').catch(() => null))?.name ?? '';
 }
 
 /** Reload the active person's memory (call after anything changes). */
 export async function refreshMemory() {
   await peopleReady;
   const id = activeId();
-  const [facts, form, myName] = await Promise.all([loadFacts(id), loadForm(id), AsyncStorage.getItem(NAME_KEY).catch(() => null)]);
-  state = { person: id, facts, form: form ?? EMPTY_FORM, myName: myName ?? '', loaded: true };
+  const [facts, form, myName] = await Promise.all([loadFacts(id), loadForm(id), myNameNow()]);
+  state = { person: id, facts, form: form ?? EMPTY_FORM, myName, loaded: true };
   emit();
 }
 
@@ -86,7 +133,11 @@ export function useMemory() {
 }
 
 export async function setMyName(name: string) {
-  await AsyncStorage.setItem(NAME_KEY, name.trim());
+  if (dbAvailable) {
+    await peopleReady;
+    await repo.people.ensureMe();
+    await repo.people.update('me', { name: name.trim() });
+  } else await AsyncStorage.setItem(NAME_KEY, name.trim());
   await refreshMemory();
 }
 
@@ -101,25 +152,81 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export async function addFacts(list: { kind: string; text: string }[], source: Fact['source'], id = activeId()) {
   const facts = await loadFacts(id);
   const seen = new Set(facts.map((f) => f.kind + ':' + norm(f.text)));
+  const fresh: Fact[] = [];
   for (const x of list) {
     const text = String(x.text ?? '').trim();
     const kind = (KINDS.some((k) => k.id === x.kind) ? x.kind : 'other') as FactKind;
     if (!text || seen.has(kind + ':' + norm(text))) continue;
     seen.add(kind + ':' + norm(text));
-    facts.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, text: text.slice(0, 200), at: Date.now(), source });
+    fresh.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, text: text.slice(0, 200), at: Date.now(), source });
   }
-  await saveFacts(facts, id);
+  if (dbAvailable) {
+    // Saved by the person (they tapped Save or answered), so the rows are confirmed.
+    const src = toSource(source);
+    await repo
+      .transaction(async () => {
+        for (const f of fresh) {
+          if (f.kind === 'med') await repo.medications.add(id, { raw_text: f.text, source: src });
+          else if (f.kind === 'allergy') await repo.allergies.add(id, { substance: f.text, source: src });
+          else if (f.kind === 'condition') await repo.conditions.add(id, { label: f.text, category: 'condition', source: src });
+          else if (f.kind === 'care') await repo.careContacts.add(id, { kind: 'other', name: f.text, source: src });
+          else await repo.facts.add(id, { kind: f.kind as repo.FactKind, text: f.text, source: src });
+        }
+      })
+      .catch((e) => console.warn('addFacts failed', e));
+  } else if (fresh.length) await saveFacts([...facts, ...fresh], id);
   await refreshMemory();
   ingestFacts(list, source === 'interview' ? 'interview' : 'saved fact', id).catch(() => {});
 }
 
+/** The tables a fact can live in (row ids are unique UUIDs, so only one matches). */
+const FACT_HOMES = [
+  ['medications', 'raw_text'],
+  ['allergies', 'substance'],
+  ['conditions', 'label'],
+  ['care_contacts', 'name'],
+  ['facts', 'text'],
+] as const;
+
+/** "Forget this": deletes the fact right away (no undo), wherever it lives. */
 export async function removeFact(factId: string, id = activeId()) {
-  await saveFacts((await loadFacts(id)).filter((f) => f.id !== factId), id);
+  if (dbAvailable) {
+    await repo
+      .transaction(async () => {
+        await repo.medications.forget(factId);
+        await repo.allergies.forget(factId);
+        await repo.conditions.forget(factId);
+        await repo.careContacts.forget(factId);
+        await repo.facts.forget(factId);
+      })
+      .catch((e) => console.warn('removeFact failed', e));
+  } else await saveFacts((await loadFacts(id)).filter((f) => f.id !== factId), id);
   await refreshMemory();
 }
 
 export async function editFact(factId: string, text: string, id = activeId()) {
-  await saveFacts((await loadFacts(id)).map((f) => (f.id === factId ? { ...f, text: text.trim() } : f)), id);
+  const t = text.trim().slice(0, 200);
+  if (!t) return;
+  if (dbAvailable) {
+    await repo
+      .transaction(async () => {
+        for (const [table, col] of FACT_HOMES) {
+          const r = {
+            medications: repo.medications,
+            allergies: repo.allergies,
+            conditions: repo.conditions,
+            care_contacts: repo.careContacts,
+            facts: repo.facts,
+          }[table];
+          const row = await r.get(factId);
+          if (!row) continue;
+          // Edited text no longer matches any drug code that was looked up for the old text.
+          const patch = table === 'medications' ? { raw_text: t, rxcui: null, display: null } : { [col]: t };
+          await (r.update as (id: string, p: Record<string, unknown>) => Promise<void>)(factId, patch);
+        }
+      })
+      .catch((e) => console.warn('editFact failed', e));
+  } else await saveFacts((await loadFacts(id)).map((f) => (f.id === factId ? { ...f, text: t } : f)), id);
   await refreshMemory();
 }
 
@@ -167,7 +274,7 @@ export function completeness(s: State = state): { score: number; missing: string
 /** Everything the AI should know about the active person, in a few compact lines. Stays on the phone unless a cloud model is chosen. */
 export async function memoryContext(id = activeId()): Promise<string> {
   await peopleReady;
-  const [f, facts, myName] = await Promise.all([loadForm(id), loadFacts(id), AsyncStorage.getItem(NAME_KEY).catch(() => null)]);
+  const [f, facts, myName] = await Promise.all([loadForm(id), loadFacts(id), myNameNow()]);
   const p = activePerson();
   const who = p.id === 'me' ? `the person chatting${myName ? ` (${myName})` : ''}` : `${p.name}, the person chatting's ${p.relation}`;
   const lines: string[] = [`This is about ${who}.`];
@@ -187,10 +294,15 @@ export async function memoryContext(id = activeId()): Promise<string> {
     const h = await loadHousehold().catch(() => null);
     if (h && h.income) {
       const pct = fplPercent(Number(h.income), h.size, h.state);
-      lines.push(`Household: ${h.size} people in ${h.state}, about $${Number(h.income).toLocaleString('en-US')} a year (${pct}% of the federal poverty line; use this for coverage, Medicaid, hospital financial aid and discount eligibility).`);
+      lines.push(
+        `Household: ${h.size} people in ${h.state}, about $${Number(h.income).toLocaleString('en-US')} a year (${pct}% of the federal poverty line; use this for coverage, Medicaid, hospital financial aid and discount eligibility).`,
+      );
     }
   }
+  // On a phone, medicines and allergies are one list shared with the form (already listed above).
+  const shared: FactKind[] = dbAvailable && f ? ['med', 'allergy'] : [];
   for (const k of KINDS) {
+    if (shared.includes(k.id)) continue;
     const xs = facts.filter((x) => x.kind === k.id).map((x) => x.text);
     if (xs.length) lines.push(`${k.label}: ${xs.join('; ')}.`);
   }
