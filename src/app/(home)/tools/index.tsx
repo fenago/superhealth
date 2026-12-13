@@ -13,9 +13,10 @@ import { useT } from "@/i18n";
 import { blocksText, plain, sections } from "@/lib/content";
 import {
   coreTools,
-  extraTools,
   FEATURES,
+  getFeature,
   isBrowsable,
+  moreTools,
   startTool,
   type Feature,
   type ToolPromise,
@@ -45,9 +46,11 @@ const SECTION_ORDER = [
 ] as const satisfies readonly ToolPromise[];
 
 /**
- * Every tool, grouped by what it helps with (features.ts: promise + tier). The three promises and
- * Bills and Safety show their start and core tools (about 22 in all); the rest sit under "More tools",
- * closed by default. Tools that were merged into another, or are dev-only, are not listed.
+ * Every tool and capability, grouped by what it helps with (features.ts: promise + tier). The three
+ * promises and Bills and Safety show their start and core tools (22 in all) as tiles. Everything else
+ * (extras, tools merged into another, settings, and things that live in Home or the chat) is listed
+ * under "More tools", closed by default, each with its name, one line and a tap to open it.
+ * Search finds all of them. Only dev-only screens are left out of release builds.
  */
 export default function Tools() {
   const c = useTheme();
@@ -94,14 +97,13 @@ export default function Tools() {
       }),
     [t, lang],
   );
-  const extras = useMemo(() => extraTools(), []);
+  const extras = useMemo(() => moreTools(), []);
 
   const hits = useMemo(() => {
     if (needle.length < 2) return null;
     const tools = FEATURES.filter(
       (f) =>
         isBrowsable(f) &&
-        !f.mergedInto &&
         [f.title, f.tagline, f.what, toolName(f, lang), toolTagline(f, lang)]
           .join(" ")
           .toLowerCase()
@@ -317,7 +319,11 @@ export default function Tools() {
               count={extras.length}
               testID="tools-more"
             >
-              <TileGrid items={extras} />
+              <View style={{ gap: 8 }}>
+                {extras.map((f) => (
+                  <ToolRow key={f.id} f={f} />
+                ))}
+              </View>
             </Disclosure>
           </>
         )}
@@ -358,5 +364,59 @@ function SectionHead({
         {sub}
       </Text>
     </View>
+  );
+}
+
+
+/** One line in "More tools": icon, name, one-line description; tap for details and "Try it". */
+function ToolRow({ f }: { f: Feature }) {
+  const t = useT();
+  const { lang } = useLang();
+  const name = toolName(f, lang);
+  const tag = toolTagline(f, lang);
+  const parent = f.mergedInto ? getFeature(f.mergedInto) : undefined;
+  const part = parent ? t("tools.partOf", { name: toolName(parent, lang) }) : "";
+  return (
+    <PressableScale
+      testID={`more-${f.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={[name, tag, part].filter(Boolean).join(". ")}
+      accessibilityHint={t("tools.opens", { name })}
+      haptic="selection"
+      onPress={() => router.push(`/feature/${f.id}` as never)}
+    >
+      <Frost
+        radius={18}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          minHeight: 56,
+        }}
+      >
+        <Icon sf={f.sf ?? "sparkles"} size={20} color={OnScene.text} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              color: OnScene.text,
+              fontSize: 16,
+              fontWeight: "600",
+              ...sceneShadow,
+            }}
+          >
+            {name}
+          </Text>
+          <Text style={{ color: OnScene.soft, fontSize: 13.5, lineHeight: 18 }}>
+            {tag}
+          </Text>
+          {part ? (
+            <Text style={{ color: OnScene.faint, fontSize: 12.5 }}>{part}</Text>
+          ) : null}
+        </View>
+        <Icon sf="chevron.right" size={14} color={OnScene.soft} />
+      </Frost>
+    </PressableScale>
   );
 }

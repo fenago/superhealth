@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
 import { CareCheckIn } from '@/components/care-check-in';
-import { ProfileInvite, useInviteAsking, WelcomeCard } from '@/components/first-run';
+import { AboutYouInvite, Entrance, ProfileInvite, useInviteAsking, useProfileInviteDue, useWelcomeDone, WelcomeCard } from '@/components/first-run';
 import { ForYou } from '@/components/for-you';
 import { PressableScale } from '@/components/glass';
 import { NowCard } from '@/components/now-card';
@@ -40,8 +40,9 @@ function pinnedTiles(pins: string[]) {
  * Home: a greeting, one clear question and three big doors (see a doctor, pay for medicines,
  * get lab tests), each with an honest price. Below them, ask anything, anything due now, and the
  * way to everything else. First launch: a small welcome card, never a blocking screen. Profile
- * questions only after a first win, one per visit. Opens at once: no entrance fade that could
- * leave a section invisible.
+ * questions only after a first win, one per visit; until the profile has the basics, an optional
+ * "Tell us about you" invite opens the interview. The three blocks fade up in turn (Entrance always
+ * lands visible; none with Reduce Motion).
  */
 export default function Home() {
   const mem = useMemory();
@@ -52,6 +53,8 @@ export default function Home() {
   const t = useT();
   const wins = useWins();
   const asking = useInviteAsking();
+  const welcomeDone = useWelcomeDone();
+  const aboutDue = useProfileInviteDue();
   const saved = totalSaved(wins, startOfYear());
   // At large text sizes the bottom of Home is screens away, so 911/988 moves to the top.
   const bigText = useWindowDimensions().fontScale > 1.3;
@@ -65,7 +68,7 @@ export default function Home() {
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>
+        <Entrance index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             {bigText ? (
               <View style={{ flex: 1 }} />
@@ -94,11 +97,13 @@ export default function Home() {
           ) : null}
           <DockedSession />
           <WelcomeCard />
-        </View>
+          {/* The welcome card carries its own invite; after it, Home asks until the basics are in. */}
+          {welcomeDone && aboutDue && !asking ? <AboutYouInvite /> : null}
+        </Entrance>
 
         <View style={{ flex: 1, minHeight: 28 }} />
 
-        <View style={{ paddingHorizontal: 20, gap: 12 }}>
+        <Entrance index={1} style={{ paddingHorizontal: 20, gap: 12 }}>
           {bigText ? <SafetyBar /> : null}
           {saved > 0 ? (
             <PressableScale testID="home-saved" accessibilityRole="button" accessibilityHint={t('home.savedYearHint')} haptic="selection" onPress={() => router.push('/tools/wins' as never)} style={{ alignSelf: 'flex-start' }}>
@@ -158,9 +163,9 @@ export default function Home() {
               <Icon sf="mic.fill" size={20} color="#1B2033" />
             </PressableScale>
           </Frost>
-        </View>
+        </Entrance>
 
-        <View style={{ gap: 12, marginTop: 14 }}>
+        <Entrance index={2} style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
             <ProfileInvite />
             <NowCard scene />
@@ -189,7 +194,7 @@ export default function Home() {
             </Frost>
           </PressableScale>
           {bigText ? null : <SafetyBar style={{ marginHorizontal: 20, marginTop: 6 }} />}
-        </View>
+        </Entrance>
       </ScrollView>
     </View>
   );

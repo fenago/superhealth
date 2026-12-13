@@ -7,8 +7,10 @@
  * - promise: which of the three promises it serves, or bills / safety / you / extra.
  * - tier: 'start' (the hub's one big action), 'core' (one of the ~22 tools shown under a promise),
  *   'extra' (More tools), 'setting' (lives in You or More, not in the tool grid), 'dev' (hidden in
- *   release builds) or 'hidden' (not a tool: the Ask tab, Home cards, chat prompts).
+ *   release builds) or 'hidden' (not a tool on its own: the Ask tab, Home cards, chat prompts).
  * - mergedInto: a duplicate that is shown as part of another tool. Its route keeps working.
+ * Every feature except 'dev' is listed on the Tools screen: start + core on top, the rest under
+ * "More tools" (moreTools), and all of them are found by its search. Nothing is unreachable.
  */
 export type ToolPromise = 'doctor' | 'medicine' | 'labs' | 'bills' | 'safety' | 'you' | 'extra';
 export type ToolTier = 'start' | 'core' | 'extra' | 'setting' | 'dev' | 'hidden';
@@ -169,7 +171,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
   },
   {
     id: 'brief',
-    route: '/',
+    route: '/tools/updates?show=brief',
     title: 'Your daily brief',
     tagline: 'A few lines each morning, written for you.',
     icon: '☀️',
@@ -768,7 +770,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
   },
   {
     id: 'headsup',
-    route: '/',
+    route: '/tools/updates?show=headsup',
     title: 'Heads up',
     tagline: 'It speaks up before you ask.',
     icon: '👋',
@@ -1036,8 +1038,8 @@ const META: Record<string, ToolMeta> = {
   headsup: { promise: 'extra', tier: 'hidden' },
   sensors: { promise: 'extra', tier: 'hidden' },
   lookups: { promise: 'extra', tier: 'hidden' },
-  // Developer view of the AI's memory graph
-  graph: { promise: 'extra', tier: 'dev' },
+  // Deep memory: the person's own health map (see it, search it, erase it). A user capability.
+  graph: { promise: 'extra', tier: 'extra', order: 17 },
 };
 
 export const FEATURES: Feature[] = RAW.map((f) => ({ ...f, ...(META[f.id] ?? { promise: 'extra', tier: 'extra' }) }));
@@ -1045,8 +1047,8 @@ export const FEATURES: Feature[] = RAW.map((f) => ({ ...f, ...(META[f.id] ?? { p
 export const getFeature = (id: string) => FEATURES.find((f) => f.id === id);
 
 const byOrder = (a: Feature, b: Feature) => (a.order ?? 99) - (b.order ?? 99);
-/** Shown somewhere a person can browse: not a setting, not hidden, not dev-only (unless in development). */
-export const isBrowsable = (f: Feature) => f.tier === 'start' || f.tier === 'core' || f.tier === 'extra' || (__DEV__ && f.tier === 'dev');
+/** Listed on the Tools screen and found by its search: everything but dev-only screens (unless in development). */
+export const isBrowsable = (f: Feature) => f.tier !== 'dev' || __DEV__;
 
 /** The one big action for a promise's hub. */
 export const startTool = (p: ToolPromise) => FEATURES.find((f) => f.promise === p && f.tier === 'start');
@@ -1056,3 +1058,14 @@ export const coreTools = (p: ToolPromise) => FEATURES.filter((f) => f.promise ==
 export const mainTools = () => FEATURES.filter((f) => (f.tier === 'start' || f.tier === 'core') && !f.mergedInto);
 /** More tools: extras that aren't merged into another tool. */
 export const extraTools = () => FEATURES.filter((f) => (f.tier === 'extra' || (__DEV__ && f.tier === 'dev')) && !f.mergedInto).sort(byOrder);
+/** On the main grid (start + core, not merged): the ~22 shown on top of the Tools screen. */
+export const isMainTool = (f: Feature) => (f.tier === 'start' || f.tier === 'core') && !f.mergedInto;
+const TIER_RANK: Record<ToolTier, number> = { extra: 0, start: 1, core: 1, setting: 2, hidden: 3, dev: 4 };
+/**
+ * Everything not on the main grid, for the "More tools" list: extras first (in order), then tools
+ * that were merged into another, then settings, then capabilities that live in Home or the chat.
+ */
+export const moreTools = () =>
+  FEATURES.filter((f) => isBrowsable(f) && !isMainTool(f)).sort(
+    (a, b) => TIER_RANK[a.tier] + (a.mergedInto ? 1.5 : 0) - (TIER_RANK[b.tier] + (b.mergedInto ? 1.5 : 0)) || byOrder(a, b),
+  );

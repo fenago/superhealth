@@ -14,6 +14,11 @@ const en = {
   cardSafetyHint: 'Optional. Shows three short notes about safety and privacy.',
   cardGotIt: 'Got it',
   cardGotItHint: 'Hides this welcome card.',
+  // "Tell us about you" invite (welcome card and Home, optional)
+  aboutTitle: 'Tell us about you — 2 minutes',
+  aboutWhy: 'Makes prices and answers fit you.',
+  aboutHint: 'Opens a few short questions. Skip any you like.',
+  aboutLaterHint: 'Hides this for now. You can answer any time in the You tab.',
 
   // Welcome steps (More > See the welcome screens again)
   welcomeTitle: 'Welcome to Super Health',
@@ -181,6 +186,10 @@ const es: Partial<typeof en> = {
   cardSafetyHint: 'Opcional. Muestra tres notas cortas sobre seguridad y privacidad.',
   cardGotIt: 'Entendido',
   cardGotItHint: 'Oculta esta tarjeta de bienvenida.',
+  aboutTitle: 'Cuéntenos de usted — 2 minutos',
+  aboutWhy: 'Así los precios y las respuestas le quedan a usted.',
+  aboutHint: 'Abre unas preguntas cortas. Puede saltar las que quiera.',
+  aboutLaterHint: 'Lo oculta por ahora. Puede contestar cuando quiera en la pestaña Usted.',
 
   welcomeTitle: 'Bienvenido a Super Health',
   welcome: 'Ayuda con médicos, medicinas y análisis. Primero, elija su idioma.',
@@ -344,6 +353,10 @@ const ht: Partial<typeof en> = {
   cardSafetyHint: 'Si ou vle. Li montre twa ti nòt sou sekirite ak vi prive.',
   cardGotIt: 'Mwen konprann',
   cardGotItHint: 'Kache kat byenveni sa a.',
+  aboutTitle: 'Pale nou de ou — 2 minit',
+  aboutWhy: 'Konsa pri yo ak repons yo ap fèt pou ou.',
+  aboutHint: 'Li louvri kèk ti kesyon. Ou ka sote sa ou vle.',
+  aboutLaterHint: 'Li kache l pou kounye a. Ou ka reponn nenpòt lè nan onglè Ou a.',
 
   welcomeTitle: 'Byenveni nan Super Health',
   welcome: 'Èd pou doktè, medikaman ak tès laboratwa. Anvan, chwazi lang ou.',
