@@ -40,6 +40,7 @@ export default function HomeLayout() {
         options={{ title: promiseName("labs", lang) }}
       />
       <Stack.Screen name="need/[id]" options={{ title: "" }} />
+      <Stack.Screen name="start" options={{ headerShown: false }} />
       <Stack.Screen
         name="tools/index"
         options={{ title: t("tools.toolsTitle") }}
