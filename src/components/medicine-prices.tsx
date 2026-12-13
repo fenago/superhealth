@@ -1,0 +1,231 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, Platform, Text, View } from 'react-native';
+
+import { TelehealthOptions } from '@/components/doctor-ui';
+import { GlassButton, GlassCard } from '@/components/glass';
+import { openLink } from '@/components/rich-text';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { isNight } from '@/lib/care-costs';
+import { usePeople } from '@/lib/people';
+import { loadPharmacy } from '@/lib/pharmacy';
+import { money } from '@/lib/prices';
+import {
+  amazonPharmacyUrl,
+  costPlusPrice,
+  costPlusSearchUrl,
+  goodRxUrl,
+  RXPASS,
+  singleCareUrl,
+  STORE_GENERICS,
+  STORE_LIST,
+  storeListMatch,
+  type CostPlusPrice,
+  type StoreMatch,
+} from '@/lib/retail-prices';
+import type { Product } from '@/lib/rx';
+import { loadYou } from '@/lib/you';
+
+/* ------------------------------ data hook ------------------------------ */
+
+/** Cost Plus (live, from their official API) and the bundled store list, for one product. */
+export function useRetail(ingredient: string | undefined, product: Product | undefined) {
+  const key = ingredient ? `${ingredient}#${product?.rxcui ?? ''}` : '';
+  const [cp, setCp] = useState<{ key: string; v: CostPlusPrice | null; err?: boolean } | null>(null);
+  useEffect(() => {
+    if (!ingredient) return;
+    let live = true;
+    costPlusPrice(ingredient, product)
+      .then((v) => live && setCp({ key, v }))
+      .catch(() => live && setCp({ key, v: null, err: true }));
+    return () => {
+      live = false;
+    };
+  }, [ingredient, product, key]);
+  const store = ingredient ? storeListMatch(ingredient, product) : null;
+  const here = cp?.key === key ? cp : null;
+  return { costPlus: here?.v ?? null, costPlusLoading: !!ingredient && !here, costPlusErr: !!here?.err, store };
+}
+
+/** The store-list price for exactly this many pills, or null when the list doesn't price that amount. */
+export function storePriceFor(m: StoreMatch | null, qty: number, pill: boolean): number | null {
+  if (!m || !m.strengthListed) return null;
+  if (m.perInhaler) return pill ? null : m.price30;
+  if (!pill) return null;
+  const q30 = m.qty30 ?? 30;
+  if (qty === q30) return m.price30;
+  if (qty === q30 * 3 && m.price90) return m.price90;
+  return null;
+}
+
+/* ------------------------------ badge and links ------------------------------ */
+
+/** "On a store $4 list": shown only when the medicine is on the bundled list. */
+export function StoreListBadge({ m }: { m: StoreMatch | null }) {
+  const c = useTheme();
+  const t = useT();
+  if (!m) return null;
+  const line = m.perInhaler
+    ? t('medicine.listInhaler', { store: STORE_LIST.store, price: money(m.price30) })
+    : t(m.price30 <= 4 ? 'medicine.list4' : 'medicine.listLow', {
+        store: STORE_LIST.store,
+        price: money(m.price30),
+        price90: m.price90 ? money(m.price90) : '',
+      });
+  return (
+    <View
+      testID="store-list-badge"
+      accessible
+      accessibilityLabel={`${line}. ${m.strengthListed ? '' : t('medicine.listStrength')} ${t('medicine.listCheck', { date: STORE_LIST.effective })}`}
+      style={{ gap: 3, padding: 10, borderRadius: 12, backgroundColor: c.goodBg }}>
+      <Text style={{ color: c.good, fontWeight: '800', fontSize: 15 }}>{line}</Text>
+      {!m.strengthListed ? <Text style={{ color: c.text, fontSize: 13.5, lineHeight: 19 }}>{t('medicine.listStrength')}</Text> : null}
+      <Text style={{ color: c.text, fontSize: 13, lineHeight: 18 }}>{t('medicine.listCheck', { date: STORE_LIST.effective })}</Text>
+    </View>
+  );
+}
+
+/** One-tap links to coupon sites and Cost Plus, pre-filled with the medicine. */
+export function CouponLinks({ ingredient, product, qty, costPlus }: { ingredient: string; product?: Product; qty?: number; costPlus?: CostPlusPrice | null }) {
+  const c = useTheme();
+  const t = useT();
+  const links: [string, string, string][] = [
+    ['goodrx', t('medicine.linkGoodRx'), goodRxUrl(ingredient, product, qty)],
+    ['singlecare', t('medicine.linkSingleCare'), singleCareUrl(ingredient)],
+    ['amazon', t('medicine.linkAmazon'), amazonPharmacyUrl(ingredient, product)],
+    ['costplus', t('medicine.linkCostPlus'), costPlus?.url ?? costPlusSearchUrl(ingredient)],
+  ];
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>{t('medicine.couponLine')}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {links.map(([id, label, url]) => (
+          <GlassButton key={id} testID={`compare-${id}`} title={label} variant="glass" icon="arrow.up.right.square" onPress={() => openLink(url)} />
+        ))}
+      </View>
+      <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>{t('medicine.couponHow')}</Text>
+    </View>
+  );
+}
+
+/* ------------------------------ Medicine hub: each of my medicines ------------------------------ */
+
+/** Ingredient guess from a typed name ("Metformin 500 mg twice a day" → "metformin"). Used only for links and the list badge. */
+function nameOf(raw: string) {
+  const s = raw.toLowerCase().trim();
+  const listed = Object.keys(STORE_GENERICS).find((k) => s === k || s.startsWith(`${k} `));
+  return listed ?? s.replace(/\s+\d.*$/, '').replace(/[^a-z\s-]/g, '').trim();
+}
+
+/** "Compare prices" for each medicine on the person's list: the store-list badge and one-tap coupon links. */
+export function HubMedPrices() {
+  const c = useTheme();
+  const t = useT();
+  const { active } = usePeople();
+  const [meds, setMeds] = useState<{ id: string; title: string; raw: string }[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      loadYou(active)
+        .then((y) => live && setMeds(y.meds.slice(0, 5).map((m) => ({ id: m.id, title: m.title, raw: m.values.raw_text || m.title }))))
+        .catch(() => {});
+      return () => {
+        live = false;
+      };
+    }, [active]),
+  );
+  if (!meds.length) return null;
+  return (
+    <GlassCard tint="human" gap={14} testID="hub-compare">
+      <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+        {t('medicine.compareTitle')}
+      </Text>
+      {meds.map((m) => {
+        const ing = nameOf(m.raw);
+        return (
+          <View key={m.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: c.line }}>
+            <Text style={[Type.headline, { color: c.text }]}>{m.title}</Text>
+            {/* The list covers plain pills only, not extended-release versions. */}
+            <StoreListBadge m={/\b(er|xl|sr|dr|xr)\b|extended|delayed/i.test(m.raw) ? null : storeListMatch(ing)} />
+            <CouponLinks ingredient={ing} />
+          </View>
+        );
+      })}
+      <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>{t('medicine.compareHubNote')}</Text>
+    </GlassCard>
+  );
+}
+
+/* ------------------------------ Medicine hub: "I ran out" (B-024) ------------------------------ */
+
+const mapsUrl = (q: string) => (Platform.OS === 'android' ? `geo:0,0?q=${encodeURIComponent(q)}` : `https://maps.apple.com/?q=${encodeURIComponent(q)}`);
+const openMaps = (q: string) => Linking.openURL(mapsUrl(q)).catch(() => openLink(`https://maps.apple.com/?q=${encodeURIComponent(q)}`));
+
+function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
+  const c = useTheme();
+  return (
+    <View style={{ gap: 6, paddingTop: 10, borderTopWidth: 0.5, borderTopColor: c.line }}>
+      <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+        {n}. {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** Top of the Medicine hub: what to do tonight when a medicine runs out. */
+export function RanOutCard() {
+  const c = useTheme();
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [tele, setTele] = useState(false);
+  const [pharmacy, setPharmacy] = useState('');
+  useEffect(() => {
+    if (open) loadPharmacy().then((p) => setPharmacy(p?.name ?? '')).catch(() => {});
+  }, [open]);
+  const body = { color: c.text, fontSize: 15.5, lineHeight: 22 } as const;
+  return (
+    <GlassCard tint="human" gap={10} testID="hub-ran-out">
+      <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+        {t('medicine.ranOutTitle')}
+      </Text>
+      <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('medicine.ranOutSub')}</Text>
+      <GlassButton testID="ran-out-open" title={open ? t('medicine.ranOutHide') : t('medicine.ranOutBtn')} variant={open ? 'glass' : 'human'} size="lg" onPress={() => setOpen((v) => !v)} />
+      {open ? (
+        <View style={{ gap: 4 }}>
+          <Step n={1} title={t('medicine.ranOut1')}>
+            <Text style={body}>{t('medicine.ranOut1Body')}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 19 }}>{t('medicine.ranOut1Rules')}</Text>
+            {pharmacy ? <GlassButton title={t('medicine.ranOutMyPharmacy', { name: pharmacy })} variant="glass" icon="map" onPress={() => openMaps(pharmacy)} /> : null}
+          </Step>
+          <Step n={2} title={t('medicine.ranOut2')}>
+            <GlassButton testID="ran-out-24h" title={t('medicine.ranOut2Btn')} variant="glass" icon="map" onPress={() => openMaps(t('medicine.ranOut2Query'))} />
+          </Step>
+          <Step n={3} title={t('medicine.ranOut3')}>
+            <Text style={body}>{t('medicine.ranOut3Body')}</Text>
+            <GlassButton testID="ran-out-video" title={tele ? t('medicine.ranOut3Hide') : t('medicine.ranOut3Btn')} variant="glass" icon="video.fill" onPress={() => setTele((v) => !v)} />
+            {tele ? <TelehealthOptions night={isNight()} /> : null}
+          </Step>
+          <Step n={4} title={t('medicine.ranOut4')}>
+            <Text style={body}>{t('medicine.ranOut4Inhaler')}</Text>
+            <Text style={body}>{t('medicine.ranOut4Insulin')}</Text>
+            <GlassButton testID="ran-out-911" title={t('safety.call911')} variant="danger" icon="phone.fill" onPress={() => openLink('tel:911')} />
+          </Step>
+        </View>
+      ) : null}
+    </GlassCard>
+  );
+}
+
+/** RxPass: a flat fee, shown as a fact with its limits (not a price for this medicine). */
+export function RxPassNote() {
+  const c = useTheme();
+  const t = useT();
+  return (
+    <Text accessibilityRole="link" onPress={() => openLink(RXPASS.url)} style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>
+      {t('medicine.rxpass', { price: money(RXPASS.perMonth) })} <Text style={{ color: c.link }}>{t('medicine.rxpassLink')} ›</Text>
+    </Text>
+  );
+}

@@ -6,6 +6,7 @@ import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
 import { Button, Card, Muted, Pill, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { parseJSON, runAI, useAI } from '@/lib/ai';
 import { addToMyMeds, listRows, niceName } from '@/lib/drug-lookup';
 import Engine from '@/lib/engine';
@@ -16,7 +17,8 @@ type Label = {
   strength?: string;
   form?: string;
   directions?: string;
-  times_per_day?: number;
+  times_per_day?: number | null;
+  as_needed?: boolean | null;
   purpose?: string;
   warnings?: string[];
   quantity?: string;
@@ -25,11 +27,20 @@ type Label = {
   plain?: string;
 };
 
+// Same rule as the pill-bottle scan (pill-scan.tsx): no automatic dose reminders for these, a wrong schedule can be deadly.
+// NEEDS PHARMACIST REVIEW. Keep in step with HIGH_ALERT in pill-scan.tsx.
+const HIGH_ALERT =
+  /methotrexate|trexall|otrexup|rasuvo|oxycodone|oxycontin|percocet|hydrocodone|norco|vicodin|morphine|fentanyl|tramadol|codeine|hydromorphone|dilaudid|oxymorphone|tapentadol|methadone|buprenorphine|suboxone|alprazolam|xanax|lorazepam|ativan|clonazepam|klonopin|diazepam|valium|temazepam|insulin|warfarin|coumadin|jantoven/i;
+const AS_NEEDED = /as needed|if needed|when needed|\bprn\b|needed for/i;
+const NOT_FIXED = /week|every other day|monthly|as directed|before (sex|activity)/i;
+
 const PROMPT = `Read this photo of a medicine label, pharmacy bottle or box.
 Reply with ONLY a JSON object, no other text:
 {"name": generic or brand name, "strength": e.g. "20 mg", "form": e.g. "tablet",
- "directions": the directions exactly as written, "times_per_day": number or null,
- "purpose": what it is usually used for, in plain words, "warnings": [short warnings from the label],
+ "directions": the directions exactly as written,
+ "times_per_day": number of times a day if the label says a fixed number, else null,
+ "as_needed": true if the directions say "as needed", "if needed", "when needed" or "PRN", else false,
+ "purpose": what this medicine is often used for, in plain words, "warnings": [short warnings from the label],
  "quantity": e.g. "30 tablets" or null, "days_supply": e.g. "30" or null, "refills": e.g. "2" or null,
  "plain": the directions rewritten in very simple words for someone who reads at a 5th-grade level}
 Use null for anything you cannot read. Do not guess a name you cannot read.`;
@@ -37,6 +48,7 @@ Use null for anything you cannot read. Do not guess a name you cannot read.`;
 /** Photo of a medicine label → name, dose, directions in plain words, warnings. */
 export default function LabelReader() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [raw, setRaw] = useState('');
@@ -65,7 +77,18 @@ export default function LabelReader() {
   const name = label?.name ? niceName(label.name) : '';
   const mm = name ? Engine.matchMeds(name) : null;
   const rows = name ? listRows(name) : [];
-  const n = label?.times_per_day ?? 0;
+  const n = typeof label?.times_per_day === 'number' ? Math.round(label.times_per_day) : 0;
+  const dirs = `${label?.directions ?? ''} ${label?.plain ?? ''}`;
+  // Daily reminders only for a plain fixed daily schedule (B-027): not "as needed", not weekly, not high-alert.
+  const remindWhy = !label
+    ? ''
+    : HIGH_ALERT.test(`${name} ${label.name ?? ''}`)
+      ? t('safety.pillHighAlert')
+      : label.as_needed || AS_NEEDED.test(dirs)
+        ? t('medicine.labelAsNeeded')
+        : n < 1 || n > 4 || NOT_FIXED.test(dirs)
+          ? t('safety.pillAskPharmacist')
+          : '';
 
   return (
     <Screen noTopInset>
@@ -89,7 +112,7 @@ export default function LabelReader() {
             {label.directions ? <Muted>Label says: “{label.directions}”</Muted> : null}
             {label.purpose ? (
               <Text style={{ color: c.text, fontSize: 15 }}>
-                <Text style={{ fontWeight: '700' }}>Usually used for: </Text>
+                <Text style={{ fontWeight: '700' }}>{t('medicine.labelOftenUsed')} </Text>
                 {label.purpose}
               </Text>
             ) : null}
@@ -125,11 +148,17 @@ export default function LabelReader() {
                 setAdded(true);
               }}
             />
-            <Button
-              title={n > 1 ? `Set ${n} daily reminders` : 'Set a daily reminder'}
-              variant="ghost"
-              onPress={() => router.push({ pathname: '/tools/reminders', params: { title: `Take ${name}${label.strength ? ' ' + label.strength : ''}`, repeat: 'daily' } })}
-            />
+            {remindWhy ? (
+              <Text testID="label-no-reminder" style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
+                {remindWhy}
+              </Text>
+            ) : (
+              <Button
+                title={n > 1 ? `Set ${n} daily reminders` : 'Set a daily reminder'}
+                variant="ghost"
+                onPress={() => router.push({ pathname: '/tools/reminders', params: { title: `Take ${name}${label.strength ? ' ' + label.strength : ''}`, repeat: 'daily' } })}
+              />
+            )}
             <Text style={{ color: c.textSecondary, fontSize: 12 }}>✨ Read by AI. Always follow the label and your pharmacist. Ask them if anything here doesn’t match.</Text>
           </Card>
         ) : null}

@@ -5,6 +5,7 @@ import { AccessibilityInfo, Text, View } from 'react-native';
 import { AIAnswer } from '@/components/ai-ui';
 import { PriceCompare, type PriceItem } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
+import { CouponLinks, RxPassNote, StoreListBadge, storePriceFor, useRetail } from '@/components/medicine-prices';
 import { openLink } from '@/components/rich-text';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -14,7 +15,8 @@ import { aiReady, runAI, useAI } from '@/lib/ai';
 import { myMeds } from '@/lib/doses';
 import { success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
-import { costPlusUrl, goodRxUrl, money, priceCard, setPriceStore, type PriceCard } from '@/lib/prices';
+import { money, priceCard, setPriceStore, type PriceCard } from '@/lib/prices';
+import { costPlusTotal, STORE_LIST } from '@/lib/retail-prices';
 import { usePromise } from '@/lib/promises';
 import { genericStatus, isNTI, normalize, splitMeds, type Generic, type Med, type Normalized, type Product } from '@/lib/rx';
 import AsyncStorage from '@/lib/store';
@@ -76,17 +78,20 @@ function MedResult({ raw }: { raw: string }) {
   }, [pick, qty, priceKey]);
   const card = price?.key === priceKey ? (price.card ?? null) : null;
   const priceErr = price?.key === priceKey && !!price.err;
+  // Real prices: Cost Plus (their official price list, live) and the bundled store list.
+  const retail = useRetail(norm?.ok ? norm.med.ingredient : undefined, pick);
 
   if (!norm) return <Card><Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }}>{raw}</Text><Muted>{t('medicine.checking')}</Muted></Card>;
 
   const title = <Text style={{ color: c.text, fontWeight: '800', fontSize: 16.5 }} accessibilityRole="header">{raw}</Text>;
   const outside = (med?: Med) => (
-    <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Button title={t('medicine.goodrx')} variant="ghost" onPress={() => openLink(goodRxUrl(med?.ingredient ?? raw, pick, card?.qty ?? qty))} />
-        <Button title={t('medicine.costplus')} variant="ghost" onPress={() => openLink(costPlusUrl(med?.ingredient ?? raw))} />
-        <Button title={t('medicine.assist')} variant="ghost" onPress={() => openLink('https://medicineassistancetool.org')} />
-      </View>
+    <View style={{ gap: 10 }} testID="compare-prices">
+      <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>
+        {t('medicine.compareTitle')}
+      </Text>
+      <CouponLinks ingredient={med?.ingredient ?? raw} product={med ? pick : undefined} qty={card?.qty ?? qty} costPlus={med ? retail.costPlus : null} />
+      <RxPassNote />
+      <Button title={t('medicine.assist')} variant="ghost" onPress={() => openLink('https://medicineassistancetool.org')} />
       <Muted style={{ fontSize: 12.5 }}>{t('medicine.outside')}</Muted>
     </View>
   );
@@ -133,6 +138,15 @@ function MedResult({ raw }: { raw: string }) {
   // Once they tell us what they pay, compare that with the fair price (the brand bar would overstate the saving).
   if (card?.brandFair && pick?.brand && !before) items.push({ label: t('medicine.brandFair', { brand: pick.brand.brand }), low: card.brandFair.low, high: card.brandFair.high, estimate: true });
   if (card?.genericFair) items.push({ label: t('medicine.genericFair'), low: card.genericFair.low, high: card.genericFair.high, estimate: true });
+  // When real prices exist (Cost Plus, the store list), the chart shows only those, so "lowest" and
+  // "save about" never compare a guess with a real price. The NADAC fair range stays in the text below.
+  const n = card?.qty ?? qty;
+  const cpTotal = retail.costPlus && pill ? costPlusTotal(retail.costPlus, n) : null;
+  const storePrice = storePriceFor(retail.store, n, pill);
+  const real: PriceItem[] = [];
+  if (cpTotal != null) real.push({ label: t('medicine.costPlusLabel'), low: cpTotal });
+  if (storePrice != null) real.push({ label: t('medicine.storeLabel', { store: STORE_LIST.store }), low: storePrice });
+  if (real.length) items.splice(0, items.length, ...real);
   if (before && items.length) items.unshift({ label: t('medicine.youPayNow'), low: before });
 
   const saveWin = async () => {
@@ -186,15 +200,26 @@ function MedResult({ raw }: { raw: string }) {
         </>
       ) : null}
 
+      {pick && items.length ? (
+        <PriceCompare
+          title={!pill ? t('medicine.priceTitleOne', { name: `${ing} ${pick.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick.short}`, qty: n })}
+          items={items}
+          accent={accent}
+          testID="price-compare"
+        />
+      ) : null}
+      {retail.costPlus && cpTotal != null ? (
+        <Muted style={{ fontSize: 13 }}>
+          {t('medicine.costPlusLine', { total: money(cpTotal), what, drug: money(retail.costPlus.perUnit! * n), fee: money(retail.costPlus.fee), ship: money(retail.costPlus.shipping) })}
+          {retail.costPlus.inStock ? '' : ` ${t('medicine.costPlusOut')}`}
+        </Muted>
+      ) : retail.costPlus ? (
+        <Muted style={{ fontSize: 13 }}>{t('medicine.costPlusNoPrice')}</Muted>
+      ) : null}
+      {pick ? <StoreListBadge m={retail.store} /> : null}
+
       {card ? (
         <View style={{ gap: 10 }} testID="price-drop">
-          {items.length ? (
-            <PriceCompare
-              title={card.perPack ? t('medicine.priceTitleOne', { name: `${ing} ${pick!.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick!.short}`, qty: card.qty })}
-              items={items}
-              accent={accent}
-            />
-          ) : null}
           {card.genericFair && card.genericCost != null ? (
             <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
               {t('medicine.payLine', { cost: money(card.genericCost), low: money(card.genericFair.low), high: money(card.genericFair.high) })}
