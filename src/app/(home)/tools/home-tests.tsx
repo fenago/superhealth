@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { fmt } from '@/components/charts';
+import { CostBars, fmt } from '@/components/charts';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
 import { Field } from '@/components/tool-ui';
@@ -200,14 +200,27 @@ export default function HomeTests() {
         <Text style={[Type.headline, { color: c.text }]}>
           {range ? (range[0] === range[1] ? t('hometests.priceOne', { price: fmt(range[0], '$') }) : t('hometests.priceRange', { range: `${fmt(range[0], '$')}–${fmt(range[1], '$')}` })) : t('hometests.priceNone')}
         </Text>
-        {test.prices.map((p) => {
+        {test.prices.length > 1 ? (
+          <CostBars
+            unit="$"
+            best="low"
+            testID="hometests-price-chart"
+            bars={test.prices.map((p) => ({
+              label: STORE_NAMES[p.store],
+              value: p.low,
+              note: [p.high && p.high !== p.low ? `${fmt(p.low, '$')}–${fmt(p.high, '$')}` : '', p.count ? `${p.item} · ${p.count}` : p.item].filter(Boolean).join(' · '),
+            }))}
+          />
+        ) : (
+          test.prices.map((p) => {
           const price = p.high && p.high !== p.low ? `${fmt(p.low, '$')}–${fmt(p.high, '$')}` : fmt(p.low, '$');
           return (
             <Muted key={p.store}>
               {p.count ? t('hometests.priceLineCount', { store: STORE_NAMES[p.store], price, count: p.count }) : t('hometests.priceLine', { store: STORE_NAMES[p.store], price })}
             </Muted>
           );
-        })}
+          })
+        )}
         {range ? <Muted>{t('hometests.priceNote', { date: dateText(test.checked, lang) })}</Muted> : null}
         <Muted>{t('hometests.brands', { brands: test.brands.join(', ') })}</Muted>
 

@@ -133,8 +133,9 @@ export default function AboutApp() {
       </GlassCard>
 
       {/* A real-world price comparison */}
-      <GlassCard key="save" gap={8} testID="about-save">
-        <PriceCompare
+      <PriceCompare
+          key="save"
+          testID="about-save"
           title={k('about.saveTitle')}
           items={[
             { label: k('about.saveRetail'), low: 45, estimate: true },
@@ -142,7 +143,6 @@ export default function AboutApp() {
           ]}
           note={k('about.saveNote')}
         />
-      </GlassCard>
 
       {/* Profile hub */}
       <GlassCard key="knows" gap={10} testID="about-knows">
