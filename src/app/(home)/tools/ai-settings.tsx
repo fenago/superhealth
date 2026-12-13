@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
+import { Alert, Switch, Text, TextInput, View } from 'react-native';
 
 import { openLink } from '@/components/rich-text';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
@@ -8,11 +8,71 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiDownloaded, aiSupported, chooseDeviceModel, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
 import { clearKey, getKey, KEY_URL, listModels, setKey, type CloudModel } from '@/lib/cloud-ai';
+import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind } from '@/lib/consent';
+import { useT, type MessageKey } from '@/i18n';
+
+const KIND_TEXT: Record<CloudKind, [MessageKey, MessageKey]> = {
+  list: ['profile.cloudList', 'profile.cloudListSub'],
+  health: ['profile.cloudHealth', 'profile.cloudHealthSub'],
+  location: ['profile.cloudLocation', 'profile.cloudLocationSub'],
+  notes: ['profile.cloudNotes', 'profile.cloudNotesSub'],
+  background: ['profile.cloudBackground', 'profile.cloudBackgroundSub'],
+};
+
+/**
+ * Explicit, per-type consent before anything goes to Google (App Review 5.1.2(i)).
+ * Each kind of personal data is off until the person turns it on.
+ */
+function CloudConsentCard({ onStop }: { onStop: () => void }) {
+  const c = useTheme();
+  const t = useT();
+  const saved = useCloudConsent();
+  // Before agreeing, choices are a draft. After, each switch saves at once.
+  const [pending, setDraft] = useState<CloudConsent>(saved);
+  const draft = saved.agreed ? saved : pending;
+  const toggle = (k: CloudKind, v: boolean) => {
+    const next = { ...draft, [k]: v };
+    if (saved.agreed) saveCloudConsent(next);
+    else setDraft(next);
+  };
+  return (
+    <Card>
+      <H level={3}>{t('profile.cloudTitle')}</H>
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('profile.cloudAlways')}</Text>
+      <Muted>{t('profile.cloudPick')}</Muted>
+      {CLOUD_KINDS.map((k) => (
+        <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{t(KIND_TEXT[k][0])}</Text>
+            <Muted style={{ fontSize: 13.5 }}>{t(KIND_TEXT[k][1])}</Muted>
+          </View>
+          <Switch
+            testID={`cloud-${k}`}
+            accessibilityLabel={`${t(KIND_TEXT[k][0])}. ${t(KIND_TEXT[k][1])}`}
+            value={draft[k]}
+            onValueChange={(v) => toggle(k, v)}
+          />
+        </View>
+      ))}
+      <Muted style={{ fontSize: 13 }}>{t('profile.cloudFree')}</Muted>
+      {saved.agreed ? (
+        <>
+          <Muted style={{ fontSize: 13 }}>{t('profile.cloudAgreed', { date: new Date(saved.at).toLocaleDateString() })}</Muted>
+          <Button testID="cloud-stop" title={t('profile.cloudStop')} variant="ghost" onPress={onStop} />
+        </>
+      ) : (
+        <Button testID="cloud-agree" title={t('profile.cloudAgree')} onPress={() => saveCloudConsent({ ...draft, agreed: true, at: Date.now() })} />
+      )}
+    </Card>
+  );
+}
 
 /** Choose where AI answers come from: Gemma on the phone (private, free) or Google's cloud with the person's own key. */
 export default function AISettings() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
+  const consent = useCloudConsent();
   const [key, setKeyText] = useState('');
   const [saved, setSaved] = useState(false);
   const [models, setModels] = useState<CloudModel[]>([]);
@@ -71,12 +131,19 @@ export default function AISettings() {
         style: 'destructive',
         onPress: async () => {
           await clearKey();
+          await resetCloudConsent();
           await loadEngine();
           setSaved(false);
           setModels([]);
         },
       },
     ]);
+
+  /** Take back consent: answers come from the phone again. */
+  const stopCloud = async () => {
+    await resetCloudConsent();
+    await chooseEngine('device');
+  };
 
   const gemma = models.filter((m) => m.family === 'gemma');
   const gemini = models.filter((m) => m.family === 'gemini');
@@ -127,7 +194,8 @@ export default function AISettings() {
         <View style={{ borderLeftWidth: 4, borderLeftColor: c.modest, backgroundColor: c.modestBg, padding: 10, borderRadius: Radius.sm, gap: 4 }}>
           <Text style={{ color: c.text, fontWeight: '700' }}>Before you turn this on</Text>
           <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>
-            • Your questions, photos and the summary of your list are sent to Google to answer them.{'\n'}• Google may charge your key; check
+            • What you type, say and photograph for the AI is sent to Google to answer it. Your health details are sent only if
+            you allow them, one kind at a time.{'\n'}• Google may charge your key; check
             your usage at aistudio.google.com.{'\n'}• Free keys may let Google use what you send to improve their products. Don’t use a free
             key for anything you want to keep private.{'\n'}• Your key is stored in the iPhone Keychain and only sent to Google.
           </Text>
@@ -157,7 +225,10 @@ export default function AISettings() {
         {msg ? <Muted style={{ color: c.danger }}>{msg}</Muted> : null}
       </Card>
 
-      {models.length ? (
+      {saved ? <CloudConsentCard key={consent.agreed ? 'agreed' : 'asking'} onStop={stopCloud} /> : null}
+
+      {models.length && !consent.agreed ? <Muted>{t('profile.cloudNeedAgree')}</Muted> : null}
+      {models.length && consent.agreed ? (
         <Card>
           <H level={3}>Pick a Google model</H>
           {gemma.length ? <Muted style={{ fontSize: 13.5 }}>Gemma (open models, usually cheapest)</Muted> : null}

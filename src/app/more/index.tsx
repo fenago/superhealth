@@ -11,8 +11,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { t, useLang } from '@/lib/i18n';
 import { authAvailable, displayName, useAuth } from '@/lib/auth';
 import { useLock } from '@/lib/lock';
-import { usePlus } from '@/lib/plus';
+import { eraseEverything, restartApp } from '@/lib/privacy';
 import { clearForm } from '@/lib/profile';
+import { useT } from '@/i18n';
 import { setMotion, useMotion } from '@/lib/motion-pref';
 import { setSimple, useSimple } from '@/lib/simple-mode';
 
@@ -43,7 +44,7 @@ export default function More() {
   const [onboard, setOnboard] = useState<null | number>(null);
   const [taps, setTaps] = useState(0);
   const { session } = useAuth();
-  const plus = usePlus();
+  const tr = useT();
   const group = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.card, overflow: 'hidden' as const };
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
@@ -53,11 +54,10 @@ export default function More() {
         <Row
           testID="more-account"
           title={session ? displayName(session) : 'Account'}
-          sub={session ? (plus.plus ? 'Super Health Plus' : 'Free plan') : authAvailable ? 'Optional. Sign in so your plan follows you.' : 'No account needed. Everything stays on this phone.'}
+          sub={session ? 'Signed in' : authAvailable ? 'Optional. Sign in so your plan follows you.' : 'No account needed. Everything stays on this phone.'}
           onPress={() => router.push('/more/account' as never)}
         />
-        {sep}
-        <Row testID="more-plus" title="Super Health Plus" sub={plus.plus ? 'Active. Thank you.' : 'Extras for the whole family. The core stays free.'} onPress={() => router.push('/more/plus' as never)} />
+        {/* Super Health Plus is hidden until it unlocks something real (App Review 3.1.2). */}
       </View>
       <Card>
         <H level={3}>{t('language', lang)}</H>
@@ -110,7 +110,8 @@ export default function More() {
       <Card>
         <H level={3}>Your privacy</H>
         <Muted>
-          Everything you enter in My list stays on this phone. No account is needed, and nothing you enter there is sent to us or anyone else.
+          What you enter is saved on this phone. No account is needed. Your health details go to an AI company only if you add your own
+          Google key and turn that on yourself.
         </Muted>
         {lock.supported ? (
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -120,20 +121,44 @@ export default function More() {
           </View>
         ) : null}
         <Pressable
+          testID="more-clear-list"
           accessibilityRole="button"
           onPress={() =>
-            Alert.alert('Clear my info?', 'This removes everything you entered from this phone.', [
+            Alert.alert(tr('profile.clearListTitle'), tr('profile.clearListBody'), [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Clear', style: 'destructive', onPress: () => clearForm() },
+              { text: tr('profile.clearListConfirm'), style: 'destructive', onPress: () => clearForm() },
             ])
           }>
-          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 6 }}>Clear my info</Text>
+          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 10 }}>{tr('profile.clearListButton')}</Text>
+        </Pressable>
+        <Pressable
+          testID="more-erase"
+          accessibilityRole="button"
+          onPress={() =>
+            Alert.alert(tr('profile.eraseTitle'), tr('profile.eraseBody'), [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: tr('profile.eraseConfirm'),
+                style: 'destructive',
+                onPress: async () => {
+                  const ok = await eraseEverything();
+                  Alert.alert(ok ? tr('profile.erasedTitle') : tr('profile.eraseTitle'), ok ? tr('profile.erasedBody') : tr('profile.eraseFailed'), [
+                    { text: 'OK', onPress: () => ok && restartApp() },
+                  ]);
+                },
+              },
+            ])
+          }>
+          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, paddingVertical: 10 }}>{tr('profile.eraseButton')}</Text>
         </Pressable>
       </Card>
       <Pressable
         testID="version-line"
         accessibilityLabel="App version"
+        // The hidden admin screen exists only in development builds (App Review 2.3.1).
+        disabled={!__DEV__}
         onPress={() => {
+          if (!__DEV__) return;
           const n = taps + 1;
           if (n >= 5) {
             setTaps(0);

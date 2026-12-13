@@ -1,7 +1,8 @@
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
-import { aiLib, aiReady, aiState, parseJSON, runAI } from '@/lib/ai';
+import { aiLib, aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
+import { cloudAllows } from '@/lib/consent';
 import { activeId } from '@/lib/people';
 
 /**
@@ -207,7 +208,10 @@ export function ingest(text: string, source: string, title = '', id = activeId()
     try {
       const g = await load(id);
       const chunk: Chunk = { id: String(Date.now()), t: Date.now(), source, title: title || source, text: text.trim().slice(0, 4000), nodes: [] };
-      if (aiReady(aiState())) {
+      // With Google chosen, notes are read by Google only if the person allowed both notes and background work;
+      // otherwise runAI uses the phone's AI or skips (the note is still saved here, just without links).
+      const cloud = usingCloud(aiState());
+      if (aiReady(aiState()) && (!cloud || cloudAllows('notes'))) {
         set({ busy: true });
         const raw = await runAI([{ type: 'text', text: `${EXTRACT}\n\nNote (${source}):\n${chunk.text}` }], undefined, undefined, undefined, { tools: false, background: true }).catch(() => '');
         const x = parseJSON<Extract>(raw);
@@ -252,6 +256,8 @@ const words = (q: string) => norm(q).split(' ').filter((w) => w.length >= 3);
 /** What the graph knows that bears on this question, as a few lines for the AI. '' when nothing fits. */
 export async function graphContext(query: string, id = activeId()): Promise<string> {
   if (!state.on) return '';
+  // Visit notes, translations and scans go to Google only if the person allowed it.
+  if (usingCloud(aiState()) && !cloudAllows('notes')) return '';
   const g = await load(id);
   if (!g.nodes.length && !g.chunks.length) return '';
   const q = norm(query);

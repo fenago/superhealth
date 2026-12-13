@@ -1,40 +1,64 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Super Health – Privacy policy</title>
-<style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px;color:#0D1117;background:#F6F8FA}h1{color:#1A184C}h2{font-size:18px;margin-top:28px;color:#2B2477}small{color:#57606A}</style>
+<style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px;color:#0D1117;background:#F6F8FA}h1{color:#1A184C}h2{font-size:18px;margin-top:28px;color:#2B2477}small{color:#57606A}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #D0D7DE;padding:6px 8px;text-align:left;vertical-align:top}th{background:#EAEEF2}</style>
 </head><body>
+<!-- Keep in sync with src/lib/privacy.ts (the in-app copy). -->
 <h1>Super Health privacy policy</h1>
 <h2>The short version</h2>
-<p>Super Health does not sell or share your personal information, and it works fully without an account. Signing in is optional. If you sign in, we keep only what your account needs (see “Optional sign-in” below). Nothing else you type is sent to us. Nothing is sent to anyone else either, unless you choose to add your own Google AI key (see “Your own Google AI key” below).</p>
-<h2>Optional sign-in</h2>
-<p>You can use Super Health without an account. If you choose to sign in with Apple, Google or email, our sign-in service (Supabase) stores your email address, your name if Apple or Google shares it, an account ID and when you last signed in. We use this only to sign you in and to let your plan follow you to a new phone. Your health information, My list and everything else you enter stay on your phone and are not sent with your account. You can delete your account at any time in More → Account, which removes it from our servers.</p>
+<p>Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.</p>
 <h2>What stays on your phone</h2>
-<p>If you use “My list”, the answers you enter (such as age, conditions, medicines and lab numbers) and your language choice are saved only on your own phone, so they are there next time. You can delete them at any time with “Clear my info” on the My list or More tabs, or by deleting the app.</p>
-<h2>What we do not do</h2>
-<p>We do not use analytics, advertising, tracking or third-party SDKs that collect data. We do not use your information for advertising, data mining or any purpose other than showing you your own list.</p>
-<h2>Camera, motion, location and reminders</h2>
-<p>These are used only when you open the feature that needs them, and only after you allow it. The camera reads medicine barcodes and takes photos for the AI readers (medicine labels, meals and lab reports). Pictures are never saved by Super Health and are only sent anywhere if you use your own Google AI key. Step counts are read from your phone’s motion sensor and stay on it. Your location is only passed to your maps app when you search for care near you. Reminders are scheduled on your phone like an alarm.</p>
-<h2>Medicine lookups</h2>
-<p>When you scan a medicine barcode, only the barcode number is sent to the U.S. Food and Drug Administration’s free public drug database (openFDA) to find the product. Nothing that identifies you is sent with it.</p>
-<h2>Apple Health, Face ID and voice</h2>
-<p>If you connect Apple Health, Super Health only reads the numbers you allow (such as steps, heart rate, blood pressure, weight, glucose and sleep) and shows them on your phone. It only writes to Apple Health when you tap Save on a blood pressure or blood sugar reading, and never sends that data anywhere. Health data is never used for advertising or shared with anyone. Face ID or Touch ID is handled by your iPhone; Super Health only learns whether the unlock worked. Voice typing uses your phone’s speech recognition to turn your words into text.</p>
-<h2>On-phone AI</h2>
-<p>The AI features (Ask about my list, the medicine label reader, What’s on my plate and the lab report reader) use Gemma 4, an open AI model from Google that Super Health downloads once to your phone from Hugging Face (about 2.6 GB). After that it runs entirely on your phone. Your questions, photos and list never leave the phone. Downloading the model sends a normal file request to Hugging Face with no information about you.</p>
+<p>My list (age, conditions, medicines, allergies, lab numbers), family profiles, what the AI helper remembers, your health history (doctor visit notes, translated conversations, scans and the links between them), readings and logs (blood pressure, blood sugar, doses, mood, sleep, journal, check-ins), your emergency card, household and income answers, reminders and settings. They are kept in the app’s private storage, protected by your iPhone’s encryption. We cannot see them.</p>
+<h2>Erasing your information</h2>
+<p>“Erase everything on this phone” in More deletes all of the above, your Google key, your reminders and the pharmacy arrival tip, and signs you out. It cannot be undone. The downloaded AI model stays, so you don’t have to download it again. “Clear my list only” clears just the health form for the person you are looking at. Deleting the app also deletes everything on the phone.</p>
+<h2>Optional sign-in</h2>
+<p>If you sign in with Apple, Google or email, our sign-in service (Supabase) stores your email address, your name if Apple or Google shares it, an account ID and when you signed in. Apple or Google confirm who you are. We use this only to sign you in and let your plan follow you to a new phone. Your health information is not sent with your account. You can delete your account in More → Account. That deletes your account and anything linked to it on our servers, asks Apple to cancel Sign in with Apple for Super Health, and deletes your purchase record at RevenueCat.</p>
+<h2>Purchases</h2>
+<p>Super Health Plus is not available yet. When it opens, Apple will handle payment. Our subscription service, RevenueCat, will receive your account ID, your purchase history and basic device information, only to know whether your plan is active. We never see your card.</p>
+<h2>The AI helper on your phone</h2>
+<p>The AI helper normally runs entirely on your phone, using Gemma, an open AI model that Super Health downloads once from Hugging Face. The download is a normal file request (Hugging Face sees your internet address). After that, your questions, photos and health information stay on the phone.</p>
 <h2>Your own Google AI key (optional)</h2>
-<p>If you choose to paste your own Google AI Studio key in AI settings, your questions, photos and the parts of My list needed to answer are sent to Google’s Gemini API to get an answer. Google handles that data under its own terms for your key. Free keys may let Google use what you send to improve its products; paid keys do not. Your key is stored in your phone’s secure keychain and is only sent to Google. You can remove the key at any time in AI settings. Super Health never sees your key or your data.</p>
-<h2>Other public lookups</h2>
-<p>Some features look things up in free public databases. Only what is needed is sent, never your name or health details: medicine names to the FDA’s drug label and drug directory databases (interaction checker, cheaper medicine finder), and your approximate location to the US National Weather Service and Open-Meteo (heat, storm and air alerts). Each service sees a normal internet request from your phone.</p>
-<h2>Microphone and doctor visit notes</h2>
-<p>Doctor visit notes uses your phone’s speech recognition to turn what’s said into text. No audio is saved. Your iPhone does this on the phone when it can; otherwise Apple’s speech service processes it under Apple’s privacy policy. The notes and summaries are saved only on your phone. Always ask everyone’s permission before taking notes; some states require it.</p>
-<h2>Sharing is up to you</h2>
-<p>If you tap Share or Copy, your phone’s share sheet or clipboard is used, and you choose where it goes. We never see it.</p>
-<h2>Links to other websites</h2>
-<p>Some items link to outside websites such as pharmacies, clinics and government pages. Those sites have their own privacy policies.</p>
-<h2>App updates</h2>
-<p>The app may download updated content from Expo, the service we use to deliver updates. That request contains standard technical information (such as the app version and phone platform) and none of the information you enter.</p>
+<p>You can choose to paste your own Google AI Studio key in AI settings. Nothing is sent to Google until you also read and agree to a screen that lists what will be sent. Then, what you type, say or photograph for the AI is sent to Google’s Gemini API to answer it. Each of these is off until you turn it on: My list and what the app remembers; Apple Health and saved readings; your location; your health history (visit notes, translations and scans); and work in the background (the daily brief and memory building). If background work is off, those jobs use the AI on your phone, or wait. Google handles what you send under its terms for your key. Free keys may let Google use it to improve its products. Your key is kept in the iPhone Keychain and sent only to Google. You can change your choices, or remove the key, at any time in AI settings.</p>
+<h2>Apple Health</h2>
+<p>If you connect Apple Health, Super Health reads only the numbers you allow (such as steps, heart rate, blood pressure, weight, blood sugar and sleep) to show them to you. It writes to Apple Health only when you tap Save on a blood pressure or blood sugar reading. Apple Health data is never sent to us, never used for advertising and never sold. It is sent to Google only if you use your own Google key and turn on “Apple Health and readings”.</p>
+<h2>Public lookups</h2>
+<p>Some features look things up in free public databases. Your name, account and saved list are never sent with these requests, but each service sees a normal internet request from your phone. Medicine names and barcodes go to the U.S. Food and Drug Administration (openFDA: product, label and recall data) and the National Library of Medicine (RxNorm/RxNav for names and ingredients, MedlinePlus for plain-language health topics). Medicine names may also be checked against the federal drug price list (NADAC, from CMS). A medicine name is health information, so these lookups happen only when you use a medicine feature. Doctor searches send the specialty, name and city, state or ZIP code you search for to the national NPI Registry (CMS). Weather and air alerts send your location, rounded to about a kilometer, to the U.S. National Weather Service and Open-Meteo.</p>
+<h2>Where your information is kept and where it goes</h2>
+<table><tr><th>Information</th><th>Kept</th><th>Sent to</th></tr>
+<tr><td>My list (age, conditions, medicines, allergies, labs), for you and family</td><td>On your phone</td><td>Nowhere. Google only with your key and “My list” turned on</td></tr>
+<tr><td>What the AI helper remembers; household and income answers</td><td>On your phone</td><td>Nowhere. Google only with your key and “My list” turned on</td></tr>
+<tr><td>Health history: visit notes, translations, scans and their links</td><td>On your phone</td><td>Nowhere. Google only with your key and “Your health history” turned on</td></tr>
+<tr><td>Readings and logs (blood pressure, blood sugar, doses, mood, sleep, journal, check-ins)</td><td>On your phone</td><td>Nowhere. Google only with your key and “Apple Health and readings” turned on</td></tr>
+<tr><td>Apple Health numbers</td><td>Read from Apple Health; saved there only when you tap Save</td><td>Nowhere. Google only with your key and “Apple Health and readings” turned on</td></tr>
+<tr><td>Emergency card</td><td>On your phone and its widgets</td><td>Lock Screen widget, if you add it</td></tr>
+<tr><td>Photos, voice and speech</td><td>Not saved (transcripts saved on your phone)</td><td>Apple speech service when not on the phone; Google only with your key</td></tr>
+<tr><td>Location</td><td>Your saved pharmacy only</td><td>Weather services (rounded), NPI Registry (city, state), your maps app; Google only with your key and “Your location” turned on</td></tr>
+<tr><td>Calendar</td><td>Read on your phone</td><td>Nowhere</td></tr>
+<tr><td>Medicine names and barcodes</td><td>Not stored by us</td><td>openFDA, NLM RxNorm/RxNav and MedlinePlus, CMS NADAC</td></tr>
+<tr><td>Doctor search (specialty, name, city or ZIP)</td><td>Not stored by us</td><td>CMS NPI Registry</td></tr>
+<tr><td>Email, name, account ID, sign-in times</td><td>Supabase (only if you sign in)</td><td>Supabase; Apple or Google confirm who you are</td></tr>
+<tr><td>Purchases and account ID</td><td>RevenueCat and Apple (once Plus opens)</td><td>RevenueCat, Apple</td></tr>
+<tr><td>Your Google AI key</td><td>iPhone Keychain</td><td>Google only</td></tr>
+</table>
+<h2>Location</h2>
+<p>While you use the app, your location is used to find care nearby (it is passed to your maps app), for weather and air alerts, and to search for doctors in your area. If you turn on the pharmacy arrival tip and allow “Always”, your iPhone notices when you arrive at the one pharmacy you saved and shows a reminder. Your location is not tracked over time and is not sent to us.</p>
+<h2>Calendar</h2>
+<p>If you allow it, Super Health reads upcoming events on your phone’s calendar to find doctor appointments and help you prepare. Your calendar is read on the phone and not sent to us.</p>
+<h2>Camera, photos, microphone and speech</h2>
+<p>The camera scans medicine barcodes and takes photos of labels, meals, meters, bills and lab reports for the AI readers. Photos you pick work the same way. Super Health does not keep the pictures. They are read on your phone, or sent to Google only if you use your own key. The microphone is used for voice typing, doctor visit notes, the translator and the overnight cough and snore check. No audio is saved. Speech is turned into text on the phone when possible; otherwise Apple’s speech service does it under Apple’s privacy policy. Notes and transcripts are saved only on your phone. Always ask permission before recording other people; some states require it.</p>
+<h2>Lock Screen emergency card</h2>
+<p>If you add the emergency card widget to your Lock Screen, your name, emergency contact, allergies, medicines and conditions can be read without unlocking your phone. That is so first responders can see them. You can hide it in the emergency card settings or remove the widget.</p>
+<h2>Face ID</h2>
+<p>Face ID or Touch ID for the app lock is handled by your iPhone. Super Health only learns whether the unlock worked.</p>
+<h2>AI personality and app updates</h2>
+<p>When the app opens, it downloads the default AI personality text from our public GitHub page, so we can improve how the helper talks. Nothing about you is sent, but GitHub sees a normal internet request. If the download fails, the copy built into the app is used. The safety rules (such as calling 911 or 988) are built into the app and cannot be changed this way. The app may also download updates from Expo, which sees the app version and phone type.</p>
+<h2>Services we use</h2>
+<p>Supabase (sign-in, only if you sign in). RevenueCat and Apple (purchases, once Plus opens). Hugging Face (one-time AI model download). Google Gemini API (only with your own key and your consent). U.S. Food and Drug Administration, openFDA (medicine products, labels and recalls). National Library of Medicine, RxNorm/RxNav and MedlinePlus (medicine names and health topics). CMS NADAC (drug prices) and the CMS NPI Registry (doctor search). U.S. National Weather Service and Open-Meteo (weather and air alerts). GitHub (default AI personality text). Expo (app updates). Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone).</p>
+<h2>Sharing and links</h2>
+<p>If you tap Share or Copy, your phone’s share sheet or clipboard is used, and you choose where it goes. Links to pharmacies, clinics and government sites open those sites, which have their own privacy policies.</p>
 <h2>Children</h2>
-<p>Super Health is meant for adults. It is not directed to children under 13, and it collects no information from anyone.</p>
+<p>Super Health is meant for adults. It is not directed to children under 13, and we do not knowingly collect information from children.</p>
 <h2>Changes and contact</h2>
-<p>If this policy changes, we will update this page and the date below. Questions? Use “Report a mistake” in the More tab.</p>
+<p>If this policy changes, we will update this page and the date below. Questions about privacy? Use “Report a mistake” in the More tab, or the support contact on our App Store page.</p>
 <p><small>Last updated December 12, 2026.</small></p>
 </body></html>

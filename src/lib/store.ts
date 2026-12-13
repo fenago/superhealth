@@ -8,7 +8,8 @@ import { getDB, logInfo, rowFor } from '@/lib/db';
  * real rows in the `entries` table. On web it simply uses AsyncStorage.
  *
  * The first time it runs, it copies everything saved by older versions into the database.
- * The old copy is left untouched as a backup.
+ * Once that copy is safely written, the old AsyncStorage copy is deleted, so health data
+ * never sits on the phone twice.
  */
 const IMPORTED = 'db-imported-v1';
 let ready: Promise<void> | null = null;
@@ -27,7 +28,11 @@ function init(): Promise<void> {
     const db = getDB();
     if (!db) return;
     const done = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', IMPORTED);
-    if (done) return;
+    if (done) {
+      // Imported by an older version that kept the old copy: remove it now.
+      await deleteLegacyCopy();
+      return;
+    }
     const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
     const pairs = await AsyncStorage.multiGet(keys).catch(() => [] as readonly [string, string | null][]);
     await serial(() =>
@@ -36,10 +41,21 @@ function init(): Promise<void> {
         await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', IMPORTED, String(Date.now()));
       }),
     );
+    // Only after the transaction committed: the old copy is no longer needed.
+    await deleteLegacyCopy();
   })().catch((e) => {
     console.warn('Database import failed', e);
   });
   return ready;
+}
+
+/**
+ * Delete the pre-database AsyncStorage copy. Only on phones that use the database (never on web,
+ * where AsyncStorage is the live store). Nothing else in the app writes to AsyncStorage directly.
+ */
+export async function deleteLegacyCopy(): Promise<void> {
+  if (!getDB()) return;
+  await AsyncStorage.clear().catch(() => {});
 }
 
 type Conn = NonNullable<ReturnType<typeof getDB>>;
