@@ -1,8 +1,10 @@
 /**
  * The chat AI's persona.
- * - App-wide default: config/persona.json, bundled into the app, so every change goes through code
- *   review, `node scripts/check-ai-prompt.mjs` and a release (B-068). It is no longer fetched from
- *   GitHub at launch. The admin screen can still fetch the repo copy to try it on one phone.
+ * - App-wide default (admin): config/persona.json in the GitHub repo, fetched at launch and cached.
+ *   Edit that file and every phone picks it up on its next launch; no app update needed.
+ *   If it can't be fetched (offline), the last cached copy is used, then the copy built into the app.
+ *   The fetched JSON is checked before use; the SAFETY rules and FORMAT below are always added in code,
+ *   so the online copy can only change the voice, never remove the safety rules.
  * - Each person can pick a style or write their own in More > AI personality.
  * - The safety rules below are always added and can't be edited away.
  */
@@ -90,30 +92,41 @@ export function usePersona() {
   );
 }
 
-const valid = (x: any): x is { name: string; persona: string } => x && typeof x.persona === 'string' && x.persona.trim().length > 10;
+/** A fetched or cached persona is used only if it is a plain { name?, persona } with a sensible length. */
+const valid = (x: any): x is { name: string; persona: string } =>
+  !!x &&
+  typeof x === 'object' &&
+  typeof x.persona === 'string' &&
+  x.persona.trim().length > 10 &&
+  x.persona.length <= 8000 &&
+  (x.name === undefined || (typeof x.name === 'string' && x.name.length <= 80));
 
 async function load() {
   try {
     const [cache, test, choice, custom] = await Promise.all([K.cache, K.test, K.choice, K.custom].map((k) => AsyncStorage.getItem(k)));
     const patch: Partial<State> = { choice: choice ?? 'default', custom: custom ?? '' };
-    // An old cached copy from GitHub is ignored: the bundled, reviewed persona wins (B-068).
-    if (cache) AsyncStorage.removeItem(K.cache).catch(() => {});
+    if (cache) {
+      const c = JSON.parse(cache);
+      if (valid(c)) Object.assign(patch, { adminName: c.name || BUILT_IN.name, adminPersona: c.persona, adminSource: 'online' });
+    }
     if (test) {
       const t = JSON.parse(test);
       if (valid(t)) Object.assign(patch, { adminName: t.name || 'Test persona', adminPersona: t.persona, adminSource: 'this phone (test)' });
     }
     set(patch);
   } catch {}
+  refreshAdmin();
 }
 load();
 
-/** Admin only: fetch the repo's persona and use it on this phone until restart. Quietly keeps the old one if offline. */
+/** Fetch the app-wide default from GitHub and cache it. Quietly keeps the old one if offline. */
 export async function refreshAdmin(): Promise<boolean> {
   try {
     const r = await fetch(`${ADMIN_URL}?t=${Date.now()}`);
     if (!r.ok) return false;
     const j = await r.json();
     if (!valid(j)) return false;
+    await AsyncStorage.setItem(K.cache, JSON.stringify({ name: j.name, persona: j.persona }));
     if (state.adminSource !== 'this phone (test)') set({ adminName: j.name || BUILT_IN.name, adminPersona: j.persona, adminSource: 'online' });
     return true;
   } catch {
