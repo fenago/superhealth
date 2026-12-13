@@ -166,7 +166,11 @@ export function shortSummary(summary: string, maxChars = 420): string {
     if ((out + l).length > maxChars && out) break;
     out += (out ? '\n' : '') + l;
   }
-  return out.length > maxChars ? `${out.slice(0, maxChars - 1).trimEnd()}…` : out;
+  if (out.length <= maxChars) return out;
+  // Too long: end at the last full sentence that fits, else cut with "…".
+  const cut = out.slice(0, maxChars);
+  const dot = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'));
+  return dot > maxChars / 3 ? cut.slice(0, dot + 1) : `${cut.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 /** Cache key: one per code and language, kept forever. */

@@ -95,6 +95,7 @@ const qs = (url: string) => Object.fromEntries(new URL(url).searchParams.entries
   check('no entries → no pages', parseMedline({ feed: {} }).length === 0 && parseMedline(null).length === 0);
   check('entities decoded', htmlToText('a &lt; b &#233; &#x41;') === 'a < b é A');
   check('short summary is short', shortSummary('x'.repeat(2000)).length <= 420);
+  check('short summary ends at a sentence', shortSummary(`${'A long sentence here. '.repeat(30)}`).endsWith('here.'), shortSummary(`${'A long sentence here. '.repeat(30)}`).slice(-30));
 
   // The catalog's LOINC map.
   const ids = new Set(LAB_TESTS.map((t) => t.id));
