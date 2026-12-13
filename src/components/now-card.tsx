@@ -7,6 +7,7 @@ import { CalmCard, CalmTile, Icon, useCalm } from '@/components/calm';
 import { PressableScale } from '@/components/glass';
 import { Frost, OnScene } from '@/components/scene';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
 import { findNudges } from '@/lib/proactive';
@@ -14,7 +15,7 @@ import { loadForm } from '@/lib/profile';
 import { upcomingVisits, type Appt } from '@/lib/visit-prep';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
 
-type Now = { sf: string; emoji: string; kicker: string; title: string; body?: string; action: string; onPress: () => void; more?: number };
+type Now = { sf: string; emoji: string; kicker: string; important?: boolean; title: string; body?: string; action: string; onPress: () => void; more?: number };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -44,6 +45,7 @@ export const Panel = CalmCard;
 export function NowCard({ scene }: { scene?: boolean } = {}) {
   const c = useTheme();
   const k = useCalm();
+  const t = useT();
   const [now, setNow] = useState<Now | null>(null);
   const [n, setN] = useState(0);
 
@@ -65,10 +67,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
       return setNow({
         sf: 'stethoscope',
         emoji: '🩺',
-        kicker: isToday ? 'Today' : 'Tomorrow',
-        title: `${visit.title} at ${time(visit.start)}`,
-        body: soon ? 'Want notes so you don’t miss anything?' : 'Two minutes now and you’ll walk in with your questions ready.',
-        action: soon ? 'Take visit notes' : 'Prepare my questions',
+        kicker: isToday ? t('home.nowToday') : t('home.nowTomorrow'),
+        title: t('home.nowVisitAt', { title: visit.title, time: time(visit.start) }),
+        body: soon ? t('home.nowVisitSoon') : t('home.nowVisitPrep'),
+        action: soon ? t('home.nowTakeNotes') : t('home.nowPrepare'),
         onPress: () => router.push(soon ? '/tools/visit' : { pathname: '/tools/visit-prep', params: { id: visit.id } }),
       });
     }
@@ -76,10 +78,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
       return setNow({
         sf: 'pills.fill',
         emoji: '💊',
-        kicker: 'This morning',
-        title: 'Your morning medicines',
-        body: `${meds} on your list.`,
-        action: 'I took them',
+        kicker: t('home.nowMorning'),
+        title: t('home.nowMorningTitle'),
+        body: t('home.nowOnList', { n: meds }),
+        action: t('home.nowTookThem'),
         onPress: async () => {
           await setPillsTaken(taken + 1);
           success();
@@ -90,10 +92,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
       return setNow({
         sf: 'moon.stars',
         emoji: '🌙',
-        kicker: 'This evening',
-        title: 'How was today?',
-        body: 'Ten seconds: three taps.',
-        action: 'Check in',
+        kicker: t('home.nowEvening'),
+        title: t('home.nowEveningTitle'),
+        body: t('home.nowEveningBody'),
+        action: t('home.nowCheckIn'),
         onPress: () => router.push('/tools/checkin' as never),
       });
     const nudges = await findNudges().catch(() => []);
@@ -102,7 +104,8 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
       return setNow({
         sf: NUDGE_SF[top.emoji] ?? 'bell',
         emoji: top.emoji,
-        kicker: top.urgent ? 'Important' : 'Heads up',
+        kicker: top.urgent ? t('home.nowImportant') : t('home.nowHeadsUp'),
+        important: !!top.urgent,
         title: top.title,
         body: top.body,
         action: top.label,
@@ -110,7 +113,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         more: nudges.length - 1,
       });
     setNow(null);
-  }, []);
+  }, [t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,7 +123,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
   );
 
   if (!now) return null;
-  const important = now.kicker === 'Important';
+  const important = !!now.important;
   if (scene)
     return (
       <Frost radius={24} style={{ padding: 18, gap: 14 }}>
@@ -128,12 +131,12 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
           <Icon sf={now.sf} size={22} color={important ? '#FFB4AE' : OnScene.text} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: important ? '#FFB4AE' : OnScene.soft, fontSize: 13, fontWeight: '500' }}>{now.kicker}</Text>
-            <Text style={{ color: OnScene.text, fontSize: 17, fontWeight: '600', lineHeight: 22 }} numberOfLines={2}>
+            <Text style={{ color: OnScene.text, fontSize: 17, fontWeight: '600', lineHeight: 22 }}>
               {now.title}
             </Text>
           </View>
           {now.more ? (
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/tools/updates' as never)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('home.nowMoreLabel', { n: now.more })} hitSlop={14} onPress={() => router.push('/tools/updates' as never)}>
               <Text style={{ color: OnScene.soft, fontSize: 14 }}>+{now.more}</Text>
             </Pressable>
           ) : null}
@@ -165,7 +168,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         </PressableScale>
         {now.more ? (
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/tools/updates' as never)}>
-            <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>{now.more} more</Text>
+            <Text style={{ color: c.link, fontSize: 15, fontWeight: '500' }}>{t('home.nowMore', { n: now.more })}</Text>
           </Pressable>
         ) : null}
       </View>

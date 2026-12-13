@@ -3,9 +3,12 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { IconBadge } from '@/components/feature-ui';
+import { Icon } from '@/components/calm';
 import { GlassCard, PressableScale } from '@/components/glass';
+import { Frost, OnScene, sceneShadow } from '@/components/scene';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { getFeature } from '@/lib/features';
 import { buildInsights, hasProfile, topThree } from '@/lib/insights';
 import { getNeed, type NeedId } from '@/lib/needs';
@@ -15,9 +18,14 @@ import { describe, loadReminders, upcoming } from '@/lib/reminders';
 
 type Item = { key: string; title: string; sub: string; sf: string; emoji: string; route: string; tint: 'primary' | 'accent' | 'human' | 'danger' };
 
-/** Up to 3 personal suggestions. Everything is read from this phone; nothing is sent anywhere. */
-export function ForYou({ needs }: { needs: NeedId[] }) {
+/**
+ * Up to 3 personal suggestions. Everything is read from this phone; nothing is sent anywhere.
+ * `scene`: frosted, for Home's moving background. `noAsk`: leave out "Make my health list" (Home asks
+ * one profile question at a time instead). Nothing to show: nothing rendered.
+ */
+export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boolean; noAsk?: boolean }) {
   const c = useTheme();
+  const t = useT();
   const [items, setItems] = useState<Item[]>([]);
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
@@ -29,7 +37,7 @@ export function ForYou({ needs }: { needs: NeedId[] }) {
         const out: Item[] = [];
         const next = upcoming(rems)[0];
         if (next) {
-          out.push({ key: 'rem', title: `Next reminder: ${next.title}`, sub: describe(next), sf: 'bell', emoji: '⏰', route: '/tools/reminders', tint: 'accent' });
+          out.push({ key: 'rem', title: t('home.nextReminder', { title: next.title }), sub: describe(next), sf: 'bell', emoji: '⏰', route: '/tools/reminders', tint: 'accent' });
         }
         const empty = !hasProfile(form);
         if (!empty) {
@@ -46,7 +54,7 @@ export function ForYou({ needs }: { needs: NeedId[] }) {
             });
           }
         }
-        if (empty) {
+        if (empty && !noAsk) {
           out.push({
             key: 'list',
             title: 'Make my health list',
@@ -67,19 +75,20 @@ export function ForYou({ needs }: { needs: NeedId[] }) {
       return () => {
         live = false;
       };
-    }, [needs, active]),
+    }, [needs, active, noAsk, t]),
   );
 
   if (!items.length) return null;
+  const heading = person.id === 'me' ? t('home.forYou') : t('home.forName', { name: person.name });
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-          {person.id === 'me' ? 'For you' : `For ${person.name}`}
+    <View testID="for-you" style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text accessibilityRole="header" style={scene ? { color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow } : [Type.title3, { color: c.text }]}>
+          {heading}
         </Text>
-        <Text accessibilityRole="link" onPress={() => router.push('/tools/insights' as never)} style={[Type.subheadline, { color: c.link, fontWeight: '600' }]}>
-          All picks ›
-        </Text>
+        <PressableScale accessibilityRole="link" haptic="selection" hitSlop={8} onPress={() => router.push('/tools/insights' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={scene ? { color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow } : [Type.subheadline, { color: c.link, fontWeight: '600' }]}>{t('home.allPicks')} ›</Text>
+        </PressableScale>
       </View>
       {items.map((it) => (
         <PressableScale
@@ -89,16 +98,27 @@ export function ForYou({ needs }: { needs: NeedId[] }) {
           accessibilityLabel={`${it.title}, ${it.sub}`}
           haptic="selection"
           onPress={() => router.push(it.route as never)}>
-          <GlassCard interactive padding={14} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <IconBadge sf={it.sf} emoji={it.emoji} tint={it.tint} size={40} />
-            <View style={{ flex: 1 }}>
-              <Text style={[Type.headline, { color: c.text }]}>{it.title}</Text>
-              <Text style={[Type.footnote, { color: c.textSecondary }]}>{it.sub}</Text>
-            </View>
-            <Text accessible={false} style={{ color: c.textSecondary, fontSize: 22 }}>
-              ›
-            </Text>
-          </GlassCard>
+          {scene ? (
+            <Frost radius={20} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+              <Icon sf={it.sf} size={20} color={OnScene.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: OnScene.text, fontSize: 16, fontWeight: '600', lineHeight: 21 }}>{it.title}</Text>
+                <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 19 }}>{it.sub}</Text>
+              </View>
+              <Icon sf="chevron.right" size={14} color={OnScene.soft} />
+            </Frost>
+          ) : (
+            <GlassCard interactive padding={14} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconBadge sf={it.sf} emoji={it.emoji} tint={it.tint} size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={[Type.headline, { color: c.text }]}>{it.title}</Text>
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>{it.sub}</Text>
+              </View>
+              <Text accessible={false} style={{ color: c.textSecondary, fontSize: 22 }}>
+                ›
+              </Text>
+            </GlassCard>
+          )}
         </PressableScale>
       ))}
     </View>

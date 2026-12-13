@@ -1,8 +1,8 @@
 import AsyncStorage from '@/lib/store';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconBadge } from '@/components/feature-ui';
@@ -12,17 +12,22 @@ import { MicButton } from '@/components/mic-button';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { BottomTabInset, Radius, Spacing, Type } from '@/constants/theme';
+import FORM from '@/data/form.json';
 import { useTheme } from '@/hooks/use-theme';
+import { useT, type MessageKey, type TFn } from '@/i18n';
 import { getFeature, type Feature } from '@/lib/features';
 import { loadHousehold, saveHousehold } from '@/lib/household';
-import { useLang } from '@/lib/i18n';
+import { useLang, type Lang } from '@/lib/i18n';
 import { addFacts, applyProfile, CHECKS, INTERVIEW_KEY, refreshMemory, setMyName } from '@/lib/memory';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
 
 
+// Answer ids stay in English (they're saved as facts and compared below); labels are translated.
 const COVERAGE = ['No insurance', 'Insurance, but high deductibles or copays', 'Medicaid', 'Medicare', 'Through work or family', 'Marketplace (Obamacare) plan', 'Not sure'];
+const COVERAGE_KEYS: MessageKey[] = ['onboarding.covNone', 'onboarding.covHigh', 'onboarding.covMedicaid', 'onboarding.covMedicare', 'onboarding.covWork', 'onboarding.covMarket', 'onboarding.covNotSure'];
 const DOCTOR = ['Yes, I have a regular doctor or clinic', 'No regular doctor', 'I only use urgent care or the ER'];
+const DOCTOR_KEYS: MessageKey[] = ['onboarding.docYes', 'onboarding.docNo', 'onboarding.docUrgent'];
 const INCOME: [string, number][] = [
   ['Under $15,000', 12000],
   ['$15,000 – $25,000', 20000],
@@ -32,12 +37,27 @@ const INCOME: [string, number][] = [
   ['Over $100,000', 120000],
   ['Prefer not to say', 0],
 ];
+const INCOME_KEYS: Record<string, MessageKey> = { 'Under $15,000': 'onboarding.incUnder', 'Over $100,000': 'onboarding.incOver', 'Prefer not to say': 'onboarding.incPrefer' };
 const WORRIES = ['Medical bills I can’t pay', 'My medicine costs too much', 'I skip care because of cost', 'I sometimes skip medicine to make it last', 'Food costs', 'None of these'];
+const WORRY_KEYS: MessageKey[] = ['onboarding.worBills', 'onboarding.worMeds', 'onboarding.worSkipCare', 'onboarding.worSkipMeds', 'onboarding.worFood', 'onboarding.worNone'];
 const CONDS = ['c_bp', 'c_sugar', 'c_chol', 'c_weight', 'c_heart', 'c_kidney', 'c_mood', 'c_sleep', 'c_joint', 'c_lactose'];
 const FAMILY = ['f_sugar', 'f_heart', 'f_bp', 'f_chol', 'f_colon', 'f_breast', 'f_prostate', 'f_bone'];
 const HABITS = ['s_smoke', 's_alc'];
 const ABOUT = ['s_kids', 's_care', 's_black'];
-const GOALS = ['Lower my blood pressure', 'Get my blood sugar down', 'Lose weight', 'More energy', 'Sleep better', 'Afford my medicine', 'Find a doctor I can afford', 'Get health insurance', 'Feel less stressed', 'Take care of my family'];
+const LABS_GOAL = 'Get my lab tests done';
+const GOALS = ['Lower my blood pressure', 'Get my blood sugar down', 'Lose weight', 'More energy', 'Sleep better', 'Afford my medicine', LABS_GOAL, 'Find a doctor I can afford', 'Get health insurance', 'Feel less stressed', 'Take care of my family'];
+const GOAL_KEYS: MessageKey[] = ['onboarding.goalBp', 'onboarding.goalSugar', 'onboarding.goalWeight', 'onboarding.goalEnergy', 'onboarding.goalSleep', 'onboarding.goalMeds', 'onboarding.goalLabs', 'onboarding.goalDoctor', 'onboarding.goalInsurance', 'onboarding.goalStress', 'onboarding.goalFamily'];
+/** Conditions where routine lab tests usually matter (A1C, cholesterol, kidney). */
+const LAB_CONDS = ['c_sugar', 'c_bp', 'c_chol', 'c_kidney', 'c_heart'];
+
+/** A check's label in the app's language, from the form's own translations. */
+const CHECK_TR: Record<string, { es?: string; ht?: string }> = Object.fromEntries(
+  (FORM as { groups: { checks: { id: string; tr?: { es?: string; ht?: string } }[] }[] }).groups.flatMap((g) => g.checks.map((c) => [c.id, c.tr ?? {}])),
+);
+const checkLabel = (id: string, lang: Lang, t: TFn) => {
+  if (id === 'f_colon') return t('onboarding.fColon');
+  return (lang !== 'en' ? CHECK_TR[id]?.[lang] : undefined) ?? CHECKS[id] ?? id;
+};
 
 type A = {
   name: string;
@@ -57,6 +77,7 @@ type A = {
   goals: string[];
   ownWords: string;
 };
+type TextKey = 'name' | 'conditionsMore' | 'meds' | 'allergy' | 'ownWords';
 const EMPTY: A = { name: '', age: '', sex: '', ticks: [], coverage: '', doctor: '', state: 'FL', size: 1, income: '', worries: [], conditionsMore: '', meds: '', noMeds: false, allergy: '', goals: [], ownWords: '' };
 
 /** One question per screen. The 'me'-only screens (name and household money) are skipped for family members. */
@@ -69,6 +90,7 @@ const DOCTOR_SF = ['stethoscope', 'magnifyingglass', 'cross.case'];
 /** The get-to-know-you interview: a few friendly questions, talk or tap, that fill the health memory. */
 export default function Interview() {
   const c = useTheme();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { lang } = useLang();
   const { people, active } = usePeople();
@@ -78,20 +100,27 @@ export default function Interview() {
   const screens = SCREENS.filter((x) => isMe || !ME_ONLY.includes(x));
   const [step, setStep] = useState(0);
   const [a, setA] = useState<A>(EMPTY);
+  // The latest answers, for Next/Finish. Next first blurs the field and waits for its final text (B-162).
+  const latest = useRef<A>(EMPTY);
+  useEffect(() => {
+    latest.current = a;
+  }, [a]);
   const [needs] = useState<NeedId[]>(savedNeeds);
-  const set = (p: Partial<A>) => setA((x) => ({ ...x, ...p }));
-  const toggle = (k: 'ticks' | 'worries' | 'goals', v: string) => setA((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] }));
-  const you = isMe ? 'you' : person.name;
-  const your = isMe ? 'your' : `${person.name}’s`;
+  const [footerH, setFooterH] = useState(170);
+  const big = useWindowDimensions().fontScale > 1.3;
+  const update = (f: (x: A) => A) => setA(f);
+  const set = (p: Partial<A>) => update((x) => ({ ...x, ...p }));
+  const toggle = (k: 'ticks' | 'worries' | 'goals', v: string) => update((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] }));
 
   useEffect(() => {
     loadHousehold().then((h) => set({ state: h.state || 'FL', size: h.size || 1 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const field = { borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill, borderRadius: Radius.control, padding: 12, fontSize: 17, color: c.text } as const;
-  const say = (k: keyof A) => <MicButton lang={lang} onText={(t) => setA((x) => ({ ...x, [k]: x[k] ? `${x[k]} ${t}` : t }))} />;
+  const say = (k: TextKey) => <MicButton lang={lang} onText={(txt) => update((x) => ({ ...x, [k]: x[k] ? `${x[k]} ${txt}` : txt }))} />;
 
-  async function save() {
+  async function save(a: A) {
     if (isMe && a.name.trim()) await setMyName(a.name);
     const ticks = [...a.ticks];
     if (a.coverage === COVERAGE[0]) ticks.push('i_none');
@@ -126,15 +155,28 @@ export default function Interview() {
     if (a.worries.some((w) => /bills/.test(w))) n.add('bills');
     if (a.worries.some((w) => /medicine/.test(w))) n.add('medicine');
     if (a.doctor && !a.doctor.startsWith('Yes')) n.add('care');
-    if (ticks.some((t) => t.startsWith('c_'))) n.add('understand');
+    if (ticks.some((x) => x.startsWith('c_'))) n.add('understand');
+    if (a.goals.includes(LABS_GOAL) || ticks.some((x) => LAB_CONDS.includes(x))) n.add('labs');
     setNeeds([...n]);
     await AsyncStorage.setItem(INTERVIEW_KEY, '1');
     await refreshMemory();
   }
 
+  const busy = useRef(false);
   const next = async () => {
-    if (screens[step + 1] === 'done') await save();
-    setStep((x) => Math.min(x + 1, screens.length - 1));
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      // Commit whatever the keyboard still holds (autocorrect, dictation) before moving on:
+      // dismissing blurs the field, which fires onEndEditing with its real final text.
+      // Then let that and the re-render land before reading the answers.
+      Keyboard.dismiss();
+      await new Promise((r) => setTimeout(r, 120));
+      if (screens[step + 1] === 'done') await save(latest.current);
+      setStep((x) => Math.min(x + 1, screens.length - 1));
+    } finally {
+      busy.current = false;
+    }
   };
   /** Skip clears a single-choice answer on this screen, then moves on. */
   const skip = async () => {
@@ -154,6 +196,7 @@ export default function Interview() {
     if (a.coverage === COVERAGE[1]) ids.push('cheaper', 'card');
     if (a.worries.some((w) => /bills/.test(w))) ids.push('aid', 'bill');
     if (a.worries.some((w) => /medicine/.test(w))) ids.push('cheaper', 'refills');
+    if (a.goals.includes(LABS_GOAL) || a.ticks.some((x) => LAB_CONDS.includes(x))) ids.push('labtests');
     if (a.doctor && !a.doctor.startsWith('Yes')) ids.push('triage', 'nearby');
     if (a.ticks.includes('c_bp') || a.ticks.includes('c_sugar')) ids.push('meter');
     if (a.meds.trim()) ids.push('interactions');
@@ -164,26 +207,32 @@ export default function Interview() {
   const s: ScreenId = screens[Math.min(step, screens.length - 1)];
   const total = screens.length - 1;
   const required = (s === 'sex' && !a.sex) || (s === 'coverage' && !a.coverage) || (s === 'doctor' && !a.doctor) || (s === 'income' && !a.income);
+  const name = { name: person.name };
 
   const tiles = (opts: { id: string; label: string; sub?: string; sf?: string }[], selected: (id: string) => boolean, onPick: (id: string) => void) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
       {opts.map((o) => (
-        <OptionTile key={o.id} label={o.label} sub={o.sub} sf={o.sf} selected={selected(o.id)} onPress={() => onPick(o.id)} testID={`iv-opt-${o.id}`} />
+        <OptionTile key={o.id} label={o.label} sub={o.sub} sf={o.sf} full={big} selected={selected(o.id)} onPress={() => onPick(o.id)} testID={`iv-opt-${o.id}`} />
       ))}
     </View>
   );
   const checkTiles = (ids: string[]) =>
     tiles(
-      ids.map((id) => ({ id, label: CHECKS[id] ?? id })),
+      ids.map((id) => ({ id, label: checkLabel(id, lang, t) })),
       (id) => a.ticks.includes(id),
       (id) => toggle('ticks', id),
     );
-  const words = (k: 'name' | 'conditionsMore' | 'meds' | 'allergy' | 'ownWords', placeholder: string, opts: { multiline?: boolean; testID?: string } = {}) => (
+  const words = (k: TextKey, placeholder: string, opts: { multiline?: boolean; testID?: string } = {}) => (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
       <TextInput
         testID={opts.testID}
+        accessibilityLabel={placeholder}
         value={a[k]}
-        onChangeText={(t) => set(k === 'meds' ? { meds: t, noMeds: false } : { [k]: t })}
+        onChangeText={(txt) => set(k === 'meds' ? { meds: txt, noMeds: false } : { [k]: txt })}
+        onEndEditing={(e) => {
+          const txt = e.nativeEvent.text;
+          if (typeof txt === 'string') set(k === 'meds' ? { meds: txt, noMeds: false } : { [k]: txt });
+        }}
         placeholder={placeholder}
         placeholderTextColor={c.textSecondary}
         multiline={opts.multiline}
@@ -195,71 +244,102 @@ export default function Interview() {
 
   const Q: Record<Exclude<ScreenId, 'done'>, { title: string; why?: string; body: React.ReactNode }> = {
     name: {
-      title: 'Hi! What should I call you?',
-      why: 'I’m your Super Health helper. A few quick questions so I can help with what matters to you. Tap or talk, and skip anything.',
-      body: words('name', 'Your first name', { testID: 'iv-name' }),
+      title: t('onboarding.ivNameQ'),
+      why: t('onboarding.ivNameWhy'),
+      body: words('name', t('onboarding.ivNamePh'), { testID: 'iv-name' }),
     },
     age: {
-      title: isMe ? `Nice to meet you${a.name ? `, ${a.name}` : ''}. How old are you?` : `How old is ${person.name}?`,
-      why: 'Age decides which checkups and tests are recommended.',
-      body: <Stepper testID="iv-age" value={a.age ? parseInt(a.age, 10) : null} start={45} min={1} max={110} onChange={(n) => set({ age: String(n) })} unit="years old" />,
+      title: isMe ? (a.name ? t('onboarding.ivAgeQName', { name: a.name }) : t('onboarding.ivAgeQ')) : t('onboarding.ivAgeQOther', name),
+      why: t('onboarding.ivAgeWhy'),
+      body: (
+        <View style={{ gap: 10 }}>
+          <Stepper
+            testID="iv-age"
+            label={t('onboarding.ivAgeLabel')}
+            value={a.age ? parseInt(a.age, 10) : null}
+            start={45}
+            min={1}
+            max={110}
+            maxLength={3}
+            onChange={(n) => set({ age: n === null ? '' : String(n) })}
+            unit={t('onboarding.ivYears')}
+            valueText={(n) => (n === null ? t('onboarding.ivAgeEmpty') : t('onboarding.ivAgeValue', { n }))}
+          />
+          <Text style={[Type.footnote, { color: OnScene.soft, textAlign: 'center' }, sceneShadow]}>{t('onboarding.ivAgeHint')}</Text>
+        </View>
+      ),
     },
     sex: {
-      title: isMe ? 'Which applies to you?' : `Which applies to ${person.name}?`,
-      why: 'Some screenings are different for women and men.',
+      title: isMe ? t('onboarding.ivSexQ') : t('onboarding.ivSexQOther', name),
+      why: t('onboarding.ivSexWhy'),
       body: tiles(
         [
-          { id: 'F', label: 'Female' },
-          { id: 'M', label: 'Male' },
+          { id: 'F', label: t('onboarding.ivFemale') },
+          { id: 'M', label: t('onboarding.ivMale') },
         ],
         (id) => a.sex === id,
         (id) => set({ sex: id as 'F' | 'M' }),
       ),
     },
     about: {
-      title: 'Any of these?',
-      why: 'Optional. Pick any that fit.',
+      title: t('onboarding.ivAboutQ'),
+      why: t('onboarding.ivAboutWhy'),
       body: checkTiles(a.sex === 'F' ? ['s_preg', ...ABOUT] : ABOUT),
     },
     coverage: {
-      title: `How ${isMe ? 'do you' : `does ${person.name}`} pay for health care?`,
-      why: 'No insurance is OK. Super Health was made for exactly that. This helps me find free and low-cost options.',
+      title: isMe ? t('onboarding.ivCoverageQ') : t('onboarding.ivCoverageQOther', name),
+      why: t('onboarding.ivCoverageWhy'),
       body: tiles(
-        COVERAGE.map((o, i) => ({ id: o, label: o, sf: COVERAGE_SF[i] })),
+        COVERAGE.map((o, i) => ({ id: o, label: t(COVERAGE_KEYS[i]), sf: COVERAGE_SF[i] })),
         (id) => a.coverage === id,
         (id) => set({ coverage: id }),
       ),
     },
     doctor: {
-      title: 'Is there a regular doctor or clinic?',
+      title: t('onboarding.ivDoctorQ'),
       body: tiles(
-        DOCTOR.map((o, i) => ({ id: o, label: o, sf: DOCTOR_SF[i] })),
+        DOCTOR.map((o, i) => ({ id: o, label: t(DOCTOR_KEYS[i]), sf: DOCTOR_SF[i] })),
         (id) => a.doctor === id,
         (id) => set({ doctor: id }),
       ),
     },
     size: {
-      title: 'How many people live in your household?',
-      why: 'With income, this decides if you may qualify for free coverage, hospital discounts or cheaper medicine. It stays on this phone.',
-      body: <Stepper testID="iv-size" value={a.size} start={1} min={1} max={8} onChange={(n) => set({ size: n })} unit={a.size === 1 ? 'person' : 'people'} plusAtMax />,
+      title: t('onboarding.ivSizeQ'),
+      why: t('onboarding.ivSizeWhy'),
+      body: (
+        <Stepper
+          testID="iv-size"
+          label={t('onboarding.ivSizeLabel')}
+          value={a.size}
+          start={1}
+          min={1}
+          max={8}
+          maxLength={2}
+          onChange={(n) => set({ size: n ?? 1 })}
+          unit={a.size === 1 ? t('onboarding.ivPerson') : t('onboarding.ivPeople')}
+          valueText={(n) => `${n ?? 1}${(n ?? 1) >= 8 ? '+' : ''} ${(n ?? 1) === 1 ? t('onboarding.ivPerson') : t('onboarding.ivPeople')}`}
+          plusAtMax
+        />
+      ),
     },
     income: {
-      title: 'Household income, before taxes, per year',
-      why: 'A rough range is enough. It stays on this phone.',
+      title: t('onboarding.ivIncomeQ'),
+      why: t('onboarding.ivIncomeWhy'),
       body: tiles(
-        INCOME.map(([l]) => ({ id: l, label: l, sf: l === 'Prefer not to say' ? undefined : 'dollarsign.circle' })),
+        INCOME.map(([l]) => ({ id: l, label: INCOME_KEYS[l] ? t(INCOME_KEYS[l]) : l, sf: l === 'Prefer not to say' ? undefined : 'dollarsign.circle' })),
         (id) => a.income === id,
         (id) => set({ income: id }),
       ),
     },
     state: {
-      title: 'Which state do you live in?',
-      why: 'Programs and Medicaid rules are different in each state.',
+      title: t('onboarding.ivStateQ'),
+      why: t('onboarding.ivStateWhy'),
       body: (
         <TextInput
           testID="iv-state"
+          accessibilityLabel={t('onboarding.ivStateLabel')}
           value={a.state}
-          onChangeText={(t) => set({ state: t.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })}
+          onChangeText={(txt) => set({ state: txt.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })}
           autoCapitalize="characters"
           placeholder="FL"
           placeholderTextColor={c.textSecondary}
@@ -268,63 +348,63 @@ export default function Interview() {
       ),
     },
     worries: {
-      title: 'Any of these worries?',
-      why: 'Pick any. Money gets in the way of care for a lot of families.',
+      title: t('onboarding.ivWorriesQ'),
+      why: t('onboarding.ivWorriesWhy'),
       body: tiles(
-        WORRIES.map((w) => ({ id: w, label: w })),
+        WORRIES.map((w, i) => ({ id: w, label: t(WORRY_KEYS[i]) })),
         (id) => a.worries.includes(id),
         (id) => toggle('worries', id),
       ),
     },
     conditions: {
-      title: `Any health conditions ${isMe ? 'you' : person.name} know${isMe ? '' : 's'} about?`,
-      why: 'Tap what fits. Not sure, or haven’t been checked in a while? That’s common, and I can help with that too.',
+      title: isMe ? t('onboarding.ivCondQ') : t('onboarding.ivCondQOther', name),
+      why: t('onboarding.ivCondWhy'),
       body: (
         <View style={{ gap: 14 }}>
           {checkTiles(CONDS)}
-          <Text style={[Type.headline, { color: c.text }, sceneShadow]}>Anything else? Say it in your own words</Text>
-          {words('conditionsMore', 'e.g. asthma, back surgery last year', { multiline: true })}
+          <Text style={[Type.headline, { color: OnScene.text }, sceneShadow]}>{t('onboarding.ivCondMore')}</Text>
+          {words('conditionsMore', t('onboarding.ivCondPh'), { multiline: true })}
         </View>
       ),
     },
     meds: {
-      title: `What medicines or supplements ${isMe ? 'do you' : `does ${person.name}`} take?`,
-      why: 'Just say them, like “metformin and a baby aspirin”. Names are enough; I’ll check for risky mixes and cheaper options.',
+      title: isMe ? t('onboarding.ivMedsQ') : t('onboarding.ivMedsQOther', name),
+      why: t('onboarding.ivMedsWhy'),
       body: (
         <View style={{ gap: 12 }}>
-          {words('meds', 'Medicines, separated by commas', { multiline: true, testID: 'iv-meds' })}
-          {tiles([{ id: 'none', label: 'None' }], () => a.noMeds, () => set({ noMeds: !a.noMeds, meds: '' }))}
+          {words('meds', t('onboarding.ivMedsPh'), { multiline: true, testID: 'iv-meds' })}
+          {tiles([{ id: 'none', label: t('onboarding.ivNone') }], () => a.noMeds, () => set({ noMeds: !a.noMeds, meds: '' }))}
         </View>
       ),
     },
     allergy: {
-      title: 'Allergies to medicines or foods?',
-      why: 'Leave it blank if none.',
-      body: words('allergy', 'e.g. penicillin, peanuts'),
+      title: t('onboarding.ivAllergyQ'),
+      why: t('onboarding.ivAllergyWhy'),
+      body: words('allergy', t('onboarding.ivAllergyPh'), { testID: 'iv-allergy' }),
     },
     family: {
-      title: 'Any of these in the family?',
-      why: 'Parents, brothers or sisters with any of these? It can mean starting some checkups earlier.',
+      title: t('onboarding.ivFamilyQ'),
+      why: t('onboarding.ivFamilyWhy'),
       body: checkTiles(FAMILY),
     },
     habits: {
-      title: 'Habits',
-      why: 'No judgment. This only changes which checkups are suggested.',
+      title: t('onboarding.ivHabitsQ'),
+      why: t('onboarding.ivHabitsWhy'),
       body: checkTiles(HABITS),
     },
     goals: {
-      title: 'What would you like help with?',
-      why: 'Pick any. This shapes what I show you first.',
+      title: t('onboarding.ivGoalsQ'),
+      why: t('onboarding.ivGoalsWhy'),
       body: tiles(
-        GOALS.map((g) => ({ id: g, label: g })),
+        GOALS.map((g, i) => ({ id: g, label: t(GOAL_KEYS[i]) })),
         (id) => a.goals.includes(id),
         (id) => toggle('goals', id),
       ),
     },
     words: {
-      title: `In your own words: what would make the biggest difference for ${your} health right now?`,
-      why: 'Tap the mic and just talk. Or skip it.',
-      body: words('ownWords', 'Tap the mic and just talk', { multiline: true }),
+      title: isMe ? t('onboarding.ivWordsQ') : t('onboarding.ivWordsQOther', name),
+      why: t('onboarding.ivWordsWhy'),
+      body: words('ownWords', t('onboarding.ivWordsPh'), { multiline: true }),
     },
   };
 
@@ -339,15 +419,21 @@ export default function Interview() {
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: s === 'done' ? footerPad + Spacing.four : footerPad + 150, gap: 18 }}>
+        automaticallyAdjustKeyboardInsets
+        // Pad by the footer's real height, so nothing (like "Anything else?") hides under Next / Back / Skip.
+        contentContainerStyle={{ paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: s === 'done' ? footerPad + Spacing.four : footerH + Spacing.four, gap: 18 }}>
         {s !== 'done' ? (
           <FadeIn style={{ gap: 18 }}>
             <View style={{ gap: 10 }}>
-              <View style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }} accessibilityLabel={`Question ${step + 1} of ${total}`}>
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={t('onboarding.ivProgressLabel', { n: step + 1, total })}
+                style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
                 <View style={{ width: `${((step + 1) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
               </View>
-              <Text style={[Type.footnote, { color: OnScene.soft }, sceneShadow]}>
-                {step + 1} of {total}
+              <Text accessible={false} importantForAccessibility="no" style={[Type.footnote, { color: OnScene.soft }, sceneShadow]}>
+                {t('onboarding.ivProgress', { n: step + 1, total })}
               </Text>
               <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
                 {Q[s].title}
@@ -359,42 +445,46 @@ export default function Interview() {
         ) : (
           <FadeIn style={{ gap: 14 }}>
             <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', ...sceneShadow }}>
-              Thanks{isMe && a.name ? `, ${a.name}` : ''}! Here’s where I’d start
+              {isMe && a.name ? t('onboarding.ivDoneTitleName', { name: a.name }) : t('onboarding.ivDoneTitle')}
             </Text>
-            <Muted style={{ color: OnScene.soft }}>Based on what {you} told me. It’s all saved on this phone, and the AI helper will use it from now on.</Muted>
+            <Muted style={{ color: OnScene.soft }}>{t('onboarding.ivDoneBody')}</Muted>
             {firstSteps().map((f) => (
-              <PressableScale key={f.id} accessibilityRole="button" accessibilityLabel={`${f.title}, ${f.tagline}`} haptic="selection" onPress={() => router.push(f.route as never)}>
+              <PressableScale key={f.id} testID={`iv-first-${f.id}`} accessibilityRole="button" accessibilityLabel={`${f.title}, ${f.tagline}`} haptic="selection" onPress={() => router.push(f.route as never)}>
                 <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
                   <IconBadge sf={f.sf} emoji={f.icon} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={[Type.headline, { color: OnScene.text }]}>{f.title}</Text>
                     <Text style={[Type.footnote, { color: OnScene.soft }]}>{f.tagline}</Text>
                   </View>
-                  <Text style={{ color: OnScene.soft, fontSize: 22 }}>›</Text>
+                  <Text accessible={false} style={{ color: OnScene.soft, fontSize: 22 }}>
+                    ›
+                  </Text>
                 </Frost>
               </PressableScale>
             ))}
-            <GlassButton testID="iv-talk" title="Talk to my AI helper" icon="mic.fill" size="lg" onPress={() => router.replace({ pathname: '/tools/chat', params: { q: 'Based on what you know about me, what are the 3 most important things I should do for my health and my wallet this month?' } })} />
-            <GlassButton testID="iv-home" title="Go to Today" variant="glass" onPress={() => router.replace('/')} />
-            <GlassButton title="See everything I know" variant="glass" onPress={() => router.replace('/tools/memory' as never)} />
+            <GlassButton testID="iv-talk" title={t('onboarding.ivTalk')} icon="mic.fill" size="lg" onPress={() => router.replace({ pathname: '/tools/chat', params: { q: 'Based on what you know about me, what are the 3 most important things I should do for my health and my wallet this month?' } })} />
+            <GlassButton testID="iv-home" title={t('onboarding.ivHome')} variant="glass" onPress={() => router.replace('/')} />
+            <GlassButton title={t('onboarding.ivSeeAll')} variant="glass" onPress={() => router.replace('/tools/memory' as never)} />
           </FadeIn>
         )}
       </ScrollView>
 
       {s !== 'done' ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: 12, paddingBottom: footerPad, gap: 6 }}>
+        <View
+          onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: 12, paddingBottom: footerPad, gap: 6 }}>
           <LinearGradient colors={['rgba(8,10,18,0)', 'rgba(8,10,18,0.72)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          <GlassButton testID={last ? 'iv-finish' : 'iv-next'} title={last ? 'Finish' : 'Next'} size="lg" disabled={required} onPress={next} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <GlassButton testID={last ? 'iv-finish' : 'iv-next'} title={last ? t('onboarding.ivFinish') : t('onboarding.ivNext')} size="lg" disabled={required} onPress={next} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
             {step > 0 ? (
-              <PressableScale testID="iv-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setStep((x) => Math.max(0, x - 1))} style={{ paddingVertical: 8 }}>
-                <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>Back</Text>
+              <PressableScale testID="iv-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setStep((x) => Math.max(0, x - 1))} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>{t('onboarding.ivBack')}</Text>
               </PressableScale>
             ) : (
               <View />
             )}
-            <PressableScale testID="iv-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={skip} style={{ paddingVertical: 8 }}>
-              <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>Skip this question</Text>
+            <PressableScale testID="iv-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={skip} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>{t('onboarding.ivSkip')}</Text>
             </PressableScale>
           </View>
         </View>
@@ -404,13 +494,13 @@ export default function Interview() {
 }
 
 /** A frosted option tile, two to a row. Selected turns solid white with dark text, like Tide. */
-function OptionTile({ label, sub, sf, selected, onPress, testID }: { label: string; sub?: string; sf?: string; selected: boolean; onPress: () => void; testID?: string }) {
+function OptionTile({ label, sub, sf, selected, onPress, testID, full }: { label: string; sub?: string; sf?: string; selected: boolean; onPress: () => void; testID?: string; full?: boolean }) {
   const fg = selected ? '#14161F' : OnScene.text;
   const inner = (
     <View style={{ minHeight: 84, padding: 14, gap: 8, justifyContent: 'space-between' }}>
       {sf ? <Icon sf={sf} size={20} color={fg} /> : null}
       <View style={{ gap: 2 }}>
-        <Text style={{ color: fg, fontSize: 15.5, fontWeight: '600', lineHeight: 20 }} numberOfLines={3}>
+        <Text style={{ color: fg, fontSize: 15.5, fontWeight: '600', lineHeight: 20 }}>
           {label}
         </Text>
         {sub ? <Text style={{ color: selected ? 'rgba(20,22,31,0.7)' : OnScene.soft, fontSize: 13 }}>{sub}</Text> : null}
@@ -425,43 +515,125 @@ function OptionTile({ label, sub, sf, selected, onPress, testID }: { label: stri
       accessibilityLabel={label}
       haptic="selection"
       onPress={onPress}
-      style={{ width: '48.5%' }}>
+      style={{ width: full ? '100%' : '48.5%' }}>
       {selected ? <View style={{ borderRadius: 20, backgroundColor: '#FFFFFF' }}>{inner}</View> : <Frost radius={20}>{inner}</Frost>}
     </PressableScale>
   );
 }
 
-/** A big number with round − and + buttons, for age and household size. Tap the number to type it. */
-function Stepper({ value, start, min, max, onChange, unit, plusAtMax, testID }: { value: number | null; start: number; min: number; max: number; onChange: (n: number) => void; unit: string; plusAtMax?: boolean; testID?: string }) {
-  const v = value ?? start;
+/**
+ * A big number with round − and + buttons, for age and household size. Type it with the number pad
+ * (the field may be empty while typing; out-of-range values are fixed when you leave the field), or
+ * hold − / + to move by 10. VoiceOver: one adjustable control; swipe up or down, double-tap to type.
+ */
+function Stepper({
+  value,
+  start,
+  min,
+  max,
+  maxLength,
+  onChange,
+  unit,
+  label,
+  valueText,
+  plusAtMax,
+  testID,
+}: {
+  value: number | null;
+  start: number;
+  min: number;
+  max: number;
+  maxLength: number;
+  onChange: (n: number | null) => void;
+  unit: string;
+  label: string;
+  valueText: (n: number | null) => string;
+  plusAtMax?: boolean;
+  testID?: string;
+}) {
+  const t = useT();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const show = (n: number | null) => (n === null ? '' : plusAtMax && n >= max ? `${max}+` : String(n));
+  const [text, setText] = useState(show(value));
+  const typing = useRef(false);
+  // Follow changes from the buttons (and from loading saved answers), but not while typing.
+  useEffect(() => {
+    if (!typing.current) setText(show(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
-  const btn = (label: string, d: number) => (
-    <PressableScale accessibilityRole="button" accessibilityLabel={d < 0 ? 'Less' : 'More'} haptic="selection" onPress={() => onChange(clamp(v + d))}>
+  const bump = (d: number) => {
+    typing.current = false;
+    // From empty, the first tap lands on a sensible starting number.
+    const n = value === null ? start : clamp(value + d);
+    onChange(n);
+    setText(show(n));
+    AccessibilityInfo.announceForAccessibility(valueText(n));
+  };
+  const btn = (glyph: string, d: number) => (
+    <PressableScale
+      accessibilityLabel={d < 0 ? t('onboarding.ivMinus') : t('onboarding.ivPlus')}
+      haptic="selection"
+      onPress={() => bump(d)}
+      onLongPress={() => bump(d * 10)}
+      testID={testID ? `${testID}-${d < 0 ? 'minus' : 'plus'}` : undefined}>
       <Frost radius={36} style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: OnScene.text, fontSize: 32, fontWeight: '300' }}>{label}</Text>
+        <Text style={{ color: OnScene.text, fontSize: 32, fontWeight: '300' }}>{glyph}</Text>
       </Frost>
     </PressableScale>
   );
   return (
-    <Frost radius={28} style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center', gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
-        {btn('−', -1)}
-        <TextInput
-          testID={testID}
-          value={value === null ? '' : plusAtMax && v >= max ? `${max}+` : String(v)}
-          placeholder={String(start)}
-          placeholderTextColor={OnScene.faint}
-          onChangeText={(t) => {
-            const n = parseInt(t.replace(/\D/g, ''), 10);
-            if (!Number.isNaN(n)) onChange(clamp(n));
-          }}
-          keyboardType="number-pad"
-          maxLength={3}
-          style={{ color: OnScene.text, fontSize: 56, fontWeight: '300', minWidth: 110, textAlign: 'center', fontVariant: ['tabular-nums'] }}
-        />
-        {btn('+', 1)}
-      </View>
-      <Text style={{ color: OnScene.soft, fontSize: 15 }}>{unit}</Text>
-    </Frost>
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: valueText(value) }}
+      accessibilityHint={t('onboarding.ivAdjustHint')}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'increment') bump(1);
+        else if (e.nativeEvent.actionName === 'decrement') bump(-1);
+        else input.current?.focus();
+      }}>
+      <Frost radius={28} style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center', gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          {btn('−', -1)}
+          <TextInput
+            ref={input}
+            testID={testID}
+            accessibilityLabel={label}
+            value={text}
+            placeholder="—"
+            placeholderTextColor={OnScene.faint}
+            onFocus={() => {
+              typing.current = true;
+              // Start clean so "58" never becomes "458".
+              setText(value === null ? '' : String(value));
+            }}
+            onChangeText={(raw) => {
+              const digits = raw.replace(/\D/g, '').slice(0, maxLength);
+              setText(digits);
+              if (!digits) return onChange(null);
+              const n = parseInt(digits, 10);
+              if (n >= min && n <= max) onChange(n);
+            }}
+            onEndEditing={(e) => {
+              typing.current = false;
+              const n = parseInt(String(e.nativeEvent.text ?? text).replace(/\D/g, ''), 10);
+              const fixed = Number.isNaN(n) ? null : clamp(n);
+              onChange(fixed);
+              setText(show(fixed));
+            }}
+            selectTextOnFocus
+            keyboardType="number-pad"
+            returnKeyType="done"
+            maxLength={maxLength + 1}
+            style={{ color: OnScene.text, fontSize: 56, fontWeight: '300', minWidth: 110, textAlign: 'center', fontVariant: ['tabular-nums'] }}
+          />
+          {btn('+', 1)}
+        </View>
+        <Text style={{ color: OnScene.soft, fontSize: 15 }}>{unit}</Text>
+      </Frost>
+    </View>
   );
 }
