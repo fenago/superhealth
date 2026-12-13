@@ -36,6 +36,8 @@ const BY_GROUP: Record<GroupId, SceneKind> = { money: 'sunset', care: 'waves', m
 
 export function sceneFor(path: string): SceneKind {
   if (path === '/' || path === '') return timeOfDay();
+  if (path.startsWith('/you')) return timeOfDay();
+  if (path.startsWith('/ask')) return 'night';
   if (path.startsWith('/guide')) return 'forest';
   if (path.startsWith('/more')) return 'dusk';
   if (path === '/tools') return 'waves';
