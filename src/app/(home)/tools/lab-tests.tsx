@@ -33,6 +33,8 @@ import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { usePromise } from '@/lib/promises';
 import { addWin } from '@/lib/wins';
 import { localeOf } from '@/lib/format';
+import { MedlineExplain } from '@/components/lab-words-ui';
+import { ORDERABLE_LOINC } from '@/lib/lab-words-core';
 
 /**
  * Labs promise, step 1 and 2 (imagineer.md L1 "Lab Price Card" and L2 "Your value sits here").
@@ -246,6 +248,13 @@ export default function LabTests() {
           </>
         )}
       </GlassCard>
+
+      {/* What the test is, in plain words from MedlinePlus (only the test's code is sent). */}
+      {ORDERABLE_LOINC[test.id] ? (
+        <GlassCard gap={8} testID="labs-medline">
+          <MedlineExplain code={{ system: 'loinc', code: ORDERABLE_LOINC[test.id] }} sensitive={test.id === 'pregnancy' || test.id === 'sti'} />
+        </GlassCard>
+      ) : null}
 
       {/* ------------------------------ 3. Nearest lab ------------------------------ */}
       <View style={{ gap: 8 }}>

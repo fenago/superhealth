@@ -14,6 +14,7 @@ import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
+import { isSensitiveName } from '@/lib/sensitive';
 import { conditions, nwsAlerts } from '@/lib/weather';
 
 /**
@@ -295,7 +296,79 @@ export const SENSOR_TOOLS: SensorTool[] = [
     run: async (a) => {
       const { medlinePlus } = require('@/lib/health-apis');
       const r = await medlinePlus(String(a.topic ?? ''), a.spanish === true || a.spanish === 'true');
-      return r.length ? { source: 'MedlinePlus', pages: r } : { result: 'No MedlinePlus page found.' };
+      return r.length ? { source: 'MedlinePlus (U.S. National Library of Medicine)', checked: new Date().toISOString().slice(0, 10), pages: r } : { result: 'No MedlinePlus page found.' };
+    },
+  },
+  {
+    name: 'explain_lab_test',
+    label: '📚 MedlinePlus',
+    description:
+      'Plain-language explanation of a lab test from MedlinePlus (U.S. National Library of Medicine), in English or Spanish: what it measures and why it is done. Give the test name as printed on the report (e.g. "Hemoglobin A1c", "eGFR") or its LOINC code. Only the test code is looked up, never the person or the result. Cite the source and date it returns.',
+    parameters: {
+      type: 'object',
+      properties: { test: { type: 'string', description: 'Test name or LOINC code, e.g. "A1c" or "4548-4"' }, spanish: { type: 'boolean', description: 'true for Spanish' } },
+      required: ['test'],
+    },
+    run: async (a, ctx) => {
+      const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
+      const { matchLabTest } = require('@/lib/lab-name') as typeof import('@/lib/lab-name');
+      const typed = String(a.test ?? '').trim();
+      const test = lw.cleanCode({ system: 'loinc', code: typed }) ? null : matchLabTest(typed);
+      const code = lw.cleanCode({ system: 'loinc', code: typed }) ?? lw.loincFor(test?.id);
+      if (!code) return { result: 'No standard code for that test. Use health_topic with the test name instead.' };
+      // Private tests (HIV, STI, pregnancy, drug screens) never go to a cloud AI.
+      if (ctx?.cloud && (test?.sensitive || lw.isSensitiveCode(code) || isSensitiveName(typed))) return { error: 'This is a private test. Explain it only in general terms and suggest the lab results screen.' };
+      const r = await lw.explainCode(code, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
+      if (!r?.pages.length) return { result: 'MedlinePlus has no page for this test.' };
+      return { source: r.source, checked: r.checked, loinc: code.code, test: test?.name ?? typed, pages: r.pages.map((p) => ({ title: p.title, url: p.url, summary: p.summary.slice(0, 900) })) };
+    },
+  },
+  {
+    name: 'explain_condition',
+    label: '📚 MedlinePlus',
+    description:
+      'Plain-language explanation of a health condition from MedlinePlus (U.S. National Library of Medicine), in English or Spanish, by its ICD-10-CM code (e.g. "E11.9" for type 2 diabetes, "I10" for high blood pressure). Only the code is looked up. Cite the source and date it returns.',
+    parameters: {
+      type: 'object',
+      properties: { icd10: { type: 'string', description: 'ICD-10-CM code, e.g. "E11.9"' }, spanish: { type: 'boolean', description: 'true for Spanish' } },
+      required: ['icd10'],
+    },
+    run: async (a, ctx) => {
+      const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
+      const code = lw.cleanCode({ system: 'icd10', code: String(a.icd10 ?? '') });
+      if (!code) return { error: 'Not an ICD-10-CM code. Use health_topic with the condition name instead.' };
+      if (ctx?.cloud && lw.isSensitiveCode(code)) return { error: 'This is a private condition. Answer in general terms only.' };
+      const r = await lw.explainCode(code, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
+      if (!r?.pages.length) return { result: 'MedlinePlus has no page for this code.' };
+      return { source: r.source, checked: r.checked, icd10: code.code, pages: r.pages.map((p) => ({ title: p.title, url: p.url, summary: p.summary.slice(0, 900) })) };
+    },
+  },
+  {
+    name: 'recommended_screenings',
+    consent: 'list',
+    label: '🩺 Screenings for you',
+    description:
+      'Screenings, checkups and shots recommended for the person’s age and sex (MyHealthfinder, U.S. Department of Health and Human Services), with the official USPSTF grade when available, and a home test from the drugstore where one exists (e.g. a FIT colon test). Use for "what tests should I get?", prevention, or planning ahead. Cite the source and date it returns, and suggest the prevention feature.',
+    parameters: { type: 'object', properties: { spanish: { type: 'boolean', description: 'true for Spanish' } } },
+    run: async (a, ctx) => {
+      const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
+      const f = await loadForm();
+      const age = parseInt(f?.age ?? '', 10);
+      const sex = f?.sex === 'F' || f?.sex === 'M' ? f.sex : null;
+      if (!(age > 0) || !sex) return { result: 'Age and sex are not in the profile yet. Ask for them, or suggest filling in the profile.' };
+      const r = await lw.preventionFor(age, sex, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
+      if (!r) return { result: 'No list available right now.' };
+      // Private topics (HIV, STIs, pregnancy, drug use) are left out for a cloud AI.
+      const items = lw.forAI(r.items, !!ctx?.cloud);
+      const usp = await lw.uspstfFor({ age, sex, tobacco: !!f?.on?.includes('s_smoke') }).catch(() => null);
+      return {
+        source: r.source,
+        checked: r.checked,
+        forAge: age,
+        screenings: items.map((x) => ({ title: x.title, type: x.kind, url: x.url, homeTest: x.homeTest, labTest: x.labTest })),
+        official: usp?.recs.length ? { source: usp.source, checked: usp.checked, recommendations: usp.recs.filter((x) => !ctx?.cloud || !isSensitiveName(x.title)).map((x) => ({ title: x.title, grade: x.grade, often: x.often })) } : undefined,
+        note: 'General list for this age and sex, not a diagnosis. Most insurance covers these at no cost; community health centers charge by income.',
+      };
     },
   },
   {

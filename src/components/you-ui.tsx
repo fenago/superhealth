@@ -5,6 +5,7 @@ import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-nativ
 
 import { DoseEditor, useDoseText } from "@/components/dose-times";
 import { TechniqueLink } from "@/components/technique-link";
+import { CodeSuggest } from "@/components/lab-words-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { Chip } from "@/components/ui";
 import { Radius, Type } from "@/constants/theme";
@@ -31,6 +32,7 @@ import {
   type YouRow,
 } from "@/lib/you";
 import { localeOf } from "@/lib/format";
+import type { Suggestion, SuggestKind } from "@/lib/lab-words-core";
 
 /** A fact's display name: document kinds and contact types are translated, everything else is the person's own words. */
 export function useRowTitle() {
@@ -96,7 +98,28 @@ export function RowForm({
   const [ck, setCk] = useState<ContactKind>(row?.contactKind ?? "doctor");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // Autocomplete (NLM Clinical Tables) on the name field of a condition, medicine or lab test:
+  // a picked suggestion saves its standard code (ICD-10, RxNorm, LOINC) so the app and the AI match it.
+  const suggestKind = SUGGEST[kind];
+  const nameKey = fields[0]?.key ?? "";
+  const [picked, setPicked] = useState<Suggestion | null>(null);
   const label = (k: string) => t(`you.f_${k}` as never);
+
+  /** The code columns to save: the picked suggestion's code, or none when the name changed by hand. */
+  const codeColumns = (): Record<string, unknown> => {
+    if (!suggestKind) return {};
+    const name = (vals[nameKey] ?? "").trim();
+    const isPicked = !!picked && picked.label.toLowerCase() === name.toLowerCase();
+    const changed = name !== (row?.values[nameKey] ?? "").trim();
+    if (kind === "conditions") {
+      if (isPicked && picked!.icd10) return { code: picked!.icd10 };
+      // A ticked health-form box keeps its own code.
+      return changed && row && !row.chosen ? { code: null } : {};
+    }
+    if (kind === "meds") return isPicked && picked!.rxcui ? { rxcui: picked!.rxcui, display: picked!.label } : {};
+    if (kind === "labs") return isPicked && picked!.loinc ? { loinc: picked!.loinc } : changed && row ? { loinc: null } : {};
+    return {};
+  };
 
   const save = async () => {
     const missing = fields.find((f) => f.required && !vals[f.key]?.trim());
@@ -106,7 +129,7 @@ export function RowForm({
     }
     setBusy(true);
     try {
-      const extra = kind === "contacts" ? { kind: ck } : {};
+      const extra = kind === "contacts" ? { kind: ck } : codeColumns();
       if (row) await editRow(kind, row.id, vals, extra);
       else {
         const id = await addRow(kind, personId, vals, extra);
@@ -148,6 +171,17 @@ export function RowForm({
               f.multiline ? { minHeight: 80, textAlignVertical: "top" } : null,
             ]}
           />
+          {suggestKind && f.key === nameKey ? (
+            <CodeSuggest
+              kind={suggestKind}
+              text={vals[f.key] ?? ""}
+              picked={picked?.label ?? null}
+              onPick={(s) => {
+                setPicked(s);
+                setVals((x) => ({ ...x, [f.key]: s.label }));
+              }}
+            />
+          ) : null}
         </View>
       ))}
       {kind === "contacts" ? (
@@ -189,6 +223,9 @@ export function RowForm({
     </GlassCard>
   );
 }
+
+/** Which profile parts get NLM autocomplete on their name field. */
+const SUGGEST: Partial<Record<YouKind, SuggestKind>> = { conditions: "condition", meds: "medicine", labs: "lab" };
 
 /** A small rounded photo (pill bottle, scanned page). Decorative unless `label` is given. */
 export function Thumb({
