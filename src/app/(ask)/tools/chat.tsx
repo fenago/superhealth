@@ -50,7 +50,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const [checking, setChecking] = useState<string[]>([]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const provider = cloudProvider(ai);
-  const engineName = provider === 'superhealth' ? 'Super Health AI' : provider ? ai.engine : `Private mode (${DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma'})`;
+  const engineName = provider ? ai.engine : `${DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma 4'} on your phone`;
   // When this chat ends, unanswered "remember this?" items and a short summary go to the "I noticed" inbox.
   const { endChat } = useChatLearning(person.id, msgs, lang);
 
@@ -88,8 +88,6 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       const checked: string[] = [];
       const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(lang), {
         tools: true,
-        task: 'chat',
-        lang,
         onTool: (tool) => {
           if (!checked.includes(tool.label)) checked.push(tool.label);
           setChecking([...checked]);

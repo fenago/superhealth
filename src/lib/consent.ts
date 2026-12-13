@@ -19,11 +19,13 @@ export function useAck(key: string) {
 }
 
 /**
- * Consent for sending data to a cloud AI. There are two cloud AIs, each with its own consent:
- * - 'superhealth': Super Health AI, our own proxy (supabase/functions/ai-answer, Anthropic Claude by default)
- * - 'google':      the person's own Google AI key (advanced)
+ * Consent for sending data to a cloud AI, only when the person uses their OWN key (docs/ai-v2.md).
+ * The default AI, Gemma 4 on the phone, sends nothing anywhere and needs no consent.
+ * Each key has its own consent, with the same five switches:
+ * - 'google':    the person's Google AI key, for bigger Gemma models (and Gemini)
+ * - 'anthropic': the person's Anthropic key (an advanced, "Other options" choice)
  *
- * Turning one on means what the person types, says or photographs for the AI goes to that provider.
+ * Turning one on means what the person types, says or photographs for the AI goes to that company.
  * Everything else is a separate, opt-in choice, off by default:
  * - list:       My list and what the app remembers (age, conditions, medicines, allergies, labs, money, household)
  * - health:     Apple Health numbers, saved readings, steps and motion
@@ -32,18 +34,19 @@ export function useAck(key: string) {
  * - background: let the daily brief, deep-memory building and chat summaries run in the cloud
  *
  * Without `background`, jobs the person did not start run on the phone's own AI, or are skipped.
- * `cloudAllows(k)` answers for the cloud AI in use right now (set by ai.ts). Kept on this phone only.
+ * `cloudAllows(k)` answers for the key in use right now (ai.ts keeps that in step); it is false on
+ * the phone. Kept on this phone only.
  */
 export type CloudKind = 'list' | 'health' | 'location' | 'notes' | 'background';
 export const CLOUD_KINDS: CloudKind[] = ['list', 'health', 'location', 'notes', 'background'];
 export type CloudConsent = { agreed: boolean; at: number } & Record<CloudKind, boolean>;
-export type CloudProvider = 'google' | 'superhealth';
+export type CloudProvider = 'google' | 'anthropic';
 
-const CLOUD_KEY: Record<CloudProvider, string> = { google: 'hsl-cloud-consent-v1', superhealth: 'hsl-cloud-consent-sh-v1' };
+const CLOUD_KEY: Record<CloudProvider, string> = { google: 'hsl-cloud-consent-v1', anthropic: 'hsl-cloud-consent-anthropic-v1' };
 export const NO_CLOUD_CONSENT: CloudConsent = { agreed: false, at: 0, list: false, health: false, location: false, notes: false, background: false };
 
-const cloud: Record<CloudProvider, CloudConsent> = { google: NO_CLOUD_CONSENT, superhealth: NO_CLOUD_CONSENT };
-/** The cloud AI in use right now; ai.ts keeps this in step with the chosen engine. */
+const cloud: Record<CloudProvider, CloudConsent> = { google: NO_CLOUD_CONSENT, anthropic: NO_CLOUD_CONSENT };
+/** The key in use right now (null on the phone); ai.ts keeps this in step with the chosen engine. */
 let active: CloudProvider | null = null;
 const cloudSubs = new Set<() => void>();
 const notify = () => cloudSubs.forEach((f) => f());
@@ -54,19 +57,18 @@ const loadOne = (p: CloudProvider) =>
       if (v) cloud[p] = { ...NO_CLOUD_CONSENT, ...JSON.parse(v) };
     })
     .catch(() => {});
-export const cloudReady: Promise<void> = Promise.all([loadOne('google'), loadOne('superhealth')]).then(() => {});
+export const cloudReady: Promise<void> = Promise.all([loadOne('google'), loadOne('anthropic')]).then(() => {});
 
-/** The current choices for one provider (Google by default, for older callers), outside React. */
+/** The current choices for one provider, outside React. */
 export const cloudConsent = (p: CloudProvider = 'google') => cloud[p];
-/** Which cloud AI's consent `cloudAllows` reads. Called by ai.ts. */
+/** Which key's consent `cloudAllows` reads. Called by ai.ts. */
 export function setActiveCloud(p: CloudProvider | null) {
   if (active === p) return;
   active = p;
   notify();
 }
-export const activeCloud = () => active;
-/** True when the cloud AI in use was agreed to and this kind of data is allowed for it. */
-export const cloudAllows = (k: CloudKind, p: CloudProvider | null = active) => !!p && cloud[p].agreed && cloud[p][k];
+/** True when a cloud key is in use, the person agreed to it, and this kind of data is allowed. */
+export const cloudAllows = (k: CloudKind) => !!active && cloud[active].agreed && cloud[active][k];
 
 export async function saveCloudConsent(c: CloudConsent, p: CloudProvider = 'google') {
   cloud[p] = c;

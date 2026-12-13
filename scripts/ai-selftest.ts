@@ -4,7 +4,7 @@
  * (B-069: a first slice of the AI test suite.)
  */
 import { enrichAnswer, looksLikeEmergency, polishAnswer, safetyPostCheck } from '@/lib/ai-format';
-import { buildCloudBody, LIMITS } from '@/lib/ai-payload';
+import { buildAnthropicBody, DEFAULT_ANTHROPIC_MODEL, engineKind } from '@/lib/ai-engine';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
 import { CARE_COSTS } from '@/lib/care-costs';
 
@@ -167,23 +167,33 @@ Next: Call your clinic today.`;
   check('memory block: "Possible:" condition → worry', mem.some((f) => f.kind === 'worry'), mem);
   check('memory block: unknown lab dropped', !mem.some((f) => f.test === 'zzz'));
 }
-// ---------------------------------------------------------------- cloud payload (consent minimisation)
+// ---------------------------------------------------------------- engines and own-key payload (docs/ai-v2.md)
 {
-  const body = buildCloudBody({
-    task: 'chat',
-    system: 'S'.repeat(LIMITS.systemChars + 50),
-    parts: [
-      { type: 'text', text: 'hello' },
-      { type: 'image', base64: 'AAAA' },
-      { type: 'image', base64: 'BBBB' },
-    ],
-  });
-  check('payload has only task, lang, system, parts', Object.keys(body).sort().join(',') === 'lang,parts,system,task', Object.keys(body));
-  check('system capped', body.system.length === LIMITS.systemChars);
-  check('at most one image', body.parts.filter((p) => p.type === 'image').length === 1);
-  check('lang defaults to en', body.lang === 'en');
-  const big = buildCloudBody({ task: 'chat', system: '', parts: [{ type: 'text', text: 'x'.repeat(LIMITS.textChars + 10) }] });
-  check('text capped', big.parts[0].type === 'text' && big.parts[0].text.length === LIMITS.textChars);
+  check('device is the default engine', engineKind('') === 'device' && engineKind('device') === 'device');
+  check('gemma id → Google key', engineKind('gemma-4-31b-it') === 'google');
+  check('gemini id → Google key', engineKind('gemini-3-flash') === 'google');
+  check('claude id → Anthropic key', engineKind(DEFAULT_ANTHROPIC_MODEL) === 'anthropic');
+  check('unknown or old engine id falls back to the phone', engineKind('superhealth') === 'device');
+
+  const body = buildAnthropicBody(DEFAULT_ANTHROPIC_MODEL, 'SYS', [
+    { type: 'text', text: 'hello' },
+    { type: 'image', base64: 'AAAA' },
+    { type: 'image', base64: 'BBBB' },
+  ]) as any;
+  check(
+    'payload has only model, limits, system, messages and settings',
+    Object.keys(body).sort().join(',') === 'fallbacks,max_tokens,messages,model,output_config,system',
+    Object.keys(body),
+  );
+  check('default model is claude-sonnet-5-5', body.model === 'claude-sonnet-5-5');
+  check('one user message', body.messages.length === 1 && body.messages[0].role === 'user');
+  const content = body.messages[0].content as any[];
+  check('at most one image, before the text', content.filter((b) => b.type === 'image').length === 1 && content[0].type === 'image');
+  check('image is base64 jpeg', content[0].source.type === 'base64' && content[0].source.media_type === 'image/jpeg');
+  check('text sent as given', content[content.length - 1].text === 'hello');
+  check('low effort for everyday answers', body.output_config?.effort === 'low');
+  const old = buildAnthropicBody('claude-haiku-4-5', 'S', [{ type: 'text', text: 'x' }]) as any;
+  check('no effort or fallbacks on older models', !old.output_config && !old.fallbacks);
 }
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);

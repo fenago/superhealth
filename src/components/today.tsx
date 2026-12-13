@@ -70,7 +70,7 @@ export function TodayBrief() {
   const [err, setErr] = useState('');
   const consent = useCloudConsent(cloudProvider(ai) ?? 'google');
   const key = `hsl-today-${active}-${today()}`;
-  // With Google chosen but no consent for background work, the brief needs the AI on the phone.
+  // With an own-key model chosen but no consent for background work, the brief needs Gemma on the phone.
   const needsDevice = usingCloud(ai) && !(consent.agreed && consent.background) && ai.status !== 'ready';
   const ready = aiReady(ai) && !needsDevice;
 

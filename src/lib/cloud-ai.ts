@@ -22,10 +22,12 @@ export async function setKey(k: string) {
 }
 export async function clearKey() {
   if (secure) await SecureStore.deleteItemAsync(KEY);
-  await AsyncStorage.removeItem(ENGINE);
+  // Back to Gemma on the phone, unless an Anthropic model (own key) is the one in use.
+  const e = await AsyncStorage.getItem(ENGINE);
+  if (e && !/^claude-/i.test(e)) await AsyncStorage.removeItem(ENGINE);
 }
 
-/** 'device' (Gemma on the phone) or a Google model id such as "gemini-…" or "gemma-…". */
+/** 'device' (Gemma on the phone), a Google model id ("gemma-…", "gemini-…") or an Anthropic id ("claude-…"), see ai-engine.ts. */
 export async function getEngine(): Promise<string> {
   return (await AsyncStorage.getItem(ENGINE)) ?? 'device';
 }

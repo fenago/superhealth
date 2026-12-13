@@ -2,14 +2,15 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Switch, Text, TextInput, View } from 'react-native';
 
-import { SuperHealthAICard } from '@/components/ai-cloud-card';
 import { openLink } from '@/components/rich-text';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiDownloaded, aiSupported, chooseDeviceModel, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
+import { DEFAULT_ANTHROPIC_MODEL, engineKind } from '@/lib/ai-engine';
+import { ANTHROPIC_KEY_URL, clearAnthropicKey, getAnthropicKey, listAnthropicModels, setAnthropicKey, type AnthropicModel } from '@/lib/anthropic-ai';
 import { clearKey, getKey, KEY_URL, listModels, setKey, type CloudModel } from '@/lib/cloud-ai';
-import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind } from '@/lib/consent';
+import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind, type CloudProvider } from '@/lib/consent';
 import { useT, type MessageKey } from '@/i18n';
 
 const KIND_TEXT: Record<CloudKind, [MessageKey, MessageKey]> = {
@@ -20,26 +21,34 @@ const KIND_TEXT: Record<CloudKind, [MessageKey, MessageKey]> = {
   background: ['profile.cloudBackground', 'profile.cloudBackgroundSub'],
 };
 
+/** Consent words for each own-key provider. Google keeps its original keys; Anthropic has its own. */
+const CONSENT_TEXT: Record<CloudProvider, { title: MessageKey; always: MessageKey; agree: MessageKey; stop: MessageKey; extra?: MessageKey }> = {
+  google: { title: 'profile.cloudTitle', always: 'profile.cloudAlways', agree: 'profile.cloudAgree', stop: 'profile.cloudStop', extra: 'profile.cloudFree' },
+  anthropic: { title: 'ai.anthropicConsentTitle', always: 'ai.anthropicAlways', agree: 'ai.anthropicAgree', stop: 'ai.anthropicStop' },
+};
+
 /**
- * Explicit, per-type consent before anything goes to Google (App Review 5.1.2(i)).
- * Each kind of personal data is off until the person turns it on.
+ * Explicit, per-type consent before anything goes to Google or Anthropic with the person's own key
+ * (App Review 5.1.2(i)). Gemma on the phone needs none. Each kind of personal data is off until
+ * the person turns it on.
  */
-function CloudConsentCard({ onStop }: { onStop: () => void }) {
+function CloudConsentCard({ provider, onStop }: { provider: CloudProvider; onStop: () => void }) {
   const c = useTheme();
   const t = useT();
-  const saved = useCloudConsent();
+  const words = CONSENT_TEXT[provider];
+  const saved = useCloudConsent(provider);
   // Before agreeing, choices are a draft. After, each switch saves at once.
   const [pending, setDraft] = useState<CloudConsent>(saved);
   const draft = saved.agreed ? saved : pending;
   const toggle = (k: CloudKind, v: boolean) => {
     const next = { ...draft, [k]: v };
-    if (saved.agreed) saveCloudConsent(next);
+    if (saved.agreed) saveCloudConsent(next, provider);
     else setDraft(next);
   };
   return (
     <Card>
-      <H level={3}>{t('profile.cloudTitle')}</H>
-      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('profile.cloudAlways')}</Text>
+      <H level={3}>{t(words.title)}</H>
+      <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t(words.always)}</Text>
       <Muted>{t('profile.cloudPick')}</Muted>
       {CLOUD_KINDS.map((k) => (
         <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
@@ -48,32 +57,42 @@ function CloudConsentCard({ onStop }: { onStop: () => void }) {
             <Muted style={{ fontSize: 13.5 }}>{t(KIND_TEXT[k][1])}</Muted>
           </View>
           <Switch
-            testID={`cloud-${k}`}
+            testID={`${provider}-cloud-${k}`}
             accessibilityLabel={`${t(KIND_TEXT[k][0])}. ${t(KIND_TEXT[k][1])}`}
             value={draft[k]}
             onValueChange={(v) => toggle(k, v)}
           />
         </View>
       ))}
-      <Muted style={{ fontSize: 13 }}>{t('profile.cloudFree')}</Muted>
+      {words.extra ? <Muted style={{ fontSize: 13 }}>{t(words.extra)}</Muted> : null}
       {saved.agreed ? (
         <>
           <Muted style={{ fontSize: 13 }}>{t('profile.cloudAgreed', { date: new Date(saved.at).toLocaleDateString() })}</Muted>
-          <Button testID="cloud-stop" title={t('profile.cloudStop')} variant="ghost" onPress={onStop} />
+          <Button testID={`${provider}-cloud-stop`} title={t(words.stop)} variant="ghost" onPress={onStop} />
         </>
       ) : (
-        <Button testID="cloud-agree" title={t('profile.cloudAgree')} onPress={() => saveCloudConsent({ ...draft, agreed: true, at: Date.now() })} />
+        <Button testID={`${provider}-cloud-agree`} title={t(words.agree)} onPress={() => saveCloudConsent({ ...draft, agreed: true, at: Date.now() }, provider)} />
       )}
     </Card>
   );
 }
 
-/** Choose where AI answers come from: Gemma on the phone (private, free) or Google's cloud with the person's own key. */
+/**
+ * Choose where AI answers come from, in this order (docs/ai-v2.md): 1) Gemma 4 on the phone (default,
+ * private, free), 2) the person's own Google key for bigger Gemma models, 3) under "Other options",
+ * the person's own Anthropic key.
+ */
 export default function AISettings() {
   const c = useTheme();
   const t = useT();
   const ai = useAI();
-  const consent = useCloudConsent();
+  const consent = useCloudConsent('google');
+  const aConsent = useCloudConsent('anthropic');
+  const [aKey, setAKeyText] = useState('');
+  const [aSaved, setASaved] = useState(false);
+  const [aModels, setAModels] = useState<AnthropicModel[]>([]);
+  const [aMsg, setAMsg] = useState('');
+  const [aBusy, setABusy] = useState(false);
   const [key, setKeyText] = useState('');
   const [saved, setSaved] = useState(false);
   const [models, setModels] = useState<CloudModel[]>([]);
@@ -93,8 +112,21 @@ export default function AISettings() {
     }
   };
 
+  const refreshAnthropic = async (k?: string | null) => {
+    const kk = k ?? (await getAnthropicKey());
+    setASaved(!!kk);
+    if (!kk) return setAModels([]);
+    try {
+      setAModels(await listAnthropicModels(kk));
+      setAMsg('');
+    } catch (e: any) {
+      setAMsg(e.message);
+    }
+  };
+
   useEffect(() => {
     getKey().then(refresh);
+    getAnthropicKey().then(refreshAnthropic);
   }, []);
   useEffect(() => {
     aiDownloaded().then(setDownloaded);
@@ -132,7 +164,7 @@ export default function AISettings() {
         style: 'destructive',
         onPress: async () => {
           await clearKey();
-          await resetCloudConsent();
+          await resetCloudConsent('google');
           await loadEngine();
           setSaved(false);
           setModels([]);
@@ -141,10 +173,53 @@ export default function AISettings() {
     ]);
 
   /** Take back consent: answers come from the phone again. */
-  const stopCloud = async () => {
-    await resetCloudConsent();
-    await chooseEngine('device');
+  const stopCloud = async (p: CloudProvider) => {
+    await resetCloudConsent(p);
+    if (engineKind(ai.engine) === p) await chooseEngine('device');
+    else await loadEngine();
   };
+
+  const saveAnthropic = async () => {
+    const k = aKey.trim();
+    if (!k) return;
+    setABusy(true);
+    try {
+      const list = await listAnthropicModels(k); // checks the key works before saving it
+      await setAnthropicKey(k);
+      setAKeyText('');
+      setASaved(true);
+      setAModels(list);
+      setAMsg('');
+      await loadEngine();
+    } catch (e: any) {
+      setAMsg(e.message);
+    } finally {
+      setABusy(false);
+    }
+  };
+
+  const forgetAnthropic = () =>
+    Alert.alert(t('ai.anthropicRemove'), 'Super Health will go back to Gemma on your phone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          await clearAnthropicKey();
+          await resetCloudConsent('anthropic');
+          if (engineKind(ai.engine) === 'anthropic') await chooseEngine('device');
+          else await loadEngine();
+          setASaved(false);
+          setAModels([]);
+        },
+      },
+    ]);
+
+  // The default Anthropic model is listed first, even if the key's list doesn't name it.
+  const anthropicChoices: AnthropicModel[] = [
+    aModels.find((m) => m.id === DEFAULT_ANTHROPIC_MODEL) ?? { id: DEFAULT_ANTHROPIC_MODEL, label: 'Claude Sonnet 5.5' },
+    ...aModels.filter((m) => m.id !== DEFAULT_ANTHROPIC_MODEL),
+  ];
 
   const gemma = models.filter((m) => m.family === 'gemma');
   const gemini = models.filter((m) => m.family === 'gemini');
@@ -152,9 +227,8 @@ export default function AISettings() {
   return (
     <Screen noTopInset>
       <H level={3}>Where answers come from</H>
-      <SuperHealthAICard />
       <Card>
-        <H level={3}>Private mode</H>
+        <H level={3}>Gemma 4 on your phone (recommended)</H>
         <Muted style={{ fontSize: 13.5 }}>The AI runs only on this phone. Nothing leaves it, and it’s free. Pick a size:</Muted>
         {DEVICE_MODELS.map((m) => (
           <View key={m.id} style={{ gap: 2 }}>
@@ -228,25 +302,67 @@ export default function AISettings() {
         {msg ? <Muted style={{ color: c.danger }}>{msg}</Muted> : null}
       </Card>
 
-      {saved ? <CloudConsentCard key={consent.agreed ? 'agreed' : 'asking'} onStop={stopCloud} /> : null}
+      {saved ? <CloudConsentCard provider="google" key={consent.agreed ? 'g-agreed' : 'g-asking'} onStop={() => stopCloud('google')} /> : null}
 
       {models.length && !consent.agreed ? <Muted>{t('profile.cloudNeedAgree')}</Muted> : null}
       {models.length && consent.agreed ? (
         <Card>
           <H level={3}>Pick a Google model</H>
-          {gemma.length ? <Muted style={{ fontSize: 13.5 }}>Gemma (open models, usually cheapest)</Muted> : null}
+          {gemma.length ? <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('ai.pickGemma')}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             {gemma.map((m) => (
               <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
             ))}
           </View>
-          {gemini.length ? <Muted style={{ fontSize: 13.5 }}>Gemini</Muted> : null}
+          {gemini.length ? <Muted style={{ fontSize: 13.5 }}>{t('ai.pickGemini')}</Muted> : null}
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             {gemini.map((m) => (
               <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
             ))}
           </View>
           <Muted style={{ fontSize: 12.5 }}>This list comes from Google and shows the models your key can use.</Muted>
+        </Card>
+      ) : null}
+
+      <H level={3}>{t('ai.otherOptions')}</H>
+      <Card>
+        <H level={3}>{t('ai.anthropicTitle')}</H>
+        <Muted>{t('ai.anthropicNote')}</Muted>
+        {aSaved ? (
+          <>
+            <Text style={{ color: c.strong, fontWeight: '700' }}>{t('ai.keySaved')}</Text>
+            <Button title={t('ai.anthropicRemove')} variant="ghost" onPress={forgetAnthropic} />
+          </>
+        ) : (
+          <>
+            <Button title={t('ai.anthropicGetKey')} variant="ghost" onPress={() => openLink(ANTHROPIC_KEY_URL)} />
+            <TextInput
+              testID="anthropic-key"
+              accessibilityLabel={t('ai.anthropicPaste')}
+              value={aKey}
+              onChangeText={setAKeyText}
+              placeholder={t('ai.anthropicPaste')}
+              placeholderTextColor={c.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              style={{ borderWidth: 1, borderColor: c.line, borderRadius: Radius.md, paddingHorizontal: 14, paddingVertical: 11, color: c.text, backgroundColor: c.surface, fontSize: 15 }}
+            />
+            <Button title={aBusy ? t('ai.checking') : t('ai.saveKey')} onPress={saveAnthropic} />
+          </>
+        )}
+        {aMsg ? <Muted style={{ color: c.danger }}>{aMsg}</Muted> : null}
+      </Card>
+      {aSaved ? <CloudConsentCard provider="anthropic" key={aConsent.agreed ? 'a-agreed' : 'a-asking'} onStop={() => stopCloud('anthropic')} /> : null}
+      {aSaved && !aConsent.agreed ? <Muted>{t('ai.anthropicNeedAgree')}</Muted> : null}
+      {aSaved && aConsent.agreed ? (
+        <Card>
+          <H level={3}>{t('ai.anthropicPick')}</H>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+            {anthropicChoices.map((m) => (
+              <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
+            ))}
+          </View>
         </Card>
       ) : null}
     </Screen>

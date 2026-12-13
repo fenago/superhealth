@@ -18,7 +18,7 @@ import AsyncStorage from '@/lib/store';
  *      (no AI call, nothing leaves the phone).
  *   2. The chat is queued for a short summary. The queue is worked through on a gentle schedule: when
  *      the app is open and the AI is idle, at most once every 30 minutes and 6 times a day. The summary
- *      runs on the phone (Private mode), or on Super Health AI / Google only if the person turned on
+ *      runs on Gemma on the phone, or with the person's own Google/Anthropic key only if they turned on
  *      "Work in the background" for it. Otherwise it waits. The summary goes to chat_summaries and its
  *      facts to the inbox as suggestions (source 'chat', source_ref = the summary id).
  *   A chat with emergency or crisis words is never summarized and nothing from it is proposed.
@@ -98,8 +98,6 @@ export async function drainSummaries(): Promise<number> {
     const raw = await runAI([{ type: 'text', text: summaryPrompt(job.turns, job.lang) }], undefined, undefined, undefined, {
       tools: false,
       background: true,
-      task: 'summarize',
-      lang: job.lang,
     });
     const parsed = parseSummary(raw);
     if (!parsed) return 0;

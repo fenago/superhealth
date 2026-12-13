@@ -11,7 +11,7 @@ export const PRIVACY_UPDATED = 'December 12, 2026';
 export const PRIVACY: { h: string; p: string }[] = [
   {
     h: 'The short version',
-    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
+    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google or Anthropic AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
   },
   {
     h: 'What stays on your phone',
@@ -36,6 +36,10 @@ export const PRIVACY: { h: string; p: string }[] = [
   {
     h: 'Your own Google AI key (optional)',
     p: 'You can choose to paste your own Google AI Studio key in AI settings. Nothing is sent to Google until you also read and agree to a screen that lists what will be sent. Then, what you type, say or photograph for the AI is sent to Google’s Gemini API to answer it. Each of these is off until you turn it on: My list and what the app remembers; Apple Health and saved readings; your location; your health history (visit notes, translations and scans); and work in the background (the daily brief and memory building). If background work is off, those jobs use the AI on your phone, or wait. Google handles what you send under its terms for your key. Free keys may let Google use it to improve its products. Your key is kept in the iPhone Keychain and sent only to Google. You can change your choices, or remove the key, at any time in AI settings.',
+  },
+  {
+    h: 'Your own Anthropic key (optional)',
+    p: 'You can also choose, under “Other options” in AI settings, to paste your own Anthropic API key. It works like the Google key: nothing is sent until you read and agree to a screen that lists what will be sent, and the same five choices are each off until you turn them on. Then what you type, say or photograph for the AI is sent straight from your phone to Anthropic’s API to answer it. Super Health has no server in between. Anthropic handles what you send under its terms for your key. Your key is kept in the iPhone Keychain and sent only to Anthropic.',
   },
   {
     h: 'Apple Health',
@@ -68,7 +72,7 @@ export const PRIVACY: { h: string; p: string }[] = [
   },
   {
     h: 'Services we use',
-    p: 'Supabase (sign-in, only if you sign in). RevenueCat and Apple (purchases, once Plus opens). Hugging Face (one-time AI model download). Google Gemini API (only with your own key and your consent). U.S. Food and Drug Administration, openFDA (medicine products, labels and recalls). National Library of Medicine, RxNorm/RxNav and MedlinePlus (medicine names and health topics). CMS NADAC (drug prices) and the CMS NPI Registry (doctor search). U.S. National Weather Service and Open-Meteo (weather and air alerts). GitHub (default AI personality text). Expo (app updates). Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone).',
+    p: 'Supabase (sign-in, only if you sign in). RevenueCat and Apple (purchases, once Plus opens). Hugging Face (one-time AI model download). Google Gemini API (only with your own key and your consent). Anthropic API (only with your own key and your consent). U.S. Food and Drug Administration, openFDA (medicine products, labels and recalls). National Library of Medicine, RxNorm/RxNav and MedlinePlus (medicine names and health topics). CMS NADAC (drug prices) and the CMS NPI Registry (doctor search). U.S. National Weather Service and Open-Meteo (weather and air alerts). GitHub (default AI personality text). Expo (app updates). Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone).',
   },
   {
     h: 'Sharing and links',
@@ -118,10 +122,10 @@ export async function eraseEverything(): Promise<boolean> {
   });
   await step(clearKey);
   await step(() => resetCloudConsent('google'));
-  await step(() => resetCloudConsent('superhealth'));
+  await step(() => resetCloudConsent('anthropic'));
   await step(async () => {
-    const { forgetAICloud } = require('@/lib/ai-cloud') as typeof import('@/lib/ai-cloud');
-    await forgetAICloud();
+    const { clearAnthropicKey } = require('@/lib/anthropic-ai') as typeof import('@/lib/anthropic-ai');
+    await clearAnthropicKey();
   });
   await step(async () => {
     const { signOut } = require('@/lib/auth') as typeof import('@/lib/auth');

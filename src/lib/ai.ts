@@ -3,19 +3,20 @@ import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
-import { aiCloudAvailable, askSuperHealth, type AITask } from '@/lib/ai-cloud';
+import { engineKind } from '@/lib/ai-engine';
+import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
-import type { Lang } from '@/lib/i18n';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
 import { loadForm, toProfile } from '@/lib/profile';
 
 /**
- * Where AI answers come from (docs/ai-v2.md):
- * - 'superhealth': Super Health AI, our cloud proxy (ai-cloud.ts → supabase/functions/ai-answer). Needs consent.
- * - 'device':      Private mode, Gemma on the phone. Nothing leaves the phone. Optional 2.6 GB download.
- * - a Google model id: the person's own Google AI key (advanced). Needs consent.
+ * Where AI answers come from (docs/ai-v2.md), in the order the app offers them:
+ * 1. 'device':           Gemma 4 on the phone. The default and the point of the app. Nothing leaves the phone.
+ * 2. a Google model id:  the person's own Google key, for bigger Gemma models (cloud-ai.ts). Needs consent.
+ * 3. a "claude-…" id:    the person's own Anthropic key, under "Other options" (anthropic-ai.ts). Needs consent.
+ * There is no Super Health server in between: keys go only from the phone to Google or Anthropic.
  *
  * Gemma 4 running on the phone through LiteRT-LM. Nothing is sent to a server: the model file
  * is downloaded once and every answer is computed on the device. Two sizes to choose from.
@@ -73,11 +74,12 @@ type State = {
   progress: number;
   error: string;
   busy: boolean;
-  engine: string; // 'superhealth', 'device' (Private mode) or a Google model id (bring-your-own key)
-  hasKey: boolean;
+  engine: string; // 'device' (Gemma on the phone), a Google model id or a "claude-…" id (own keys)
+  hasKey: boolean; // a Google key is saved
+  hasAnthropicKey: boolean;
   deviceModel: DeviceModel['id'];
 };
-let state: State = { status: 'off', progress: 0, error: '', busy: false, engine: 'device', hasKey: false, deviceModel: 'e2b' };
+let state: State = { status: 'off', progress: 0, error: '', busy: false, engine: 'device', hasKey: false, hasAnthropicKey: false, deviceModel: 'e2b' };
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => {
   state = { ...state, ...p };
@@ -98,13 +100,19 @@ let llm: any = null;
 
 /** Read the saved engine choice once at startup. */
 export async function loadEngine() {
-  const [engine, key, dm] = await Promise.all([getEngine(), getKey().catch(() => null), AsyncStorage.getItem(MODEL_KEY).catch(() => null), cloudReady]);
+  const [engine, key, akey, dm] = await Promise.all([
+    getEngine(),
+    getKey().catch(() => null),
+    getAnthropicKey().catch(() => null),
+    AsyncStorage.getItem(MODEL_KEY).catch(() => null),
+    cloudReady,
+  ]);
   const m = DEVICE_MODELS.find((x) => x.id === dm) ?? DEVICE_MODELS[0];
   if (m.id !== MODEL.id && !llm) Object.assign(MODEL, m);
-  // A cloud AI is used only after the person has read and agreed to what is sent to it.
-  const sh = engine === 'superhealth' && aiCloudAvailable && cloudConsent('superhealth').agreed;
-  const google = engine !== 'device' && engine !== 'superhealth' && !!key && cloudConsent('google').agreed;
-  set({ engine: sh ? 'superhealth' : google ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
+  // A model in the cloud is used only with the person's own key, after they agreed to what is sent.
+  const kind = engineKind(engine);
+  const ok = (kind === 'google' && !!key && cloudConsent('google').agreed) || (kind === 'anthropic' && !!akey && cloudConsent('anthropic').agreed);
+  set({ engine: ok ? engine : 'device', hasKey: !!key, hasAnthropicKey: !!akey, deviceModel: MODEL.id });
 }
 
 /** Switch between the two on-phone sizes. The other file stays on the phone unless removed. */
@@ -127,17 +135,16 @@ export async function chooseEngine(id: string) {
   await loadEngine();
 }
 
-/** Which cloud AI answers right now, or null for Private mode (on the phone). */
+/** Whose key answers right now, or null when Gemma on the phone answers. */
 export function cloudProvider(s: State): CloudProvider | null {
-  if (s.engine === 'superhealth') return cloudConsent('superhealth').agreed ? 'superhealth' : null;
-  if (s.engine !== 'device' && s.hasKey) return 'google';
+  const kind = engineKind(s.engine);
+  if (kind === 'google' && s.hasKey && cloudConsent('google').agreed) return 'google';
+  if (kind === 'anthropic' && s.hasAnthropicKey && cloudConsent('anthropic').agreed) return 'anthropic';
   return null;
 }
-/** True when answers can be produced right now: by a cloud AI the person agreed to, or on the phone. */
+/** True when answers can be produced right now: with the person's own key (agreed to), or on the phone. */
 export const aiReady = (s: State) => !!cloudProvider(s) || s.status === 'ready';
 export const usingCloud = (s: State) => !!cloudProvider(s);
-/** Turn on Super Health AI (after the person agreed in the consent card). */
-export const turnOnSuperHealthAI = () => chooseEngine('superhealth');
 
 /** Download (first time) and load the model. Safe to call repeatedly. */
 export async function startAI() {
@@ -190,9 +197,6 @@ export type RunOpts = {
   onTool?: (t: SensorTool) => void;
   /** Background work (deep memory, daily brief): waits until nobody is waiting on the AI, so it never slows what you're doing. */
   background?: boolean;
-  /** For Super Health AI: what kind of request this is, and the app language. */
-  task?: AITask;
-  lang?: Lang;
 };
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
@@ -228,7 +232,7 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
 const NOT_SHARED = '(Their saved health details are private: they have not allowed sending them to the cloud AI.)';
 
 /**
- * Before anything goes to Google: take out the person's saved list and memory unless they allowed it.
+ * Before anything goes to a cloud AI (own key): take out the person's saved list and memory unless they allowed it.
  * Screens paste memoryContext() into prompts, so the exact same text is found and replaced here.
  */
 async function redactForCloud(parts: Part[]): Promise<Part[]> {
@@ -240,25 +244,21 @@ async function redactForCloud(parts: Part[]): Promise<Part[]> {
 }
 
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
-  // Jobs the person didn't start (daily brief, deep memory) never go to Google without consent:
+  // Jobs the person didn't start (daily brief, deep memory) never go to the cloud without consent:
   // they use the AI on the phone if it's loaded, or are skipped.
   if (usingCloud(state) && opts.background && !cloudAllows('background')) {
     if (state.status !== 'ready') throw new Error('busy');
     return ask(parts, onToken, system, opts);
   }
-  if (cloudProvider(state) === 'superhealth') {
+  if (cloudProvider(state) === 'anthropic') {
     set({ busy: true });
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
       const safe = await redactForCloud(parts);
-      // Sensor tools stay on the phone: Super Health AI answers from what is sent, nothing else.
-      const r = await askSuperHealth({
-        task: opts.task ?? (parts.some((p) => p.type === 'image') ? 'photo' : 'chat'),
-        lang: opts.lang,
-        system,
-        parts: [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
-      });
-      const out = cleanAnswer(r.text);
+      // Sensor tools stay on the phone and the Google path: Anthropic answers from what is sent, nothing else.
+      const out = cleanAnswer(
+        await askAnthropic(state.engine, [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))], system),
+      );
       onToken?.(out);
       return out;
     } finally {
@@ -343,7 +343,7 @@ export const COND: Record<string, string> = {
   s_alc: 'drinks most days',
 };
 
-/** A short, private summary of the person's saved list, given to the AI as context. Not sent to Google unless allowed. */
+/** A short, private summary of the person's saved list, given to the AI as context. Not sent to a cloud AI unless allowed. */
 export async function listContext(): Promise<string> {
   if (usingCloud(state) && !cloudAllows('list')) return NOT_SHARED;
   const f = await loadForm();

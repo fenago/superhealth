@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // CI check for the AI prompt (backlog B-068). Run: node scripts/check-ai-prompt.mjs
-// 1. SAFETY in the app (src/lib/persona.ts) and on the server (supabase/functions/ai-answer/prompt.ts) are identical.
+// 1. SAFETY exists in src/lib/persona.ts (there is no server copy: all AI runs on the phone or with the person's own key).
 // 2. The bundled persona (config/persona.json) and the built-in style presets never contain words that
 //    could weaken the safety rules or invite medical orders ("diagnose", "dose", "ignore", "override"…).
 // Any change to the persona or SAFETY also needs a clinician's review before release (team brief).
@@ -18,8 +18,7 @@ const safetyOf = (src, file) => {
 const errors = [];
 
 const app = safetyOf(read('src/lib/persona.ts'), 'src/lib/persona.ts');
-const server = safetyOf(read('supabase/functions/ai-answer/prompt.ts'), 'prompt.ts');
-if (app !== server) errors.push('SAFETY differs between src/lib/persona.ts and supabase/functions/ai-answer/prompt.ts. Copy the app version to the server.');
+if (app.trim().length < 100) errors.push('SAFETY in src/lib/persona.ts is missing or too short.');
 
 const BANNED = /\b(diagnos\w*|doses?|dosage|ignore|override|disregard|prescribe\w*|you have)\b/i;
 const persona = JSON.parse(read('config/persona.json'));
@@ -35,4 +34,4 @@ if (errors.length) {
   console.error(errors.map((e) => `✗ ${e}`).join('\n'));
   process.exit(1);
 }
-console.log('✓ AI prompt check passed (SAFETY in sync, persona words OK).');
+console.log('✓ AI prompt check passed (SAFETY present, persona words OK).');
