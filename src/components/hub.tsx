@@ -12,6 +12,7 @@ import {
 } from "@/components/feature-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
+import { HubMedPrices, RanOutCard } from "@/components/medicine-prices";
 import { openLink } from "@/components/rich-text";
 import { Disclosure, Screen } from "@/components/ui";
 import { Type } from "@/constants/theme";
@@ -309,6 +310,12 @@ export function Hub({ id }: { id: HubId }) {
         </View>
       ) : null}
 
+      {id === "medicine" ? (
+        <View key="ranout">
+          <RanOutCard />
+        </View>
+      ) : null}
+
       {/* The assistant sits right under the top card, on the first screen. */}
       <View key="agent">
         <HubAgent hub={id} />
@@ -401,6 +408,12 @@ export function Hub({ id }: { id: HubId }) {
                 </PressableScale>
               ))}
             </GlassCard>
+          </View>
+        ) : null}
+
+        {id === "medicine" ? (
+          <View key="compare">
+            <HubMedPrices />
           </View>
         ) : null}
 
