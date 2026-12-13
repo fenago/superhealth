@@ -28,7 +28,7 @@ export function useAck(key: string) {
  * Turning one on means what the person types, says or photographs for the AI goes to that company.
  * Everything else is a separate, opt-in choice, off by default:
  * - list:       My list and what the app remembers (age, conditions, medicines, allergies, labs, money, household)
- * - health:     Apple Health numbers, saved readings, steps and motion
+ * - health:     Apple Health (Health Connect on Android) numbers, saved readings, steps and motion
  * - location:   where the phone is
  * - notes:      health history: visit notes, translated talks and Magic Snap scans
  * - background: let the daily brief, deep-memory building and chat summaries run in the cloud

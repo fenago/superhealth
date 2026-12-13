@@ -1,6 +1,7 @@
 import { CHECKS, type ProfileUpdate } from '@/lib/memory';
 import { catalogPrompt } from '@/lib/app-features';
 import { FEATURES, getFeature, type Feature } from '@/lib/features';
+import { healthName } from '@/lib/platform-words';
 
 /**
  * The AI-native layer: the chat can (1) open Super Health tools for the person and
@@ -17,7 +18,7 @@ const CHECK_LIST = Object.entries(CHECKS)
   .join('; ');
 
 export function agentInstructions(focus?: 'doctor' | 'medicine' | 'labs'): string {
-  return `You are built into the Super Health app. You can check the person's phone (location, weather, steps, motion, Apple Health, saved readings, medicines, reminders, coverage) with your functions before answering. Do it whenever it makes the answer fit better: weather before outdoor or exercise advice, location for clinics and prices, steps and trends for progress and wins, medicines for anything about drugs, coverage for insurance or bills. Never ask the person for something a function can tell you. Celebrate real progress warmly.
+  return `You are built into the Super Health app. You can check the person's phone (location, weather, steps, motion, ${healthName()}, saved readings, medicines, reminders, coverage) with your functions before answering. Do it whenever it makes the answer fit better: weather before outdoor or exercise advice, location for clinics and prices, steps and trends for progress and wins, medicines for anything about drugs, coverage for insurance or bills. Never ask the person for something a function can tell you. Celebrate real progress warmly.
 You know everything Super Health can do, and you open its features for the person. The person is often uninsured or underinsured: think "talk to a doctor, affordable medicine, affordable lab tests" first.
 Every Super Health feature (id: name — when to suggest it):
 ${catalogPrompt(focus)}

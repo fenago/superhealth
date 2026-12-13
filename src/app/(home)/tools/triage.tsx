@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { CARE_COSTS, costText, isNight, openNow, PLACE_NAME, PRICES_CHECKED, PROBLEMS, type CareId } from '@/lib/care-costs';
 import { saveTriage } from '@/lib/care-loop';
+import { openMaps } from '@/lib/maps';
 import { success } from '@/lib/haptics';
 import { usePromise } from '@/lib/promises';
 
@@ -31,11 +32,6 @@ const RED: MessageKey[] = [
   'safety.redHarm',
 ];
 
-function mapsUrl(q: string) {
-  const e = encodeURIComponent(q);
-  return Platform.OS === 'android' ? `geo:0,0?q=${e}` : `https://maps.apple.com/?q=${e}`;
-}
-const openMaps = (q: string) => Linking.openURL(mapsUrl(q)).catch(() => openLink(`https://maps.apple.com/?q=${encodeURIComponent(q)}`));
 
 type Step = 'red' | 'problem' | 'age' | 'long' | 'ins' | 'result';
 type Age = 'baby' | 'child' | 'adult' | 'senior';

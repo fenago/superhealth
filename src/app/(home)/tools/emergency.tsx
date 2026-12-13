@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { makeQr, QrCode } from '@/components/qr';
@@ -25,6 +25,16 @@ const FIELDS = ICE_FIELDS;
 const FROM_RECORD: Partial<Record<keyof EmergencyInfo, string>> = ICE_FROM_RECORD ? { allergies: '/you/allergies', conditions: '/you/conditions', meds: '/you/meds' } : {};
 
 /** Emergency card: what first responders need in the first minute. QR code, wallet card and Lock Screen widget. */
+/**
+ * Android: open the phone's Emergency information (Safety app or Settings), which shows on the
+ * emergency call screen without unlocking. Phone makers differ, so fall back to Settings.
+ */
+function openEmergencyInfo() {
+  Linking.sendIntent('android.telephony.action.EMERGENCY_ASSISTANCE')
+    .catch(() => Linking.sendIntent('android.settings.SETTINGS'))
+    .catch(() => {});
+}
+
 export default function Emergency() {
   const c = useTheme();
   const t = useT();
@@ -128,7 +138,9 @@ export default function Emergency() {
         </GlassCard>
         <GlassCard gap={8}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Text style={[Type.callout, { color: c.text, flex: 1 }]}>Show on the Lock Screen widget (anyone holding the phone can see it)</Text>
+            <Text style={[Type.callout, { color: c.text, flex: 1 }]}>
+              {Platform.OS === 'android' ? 'Show on the home screen widget (anyone using the phone can see it)' : 'Show on the Lock Screen widget (anyone holding the phone can see it)'}
+            </Text>
             <Switch value={draft.showOnLock} onValueChange={(v) => set('showOnLock', v)} />
           </View>
         </GlassCard>
@@ -176,7 +188,7 @@ export default function Emergency() {
       }} />
 
       <GlassCard gap={8}>
-        <Text style={[Type.headline, { color: c.text }]}>Put it on your Lock Screen</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{Platform.OS === 'android' ? 'Help responders find it' : 'Put it on your Lock Screen'}</Text>
         {Platform.OS === 'ios' ? (
           <Muted>
             Touch and hold your Lock Screen, tap Customize, then Lock Screen, tap the widget area and choose Super Health, Emergency card. Also fill in Medical ID in the Health app: first responders can open it from the Emergency button without unlocking.
@@ -187,6 +199,7 @@ export default function Emergency() {
           </Muted>
         )}
         {Platform.OS === 'ios' ? <GlassButton title="Open Medical ID in Health" variant="glass" onPress={() => openLink('x-apple-health://')} /> : null}
+        {Platform.OS === 'android' ? <GlassButton title="Open Emergency information" variant="glass" icon="cross.case" onPress={openEmergencyInfo} /> : null}
         {!call ? <Muted style={{ color: c.danger }}>Add at least one person to call.</Muted> : null}
       </GlassCard>
       <SafetyBar full />

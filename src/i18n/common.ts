@@ -22,6 +22,7 @@ const en = {
   call988: 'Call or text 988',
   browse: 'Browse the guide',
   notTranslated: '',
+  channelReminders: 'Reminders and refills',
 };
 
 const es: Partial<typeof en> = {
@@ -42,6 +43,7 @@ const es: Partial<typeof en> = {
   call988: 'Llamar o textear al 988',
   browse: 'Explorar la guía',
   notTranslated: 'Esta parte todavía está en inglés. La estamos traduciendo.',
+  channelReminders: 'Recordatorios y resurtidos',
 };
 
 const ht: Partial<typeof en> = {
@@ -62,6 +64,7 @@ const ht: Partial<typeof en> = {
   call988: 'Rele oswa tekste 988',
   browse: 'Gade gid la',
   notTranslated: 'Pati sa a toujou an angle. N ap tradui l.',
+  channelReminders: 'Rapèl ak renouvèlman',
 };
 
 export default { en, es, ht };

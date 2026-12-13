@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { TelehealthOptions } from '@/components/doctor-ui';
 import { GlassButton, GlassCard } from '@/components/glass';
@@ -9,6 +9,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { isNight } from '@/lib/care-costs';
+import { openMaps } from '@/lib/maps';
 import { usePeople } from '@/lib/people';
 import { loadPharmacy } from '@/lib/pharmacy';
 import { money } from '@/lib/prices';
@@ -160,8 +161,6 @@ export function HubMedPrices() {
 
 /* ------------------------------ Medicine hub: "I ran out" (B-024) ------------------------------ */
 
-const mapsUrl = (q: string) => (Platform.OS === 'android' ? `geo:0,0?q=${encodeURIComponent(q)}` : `https://maps.apple.com/?q=${encodeURIComponent(q)}`);
-const openMaps = (q: string) => Linking.openURL(mapsUrl(q)).catch(() => openLink(`https://maps.apple.com/?q=${encodeURIComponent(q)}`));
 
 function Step({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
   const c = useTheme();

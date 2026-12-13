@@ -12,6 +12,8 @@
  * Every feature except 'dev' is listed on the Tools screen: start + core on top, the rest under
  * "More tools" (moreTools), and all of them are found by its search. Nothing is unreachable.
  */
+import { forAndroid, isAndroidOS } from '@/lib/platform-words';
+
 export type ToolPromise = 'doctor' | 'medicine' | 'labs' | 'bills' | 'safety' | 'you' | 'extra';
 export type ToolTier = 'start' | 'core' | 'extra' | 'setting' | 'dev' | 'hidden';
 export type ToolMeta = { promise: ToolPromise; tier: ToolTier; order?: number; mergedInto?: string };
@@ -33,7 +35,7 @@ export type Feature = ToolMeta & {
 };
 
 export type GroupId = 'money' | 'care' | 'meds' | 'ai' | 'body' | 'app';
-export const GROUPS: { id: GroupId; title: string; blurb: string }[] = [
+const GROUPS_IOS: { id: GroupId; title: string; blurb: string }[] = [
   { id: 'money', title: 'Money, bills and coverage', blurb: 'Pay less, get covered, fight bills and denials' },
   { id: 'care', title: 'Getting care', blurb: 'Where to go, what was said, what to bring' },
   { id: 'meds', title: 'Medicines', blurb: 'Know them, take them, afford them' },
@@ -41,6 +43,7 @@ export const GROUPS: { id: GroupId; title: string; blurb: string }[] = [
   { id: 'body', title: 'Your body', blurb: 'Steps, Apple Health and home readings' },
   { id: 'app', title: 'Privacy and settings', blurb: 'Voice, Face ID and AI choices' },
 ];
+export const GROUPS = isAndroidOS ? GROUPS_IOS.map((g) => ({ ...g, blurb: forAndroid(g.blurb) })) : GROUPS_IOS;
 
 const RAW: Omit<Feature, keyof ToolMeta>[] = [
   {
@@ -1089,7 +1092,52 @@ const META: Record<string, ToolMeta> = {
   graph: { promise: 'extra', tier: 'extra', order: 17 },
 };
 
-export const FEATURES: Feature[] = RAW.map((f) => ({ ...f, ...(META[f.id] ?? { promise: 'extra', tier: 'extra' }) }));
+/**
+ * Android: entries whose iPhone wording can't just be swapped word for word (Lock Screen, Medical ID,
+ * Siri, Face ID, Apple Health). Everything else goes through forAndroid (platform-words.ts).
+ */
+const ANDROID: Record<string, Partial<Omit<Feature, keyof ToolMeta>>> = {
+  health: {
+    title: 'Connect to Health Connect',
+    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from Health Connect, including readings from a smartwatch, Samsung Health, Fitbit or a connected blood pressure cuff. With one tap you can copy your latest blood pressure into My list so your list accounts for it.',
+    source: 'Health Connect on your phone, which collects data from your health apps, watch and connected devices.',
+    privacy: 'Super Health reads only what you allow, and writes only the blood pressure or blood sugar readings you save. Health data stays on your phone, is never used for ads and is never sent to us. You can change what it may read any time in Health Connect.',
+    needs: 'Health Connect (built into Android 14 and newer; an app from Google Play on older phones). Full app only.',
+  },
+  lock: {
+    title: 'Lock the app',
+    what: 'Turn on the lock in More and Super Health asks for your fingerprint, face or screen lock when you open it, so someone holding your phone can’t read your list, medicines or health numbers.',
+    source: 'Your phone’s fingerprint, face unlock or screen lock.',
+    needs: 'A fingerprint, face unlock or screen lock set up on your phone.',
+  },
+  emergency: {
+    what: 'Your allergies, conditions, medicines, devices and who to call, in English and Spanish labels. Any phone camera can read the QR code, so ER staff see it in seconds. Print a wallet card, add the emergency widget to your home screen, and add the same details to Emergency information in your phone’s Safety app or Settings, so responders can see them without unlocking.',
+    privacy: 'Stored only on this phone. It shows on the home screen widget only if you turn that on.',
+    needs: 'Nothing to set up. The widget needs the full app.',
+  },
+  widgets: {
+    title: 'Widgets and shortcuts',
+    tagline: 'Your day on the home screen, help in one tap.',
+    what: 'Add the Super Health widgets to your home screen: today’s steps, streak, next reminder, refill date and a “Took pills” button, plus the emergency card. Press and hold the app icon for shortcuts: ask a question, talk with your doctor, your emergency card or scan a pill bottle.',
+    needs: 'The full app. Touch and hold your home screen, tap Widgets, and pick Super Health.',
+  },
+};
+const ANDROID_WORDS: [RegExp, string][] = [
+  [/Apple’s speech recognition/g, 'Google’s speech recognition'],
+  [/Motion & Fitness/g, 'Physical activity'],
+  [/Home Screen/g, 'home screen'],
+];
+function onAndroid(f: Omit<Feature, keyof ToolMeta>): Omit<Feature, keyof ToolMeta> {
+  const out: Record<string, unknown> = { ...f, ...ANDROID[f.id] };
+  for (const k of ['title', 'tagline', 'what', 'source', 'privacy', 'needs'] as const) {
+    let v = out[k] as string;
+    for (const [re, to] of ANDROID_WORDS) v = v.replace(re, to);
+    out[k] = forAndroid(v);
+  }
+  return out as Omit<Feature, keyof ToolMeta>;
+}
+
+export const FEATURES: Feature[] = RAW.map((f) => ({ ...(isAndroidOS ? onAndroid(f) : f), ...(META[f.id] ?? { promise: 'extra', tier: 'extra' }) }));
 
 export const getFeature = (id: string) => FEATURES.find((f) => f.id === id);
 

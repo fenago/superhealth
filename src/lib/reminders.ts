@@ -3,6 +3,9 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { translate } from '@/i18n';
+import type { Lang } from '@/lib/i18n';
+
 /** Reminders are local notifications scheduled on this phone. Nothing goes through a server. */
 export type Repeat = 'daily' | 'weekly' | 'once';
 export type Reminder = {
@@ -27,8 +30,18 @@ export function initNotifications() {
   // Android 8+ shows notifications only through a channel, and Android 13 asks for permission only
   // once a channel exists. Reminders, refills and tips use this default one.
   if (Platform.OS === 'android') {
-    Notifications.setNotificationChannelAsync('default', { name: 'Reminders', importance: AndroidImportance.HIGH }).catch(() => {});
+    nameReminderChannel('en');
+    // The person's language is saved by LanguageProvider (lib/i18n.tsx); rename the channel to match.
+    AsyncStorage.getItem('hsl-lang')
+      .then((l) => (l === 'es' || l === 'ht' ? nameReminderChannel(l) : undefined))
+      .catch(() => {});
   }
+}
+
+/** Android: create or rename the reminders channel (shown in the phone's notification settings) in `lang`. */
+export function nameReminderChannel(lang: Lang) {
+  if (Platform.OS !== 'android') return;
+  Notifications.setNotificationChannelAsync('default', { name: translate('common.channelReminders', lang), importance: AndroidImportance.HIGH }).catch(() => {});
 }
 
 export async function loadReminders(): Promise<Reminder[]> {

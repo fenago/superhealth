@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { LOOSE_CATEGORIES } from '@/lib/care-parse';
 import { staffByOrg } from '@/lib/care-team';
+import { openMaps } from '@/lib/maps';
 import type { CareSummary } from '@/lib/use-care';
 import type { YouData, YouRow } from '@/lib/you';
 
@@ -120,7 +121,7 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {ph?.phone ? <ActionPill primary label={t('care.call')} a11y={`${t('care.call')} ${ph.name}`} onPress={() => Linking.openURL(telUrl(ph.phone)).catch(() => {})} /> : null}
                   {care.kvPharmacy && !ph ? (
-                    <ActionPill label={t('care.directions')} onPress={() => Linking.openURL(`https://maps.apple.com/?ll=${care.kvPharmacy!.lat},${care.kvPharmacy!.lng}&q=${encodeURIComponent(care.kvPharmacy!.name)}`).catch(() => {})} />
+                    <ActionPill label={t('care.directions')} onPress={() => openMaps(care.kvPharmacy!.name, { latitude: care.kvPharmacy!.lat, longitude: care.kvPharmacy!.lng })} />
                   ) : null}
                 </View>
               </>
