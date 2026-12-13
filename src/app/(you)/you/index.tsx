@@ -44,30 +44,42 @@ export default function YouScreen() {
         subtitle={t("you.sub")}
       />
       <PersonSwitcher key="who" />
+      {/* Telling the app about yourself is how it learns, so it sits at the top, like talking to your doctor. */}
+      <GlassCard key="tell" tint="primary" gap={10} testID="you-tell-card">
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+          {t("you.tellBtn")}
+        </Text>
+        <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t("you.tellTopSub")}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          <GlassButton
+            testID="you-tell-talk"
+            title={t("you.tellTalk")}
+            icon="mic.fill"
+            size="lg"
+            onPress={() => router.push("/you/tell?talk=1" as never)}
+            style={{ flexGrow: 1 }}
+          />
+          <GlassButton
+            testID="you-tell"
+            title={t("you.tellType")}
+            icon="keyboard"
+            size="lg"
+            variant="glass"
+            onPress={() => router.push("/you/tell" as never)}
+            style={{ flexGrow: 1 }}
+          />
+        </View>
+        <Pressable testID="you-visit" accessibilityRole="button" onPress={() => router.push("/you/visit" as never)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: c.link, fontWeight: "700" }}>{t("you.visitBtn")} ›</Text>
+        </Pressable>
+      </GlassCard>
+
       <View key="top" style={{ gap: 12 }}>
         <UndoBar />
         {data ? <LearnedCard rows={data.pending} /> : null}
       </View>
 
       <View key="dash">{data && care ? <YouDashboard personId={active} data={data} care={care} /> : null}</View>
-
-      <View key="tell" style={{ flexDirection: "row", gap: 10 }}>
-        <GlassButton
-          testID="you-tell"
-          title={t("you.tellBtn")}
-          icon="mic.fill"
-          onPress={() => router.push("/you/tell" as never)}
-          style={{ flex: 1 }}
-        />
-        <GlassButton
-          testID="you-visit"
-          title={t("you.visitBtn")}
-          icon="stethoscope"
-          variant="glass"
-          onPress={() => router.push("/you/visit" as never)}
-          style={{ flex: 1 }}
-        />
-      </View>
 
       <Pressable
         key="everything-toggle"

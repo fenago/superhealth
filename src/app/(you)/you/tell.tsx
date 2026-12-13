@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { intlLocale } from '@/lib/languages';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, Text, TextInput, View } from "react-native";
@@ -65,6 +65,15 @@ export default function TellScreen() {
     setAnswer((a) => (a ? `${a} ${text}` : text));
   }, []);
   const mic = useDictation(onSpoken, lang);
+  // Opened from You's "Talk" button: start listening right away (once).
+  const { talk } = useLocalSearchParams<{ talk?: string }>();
+  const autoTalked = useRef(false);
+  useEffect(() => {
+    if (talk === "1" && mic.available && !autoTalked.current) {
+      autoTalked.current = true;
+      mic.start();
+    }
+  }, [talk, mic]);
 
   // A buzz when listening starts and when it stops (also when the phone stops it after a pause).
   const was = useRef(false);

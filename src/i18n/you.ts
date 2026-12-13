@@ -166,6 +166,9 @@ const en = {
 
   // Tell me about you
   tellBtn: "Tell me about you",
+  tellTopSub: "Talk to it like you would your doctor: what you take, what hurts, what changed, what worries you. It finds the facts and you pick what to save.",
+  tellTalk: "Talk",
+  tellType: "Type or paste",
   tellBtnSub: "Paste, type or talk. I find the facts, you pick what to save.",
   tellIntro:
     "Answer in your own words. Type, or tap the mic and just talk. I save what I hear for you to check. Nothing is added until you say yes.",
@@ -482,6 +485,9 @@ const es: Partial<typeof en> = {
   noPhotosYet:
     "Las fotos que escanee de ahora en adelante se guardan aquí. Las de antes no se guardaron; tómelas otra vez para agregarlas.",
   tellBtn: "Cuénteme de usted",
+  tellTopSub: "Háblele como le hablaría a su médico: qué toma, qué le duele, qué cambió, qué le preocupa. Encuentra los datos y usted elige qué guardar.",
+  tellTalk: "Hablar",
+  tellType: "Escribir o pegar",
   tellBtnSub: "Pegue, escriba o hable. Yo encuentro los datos y usted elige qué guardar.",
   tellIntro:
     "Conteste con sus propias palabras. Escriba, o toque el micrófono y hable. Guardo lo que escucho para que usted lo revise. No se agrega nada hasta que usted diga que sí.",
@@ -797,6 +803,9 @@ const ht: Partial<typeof en> = {
   noPhotosYet:
     "Foto ou eskane apati kounye a ap rete isit la. Sa ou te fè anvan yo pa t sove; pran yo ankò pou ajoute yo.",
   tellBtn: "Pale m de ou",
+  tellTopSub: "Pale avè l jan ou ta pale ak doktè ou: sa w pran, sa k fè w mal, sa k chanje, sa k enkyete w. Li jwenn enfòmasyon yo epi ou chwazi sa pou sove.",
+  tellTalk: "Pale",
+  tellType: "Ekri oswa kole",
   tellBtnSub: "Kole, ekri oswa pale. M jwenn enfòmasyon yo, ou chwazi sa pou sove.",
   tellIntro:
     "Reponn ak pwòp mo pa w. Ekri, oswa peze mikwo a epi pale. M ap sove sa m tande pou ou tcheke. Anyen p ap ajoute toutotan ou pa di wi.",

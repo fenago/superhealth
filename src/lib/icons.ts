@@ -82,6 +82,7 @@ export const MATERIAL: Record<string, string> = {
   'mappin.and.ellipse': 'location_on',
   mic: 'mic',
   'mic.fill': 'mic',
+  keyboard: 'keyboard',
   magnifyingglass: 'search',
   'square.grid.2x2': 'grid_view',
   'moon.stars': 'bedtime',
