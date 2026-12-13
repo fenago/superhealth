@@ -119,6 +119,10 @@ function migrateNew(c: Conn) {
        VALUES ('cc1', 'me', 'lab', 'Jane Doe', 'Labcorp', '123', 'suggested', 'interview', 'doc:doc1', ?, ?)`, t, t);
   run(`INSERT INTO loose_facts (id, person_id, text, category, status, source, source_ref, created_at, updated_at) VALUES ('lf1', 'me', 'Works nights', 'lifestyle', 'confirmed', 'chat', 'chat:abc', ?, ?)`, t, t);
   run(`INSERT INTO vitals (id, person_id, name, value_text, measured_on, status, source, created_at, updated_at) VALUES ('v1', 'me', 'Blood pressure', '120/80', '2026-12-01', 'confirmed', 'typed', ?, ?)`, t, t);
+  // Health app readings from before build 29: the store's id only in source_ref; Android as 'other'.
+  run(`INSERT INTO vitals (id, person_id, name, value_text, measured_on, status, source, source_ref, created_at, updated_at) VALUES ('vh1', 'me', 'Weight', '170', '2026-12-02', 'confirmed', 'healthkit', 'healthkit:AB-12', ?, ?)`, t, t);
+  run(`INSERT INTO vitals (id, person_id, name, value_text, measured_on, status, source, source_ref, created_at, updated_at) VALUES ('vh2', 'me', 'Weight', '171', '2026-12-03', 'confirmed', 'other', 'health_connect:rec-9', ?, ?)`, t, t);
+  run(`INSERT INTO vitals (id, person_id, name, value_text, measured_on, status, source, source_ref, created_at, updated_at) VALUES ('vh3', 'me', 'Weight', '171', '2026-12-03', 'confirmed', 'other', 'health_connect:rec-9', ?, ?)`, t + 1, t + 1);
   run(`INSERT INTO conditions (id, person_id, label, category, status, source, source_ref, created_at, updated_at) VALUES ('c9', 'pkid1', 'Asthma', 'condition', 'confirmed', 'typed', NULL, ?, ?)`, t, t);
   run(`INSERT INTO kv (key, value) VALUES ('prov:medications:m1', '["chat","typed"]')`);
   run(`INSERT INTO kv (key, value) VALUES ('hsl-pharmacy', ?)`, JSON.stringify({ name: 'CVS Main St', lat: 27.9, lng: -82.4, tips: 'Ask for generic' }));
@@ -166,6 +170,10 @@ function migrateNew(c: Conn) {
   check('backfill: text hash matches the writer', d1.text_hash === textHash(String(d1.extracted_text)), d1.text_hash);
   const ph = c.getFirstSync<Record<string, unknown>>("SELECT * FROM care_contacts WHERE person_id = 'me' AND kind = 'pharmacy'");
   check('backfill: saved pharmacy → care_contacts', ph?.name === 'CVS Main St' && ph?.is_primary === 1 && ph?.lat === 27.9, ph);
+  const vh = (id: string) => c.getFirstSync<Record<string, unknown>>('SELECT * FROM vitals WHERE id = ?', id)!;
+  check('backfill: healthkit ref → external columns', vh('vh1').external_source === 'healthkit' && vh('vh1').external_id === 'AB-12' && vh('vh1').source === 'healthkit', vh('vh1'));
+  check('backfill: health_connect ref → external columns + source_detail', vh('vh2').external_source === 'health_connect' && vh('vh2').external_id === 'rec-9' && vh('vh2').source_detail === 'health_connect', vh('vh2'));
+  check('backfill: duplicate health id kept, not deleted', !!vh('vh3') && vh('vh3').external_id == null, vh('vh3'));
   const nProv = count(c, 'provenance');
   const b2 = runBackfills(c);
   check('backfill: runs once', Object.values(b2).every((x) => x === -1) && count(c, 'provenance') === nProv, b2);
@@ -184,6 +192,8 @@ function migrateNew(c: Conn) {
   const said = NEW.checkedValue('source', 'said', 'interview');
   check('check: said → interview + detail', said.value === 'interview' && said.detail === 'said', said);
   check('check: allowed value has no detail', NEW.checkedValue('source', 'photo').detail === null);
+  const hc = NEW.checkedValue('source', 'health_connect');
+  check('check: health_connect → other + detail', hc.value === 'other' && hc.detail === 'health_connect', hc);
   for (const tbl of NEW.SOURCE_TABLES) {
     const cols = c.getAllSync<{ name: string }>(`PRAGMA table_info(${tbl})`).map((x) => x.name);
     check(`check: ${tbl} has source_detail`, cols.includes('source_detail'), cols);

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { getDB, serialWrite, type DB } from '@/lib/db';
 import { decisionOf, extractorOf, parseRef } from '@/lib/repo/backfill';
-import { norm } from '@/lib/repo/schema';
+import { checkedValue, norm } from '@/lib/repo/schema';
 
 /**
  * Shared plumbing for the typed repositories. Every write is a single-row statement (no whole-list
@@ -9,7 +9,21 @@ import { norm } from '@/lib/repo/schema';
  * `transaction()`. Phones only: on web there is no database and these throw.
  */
 export type Status = 'suggested' | 'confirmed' | 'rejected';
-export type Source = 'typed' | 'interview' | 'photo' | 'barcode' | 'chat' | 'ai' | 'healthkit' | 'migrated' | 'other';
+/**
+ * Where a row came from. 'health_connect' (Android) is a real value in the app, but the v1 CHECK on
+ * `source` doesn't allow it: the repo stores it as source 'other' + source_detail 'health_connect'
+ * (schema.ts checkedValue) and `realSource` reads it back.
+ */
+export type Source = 'typed' | 'interview' | 'photo' | 'barcode' | 'chat' | 'ai' | 'healthkit' | 'health_connect' | 'migrated' | 'other';
+/** The real source of a row: source_detail when the CHECK forced 'other' (or a nearer value). */
+export const realSource = (r: { source?: string | null; source_detail?: string | null }) => (r.source_detail || r.source || 'other') as Source;
+/** A source value the CHECK doesn't allow goes in source_detail (only for tables that have the column). */
+function splitSource(input: Record<string, unknown>, cols: readonly string[]): Record<string, unknown> {
+  const src = input.source;
+  if (typeof src !== 'string' || !cols.includes('source_detail')) return input;
+  const c = checkedValue('source', src);
+  return c.detail ? { ...input, source: c.value, source_detail: (input.source_detail as string | null | undefined) ?? c.detail } : input;
+}
 /** Finer source kinds kept in `source_detail` (the `source` CHECK can't grow; schema.ts checkedValue). */
 export type SourceDetail = 'said' | 'paste' | 'email' | 'pdf' | 'share_sheet' | 'kv_pharmacy' | 'edited' | (string & {});
 export type Bind = string | number | null;
@@ -202,7 +216,8 @@ export function makeRepo<R extends RowBase>(spec: Spec<R>) {
     async get(id: string): Promise<R | null> {
       return db().getFirstAsync<R>(`SELECT * FROM ${table} WHERE id = ?`, id);
     },
-    async add(personId: string, input: Input): Promise<R> {
+    async add(personId: string, raw: Input): Promise<R> {
+      const input = splitSource(raw as Record<string, unknown>, cols) as Input;
       const id = input.id ?? uuid();
       const t = now();
       const keys = pick(input as Record<string, unknown>);
@@ -216,7 +231,7 @@ export function makeRepo<R extends RowBase>(spec: Spec<R>) {
           table,
           entityId: id,
           sourceRef: (o.source_ref as string) ?? null,
-          source: (o.source as string) ?? 'typed',
+          source: (o.source_detail as string) || (o.source as string) || 'typed',
           status: (o.status as string) ?? 'confirmed',
           quote: o.quote,
           confidence: o.confidence,
@@ -226,7 +241,8 @@ export function makeRepo<R extends RowBase>(spec: Spec<R>) {
       return (await repo.get(id))!;
     },
     /** Change some fields. `by` is kept in field_history: user (default) | merge | extract | import | undo. */
-    async update(id: string, patch: Input, by = 'user'): Promise<void> {
+    async update(id: string, rawPatch: Input, by = 'user'): Promise<void> {
+      const patch = splitSource(rawPatch as Record<string, unknown>, cols) as Input;
       const keys = pick(patch as Record<string, unknown>);
       if (!keys.length) return;
       if (HISTORY.has(table)) {

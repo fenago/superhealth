@@ -15,7 +15,7 @@ import { SOFT_DELETE_TABLES, stableHash } from '@/lib/repo/schema';
 type Conn = import('expo-sqlite').SQLiteDatabase;
 
 /** In order: documents first, so provenance can see which document ids exist. */
-export const BACKFILL_STEPS = ['documents', 'provenance', 'pharmacy'] as const;
+export const BACKFILL_STEPS = ['documents', 'provenance', 'pharmacy', 'vitals_external'] as const;
 export type BackfillStep = (typeof BACKFILL_STEPS)[number];
 const flagKey = (s: BackfillStep) => `backfill-v29-${s}`;
 
@@ -35,6 +35,8 @@ export function extractorOf(source: string | null | undefined): string {
       return 'user';
     case 'healthkit':
       return 'healthkit';
+    case 'health_connect':
+      return 'health_connect';
     case 'migrated':
       return 'migration';
     case 'photo':
@@ -234,7 +236,38 @@ export function backfillPharmacy(d: Conn): number {
 }
 const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : null);
 
-const STEP: Record<BackfillStep, (d: Conn) => number> = { provenance: backfillProvenance, documents: backfillDocuments, pharmacy: backfillPharmacy };
+/**
+ * Vitals copied from the phone's health app before build 29 kept the store's id only in source_ref
+ * ("healthkit:<uuid>", "health_connect:<record id>"; Android rows were saved as source 'other').
+ * Fill external_source + external_id from it, and source_detail 'health_connect' for Android rows.
+ * UPDATE OR IGNORE: if two old rows hold the same id, the first keeps it (the unique index), the
+ * other stays as it was (nothing is deleted).
+ */
+export function backfillVitalsExternal(d: Conn): number {
+  let n = 0;
+  for (const src of ['healthkit', 'health_connect'] as const) {
+    const rows = d.getAllSync<{ id: string; source_ref: string }>(
+      `SELECT id, source_ref FROM vitals WHERE external_id IS NULL AND source_ref LIKE ? ORDER BY created_at, id`,
+      `${src}:%`,
+    );
+    for (const r of rows) {
+      const ext = r.source_ref.slice(src.length + 1).trim();
+      if (!ext) continue;
+      n += d.runSync(
+        `UPDATE OR IGNORE vitals SET external_source = ?, external_id = ?,
+           source_detail = CASE WHEN ? = 'health_connect' AND source = 'other' THEN COALESCE(source_detail, 'health_connect') ELSE source_detail END
+         WHERE id = ?`,
+        src,
+        ext,
+        src,
+        r.id,
+      ).changes;
+    }
+  }
+  return n;
+}
+
+const STEP: Record<BackfillStep, (d: Conn) => number> = { provenance: backfillProvenance, documents: backfillDocuments, pharmacy: backfillPharmacy, vitals_external: backfillVitalsExternal };
 
 /** Run one backfill step if it has not succeeded on this phone yet. Returns rows written, or -1 if already done. */
 export function runBackfillStep(d: Conn, step: BackfillStep): number {

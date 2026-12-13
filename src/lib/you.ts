@@ -289,14 +289,14 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     kind,
     title,
     sub,
-    source: r.source,
+    source: repo.realSource(r),
     sourceRef: r.source_ref,
     status: r.status ?? "confirmed",
     createdAt: r.created_at,
     values,
     contactKind: kind === "contacts" ? (r.kind as ContactKind) : undefined,
     ids: [r.id],
-    sources: [r.source],
+    sources: [repo.realSource(r)],
     thumb: null,
     factKind: kind === "notes" ? str(r.kind) : undefined,
     // A ticked box (it has a form code) was tapped, not typed.
@@ -339,7 +339,7 @@ function present(
     const tname = table ?? "";
     row.sources = [
       ...new Set(
-        g.flatMap((r) => [r.source, ...(prov.get(`${tname}:${r.id}`) ?? [])]),
+        g.flatMap((r) => [repo.realSource(r), ...(prov.get(`${tname}:${r.id}`) ?? [])]),
       ),
     ];
     if (kind === "documents") row.thumb = photoUri(keep as never);

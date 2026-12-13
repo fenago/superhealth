@@ -13,7 +13,7 @@ import { forgetPersonData } from '@/lib/repo/schema';
  */
 export { transaction, type ListOptions, type Source, type Status } from '@/lib/repo/base';
 export { groupSame, mergeDuplicates, mergeEveryone, provenanceMap, recordConflicts, medKey, conditionKey, allergyKey, type DedupeTable } from '@/lib/repo/dedupe';
-export { writeProvenance, type ProvInput, type SourceDetail } from '@/lib/repo/base';
+export { realSource, writeProvenance, type ProvInput, type SourceDetail } from '@/lib/repo/base';
 // Build 29: provenance, conflicts, coverages, prescriptions, orders, bills, documents-first helpers.
 export * from '@/lib/repo/records';
 // You-tab additions (loose facts, procedures, vaccines, vitals, visits, dose times, "none" answers).
