@@ -14,6 +14,7 @@ import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
 import { LabsAskCard } from "@/components/blood-card";
 import { HubMedPrices, RanOutCard } from "@/components/medicine-prices";
+import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
 import { openLink } from "@/components/rich-text";
 import { Disclosure, Screen } from "@/components/ui";
 import { Type } from "@/constants/theme";
@@ -287,7 +288,7 @@ export function Hub({ id }: { id: HubId }) {
       </View>
 
       {id === "doctor" ? (
-        <View key="tele">
+        <View key="tele" style={{ gap: 12 }}>
           <GlassCard tint={need.tint} gap={10} testID="hub-tele">
             <Text
               accessibilityRole="header"
@@ -308,6 +309,7 @@ export function Hub({ id }: { id: HubId }) {
             />
             {showTele ? <TelehealthOptions night={isNight()} /> : null}
           </GlassCard>
+          <DoctorSnapLinks />
         </View>
       ) : null}
 
@@ -331,8 +333,9 @@ export function Hub({ id }: { id: HubId }) {
       ) : null}
 
       {id === "medicine" ? (
-        <View key="ranout">
+        <View key="ranout" style={{ gap: 12 }}>
           <RanOutCard />
+          <MedicineSnapLinks />
         </View>
       ) : null}
 

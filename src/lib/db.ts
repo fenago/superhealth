@@ -60,6 +60,7 @@ export function getDB(): DB | null {
     console.warn('Schema update failed', e);
   }
   try { (require('@/lib/weekly-table') as typeof import('@/lib/weekly-table')).ensureWeeklyTable(d); } catch (e) { console.warn('Weekly table failed', e); }
+  try { (require('@/lib/snap-store') as typeof import('@/lib/snap-store')).ensureSnapTables(d); } catch (e) { console.warn('Snap tables failed', e); }
   db = d;
   return d;
 }

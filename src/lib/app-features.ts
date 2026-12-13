@@ -27,9 +27,13 @@ const WHEN: Record<string, string> = {
   translate: 'speaks Spanish or Haitian Creole and will talk with a doctor, nurse or pharmacist (live interpreter)',
   call: 'needs to phone a clinic, hospital, insurer or pharmacy and wants exact words',
   visit: 'wants to record and remember what the doctor said',
+  vitalskit: 'has a video visit or telehealth call coming up and wants pulse, breathing, temperature, blood pressure or a throat or rash photo ready for the doctor',
+  skin: 'has a wound, mole, rash, cut or skin spot and wants to track it with photos over time, or asks if it is getting better or worse',
   report: 'wants a one-page health summary to show a new doctor',
   cheaper: 'any medicine costs too much (brand or generic, Ozempic, insulin, inhalers), no insurance for medicine',
   pillscan: 'has a pill bottle and wants reminders and refills set up from a photo',
+  cabinet: 'has many pill bottles, wants to clean out the medicine cabinet, find expired or duplicate medicines, or add all their medicines at once',
+  receipt: 'has a pharmacy receipt or price tag and wonders if they paid too much, or wants to see what they could save in a year',
   interactions: 'asks if medicines, supplements or alcohol are safe together',
   refills: 'worried about running out of a medicine or refill timing',
   reminders: 'forgets doses or checkups',
@@ -75,7 +79,7 @@ const WHEN: Record<string, string> = {
   steps: 'wants to walk more or see steps',
   walktest: 'wants a 6-minute walk test for heart or lung fitness',
   pulse: 'wants to check heart rate with the camera',
-  journal: 'has a rash, wound or skin change to track with photos',
+  journal: 'wants a simple dated photo journal of anything on the body (for tracking a wound, mole or rash, suggest skin first)',
   mood: 'wants to track mood over time (not for a crisis: 988 first)',
   night: 'worried about coughing or snoring at night',
   hearing: 'wonders if they need a hearing test',
@@ -159,6 +163,10 @@ const R = {
   phone: /\b(call|phone)\b.{0,20}\b(clinic|hospital|insurance|pharmacy|office)\b|qu(é|e) decir|kisa pou m di/i,
   pillBottle: /\b(pill bottle|bottle label)\b|frasco|bokal/i,
   technique: /\b(inhaler|spacer|insulin pen|eye ?drops?|nasal spray|epipen|auto-?injector)\b.{0,40}\b(use|using|technique|right way|correctly|work)\b|\b(how|right way) (do i |to )?use (my |an? )?(inhaler|insulin pen|eye ?drops?|nasal spray|epipen)\b|c(ó|o)mo (uso|usar) (mi |el |la )?(inhalador|pluma|gotas)|kijan pou m sèvi ak (enalatè|plim)/i,
+  skin: /\b(wound|mole|rash|scab|sore|spot on my skin|skin spot)\b|herida|lunar|sarpullido|erupci(ó|o)n|blesi|bouton|gratèl/i,
+  videoVisit: /\b(video visit|telehealth|virtual visit|online doctor)\b|videoconsulta|consulta virtual|vizit videyo/i,
+  cabinet: /\b(medicine cabinet|all my (pill )?bottles|expired (medicine|pills)|old (medicine|pills)|clean out)\b|botiqu(í|i)n|medicinas vencidas|medikaman ki ekspire/i,
+  receipt: /\b(receipt|price tag|paid \$?\d|overpaid|paid too much)\b|recibo|pagu(é|e) demasiado|resi\b/i,
   overall: /\b(how am i doing|how('?s| is) my health|my week in health|weekly (review|summary)|what should i do next)\b|c(ó|o)mo voy|mi semana de salud|kijan m ap fè|semèn sante/i,
 };
 
@@ -194,6 +202,10 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.sick.test(t) && profile.uninsured) add('nearby');
   if (R.technique.test(t)) add('technique');
   if (R.overall.test(t)) add('weekly');
+  if (R.skin.test(t)) add('skin');
+  if (R.videoVisit.test(t)) add('vitalskit');
+  if (R.cabinet.test(t)) add('cabinet');
+  if (R.receipt.test(t) && (R.med.test(t) || R.medCost.test(t))) add('receipt');
   return out.slice(0, 3);
 }
 

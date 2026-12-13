@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Text, View } from 'react-native';
 
@@ -264,6 +264,12 @@ function MedResult({ raw }: { raw: string }) {
             </Text>
           ) : null}
         </View>
+      ) : null}
+
+      {pick ? (
+        <Text testID="cheaper-receipt" accessibilityRole="link" onPress={() => router.push('/tools/receipt' as never)} style={{ color: c.link, fontSize: 15, fontWeight: '600', paddingVertical: 8 }}>
+          {t('receipt.fromCheaper')} ›
+        </Text>
       ) : null}
 
       {outside(med)}
