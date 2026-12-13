@@ -6,17 +6,12 @@
  * 1. 'device'          Gemma 4 on the phone (default). Nothing leaves the phone.
  * 2. a Google model id the person's own Google key, for bigger Gemma models (Gemini listed after Gemma)
  * 3. an Anthropic id   the person's own Anthropic key ("Other options"; ids start with "claude-")
+ * Model ids are never written here: they come from each provider's model list (model-pick.ts).
  */
 export type EngineKind = 'device' | 'google' | 'anthropic';
 
-export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5';
-/** The Anthropic models offered under "Other options", default first. Never the app's default engine. */
-export const ANTHROPIC_MODELS: { id: string; label: string }[] = [
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
-  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
-];
+// No model ids live in the app: the Anthropic choices come from the person's key (anthropic-ai.ts
+// listAnthropicModels), curated by model-pick.ts.
 
 export function engineKind(engine: string): EngineKind {
   if (/^claude-/i.test(engine)) return 'anthropic';
@@ -26,16 +21,22 @@ export function engineKind(engine: string): EngineKind {
 
 export type KeyPart = { type: 'text'; text: string } | { type: 'image'; base64: string; mime?: string };
 
-/** Models that accept the server-side refusal fallback ("default" form) and the effort setting. */
-const FALLBACK_OK = /^claude-(fable-5-[12]|opus-5-5|opus-5|sonnet-5-5)$/;
-const EFFORT_OK = /^claude-(fable|mythos|opus-5|opus-4-[5-9]|sonnet-5|sonnet-4-6|haiku-5)/;
+/**
+ * Family-pattern feature gates for two optional fields. An id they don't recognize (a future model)
+ * gets neither field: if unsure, don't send it. If the API still rejects one with a 400, the call is
+ * retried once without it (stripRejectedFields).
+ */
+const FALLBACK_OK = /^claude-(fable|opus|sonnet)-5(-\d{1,2})?$/;
+const EFFORT_OK = /^claude-(fable|mythos|opus-5|opus-4-[5-9]|sonnet-5|sonnet-4-6|haiku-5)(-|$)/;
 export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 /**
  * The Messages API body. Only what the screen passed in is sent: the instructions, the parts
  * (already redacted by ai.ts per the consent switches) and at most one photo. No ids, no location.
  */
-export function buildAnthropicBody(model: string, system: string, parts: KeyPart[]) {
+export type AnthropicTool = { name: string; description: string; input_schema: Record<string, unknown> };
+
+export function buildAnthropicBody(model: string, system: string, parts: KeyPart[], tools?: AnthropicTool[]) {
   const images = parts.filter((p): p is Extract<KeyPart, { type: 'image' }> => p.type === 'image' && !!p.base64).slice(0, 1);
   const text = parts.filter((p): p is Extract<KeyPart, { type: 'text' }> => p.type === 'text' && !!p.text).map((p) => p.text).join('\n\n');
   const content = [
@@ -47,5 +48,25 @@ export function buildAnthropicBody(model: string, system: string, parts: KeyPart
   if (EFFORT_OK.test(model)) body.output_config = { effort: 'low' };
   // On a safety decline, let the API retry on its default fallback model inside the same call.
   if (FALLBACK_OK.test(model)) body.fallbacks = 'default';
+  // The phone's sensor and app tools, only the ones the person allowed (sensor-tools.ts anthropicTools).
+  if (tools?.length) body.tools = tools;
   return body;
+}
+
+/** Optional fields the API may reject on a model we didn't know about, and the words its error uses for each. */
+const OPTIONAL_FIELDS: { field: string; words: RegExp }[] = [
+  { field: 'output_config', words: /output_config|effort/i },
+  { field: 'fallbacks', words: /fallback/i },
+];
+
+/**
+ * After a 400: the same body without the optional field(s) the error names, for one retry.
+ * Null when the error is about something else (then there is no retry).
+ */
+export function stripRejectedFields<T extends Record<string, unknown>>(body: T, message: string | undefined): T | null {
+  const drop = OPTIONAL_FIELDS.filter((f) => f.field in body && f.words.test(message ?? '')).map((f) => f.field);
+  if (!drop.length) return null;
+  const next = { ...body };
+  for (const f of drop) delete next[f];
+  return next;
 }

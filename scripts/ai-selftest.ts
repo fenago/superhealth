@@ -4,10 +4,9 @@
  * (B-069: a first slice of the AI test suite.)
  */
 import { enrichAnswer, looksLikeEmergency, polishAnswer, safetyPostCheck } from '@/lib/ai-format';
-import { buildAnthropicBody, DEFAULT_ANTHROPIC_MODEL, engineKind } from '@/lib/ai-engine';
+import { buildAnthropicBody, engineKind } from '@/lib/ai-engine';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
 import { CARE_COSTS } from '@/lib/care-costs';
-import { ANTHROPIC_MODELS } from '@/lib/ai-engine';
 import { APP_FEATURES, catalogPrompt, suggestFeatures } from '@/lib/app-features';
 import { composeSystem, formatProfile, PROFILE_HEADER, PROFILE_WITHHELD } from '@/lib/ai-profile';
 import { FEATURES } from '@/lib/features';
@@ -182,6 +181,8 @@ Next: Call your clinic today.`;
 }
 // ---------------------------------------------------------------- engines and own-key payload (docs/ai-v2.md)
 {
+  // A fixture id, as an Anthropic key's model list would return it (the app itself names no model).
+  const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5';
   check('device is the default engine', engineKind('') === 'device' && engineKind('device') === 'device');
   check('gemma id → Google key', engineKind('gemma-4-31b-it') === 'google');
   check('gemini id → Google key', engineKind('gemini-3-flash') === 'google');
@@ -198,7 +199,7 @@ Next: Call your clinic today.`;
     Object.keys(body).sort().join(',') === 'fallbacks,max_tokens,messages,model,output_config,system',
     Object.keys(body),
   );
-  check('default model is claude-sonnet-5-5', body.model === 'claude-sonnet-5-5');
+  check('model sent as given', body.model === 'claude-sonnet-5-5');
   check('one user message', body.messages.length === 1 && body.messages[0].role === 'user');
   const content = body.messages[0].content as any[];
   check('at most one image, before the text', content.filter((b) => b.type === 'image').length === 1 && content[0].type === 'image');
@@ -240,7 +241,7 @@ Next: Call your clinic today.`;
   const ai = readFileSync('src/lib/ai.ts', 'utf8');
   const run = ai.slice(ai.indexOf('async function runAINow'), ai.indexOf('/** Ask Gemma on the phone'));
   check('runAINow adds the profile before choosing an engine', /const system = await withProfile\(baseSystem, opts\)/.test(run));
-  check('Anthropic, Google and device branches use the profiled system', /askAnthropic\(state\.engine,[\s\S]*system\)/.test(run) && /askCloud\([\s\S]*system,/.test(run) && /return ask\(parts, onToken, system, opts\)/.test(run));
+  check('Anthropic, Google and device branches use the profiled system', /askAnthropic\(\s*state\.engine,[\s\S]*system,/.test(run) && /askCloud\([\s\S]*system,/.test(run) && /return ask\(parts, onToken, system, opts\)/.test(run));
   check('withheld only for a cloud model without consent', /usingCloud\(state\) && !cloudAllows\('list'\)/.test(ai));
   const askSrc = readFileSync('src/lib/ai-ask.ts', 'utf8');
   check('askAI (hub agents, Ask tab) goes through runAI with the profile switch', /await runAI\(/.test(askSrc) && /profile: useProfile/.test(askSrc));
@@ -253,7 +254,27 @@ Next: Call your clinic today.`;
   check('chat screen uses askAI', /askAI\(/.test(readFileSync('src/app/(ask)/tools/chat.tsx', 'utf8')));
 }
 // ---------------------------------------------------------------- Anthropic models under "Other options"
-check('Anthropic list: latest four, Sonnet 5.5 first', ANTHROPIC_MODELS.map((m) => m.id).join() === 'claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5,claude-fable-5-2');
+// ---------------------------------------------------------------- no hard-coded cloud model ids (they come from each key's model list)
+{
+  const files: string[] = [];
+  const walk = (d: string) => readdirSync(d).forEach((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) && files.push(join(d, f))));
+  walk('src');
+  // On-phone Gemma download URLs (huggingface.co) are files, not cloud model ids, so they are allowed.
+  const hits = files.flatMap((f) =>
+    readFileSync(f, 'utf8')
+      .split('\n')
+      .filter((l) => /['"`](gemini|gemma|claude)-[a-z0-9][a-z0-9.-]*['"`]/i.test(l) && !/huggingface\.co/.test(l))
+      .map((l) => `${f}: ${l.trim()}`),
+  );
+  check('no literal gemini-/gemma-/claude- model ids in src', hits.length === 0, hits);
+  const ai = readFileSync('src/lib/ai.ts', 'utf8');
+  check('one-time cloud call is generalized (cloudOnce, both providers)', /cloudOnce\?: \{ provider: CloudProvider; model: string \}/.test(ai) && !/cloudModel/.test(ai));
+  check('Anthropic chat gets the sensor tools', /askAnthropic\([\s\S]*runTool\(n, a, true\)/.test(ai));
+  const an = readFileSync('src/lib/anthropic-ai.ts', 'utf8');
+  check('Anthropic tool loop: tool_use → tool_result, at most 4 rounds', /tool_result/.test(an) && /MAX_TOOL_ROUNDS = 4/.test(an) && /anthropicTools\(\)/.test(an));
+  const lab = readFileSync('src/lib/lab-analysis.ts', 'utf8');
+  check('deeper analysis: best model from the key’s list, sensitive tests left out', /bestModel\(opts\.deep\)/.test(lab) && /reportLines\(personId, reportId, !!opts\.deep/.test(lab));
+}
 
 // ---------------------------------------------------------------- B-057: keyword routing when the AI is off
 {

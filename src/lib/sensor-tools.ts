@@ -332,7 +332,7 @@ export async function runTool(name: string, args: Record<string, unknown> = {}, 
   const t = toolByName(name);
   if (!t) return { error: `No tool named ${name}.` };
   if (!toolAllowed(t, cloud))
-    return { error: 'The person has not allowed sending this to Google. Answer without it. They can allow it in AI settings.' };
+    return { error: 'The person has not allowed sending this to the cloud AI. Answer without it. They can allow it in AI settings.' };
   try {
     return (await Promise.race([t.run(args ?? {}, { cloud }), new Promise((_, rej) => setTimeout(() => rej(new Error('Took too long.')), 15000))])) ?? { result: 'nothing found' };
   } catch (e: any) {
@@ -345,6 +345,10 @@ export const LITERT_TOOLS = SENSOR_TOOLS.map((t) => ({ name: t.name, description
 
 /** For Gemini with a key (function declarations): only the tools the person allowed for Google. */
 export const geminiTools = () => [{ functionDeclarations: SENSOR_TOOLS.filter((t) => toolAllowed(t, true)).map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters.properties).length ? { parameters: t.parameters } : {}) })) }];
+
+/** For Claude with the person's own Anthropic key (tool use): only the tools the person allowed for Anthropic. */
+export const anthropicTools = () =>
+  SENSOR_TOOLS.filter((t) => toolAllowed(t, true)).map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters as Record<string, unknown> }));
 
 /** For models without function calling (Gemma through Google's API): a plain-text protocol, allowed tools only. */
 export const textToolPrompt = () => `You can check the person's phone sensors and data before answering. To check one, reply with ONLY this and nothing else:

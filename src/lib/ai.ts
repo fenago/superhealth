@@ -7,6 +7,7 @@ import { engineKind } from '@/lib/ai-engine';
 import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
 import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
+import { onModelError, refreshStaleModels } from '@/lib/model-cache';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
@@ -153,7 +154,19 @@ export async function chooseDeviceModel(id: DeviceModel['id']) {
   stopWaiting();
   set({ status: 'off', progress: 0, error: '', deviceModel: id, hold: 'none' });
 }
-loadEngine();
+// At startup: read the choice, then (in the background) refresh model lists older than a week and
+// move off a model the provider no longer offers.
+loadEngine()
+  .then(() => refreshStaleModels())
+  .then((changed) => (changed ? loadEngine() : undefined))
+  .catch(() => {});
+
+/** After a cloud call fails: if the model is gone, refresh the list and switch to the same tier. */
+function afterCloudError(p: CloudProvider, e: unknown) {
+  onModelError(p, e)
+    .then((changed) => (changed ? loadEngine() : undefined))
+    .catch(() => {});
+}
 
 export async function chooseEngine(id: string) {
   await saveEngine(id);
@@ -352,15 +365,19 @@ export type RunOpts = {
   /** Add the person's profile block to the instructions (default true). The chat passes false when its "Use what Super Health knows" switch is off. */
   profile?: boolean;
   /**
-   * Use this Google model (the person's own key) for this one call, whatever engine is chosen. Used for
-   * an optional "deeper analysis" the person asks for. Needs a saved Google key and the person's yes in
-   * the cloud consent switches (agreed + health); the profile goes only if they allowed their saved list.
+   * Use this cloud model (the person's own Google or Anthropic key) for this one call, whatever engine is
+   * chosen. Used for an optional "deeper analysis" the person asks for. Needs that provider's saved key
+   * and the person's yes in its cloud consent switches (agreed + health); the profile goes only if they
+   * allowed their saved list. Sensitive tests are left out by the caller (lab-analysis.ts reportLines).
    */
-  cloudModel?: string;
+  cloudOnce?: { provider: CloudProvider; model: string };
 };
 
-/** True when a one-time Google call (RunOpts.cloudModel) is allowed: key saved, consent agreed, health details allowed. */
-export const googleOnceAllowed = () => state.hasKey && cloudConsent('google').agreed && cloudConsent('google').health;
+/** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
+export const cloudOnceAllowed = (p: CloudProvider) =>
+  (p === 'google' ? state.hasKey : state.hasAnthropicKey) && cloudConsent(p).agreed && cloudConsent(p).health;
+/** The providers a one-time deeper analysis may use right now, Google first. */
+export const cloudOnceProviders = (): CloudProvider[] => (['google', 'anthropic'] as CloudProvider[]).filter(cloudOnceAllowed);
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
 let chain: Promise<unknown> = Promise.resolve();
@@ -413,22 +430,27 @@ async function redactForCloud(parts: Part[], allowsList: boolean = cloudAllows('
  */
 async function withProfile(system: string, opts: RunOpts): Promise<string> {
   if (opts.profile === false) return system;
-  const withheld = opts.cloudModel ? !cloudConsent('google').list : usingCloud(state) && !cloudAllows('list');
+  const withheld = opts.cloudOnce ? !cloudConsent(opts.cloudOnce.provider).list : usingCloud(state) && !cloudAllows('list');
   const block = withheld ? null : await profileBlock().catch(() => null);
   return composeSystem(system, block, withheld);
 }
 
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, baseSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   const system = await withProfile(baseSystem, opts);
-  // One call to the person's own Google model, after their consent (the deeper lab analysis).
-  if (opts.cloudModel) {
-    if (!googleOnceAllowed()) throw new Error('google-not-allowed');
+  // One call to the person's own Google or Anthropic model, after their consent (the deeper lab analysis).
+  if (opts.cloudOnce) {
+    const { provider, model } = opts.cloudOnce;
+    if (!cloudOnceAllowed(provider)) throw new Error('cloud-not-allowed');
     set({ busy: true });
     try {
-      const safe = await redactForCloud(parts, cloudConsent('google').list);
-      const out = await askCloud(opts.cloudModel, safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p)), system);
+      const safe = await redactForCloud(parts, cloudConsent(provider).list);
+      const send = safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p));
+      const out = provider === 'anthropic' ? cleanAnswer(await askAnthropic(model, send, system)) : await askCloud(model, send, system);
       onToken?.(out);
       return out;
+    } catch (e) {
+      afterCloudError(provider, e);
+      throw e;
     } finally {
       set({ busy: false });
     }
@@ -446,12 +468,21 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
       const safe = await redactForCloud(parts);
-      // Sensor tools stay on the phone and the Google path: Anthropic answers from what is sent, nothing else.
+      // Claude gets the same sensor and app tools as Gemini (tool use); each runs on the phone with the
+      // consent check, so only the kinds the person allowed for Anthropic are offered or sent.
       const out = cleanAnswer(
-        await askAnthropic(state.engine, [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))], system),
+        await askAnthropic(
+          state.engine,
+          [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
+          system,
+          opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+        ),
       );
       onToken?.(out);
       return out;
+    } catch (e) {
+      afterCloudError('anthropic', e);
+      throw e;
     } finally {
       set({ busy: false });
     }
@@ -469,6 +500,9 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
       );
       onToken?.(out);
       return out;
+    } catch (e) {
+      afterCloudError('google', e);
+      throw e;
     } finally {
       set({ busy: false });
     }

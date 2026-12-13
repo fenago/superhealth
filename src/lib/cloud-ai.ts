@@ -2,6 +2,7 @@ import AsyncStorage from '@/lib/store';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import type { RawModel } from '@/lib/model-pick';
 import { geminiTools, textToolCalls, textToolPrompt } from '@/lib/sensor-tools';
 
 /**
@@ -35,18 +36,27 @@ export async function setEngine(id: string) {
   await AsyncStorage.setItem(ENGINE, id);
 }
 
-export type CloudModel = { id: string; label: string; family: 'gemma' | 'gemini' };
-
-/** Ask Google which models this key can use, so nothing is hard-coded. */
-export async function listModels(key: string): Promise<CloudModel[]> {
-  const res = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } });
-  if (!res.ok) throw new Error(res.status === 400 || res.status === 403 ? 'That key didn’t work. Check it and try again.' : `Google said ${res.status}.`);
-  const j = await res.json();
-  return (j.models ?? [])
-    .filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
-    .map((m: any) => ({ id: String(m.name).replace('models/', ''), label: m.displayName ?? m.name, family: /gemma/i.test(m.name) ? 'gemma' : 'gemini' }))
-    .filter((m: CloudModel) => /gemma|gemini/i.test(m.id) && !/embed|tts|image|audio|live|robotics|computer-use/i.test(m.id))
-    .sort((a: CloudModel, b: CloudModel) => (a.family === b.family ? b.id.localeCompare(a.id) : a.family === 'gemma' ? -1 : 1));
+/**
+ * Ask Google which models this key can use (all pages), so nothing is hard-coded. Also checks the key
+ * works before it is saved. The raw list is curated by model-pick.ts.
+ */
+export async function listModels(key: string): Promise<RawModel[]> {
+  const out: RawModel[] = [];
+  let token = '';
+  for (let page = 0; page < 5; page++) {
+    const res = await fetch(`${API}/models?pageSize=200${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`, { headers: { 'x-goog-api-key': key } });
+    if (!res.ok) {
+      const msg = res.status === 400 || res.status === 403 ? 'That key didn’t work. Check it and try again.' : `Google said ${res.status}.`;
+      throw Object.assign(new Error(msg), { status: res.status });
+    }
+    const j = await res.json();
+    for (const m of j.models ?? []) {
+      out.push({ id: String(m.name).replace(/^models\//, ''), name: m.displayName ?? String(m.name), methods: m.supportedGenerationMethods ?? [] });
+    }
+    if (!j.nextPageToken) break;
+    token = String(j.nextPageToken);
+  }
+  return out;
 }
 
 export type CloudPart = { type: 'text'; text: string } | { type: 'image'; base64: string; mime?: string };
@@ -60,7 +70,8 @@ async function post(model: string, key: string, body: any) {
     body: JSON.stringify(body),
   });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j?.error?.message ?? `Google said ${res.status}.`);
+  // Keep the status, so a "model not found" can refresh the model list (model-cache.ts).
+  if (!res.ok) throw Object.assign(new Error(j?.error?.message ?? `Google said ${res.status}.`), { status: res.status, apiMessage: j?.error?.message ?? '' });
   return j;
 }
 const textOf = (content: any) => (content?.parts ?? []).filter((p: any) => !p.thought && p.text).map((p: any) => p.text).join('');

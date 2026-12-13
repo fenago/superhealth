@@ -5,8 +5,10 @@
  * - Runs once, right after a report is saved, on the chosen engine (Gemma on the phone by default;
  *   never a Super Health server). The answer is saved on the report (lab_reports.analysis) so it is
  *   never re-run for the same report.
- * - "Deeper analysis with Gemini" is optional and one-time: the person's own Google key, only after
- *   their yes in the cloud consent switches (ai.ts googleOnceAllowed). Saved next to the first read.
+ * - "Deeper analysis with Gemini" or "…with Claude" is optional and one-time: the person's own Google
+ *   or Anthropic key, only after their yes in that provider's cloud consent switches (agreed + health,
+ *   ai.ts cloudOnceAllowed). The model is the best-quality pick from that key's own model list
+ *   (model-pick.ts), never a hard-coded id. Sensitive tests are never sent. Saved next to the first read.
  * - The person's profile goes with every call (runAI adds it; nothing here turns it off).
  * - Wording: "usual range" only. No diagnoses, no treatment orders, no medicine changes. Code adds the
  *   numbers, ranges and trends as visuals (lab-ui.tsx); the AI only explains them.
@@ -14,6 +16,7 @@
 import { qualStatus } from '@/data/lab-catalog';
 import { safetyPostCheck } from '@/lib/ai-format';
 import { dbAvailable } from '@/lib/db';
+import type { CloudProvider } from '@/lib/consent';
 import type { Lang } from '@/lib/i18n';
 import { loadLabSeries, positionWord, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
 import { labReports, labResults, type LabReportRow } from '@/lib/repo';
@@ -106,36 +109,39 @@ My results:
 ${lines.join('\n')}`;
 }
 
-/** Pick the Google model for the deeper read: a Gemini "pro" model if the key has one, else any Gemini. */
-export function pickGemini(models: { id: string; family: string }[]): string | null {
-  const g = models.filter((m) => m.family === 'gemini' && !/lite|nano|thinking-exp/i.test(m.id));
-  const stable = g.filter((m) => !/preview|exp/i.test(m.id));
-  return (stable.find((m) => /pro/i.test(m.id)) ?? g.find((m) => /pro/i.test(m.id)) ?? stable[0] ?? g[0])?.id ?? null;
-}
+/** "Gemini" or "Claude", for the deeper-analysis labels, from the model id saved with the answer. */
+export const deepProviderName = (engine: string) => (/^claude-/i.test(engine) ? 'Claude' : /gemini|gemma/i.test(engine) ? 'Gemini' : engine);
 
 /**
- * Run (or return the saved) analysis of a report. `deep` uses the person's own Google key once.
- * Throws 'no-results', 'google-not-allowed', 'no-gemini' or the engine's error.
+ * Run (or return the saved) analysis of a report. `deep` uses the person's own key with that provider once.
+ * Throws 'no-results', 'cloud-not-allowed', 'no-model' or the engine's error.
  */
-export async function analyzeReport(personId: string, reportId: string, lang: Lang, opts: { deep?: boolean; force?: boolean } = {}): Promise<ReportAnalysis> {
+export async function analyzeReport(
+  personId: string,
+  reportId: string,
+  lang: Lang,
+  opts: { deep?: CloudProvider; force?: boolean } = {},
+): Promise<ReportAnalysis> {
   if (!dbAvailable) throw new Error('no-db');
   const rep = await labReports.get(reportId);
   if (!rep) throw new Error('no-report');
   const saved = readAnalysis(rep);
   const slot = opts.deep ? 'deep' : 'basic';
   if (saved[slot] && !opts.force) return saved;
-  const { runAI, aiState, googleOnceAllowed, usingCloud } = require('@/lib/ai') as typeof import('@/lib/ai');
+  const { runAI, aiState, cloudOnceAllowed, usingCloud } = require('@/lib/ai') as typeof import('@/lib/ai');
   const { lines, date } = await reportLines(personId, reportId, !!opts.deep || usingCloud(aiState()));
   if (!lines.length) throw new Error('no-results');
   let model: string | undefined;
   if (opts.deep) {
-    if (!googleOnceAllowed()) throw new Error('google-not-allowed');
-    const { getKey, listModels } = require('@/lib/cloud-ai') as typeof import('@/lib/cloud-ai');
-    const key = await getKey();
-    model = key ? (pickGemini(await listModels(key)) ?? undefined) : undefined;
-    if (!model) throw new Error('no-gemini');
+    if (!cloudOnceAllowed(opts.deep)) throw new Error('cloud-not-allowed');
+    const { bestModel } = require('@/lib/model-cache') as typeof import('@/lib/model-cache');
+    model = (await bestModel(opts.deep)) ?? undefined;
+    if (!model) throw new Error('no-model');
   }
-  const out = await runAI([{ type: 'text', text: analysisPrompt(lines, date, lang) }], undefined, undefined, ANALYSIS_SYSTEM, { tools: false, ...(model ? { cloudModel: model } : {}) });
+  const out = await runAI([{ type: 'text', text: analysisPrompt(lines, date, lang) }], undefined, undefined, ANALYSIS_SYSTEM, {
+    tools: false,
+    ...(model && opts.deep ? { cloudOnce: { provider: opts.deep, model } } : {}),
+  });
   const text = safetyPostCheck(out.trim()).text;
   if (!text) throw new Error('empty');
   const next: ReportAnalysis = { ...readAnalysis(await labReports.get(reportId)), [slot]: { text, engine: model ?? aiState().engine, at: Date.now() } };

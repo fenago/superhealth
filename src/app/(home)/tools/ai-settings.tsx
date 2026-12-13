@@ -8,9 +8,11 @@ import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiDownloaded, aiSupported, chooseDeviceModel, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
-import { ANTHROPIC_MODELS, engineKind } from '@/lib/ai-engine';
-import { ANTHROPIC_KEY_URL, clearAnthropicKey, getAnthropicKey, listAnthropicModels, setAnthropicKey, type AnthropicModel } from '@/lib/anthropic-ai';
-import { clearKey, getKey, KEY_URL, listModels, setKey, type CloudModel } from '@/lib/cloud-ai';
+import { engineKind } from '@/lib/ai-engine';
+import { ANTHROPIC_KEY_URL, clearAnthropicKey, getAnthropicKey, listAnthropicModels, setAnthropicKey } from '@/lib/anthropic-ai';
+import { clearKey, getKey, KEY_URL, listModels, setKey } from '@/lib/cloud-ai';
+import { clearModelList, dismissModelNotice, getModelList, saveModelList, useModelNotice, type ModelList } from '@/lib/model-cache';
+import type { Tier } from '@/lib/model-pick';
 import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind, type CloudProvider } from '@/lib/consent';
 import { useT, type MessageKey } from '@/i18n';
 
@@ -78,6 +80,57 @@ function CloudConsentCard({ provider, onStop }: { provider: CloudProvider; onSto
   );
 }
 
+const TIER_TEXT: Record<Tier, MessageKey> = {
+  best: 'ai.tierBest',
+  balanced: 'ai.tierBalanced',
+  fast: 'ai.tierFast',
+  gemma: 'ai.tierGemma',
+  other: 'ai.tierOther',
+};
+
+/**
+ * A few smart picks from the key's own model list (model-pick.ts): best quality, balanced, fastest
+ * (plus Gemma for Google). "Show all models" opens the whole filtered list for power users. No model
+ * id is written in the app.
+ */
+function ModelPicker({ provider, list, engine }: { provider: CloudProvider; list: ModelList; engine: string }) {
+  const c = useTheme();
+  const t = useT();
+  const notice = useModelNotice();
+  const { choices, all, recommended } = list.curated;
+  const inChoices = choices.some((m) => m.id === engine);
+  // Open the full list by itself when the model in use is only there.
+  const [showAll, setShowAll] = useState(!inChoices && all.some((m) => m.id === engine));
+  const shown = showAll || !choices.length ? all : choices;
+  const pick = async (id: string) => {
+    if (notice?.provider === provider) await dismissModelNotice();
+    await chooseEngine(id);
+  };
+  return (
+    <>
+      {notice?.provider === provider ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 14.5, fontWeight: '600' }}>
+          {t('ai.modelSwitched', { from: notice.from, to: notice.to })}
+        </Text>
+      ) : null}
+      {list.offline ? <Muted style={{ fontSize: 13 }}>{t('ai.modelOffline', { date: new Date(list.at).toLocaleDateString() })}</Muted> : null}
+      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+        {shown.map((m) => {
+          const label = `${t(TIER_TEXT[m.tier])} · ${m.name}${m.id === recommended ? ` · ${t('ai.modelRecommended')}` : ''}`;
+          return <Chip key={m.id} label={label} selected={engine === m.id} onPress={() => pick(m.id)} />;
+        })}
+      </View>
+      {all.length > choices.length && choices.length ? (
+        <Button
+          title={t(showAll ? 'ai.modelShowFewer' : 'ai.modelShowAll')}
+          variant="ghost"
+          onPress={() => setShowAll((v) => !v)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Choose where AI answers come from, in this order (docs/ai-v2.md): 1) Gemma 4 on the phone (default,
  * private, free), 2) the person's own Google key for bigger Gemma models, 3) under "Other options",
@@ -91,12 +144,12 @@ export default function AISettings() {
   const aConsent = useCloudConsent('anthropic');
   const [aKey, setAKeyText] = useState('');
   const [aSaved, setASaved] = useState(false);
-  const [, setAModels] = useState<AnthropicModel[]>([]);
+  const [aModels, setAModels] = useState<ModelList | null>(null);
   const [aMsg, setAMsg] = useState('');
   const [aBusy, setABusy] = useState(false);
   const [key, setKeyText] = useState('');
   const [saved, setSaved] = useState(false);
-  const [models, setModels] = useState<CloudModel[]>([]);
+  const [models, setModels] = useState<ModelList | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
@@ -104,9 +157,10 @@ export default function AISettings() {
   const refresh = async (k?: string | null) => {
     const kk = k ?? (await getKey());
     setSaved(!!kk);
-    if (!kk) return setModels([]);
+    if (!kk) return setModels(null);
     try {
-      setModels(await listModels(kk));
+      // The saved list (refreshed when it is a week old), or a new one from Google.
+      setModels(await getModelList('google'));
       setMsg('');
     } catch (e: any) {
       setMsg(e.message);
@@ -116,9 +170,9 @@ export default function AISettings() {
   const refreshAnthropic = async (k?: string | null) => {
     const kk = k ?? (await getAnthropicKey());
     setASaved(!!kk);
-    if (!kk) return setAModels([]);
+    if (!kk) return setAModels(null);
     try {
-      setAModels(await listAnthropicModels(kk));
+      setAModels(await getModelList('anthropic'));
       setAMsg('');
     } catch (e: any) {
       setAMsg(e.message);
@@ -147,7 +201,7 @@ export default function AISettings() {
       await setKey(k);
       setKeyText('');
       setSaved(true);
-      setModels(list);
+      setModels(await saveModelList('google', list));
       setMsg('');
       await loadEngine();
     } catch (e: any) {
@@ -165,10 +219,11 @@ export default function AISettings() {
         style: 'destructive',
         onPress: async () => {
           await clearKey();
+          await clearModelList('google');
           await resetCloudConsent('google');
           await loadEngine();
           setSaved(false);
-          setModels([]);
+          setModels(null);
         },
       },
     ]);
@@ -189,7 +244,7 @@ export default function AISettings() {
       await setAnthropicKey(k);
       setAKeyText('');
       setASaved(true);
-      setAModels(list);
+      setAModels(await saveModelList('anthropic', list));
       setAMsg('');
       await loadEngine();
     } catch (e: any) {
@@ -207,20 +262,15 @@ export default function AISettings() {
         style: 'destructive',
         onPress: async () => {
           await clearAnthropicKey();
+          await clearModelList('anthropic');
           await resetCloudConsent('anthropic');
           if (engineKind(ai.engine) === 'anthropic') await chooseEngine('device');
           else await loadEngine();
           setASaved(false);
-          setAModels([]);
+          setAModels(null);
         },
       },
     ]);
-
-  // The latest Anthropic models, Sonnet 5.5 (the default when Anthropic is chosen) first.
-  const anthropicChoices: AnthropicModel[] = ANTHROPIC_MODELS;
-
-  const gemma = models.filter((m) => m.family === 'gemma');
-  const gemini = models.filter((m) => m.family === 'gemini');
 
   return (
     <Screen noTopInset>
@@ -304,22 +354,11 @@ export default function AISettings() {
 
       {saved ? <CloudConsentCard provider="google" key={consent.agreed ? 'g-agreed' : 'g-asking'} onStop={() => stopCloud('google')} /> : null}
 
-      {models.length && !consent.agreed ? <Muted>{t('profile.cloudNeedAgree')}</Muted> : null}
-      {models.length && consent.agreed ? (
+      {models?.curated.all.length && !consent.agreed ? <Muted>{t('profile.cloudNeedAgree')}</Muted> : null}
+      {models?.curated.all.length && consent.agreed ? (
         <Card>
           <H level={3}>Pick a Google model</H>
-          {gemma.length ? <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('ai.pickGemma')}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {gemma.map((m) => (
-              <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
-            ))}
-          </View>
-          {gemini.length ? <Muted style={{ fontSize: 13.5 }}>{t('ai.pickGemini')}</Muted> : null}
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {gemini.map((m) => (
-              <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
-            ))}
-          </View>
+          <ModelPicker provider="google" list={models} engine={ai.engine} />
           <Muted style={{ fontSize: 12.5 }}>This list comes from Google and shows the models your key can use.</Muted>
         </Card>
       ) : null}
@@ -355,14 +394,10 @@ export default function AISettings() {
       </Card>
       {aSaved ? <CloudConsentCard provider="anthropic" key={aConsent.agreed ? 'a-agreed' : 'a-asking'} onStop={() => stopCloud('anthropic')} /> : null}
       {aSaved && !aConsent.agreed ? <Muted>{t('ai.anthropicNeedAgree')}</Muted> : null}
-      {aSaved && aConsent.agreed ? (
+      {aSaved && aConsent.agreed && aModels?.curated.all.length ? (
         <Card>
           <H level={3}>{t('ai.anthropicPick')}</H>
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {anthropicChoices.map((m) => (
-              <Chip key={m.id} label={m.label} selected={ai.engine === m.id} onPress={() => chooseEngine(m.id)} />
-            ))}
-          </View>
+          <ModelPicker provider="anthropic" list={aModels} engine={ai.engine} />
         </Card>
       ) : null}
     </Screen>
