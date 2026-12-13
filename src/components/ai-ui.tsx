@@ -152,7 +152,7 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
   return (
     <Card testID="ai-reply" style={{ borderColor: c.accent }}>
       {title ? <H level={3}>{title}</H> : null}
-      {shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>Thinking…</Text>}
+      {shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{t('screens.aiThinking')}</Text>}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>
           ✨ {by} · {t('ai.aiNotAdvice')}
@@ -161,8 +161,8 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
-            onPress={() => router.push({ pathname: '/more/report', params: { where: 'AI answer', what: text.slice(0, 600) } })}>
-            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>Report this answer</Text>
+            onPress={() => router.push({ pathname: '/more/report', params: { where: t('screens.aiWhereAnswer'), what: text.slice(0, 600) } })}>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{t('screens.aiReport')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -185,15 +185,16 @@ export async function pickPhoto(from: 'camera' | 'library'): Promise<Photo | nul
   return a ? { uri: a.uri, base64: a.base64 ?? undefined } : null;
 }
 
-export function PhotoButtons({ onPhoto, label = 'Take a photo' }: { onPhoto: (p: Photo) => void; label?: string }) {
+export function PhotoButtons({ onPhoto, label }: { onPhoto: (p: Photo) => void; label?: string }) {
+  const t = useT();
   const go = async (from: 'camera' | 'library') => {
     const p = await pickPhoto(from);
     if (p) onPhoto(p);
   };
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
-      <Button title={label} onPress={() => go('camera')} style={{ flex: 1 }} />
-      <Button title="Choose photo" variant="ghost" onPress={() => go('library')} style={{ flex: 1 }} />
+      <Button title={label ?? t('screens.aiTakePhoto')} onPress={() => go('camera')} style={{ flex: 1 }} />
+      <Button title={t('screens.aiChoosePhoto')} variant="ghost" onPress={() => go('library')} style={{ flex: 1 }} />
     </View>
   );
 }

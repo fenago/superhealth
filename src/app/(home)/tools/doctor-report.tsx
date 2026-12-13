@@ -14,20 +14,22 @@ import { loadForm, toProfile } from '@/lib/profile';
 import { PersonSwitcher } from '@/components/person-switcher';
 import { usePeople } from '@/lib/people';
 import { bpBand, loadReadings } from '@/lib/readings';
+import { useT, type MessageKey } from '@/i18n';
 
-const PARTS: [string, string][] = [
-  ['about', 'About me, conditions, allergies'],
-  ['meds', 'My medicines'],
-  ['labs', 'My lab results'],
-  ['home', 'Home blood pressure and sugar (last 30 days)'],
-  ['health', 'Apple Health (steps, sleep, heart rate)'],
-  ['visits', 'Recent visit summaries'],
-  ['asks', 'Tests and items I’d like to discuss'],
+const PARTS: [string, MessageKey][] = [
+  ['about', 'toolsa.reportPartAbout'],
+  ['meds', 'toolsa.reportPartMeds'],
+  ['labs', 'toolsa.reportPartLabs'],
+  ['home', 'toolsa.reportPartHome'],
+  ['health', 'toolsa.reportPartHealth'],
+  ['visits', 'toolsa.reportPartVisits'],
+  ['asks', 'toolsa.reportPartAsks'],
 ];
 
 /** One-page report to hand or send to a doctor: everything in one place, made on the phone. */
 export default function DoctorReport() {
   const c = useTheme();
+  const t = useT();
   const [on, setOn] = useState<string[]>(PARTS.map((p) => p[0]));
   const [questions, setQuestions] = useState('');
   const [name, setName] = useState('');
@@ -96,22 +98,22 @@ ${sec.join('\n') || '<p>No information yet. Fill in My list first.</p>'}
 
   return (
     <Screen noTopInset>
-      <Muted>Make a one-page summary for your doctor: your medicines, lab results, home readings and questions. Bring it printed, show it on your phone or email it. It’s made on your phone.</Muted>
+      <Muted>{t('toolsa.reportIntro')}</Muted>
       <PersonSwitcher compact />
       <Card>
-        <Label>Include</Label>
+        <Label>{t('toolsa.reportInclude')}</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {PARTS.map(([k, l]) => (
-            <Chip key={k} label={l} selected={on.includes(k)} onPress={() => setOn(on.includes(k) ? on.filter((x) => x !== k) : [...on, k])} />
+            <Chip key={k} label={t(l)} selected={on.includes(k)} onPress={() => setOn(on.includes(k) ? on.filter((x) => x !== k) : [...on, k])} />
           ))}
         </View>
-        <Label>Your name (optional, shown at the top)</Label>
-        <Field value={name} onChangeText={setName} placeholder={person.id === 'me' ? 'e.g. Maria Lopez' : person.name} />
-        <Label>Questions for the doctor (one per line)</Label>
-        <Field value={questions} onChangeText={setQuestions} multiline placeholder={'e.g. Is my blood pressure medicine working?\nShould I get an ApoB test?'} />
-        <Button title={busy ? 'Making the PDF…' : 'Make my report (PDF)'} onPress={make} testID="report-go" />
+        <Label>{t('toolsa.reportName')}</Label>
+        <Field value={name} onChangeText={setName} placeholder={person.id === 'me' ? t('toolsa.reportNamePlaceholder') : person.name} />
+        <Label>{t('toolsa.reportQuestions')}</Label>
+        <Field value={questions} onChangeText={setQuestions} multiline placeholder={t('toolsa.reportQuestionsPlaceholder')} />
+        <Button title={busy ? t('toolsa.reportMaking') : t('toolsa.reportMake')} onPress={make} testID="report-go" />
       </Card>
-      <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>Tip: make one each month and before every visit. Doctors have only a few minutes; a clear page helps them help you.</Text>
+      <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>{t('toolsa.reportTip')}</Text>
       <NextSteps id="report" />
     </Screen>
   );

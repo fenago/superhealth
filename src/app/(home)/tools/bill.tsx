@@ -9,6 +9,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { noticeFromBill } from '@/lib/ai-learn';
 import { useLang } from '@/lib/i18n';
 import { activeId } from '@/lib/people';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
+import { translate, useT, type MessageKey } from '@/i18n';
 
 type Line = { item: string; code?: string; amount?: number; flag?: string };
 type Bill = {
@@ -25,6 +27,7 @@ type Bill = {
 };
 
 const PROMPT = `This is a photo of a US medical bill or an insurance Explanation of Benefits (EOB).
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object:
 {"kind":"bill"|"eob"|"other","provider":..., "date":..., "total": number, "insurance_paid": number or null, "you_owe": number or null,
  "lines":[{"item": plain-words name of the service, "code": CPT/HCPCS/revenue code if shown, "amount": number, "flag": short problem if any, else null}],
@@ -37,6 +40,7 @@ Use null when you can't read something. Never invent codes or amounts.`;
 export default function BillScreen() {
   const c = useTheme();
   const { lang } = useLang();
+  const t = useT();
   const ai = useAIJson<Bill>();
   const letter = useAIJson<unknown>();
   const [photo, setPhoto] = useState<Photo | null>(null);
@@ -50,20 +54,20 @@ export default function BillScreen() {
     ai.run(
       [{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: PROMPT + '\n' + langLine(lang) }],
       (d) => !!d.lines?.length || d.total != null,
-      'Couldn’t read the bill. Try again flat, in good light, one page at a time.',
+      t('toolsa.billReadErr'),
     ).then((d) => {
       // Offer to remember the money worry (never the bill's details) in the "I noticed" inbox.
       if (d) noticeFromBill(activeId(), d).catch(() => {});
     });
   };
 
-  const ASKS: [string, string][] = [
-    ['itemized', 'An itemized bill with codes'],
-    ['review', 'A review of the charges I flagged'],
-    ['hold', 'Hold collections while this is reviewed'],
-    ['aid', 'A financial assistance (charity care) application'],
-    ['selfpay', 'The self-pay / cash discount'],
-    ['plan', 'An interest-free payment plan'],
+  const ASKS: [string, MessageKey][] = [
+    ['itemized', 'toolsa.billAskItemized'],
+    ['review', 'toolsa.billAskReview'],
+    ['hold', 'toolsa.billAskHold'],
+    ['aid', 'toolsa.billAskAid'],
+    ['selfpay', 'toolsa.billAskSelfpay'],
+    ['plan', 'toolsa.billAskPlan'],
   ];
 
   const write = async () => {
@@ -74,7 +78,7 @@ export default function BillScreen() {
         text: `Write a short, polite, firm billing dispute letter from a patient to a US hospital or doctor's billing office.
 Bill details: ${JSON.stringify(b)}
 Patient notes: ${notes || 'none'}
-The patient asks for: ${ASKS.filter(([k]) => ask.includes(k)).map(([, v]) => v).join('; ')}.
+The patient asks for: ${ASKS.filter(([k]) => ask.includes(k)).map(([, v]) => translate(v, 'en')).join('; ')}.
 Rules: plain words, under 300 words. Use [Your name], [Account number], [Address], [Phone], [Date] placeholders. Mention their right to an itemized bill. If an out-of-network surprise bill is possible, mention the federal No Surprises Act. Ask them to put the account on hold from collections while it is reviewed. End with a request for a written reply within 30 days.
 Reply with only the letter text. ${langLine(lang)}`,
       },
@@ -88,20 +92,20 @@ Reply with only the letter text. ${langLine(lang)}`,
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>Photograph a medical bill or an insurance “Explanation of Benefits”. Super Health explains it in plain words, points out possible mistakes and writes a letter for you.</Muted>
-        <Muted>Up to 80% of hospital bills have errors. You have the right to an itemized bill. Never pay a bill you don’t understand.</Muted>
-        <PhotoButtons onPhoto={read} label="Photograph my bill" />
+        <Muted>{t('toolsa.billIntro')}</Muted>
+        <Muted>{t('toolsa.billErrorsNote')}</Muted>
+        <PhotoButtons onPhoto={read} label={t('toolsa.billPhoto')} />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
-        {ai.busy ? <AIAnswer text="Reading your bill…" busy /> : null}
+        {ai.busy ? <AIAnswer text={t('toolsa.billReading')} busy /> : null}
         {ai.err ? <Muted style={{ color: c.danger }}>{ai.err}</Muted> : null}
         {b ? (
           <Card testID="bill-result">
-            <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{b.provider ?? (b.kind === 'eob' ? 'Explanation of Benefits' : 'Medical bill')}</Text>
+            <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{b.provider ?? (b.kind === 'eob' ? t('toolsa.billEob') : t('toolsa.billMedical'))}</Text>
             {b.date ? <Muted>{b.date}</Muted> : null}
             <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap' }}>
-              <Text style={{ color: c.text }}>Total: <Text style={{ fontWeight: '800' }}>{money(b.total)}</Text></Text>
-              <Text style={{ color: c.text }}>Insurance paid: <Text style={{ fontWeight: '800' }}>{money(b.insurance_paid)}</Text></Text>
-              <Text style={{ color: c.text }}>You owe: <Text style={{ fontWeight: '800' }}>{money(b.you_owe)}</Text></Text>
+              <Text style={{ color: c.text }}>{t('toolsa.billTotal')} <Text style={{ fontWeight: '800' }}>{money(b.total)}</Text></Text>
+              <Text style={{ color: c.text }}>{t('toolsa.billInsPaid')} <Text style={{ fontWeight: '800' }}>{money(b.insurance_paid)}</Text></Text>
+              <Text style={{ color: c.text }}>{t('toolsa.billYouOwe')} <Text style={{ fontWeight: '800' }}>{money(b.you_owe)}</Text></Text>
             </View>
             {b.plain ? <Text style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }}>{b.plain}</Text> : null}
             {b.lines?.map((l, i) => (
@@ -115,30 +119,30 @@ Reply with only the letter text. ${langLine(lang)}`,
                 <Text style={{ color: c.text, fontSize: 14, fontWeight: '600' }}>{money(l.amount)}</Text>
               </View>
             ))}
-            <Bullets title="Things to question" items={b.red_flags} color={c.danger} />
-            <Bullets title="What to do next" items={b.next_steps} />
+            <Bullets title={t('toolsa.billQuestion')} items={b.red_flags} color={c.danger} />
+            <Bullets title={t('toolsa.billNext')} items={b.next_steps} />
           </Card>
         ) : null}
         {b ? (
           <Card>
-            <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>Write my letter</Text>
-            <Muted>What do you want to ask for?</Muted>
+            <Text style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{t('toolsa.billWriteMyLetter')}</Text>
+            <Muted>{t('toolsa.billAskFor')}</Muted>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {ASKS.map(([k, v]) => (
-                <Chip key={k} label={v} selected={ask.includes(k)} onPress={() => setAsk(ask.includes(k) ? ask.filter((x) => x !== k) : [...ask, k])} />
+                <Chip key={k} label={t(v)} selected={ask.includes(k)} onPress={() => setAsk(ask.includes(k) ? ask.filter((x) => x !== k) : [...ask, k])} />
               ))}
             </View>
-            <Field value={notes} onChangeText={setNotes} placeholder="Anything else? e.g. I never got the X-ray they charged for" multiline />
-            <Button title={letter.busy ? 'Writing…' : 'Write the letter'} onPress={write} />
+            <Field value={notes} onChangeText={setNotes} placeholder={t('toolsa.billNotesPlaceholder')} multiline />
+            <Button title={letter.busy ? t('toolsa.writing') : t('toolsa.billWriteLetter')} onPress={write} />
           </Card>
         ) : null}
         {letter.busy && !text ? <AIAnswer text={letter.raw} busy /> : null}
-        {text ? <LetterCard title="Billing dispute letter" text={text} note="✨ Drafted by AI. Read it before you send it. Keep a copy and send it by mail or the billing portal so there is a record." /> : null}
+        {text ? <LetterCard title={t('toolsa.billLetterTitle')} text={text} note={t('toolsa.billLetterNote')} /> : null}
         <Links
           links={[
-            ['No Surprises Act: surprise bills (CMS)', 'https://www.cms.gov/nosurprises'],
-            ['Dollar For: free help with hospital bills', 'https://dollarfor.org'],
-            ['Your rights with medical debt (CFPB)', 'https://www.consumerfinance.gov/consumer-tools/medical-debt/'],
+            [t('toolsa.billLinkNsa'), 'https://www.cms.gov/nosurprises'],
+            [t('toolsa.billLinkDollarFor'), 'https://dollarfor.org'],
+            [t('toolsa.billLinkCfpb'), 'https://www.consumerfinance.gov/consumer-tools/medical-debt/'],
           ]}
         />
       </AIGate>

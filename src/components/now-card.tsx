@@ -178,11 +178,12 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
 
 /** Four everyday tools as tall pastel tiles in the brand colors. */
 export function QuickTiles() {
+  const tr = useT();
   const tiles: { sf: string; title: string; sub: string; route: string; colors: readonly [string, string] }[] = [
-    { sf: 'sparkles', title: 'Magic Snap', sub: 'Point at anything', route: '/tools/snap', colors: ['#F1EFFF', '#DDD9FF'] },
-    { sf: 'pills', title: 'Pill bottle', sub: 'Reminders in one photo', route: '/tools/pill-scan', colors: ['#EAF9FF', '#CDF1FF'] },
-    { sf: 'waveform.path.ecg', title: 'Pulse', sub: '30-second check', route: '/tools/pulse', colors: ['#FFF0F7', '#FFD9EC'] },
-    { sf: 'cross.case', title: 'Emergency card', sub: 'For paramedics', route: '/tools/emergency', colors: ['#FFF3EF', '#FFDDD5'] },
+    { sf: 'sparkles', title: tr('screens.tileSnap'), sub: tr('screens.tileSnapSub'), route: '/tools/snap', colors: ['#F1EFFF', '#DDD9FF'] },
+    { sf: 'pills', title: tr('screens.tilePill'), sub: tr('screens.tilePillSub'), route: '/tools/pill-scan', colors: ['#EAF9FF', '#CDF1FF'] },
+    { sf: 'waveform.path.ecg', title: tr('screens.tilePulse'), sub: tr('screens.tilePulseSub'), route: '/tools/pulse', colors: ['#FFF0F7', '#FFD9EC'] },
+    { sf: 'cross.case', title: tr('screens.tileEmergency'), sub: tr('screens.tileEmergencySub'), route: '/tools/emergency', colors: ['#FFF3EF', '#FFDDD5'] },
   ];
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>

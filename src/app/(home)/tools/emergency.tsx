@@ -86,14 +86,14 @@ export default function Emergency() {
         {call911}
         <FadeIn index={0} style={{ gap: 6 }}>
           <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-            Emergency card
+            {t('toolsa.iceTitle')}
           </Text>
-          <Muted style={{ fontSize: 15.5 }}>What paramedics and the ER need in the first minute. We filled in what Super Health already knows. Check it and add who to call.</Muted>
+          <Muted style={{ fontSize: 15.5 }}>{t('toolsa.iceIntro')}</Muted>
           <Text style={[Type.callout, { color: c.text, fontWeight: '600' }]}>{t('safety.iceCheckLines')}</Text>
         </FadeIn>
         <GlassCard gap={10}>
-          <Label>Name</Label>
-          <Field value={draft.name} onChangeText={(t) => set('name', t)} placeholder="Full name" />
+          <Label>{t('toolsa.adminName')}</Label>
+          <Field value={draft.name} onChangeText={(t) => set('name', t)} placeholder={t('toolsa.iceFullName')} />
           {FIELDS.map((k) => (
             <View key={k} style={{ gap: 6 }}>
               <Label>{L[k]}</Label>
@@ -109,31 +109,31 @@ export default function Emergency() {
                 value={String(draft[k] ?? '')}
                 onChangeText={(t) => set(k, t)}
                 multiline={k === 'meds' || k === 'conditions' || k === 'notes'}
-                placeholder={k === 'allergies' ? 'e.g. penicillin, peanuts, or "none"' : k === 'devices' ? 'e.g. pacemaker, insulin pump, oxygen' : k === 'language' ? 'e.g. Spanish' : ''}
+                placeholder={k === 'allergies' ? t('toolsa.iceAllergiesPlaceholder') : k === 'devices' ? t('toolsa.iceDevicesPlaceholder') : k === 'language' ? t('toolsa.iceLanguagePlaceholder') : ''}
               />
               )}
             </View>
           ))}
         </GlassCard>
         <GlassCard gap={10}>
-          <Text style={[Type.headline, { color: c.text }]}>Who to call</Text>
+          <Text style={[Type.headline, { color: c.text }]}>{t('toolsa.iceWhoToCall')}</Text>
           {draft.contacts.map((x, i) => (
             <View key={i} style={{ gap: 6 }}>
-              <Field value={x.name} onChangeText={(t) => setContact(i, 'name', t)} placeholder="Name" />
-              <Field value={x.relation} onChangeText={(t) => setContact(i, 'relation', t)} placeholder="Relation (daughter, husband…)" />
-              <Field value={x.phone} onChangeText={(t) => setContact(i, 'phone', t)} placeholder="Phone" keyboardType="phone-pad" />
+              <Field value={x.name} onChangeText={(t) => setContact(i, 'name', t)} placeholder={t('toolsa.adminName')} />
+              <Field value={x.relation} onChangeText={(t) => setContact(i, 'relation', t)} placeholder={t('toolsa.iceRelation')} />
+              <Field value={x.phone} onChangeText={(t) => setContact(i, 'phone', t)} placeholder={t('toolsa.icePhone')} keyboardType="phone-pad" />
             </View>
           ))}
-          {draft.contacts.length < 3 ? <GlassButton title="Add someone to call" variant="glass" icon="plus" onPress={() => setDraft((d) => ({ ...d, contacts: [...d.contacts, { name: '', relation: '', phone: '' }] }))} /> : null}
+          {draft.contacts.length < 3 ? <GlassButton title={t('toolsa.iceAddContact')} variant="glass" icon="plus" onPress={() => setDraft((d) => ({ ...d, contacts: [...d.contacts, { name: '', relation: '', phone: '' }] }))} /> : null}
         </GlassCard>
         <GlassCard gap={8}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Text style={[Type.callout, { color: c.text, flex: 1 }]}>Show on the Lock Screen widget (anyone holding the phone can see it)</Text>
+            <Text style={[Type.callout, { color: c.text, flex: 1 }]}>{t('toolsa.iceShowOnLock')}</Text>
             <Switch value={draft.showOnLock} onValueChange={(v) => set('showOnLock', v)} />
           </View>
         </GlassCard>
-        <GlassButton testID="ice-save" title="Save my emergency card" size="lg" onPress={save} />
-        {info ? <GlassButton title="Cancel" variant="glass" onPress={() => setEditing(false)} /> : null}
+        <GlassButton testID="ice-save" title={t('toolsa.iceSave')} size="lg" onPress={save} />
+        {info ? <GlassButton title={t('toolsa.cancel')} variant="glass" onPress={() => setEditing(false)} /> : null}
         <SafetyBar full />
       </Screen>
     );
@@ -160,34 +160,30 @@ export default function Emergency() {
           </View>
         ) : null}
         {info.contacts.map((x) => (
-          <GlassButton key={x.phone + x.name} title={`Call ${x.name}${x.relation ? ` (${x.relation})` : ''}`} icon="phone.fill" variant="danger" onPress={() => openLink('tel:' + x.phone.replace(/[^0-9+]/g, ''))} />
+          <GlassButton key={x.phone + x.name} title={x.relation ? t('toolsa.iceCallNameRel', { name: x.name, relation: x.relation }) : t('toolsa.iceCallName', { name: x.name })} icon="phone.fill" variant="danger" onPress={() => openLink('tel:' + x.phone.replace(/[^0-9+]/g, ''))} />
         ))}
         <View style={{ alignItems: 'center', gap: 6, paddingTop: 6 }}>
           <QrCode text={iceText(info)} size={220} />
-          <Muted style={{ textAlign: 'center' }}>Any phone camera can read this code. No app needed.</Muted>
+          <Muted style={{ textAlign: 'center' }}>{t('toolsa.iceQrNote')}</Muted>
         </View>
       </View>
 
-      <GlassButton title="Print a wallet card" icon="printer" variant="glass" onPress={() => printCard(info)} />
-      <ShareButton kind="emergency" info={info} label="Share with family" />
-      <GlassButton title="Edit" icon="pencil" variant="glass" onPress={() => {
+      <GlassButton title={t('toolsa.icePrint')} icon="printer" variant="glass" onPress={() => printCard(info)} />
+      <ShareButton kind="emergency" info={info} label={t('toolsa.iceShareFamily')} />
+      <GlassButton title={t('toolsa.edit')} icon="pencil" variant="glass" onPress={() => {
         setDraft(info);
         setEditing(true);
       }} />
 
       <GlassCard gap={8}>
-        <Text style={[Type.headline, { color: c.text }]}>Put it on your Lock Screen</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{t('toolsa.iceLockTitle')}</Text>
         {Platform.OS === 'ios' ? (
-          <Muted>
-            Touch and hold your Lock Screen, tap Customize, then Lock Screen, tap the widget area and choose Super Health, Emergency card. Also fill in Medical ID in the Health app: first responders can open it from the Emergency button without unlocking.
-          </Muted>
+          <Muted>{t('toolsa.iceLockIos')}</Muted>
         ) : (
-          <Muted>
-            Touch and hold your home screen, tap Widgets, and add Super Health, Emergency card. Also add your info in Settings, Safety and emergency, Medical information: it shows on the emergency call screen without unlocking.
-          </Muted>
+          <Muted>{t('toolsa.iceLockAndroid')}</Muted>
         )}
-        {Platform.OS === 'ios' ? <GlassButton title="Open Medical ID in Health" variant="glass" onPress={() => openLink('x-apple-health://')} /> : null}
-        {!call ? <Muted style={{ color: c.danger }}>Add at least one person to call.</Muted> : null}
+        {Platform.OS === 'ios' ? <GlassButton title={t('toolsa.iceOpenMedicalId')} variant="glass" onPress={() => openLink('x-apple-health://')} /> : null}
+        {!call ? <Muted style={{ color: c.danger }}>{t('toolsa.iceAddOne')}</Muted> : null}
       </GlassCard>
       <SafetyBar full />
     </Screen>

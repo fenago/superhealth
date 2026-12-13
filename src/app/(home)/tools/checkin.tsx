@@ -9,7 +9,7 @@ import { SafetyBar } from '@/components/safety-bar';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { useT } from '@/i18n';
+import { useT, type MessageKey } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
@@ -20,10 +20,10 @@ export const CHECKIN_KEY = 'hsl-checkins';
 export type CheckIn = { day: string; mood: number; energy: number; pain: number; note: string; summary?: string };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const SCALES: { id: 'mood' | 'energy' | 'pain'; q: string; ends: [string, string] }[] = [
-  { id: 'mood', q: 'How was your mood?', ends: ['Low', 'Great'] },
-  { id: 'energy', q: 'Your energy?', ends: ['Tired', 'Lots'] },
-  { id: 'pain', q: 'Any pain?', ends: ['None', 'A lot'] },
+const SCALES: { id: 'mood' | 'energy' | 'pain'; name: MessageKey; q: MessageKey; ends: [MessageKey, MessageKey] }[] = [
+  { id: 'mood', name: 'toolsa.checkinMood', q: 'toolsa.checkinMoodQ', ends: ['toolsa.checkinMoodLow', 'toolsa.checkinMoodHigh'] },
+  { id: 'energy', name: 'toolsa.checkinEnergy', q: 'toolsa.checkinEnergyQ', ends: ['toolsa.checkinEnergyLow', 'toolsa.checkinEnergyHigh'] },
+  { id: 'pain', name: 'toolsa.checkinPain', q: 'toolsa.checkinPainQ', ends: ['toolsa.checkinPainLow', 'toolsa.checkinPainHigh'] },
 ];
 
 /** Ten seconds at the end of the day: three taps and a sentence. Builds a picture over weeks. */
@@ -95,24 +95,24 @@ export default function CheckInScreen() {
           </View>
         ) : null}
         <Card>
-          <Text style={{ color: c.text, fontSize: 22, fontWeight: '700' }}>Checked in for today</Text>
-          {saved.summary && !/^nothing/i.test(saved.summary) ? <Muted>Remembered: {saved.summary}</Muted> : <Muted>See you tomorrow evening.</Muted>}
+          <Text style={{ color: c.text, fontSize: 22, fontWeight: '700' }}>{t('toolsa.checkinDoneTitle')}</Text>
+          {saved.summary && !/^nothing/i.test(saved.summary) ? <Muted>{t('toolsa.checkinRemembered', { summary: saved.summary })}</Muted> : <Muted>{t('toolsa.checkinSeeYou')}</Muted>}
         </Card>
         {week.length > 1 ? (
           <Card>
-            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Your last {week.length} days</Text>
+            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('toolsa.checkinLastDays', { n: week.length })}</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
               {SCALES.map((s) => (
                 <View key={s.id} style={{ alignItems: 'center' }}>
                   <Text style={{ color: c.text, fontSize: 28, fontWeight: '700' }}>{avg(s.id)}</Text>
-                  <Muted>{s.id}</Muted>
+                  <Muted>{t(s.name)}</Muted>
                 </View>
               ))}
             </View>
           </Card>
         ) : null}
         <Button
-          title="Change today’s check-in"
+          title={t('toolsa.checkinChange')}
           variant="ghost"
           onPress={() => {
             setFlagged(null);
@@ -127,16 +127,16 @@ export default function CheckInScreen() {
 
   return (
     <Screen noTopInset>
-      <Muted>Ten seconds. Tap how today went and say a sentence if you like. Over a few weeks you and your doctor can see patterns.</Muted>
+      <Muted>{t('toolsa.checkinIntro')}</Muted>
       {SCALES.map((s) => (
         <Card key={s.id}>
-          <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{s.q}</Text>
+          <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{t(s.q)}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[1, 2, 3, 4, 5].map((n) => (
               <Pressable
                 key={n}
                 accessibilityRole="button"
-                accessibilityLabel={`${s.id} ${n} of 5`}
+                accessibilityLabel={t('toolsa.checkinScaleA11y', { name: t(s.name), n })}
                 onPress={() => {
                   tick();
                   setV((x) => ({ ...x, [s.id]: n }));
@@ -147,16 +147,16 @@ export default function CheckInScreen() {
             ))}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Muted>{s.ends[0]}</Muted>
-            <Muted>{s.ends[1]}</Muted>
+            <Muted>{t(s.ends[0])}</Muted>
+            <Muted>{t(s.ends[1])}</Muted>
           </View>
         </Card>
       ))}
       <Card>
-        <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>Anything else? (optional)</Text>
+        <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{t('toolsa.checkinAnythingElse')}</Text>
         {/* The live card below handles emergency or crisis words, so the mic doesn't need its own alert. */}
         <MicButton lang={lang} onRedFlag={() => {}} onText={(said) => setNote((n) => (n ? n + ' ' : '') + said)} />
-        <Field placeholder="Slept badly, knee hurt after the walk…" value={note} onChangeText={setNote} multiline />
+        <Field placeholder={t('toolsa.checkinNotePlaceholder')} value={note} onChangeText={setNote} multiline />
       </Card>
       {liveFlag.level ? (
         <RedFlagCard flag={liveFlag} />
@@ -166,7 +166,7 @@ export default function CheckInScreen() {
           <Crisis988Buttons />
         </Card>
       ) : null}
-      <Button title={ai.busy ? 'Saving…' : 'Save today'} onPress={save} />
+      <Button title={ai.busy ? t('toolsa.saving') : t('toolsa.checkinSave')} onPress={save} />
       <NextSteps id="checkin" />
     </Screen>
   );
@@ -177,6 +177,7 @@ const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString(
 
 /** A calm full-screen "Done for today" moment: the last 7 days as dots and an Ok pill. */
 function DoneForToday({ visible, days, onClose }: { visible: boolean; days: string[]; onClose: () => void }) {
+  const t = useT();
   const have = new Set(days);
   const week = [6, 5, 4, 3, 2, 1, 0].map((n) => {
     const d = dayAgo(n);
@@ -188,12 +189,12 @@ function DoneForToday({ visible, days, onClose }: { visible: boolean; days: stri
       <View testID="checkin-done" style={{ flex: 1, backgroundColor: '#544AE9', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
         <Text style={{ fontSize: 56 }}>🌙</Text>
         <Text accessibilityRole="header" style={{ color: '#FFFFFF', fontSize: 30, fontWeight: '800', textAlign: 'center' }}>
-          Done for today
+          {t('toolsa.checkinDoneForToday')}
         </Text>
         <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 17, textAlign: 'center' }}>
-          {count >= 7 ? 'Every day this week. That’s a full week!' : `${count} of the last 7 days. Rest well.`}
+          {count >= 7 ? t('toolsa.checkinFullWeek') : t('toolsa.checkinCountDays', { n: count })}
         </Text>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }} accessible accessibilityLabel={`Checked in ${count} of the last 7 days`}>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }} accessible accessibilityLabel={t('toolsa.checkinCountA11y', { n: count })}>
           {week.map((w) => (
             <View key={w.d} style={{ alignItems: 'center', gap: 6 }}>
               <View
@@ -215,7 +216,7 @@ function DoneForToday({ visible, days, onClose }: { visible: boolean; days: stri
           accessibilityRole="button"
           onPress={onClose}
           style={({ pressed }) => ({ marginTop: 18, borderWidth: 1.5, borderColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 44, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
-          <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>Ok</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>{t('toolsa.ok')}</Text>
         </Pressable>
       </View>
     </Modal>

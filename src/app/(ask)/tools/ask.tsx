@@ -13,15 +13,15 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { listContext, runAI, useAI } from '@/lib/ai';
 import { useLang } from '@/lib/i18n';
-import { useT } from '@/i18n';
+import { useT, type MessageKey } from '@/i18n';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
 
-const STARTERS = [
-  'Explain my top 5 in plain words',
-  'What should I ask my doctor first?',
-  'What do my lab numbers mean?',
-  'I have no insurance. Where do I start?',
-  'Help me plan cheap, healthy meals for a week',
+const STARTERS: MessageKey[] = [
+  'toolsa.askStarterTop5',
+  'toolsa.askStarterDoctor',
+  'toolsa.askStarterLabs',
+  'toolsa.askStarterNoInsurance',
+  'toolsa.askStarterMeals',
 ];
 
 type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag };
@@ -60,7 +60,7 @@ export default function Ask() {
       const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, undefined, {});
       setMsgs((m) => [...m, { role: 'ai', text: out }]);
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? tr('toolsa.somethingWrong'));
     } finally {
       setLive('');
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -70,14 +70,11 @@ export default function Ask() {
   return (
     <Screen noTopInset scrollRef={scroll}>
       <AIGate>
-        <Muted>
-          Ask anything about your list, your numbers or how to get care. The AI knows what you entered in My list. Answers are education,
-          not medical advice.
-        </Muted>
+        <Muted>{tr('toolsa.askIntro')}</Muted>
         {msgs.length === 0 ? (
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             {STARTERS.map((s) => (
-              <Chip key={s} label={s} onPress={() => send(s)} />
+              <Chip key={s} label={tr(s)} onPress={() => send(tr(s))} />
             ))}
           </View>
         ) : null}
@@ -102,21 +99,21 @@ export default function Ask() {
             value={q}
             onChangeText={setQ}
             onSubmitEditing={() => send(q)}
-            placeholder="Type your question"
+            placeholder={tr('toolsa.askPlaceholder')}
             placeholderTextColor={c.textSecondary}
             multiline
             style={{ flex: 1, minWidth: 0, borderWidth: 1, borderColor: c.line, borderRadius: Radius.lg, paddingHorizontal: 14, paddingVertical: 10, color: c.text, backgroundColor: c.surface, fontSize: 15.5, maxHeight: 120 }}
           />
           <MicButton lang={lang} onRedFlag={(f) => setHeardFlag(f)} onText={(t) => setQ((p) => (p ? `${p} ${t}` : t))} />
         </View>
-        <Button testID="ask-send" title={ai.busy ? 'Thinking…' : 'Ask'} onPress={() => send(q)} />
+        <Button testID="ask-send" title={ai.busy ? tr('toolsa.thinking') : tr('toolsa.askBtn')} onPress={() => send(q)} />
         {msgs.length ? (
           <Pressable accessibilityRole="button" onPress={() => setMsgs([])} hitSlop={8}>
-            <Text style={{ color: c.link, fontWeight: '700', textAlign: 'center' }}>Start over</Text>
+            <Text style={{ color: c.link, fontWeight: '700', textAlign: 'center' }}>{tr('toolsa.startOver')}</Text>
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
-          <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center' }}>AI settings ›</Text>
+          <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center' }}>{tr('toolsa.aiSettingsLink')}</Text>
         </Pressable>
         <Muted style={{ fontSize: 13.5, textAlign: 'center' }}>{tr('safety.aiMistakes')}</Muted>
       </AIGate>

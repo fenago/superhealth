@@ -7,6 +7,7 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { usePeople } from '@/lib/people';
 import { findNudges, morningOn, scheduleMorning, setMorning, snooze, type Nudge } from '@/lib/proactive';
 import { askPermission } from '@/lib/reminders';
@@ -29,6 +30,7 @@ const NUDGE_SF: Record<string, string> = {
 
 export function HeadsUp() {
   const c = useTheme();
+  const t = useT();
   const { active } = usePeople();
   const [list, setList] = useState<Nudge[]>([]);
   const [morning, setMorningState] = useState(false);
@@ -64,7 +66,7 @@ export function HeadsUp() {
 
   return (
     <GlassCard gap={10} tint="human" testID="heads-up">
-      <Text style={[Type.headline, { color: c.text }]}>Heads up</Text>
+      <Text style={[Type.headline, { color: c.text }]}>{t('screens.headsUp')}</Text>
       {shown.map((n) => (
         <View key={n.id} style={{ gap: 6, paddingTop: 4 }}>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -83,19 +85,19 @@ export function HeadsUp() {
                 await snooze(n.id);
                 setList((x) => x.filter((y) => y.id !== n.id));
               }}>
-              <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '700' }}>Not now</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '700' }}>{t('screens.headsUpNotNow')}</Text>
             </Pressable>
           </View>
         </View>
       ))}
       {list.length > 3 ? (
         <Pressable accessibilityRole="button" onPress={() => setAll(!all)} hitSlop={8}>
-          <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{all ? 'Show fewer' : `Show ${list.length - 3} more`}</Text>
+          <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{all ? t('screens.headsUpFewer') : t('screens.headsUpMore', { n: list.length - 3 })}</Text>
         </Pressable>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <Muted style={{ flex: 1, fontSize: 13 }}>Send me the top one each morning</Muted>
-        <Switch value={morning} onValueChange={toggleMorning} accessibilityLabel="Morning heads-up notification" />
+        <Muted style={{ flex: 1, fontSize: 13 }}>{t('screens.headsUpMorning')}</Muted>
+        <Switch value={morning} onValueChange={toggleMorning} accessibilityLabel={t('screens.headsUpMorningA11y')} />
       </View>
     </GlassCard>
   );

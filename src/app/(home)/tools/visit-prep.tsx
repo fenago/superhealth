@@ -11,13 +11,16 @@ import { parseJSON, runAI, useAI } from '@/lib/ai';
 import { success } from '@/lib/haptics';
 import { memoryContext } from '@/lib/memory';
 import { askPermission } from '@/lib/reminders';
+import { fmtDateTime } from '@/lib/format';
+import { useT } from '@/i18n';
 import { calendarAllowed, calendarSupported, loadQuestions, saveQuestions, setVisitPrep, upcomingVisits, visitPrepOn, type Appt } from '@/lib/visit-prep';
 
-const fmt = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const fmt = (t: number) => fmtDateTime(t, undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Spot doctor visits on the calendar and walk in prepared. */
 export default function VisitPrep() {
   const c = useTheme();
+  const tr = useT();
   const ai = useAI();
   const params = useLocalSearchParams<{ id?: string }>();
   const [on, setOn] = useState(false);
@@ -70,13 +73,13 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
     try {
       const out = await runAI([{ type: 'text', text: prompt }], setRaw);
       const j = parseJSON<{ questions?: string[]; bring?: string[] }>(out);
-      if (!j?.questions?.length) return setErr('Couldn’t make the list. Try again.');
+      if (!j?.questions?.length) return setErr(tr('toolsc.prepErrList'));
       const list = [...j.questions, ...(j.bring?.length ? ['Bring: ' + j.bring.join(', ')] : [])];
       await saveQuestions(key, list);
       setQs((q) => ({ ...q, [key]: list }));
       success();
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? tr('toolsc.prepError'));
     }
   };
 
@@ -84,21 +87,21 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
 
   return (
     <Screen noTopInset>
-      <Muted>Super Health finds doctor visits on your calendar. The night before, it helps you get your questions ready. When the visit starts, it offers to take notes.</Muted>
+      <Muted>{tr('toolsc.prepIntro')}</Muted>
 
       {calendarSupported ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', flexShrink: 1 }}>Visit reminders from my calendar</Text>
+            <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', flexShrink: 1 }}>{tr('toolsc.prepToggle')}</Text>
             <Switch value={on && !!allowed} onValueChange={(v) => void (v ? connect() : (setOn(false), setVisitPrep(false)))} />
           </View>
-          <Muted>{allowed === false ? 'Calendar access is off. Turn it on to find visits automatically, or type one below.' : 'Your calendar is read on this phone only.'}</Muted>
+          <Muted>{allowed === false ? tr('toolsc.prepCalOff') : tr('toolsc.prepCalPrivate')}</Muted>
         </Card>
       ) : null}
 
       {visits?.length ? (
         <Card>
-          <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Coming up</Text>
+          <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{tr('toolsc.prepComingUp')}</Text>
           {visits.map((v) => (
             <View key={v.id} style={{ gap: 4, paddingVertical: 6 }}>
               <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{v.title}</Text>
@@ -106,24 +109,24 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
                 {fmt(v.start)}
                 {v.location ? ` · ${v.location}` : ''}
               </Muted>
-              <Button title={qs[v.id] ? 'See my questions' : 'Prepare'} variant={pick?.id === v.id ? 'primary' : 'ghost'} onPress={() => setPick(v)} />
+              <Button title={qs[v.id] ? tr('toolsc.prepSeeQs') : tr('toolsc.prepPrepare')} variant={pick?.id === v.id ? 'primary' : 'ghost'} onPress={() => setPick(v)} />
             </View>
           ))}
         </Card>
       ) : visits && allowed ? (
-        <Muted>No doctor visits found on your calendar in the next 30 days.</Muted>
+        <Muted>{tr('toolsc.prepNoVisits')}</Muted>
       ) : null}
 
-      {!pick ? <Field placeholder="Or type the visit, like “Heart doctor Tuesday”" value={manual} onChangeText={setManual} /> : null}
+      {!pick ? <Field placeholder={tr('toolsc.prepTypeVisit')} value={manual} onChangeText={setManual} /> : null}
 
       {pick || manual.trim() ? (
         <AIGate>
           <Card>
             <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{title}</Text>
             {pick ? <Muted>{fmt(pick.start)}</Muted> : null}
-            <Field placeholder="Anything you want to bring up? (optional)" value={extra} onChangeText={setExtra} multiline />
-            <Button title={list ? 'Make a new list' : 'Make my question list'} onPress={prepare} />
-            {ai.busy && !list ? <AIAnswer text={raw ? 'Thinking about your visit…' : ''} busy /> : null}
+            <Field placeholder={tr('toolsc.prepExtra')} value={extra} onChangeText={setExtra} multiline />
+            <Button title={list ? tr('toolsc.prepNewList') : tr('toolsc.prepMakeList')} onPress={prepare} />
+            {ai.busy && !list ? <AIAnswer text={raw ? tr('toolsc.prepThinking') : ''} busy /> : null}
             {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
             {list?.map((q, i) => (
               <Text key={i} style={{ color: c.text, fontSize: 16.5, lineHeight: 23 }}>
@@ -132,8 +135,8 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
             ))}
             {list ? (
               <>
-                <Button title="Share or print the list" variant="ghost" onPress={() => Share.share({ message: `Questions for ${title}:\n` + list.map((q, i) => `${i + 1}. ${q}`).join('\n') })} />
-                <Button title="Start the visit notetaker" variant="ghost" onPress={() => router.push('/tools/visit')} />
+                <Button title={tr('toolsc.prepShare')} variant="ghost" onPress={() => Share.share({ message: tr('toolsc.prepShareHead', { title }) + '\n' + list.map((q, i) => `${i + 1}. ${q}`).join('\n') })} />
+                <Button title={tr('toolsc.prepNotetaker')} variant="ghost" onPress={() => router.push('/tools/visit')} />
               </>
             ) : null}
           </Card>

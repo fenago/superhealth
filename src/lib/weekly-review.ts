@@ -2,6 +2,7 @@
 import { getLabTest, priceRange, type LabTestId } from '@/data/lab-tests';
 import type { MessageKey } from '@/i18n';
 import { CARE_COSTS } from '@/lib/care-costs';
+import { fmtMoney, fmtNumber } from '@/lib/format';
 
 /**
  * "Your week in health": a weekly look at the whole profile, in three layers.
@@ -118,7 +119,7 @@ const isoLocal = (t: number) => {
   return new Date(t - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 const addDays = (d: string, n: number) => isoLocal(dayMs(d) + n * DAY);
-const dollars = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const dollars = (n: number) => fmtMoney(Math.round(n), undefined, { cents: false });
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const num = (v: number) => (Number.isInteger(v) ? String(v) : String(round1(v)));
 
@@ -378,9 +379,9 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
   const stepsAvg = thisWeek.length ? Math.round(thisWeek.reduce((a, b) => a + b, 0) / thisWeek.length) : null;
   if (stepsAvg != null) {
     const prev = lastWeek.length ? Math.round(lastWeek.reduce((a, b) => a + b, 0) / lastWeek.length) : null;
-    changed.push({ id: 'steps', key: prev ? 'weekly.stepsVs' : 'weekly.steps', vars: { n: stepsAvg.toLocaleString('en-US'), prev: (prev ?? 0).toLocaleString('en-US') }, icon: 'figure.walk' });
+    changed.push({ id: 'steps', key: prev ? 'weekly.stepsVs' : 'weekly.steps', vars: { n: fmtNumber(stepsAvg), prev: fmtNumber(prev ?? 0) }, icon: 'figure.walk' });
     const total = thisWeek.reduce((a, b) => a + b, 0);
-    wins.push({ id: 'winSteps', key: prev && stepsAvg > prev ? 'weekly.winStepsUp' : 'weekly.winSteps', vars: { n: total.toLocaleString('en-US') }, icon: 'figure.walk' });
+    wins.push({ id: 'winSteps', key: prev && stepsAvg > prev ? 'weekly.winStepsUp' : 'weekly.winSteps', vars: { n: fmtNumber(total) }, icon: 'figure.walk' });
   }
 
   /* ---------------- profile, wins, money ---------------- */
@@ -421,7 +422,7 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
       : newResults > 0
         ? { value: String(newResults), key: newResults === 1 ? 'weekly.hlResult1' : 'weekly.hlResults' }
         : stepsAvg != null
-          ? { value: stepsAvg.toLocaleString('en-US'), key: 'weekly.hlSteps' }
+          ? { value: fmtNumber(stepsAvg), key: 'weekly.hlSteps' }
           : { value: pctStr, key: 'weekly.hlProfile' };
 
   return {

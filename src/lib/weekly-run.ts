@@ -19,6 +19,8 @@ import AsyncStorage from '@/lib/store';
 import { todayLocal } from '@/lib/use-care';
 import { buildWeeklyReview, isWeeklyDue, WEEK_MS, type WeeklyInput, type WeeklyReview, type WLab } from '@/lib/weekly-review';
 import { completeness, doseOf, loadYou, YOU_KINDS, type YouData } from '@/lib/you';
+import { localeOf } from '@/lib/format';
+import { languageInfo } from '@/lib/languages';
 
 /**
  * "Your week in health": when to make it, where it is kept, and the "it's ready" notification.
@@ -342,7 +344,7 @@ export async function scheduleReadyNotice(): Promise<boolean> {
     if (!(await Notifications.getPermissionsAsync()).granted) return false;
     await cancelReadyNotice();
     const v = await AsyncStorage.getItem('hsl-lang').catch(() => null);
-    const lang: Lang = v === 'es' || v === 'ht' ? v : 'en';
+    const lang: Lang = languageInfo(v)?.code ?? 'en';
     await ensureWeeklyChannel(translate('weekly.title', lang));
     const id = await Notifications.scheduleNotificationAsync({
       content: { title: translate('weekly.notifTitle', lang), body: translate('weekly.notifBody', lang), data: { url: '/tools/week-review' } },
@@ -359,10 +361,9 @@ export async function scheduleReadyNotice(): Promise<boolean> {
 /* ---------------- words ---------------- */
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const LOCALE: Record<Lang, string> = { en: 'en-US', es: 'es-US', ht: 'fr-HT' };
 export const fmtDate = (d: string, lang: Lang, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) => {
   const t = Date.parse(`${d}T12:00:00`);
-  return isNaN(t) ? d : new Date(t).toLocaleDateString(LOCALE[lang], opts);
+  return isNaN(t) ? d : new Date(t).toLocaleDateString(localeOf(lang), opts);
 };
 
 /** Translate a review line: dates in the person's way, test ids as test names. */

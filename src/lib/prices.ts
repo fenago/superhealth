@@ -7,6 +7,7 @@
  * Only package codes (NDCs) are sent, nothing about the person. Results are cached on the phone with their date.
  */
 import { ndcs, type Product } from './rx';
+import { fmtMoney } from '@/lib/format';
 
 /** NADAC 2026 dataset on data.medicaid.gov (checked live 2026-12-12; last modified 2026-12-07). */
 export const NADAC_DATASET = 'fbb83258-11c7-47f5-8b18-5f8e79f7e704';
@@ -205,4 +206,5 @@ export function goodRxUrl(ingredient: string, p?: Product, qty = 30) {
 export const costPlusUrl = (ingredient: string) => `https://costplusdrugs.com/medications/?query=${encodeURIComponent(ingredient)}`;
 
 /** "$0.85", "$6", "$663". Cents only under $10 and only when there are some. */
-export const money = (n: number) => (n < 10 && Math.round(n * 100) % 100 ? `$${(Math.round(n * 100) / 100).toFixed(2)}` : `$${Math.round(n).toLocaleString('en-US')}`);
+/** Dollars in the app's language ("$4.50", "$1,200"; "1 200 $US" in French). See format.ts. */
+export const money = (n: number) => fmtMoney(n);

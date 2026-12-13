@@ -7,6 +7,7 @@ import { NextSteps } from '@/components/feature-ui';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { myMeds } from '@/lib/doses';
 import { success } from '@/lib/haptics';
@@ -35,6 +36,7 @@ Write ONE phone notification, under 170 characters, reminding them what to ask a
 
 export default function PharmacyScreen() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const [saved, setSaved] = useState<Pharmacy | null>(null);
   const [on, setOn] = useState(false);
@@ -58,13 +60,13 @@ export default function PharmacyScreen() {
       let lat: number, lng: number;
       if (where === 'here') {
         const perm = await Location.requestForegroundPermissionsAsync();
-        if (!perm.granted) throw new Error('Location is off. You can allow it in Settings, or type the address.');
+        if (!perm.granted) throw new Error(t('toolsb.phLocOff'));
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
         lat = pos.coords.latitude;
         lng = pos.coords.longitude;
       } else {
         const hits = await Location.geocodeAsync(address.trim());
-        if (!hits.length) throw new Error('Couldn’t find that address. Add the city and state.');
+        if (!hits.length) throw new Error(t('toolsb.phNoAddress'));
         lat = hits[0].latitude;
         lng = hits[0].longitude;
       }
@@ -73,10 +75,10 @@ export default function PharmacyScreen() {
       const problem = await savePharmacy(p);
       setSaved(p);
       setOn(await watching());
-      setMsg(problem || `Saved. Next time you arrive at ${p.name}, you’ll get a tip.`);
+      setMsg(problem || t('toolsb.phSaved', { name: p.name }));
       if (!problem) success();
     } catch (e: any) {
-      setMsg(e?.message ?? 'Something went wrong.');
+      setMsg(e?.message ?? t('toolsb.lblWrong'));
     } finally {
       setBusy(false);
     }
@@ -93,16 +95,16 @@ export default function PharmacyScreen() {
 
   return (
     <Screen noTopInset>
-      <Muted>Save your pharmacy once. When you walk in, your phone shows a short reminder of what to ask so you pay less: the generic, the cash price with a discount card, or a 90-day supply.</Muted>
+      <Muted>{t('toolsb.phIntro')}</Muted>
 
       {saved ? (
         <Card testID="pharmacy-saved">
           <H level={3}>{saved.name}</H>
-          <Muted>{on ? 'Watching for when you arrive.' : arrivalSupported ? 'Not watching yet. Allow location “Always” to get the notice.' : 'Arrival notices need the full app.'}</Muted>
+          <Muted>{on ? t('toolsb.phWatching') : arrivalSupported ? t('toolsb.phNotWatching') : t('toolsb.phNeedsApp')}</Muted>
           <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>“{saved.tips}”</Text>
-          <Button title={busy ? 'Working…' : 'Update the tip for my current medicines'} variant="ghost" onPress={refresh} />
+          <Button title={busy ? t('toolsb.phWorking') : t('toolsb.phUpdateTip')} variant="ghost" onPress={refresh} />
           <Button
-            title="Forget this pharmacy"
+            title={t('toolsb.phForget')}
             variant="ghost"
             onPress={async () => {
               await removePharmacy();
@@ -114,20 +116,20 @@ export default function PharmacyScreen() {
       ) : null}
 
       <Card>
-        <H level={3}>{saved ? 'Change pharmacy' : 'Set your pharmacy'}</H>
-        <Field value={name} onChangeText={setName} placeholder="Pharmacy name, like CVS on Main St" testID="pharmacy-name" />
-        <Button title={busy ? 'Working…' : 'I’m at my pharmacy now'} onPress={() => save('here')} testID="pharmacy-here" />
-        <Muted>Or type its address:</Muted>
-        <Field value={address} onChangeText={setAddress} placeholder="Street, city, state" testID="pharmacy-address" />
-        {address.trim().length > 6 ? <Button title={busy ? 'Working…' : 'Save this address'} variant="ghost" onPress={() => save('address')} /> : null}
+        <H level={3}>{saved ? t('toolsb.phChange') : t('toolsb.phSet')}</H>
+        <Field value={name} onChangeText={setName} placeholder={t('toolsb.phNamePh')} testID="pharmacy-name" />
+        <Button title={busy ? t('toolsb.phWorking') : t('toolsb.phHere')} onPress={() => save('here')} testID="pharmacy-here" />
+        <Muted>{t('toolsb.phOrType')}</Muted>
+        <Field value={address} onChangeText={setAddress} placeholder={t('toolsb.phAddrPh')} testID="pharmacy-address" />
+        {address.trim().length > 6 ? <Button title={busy ? t('toolsb.phWorking') : t('toolsb.phSaveAddr')} variant="ghost" onPress={() => save('address')} /> : null}
         {msg ? <Muted>{msg}</Muted> : null}
       </Card>
 
       <Link href="/tools/cheaper" style={{ color: c.textSecondary, fontSize: 14 }}>
-        See cheaper options for each medicine →
+        {t('toolsb.phCheaper')}
       </Link>
       <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-        Your phone, not Super Health, watches for arriving at this one place. Your location is not tracked over time, saved or sent anywhere.
+        {t('toolsb.phPrivacy')}
       </Text>
       <NextSteps id="pharmacy" />
     </Screen>

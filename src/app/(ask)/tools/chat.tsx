@@ -57,7 +57,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const starters = useStarters();
   const provider = cloudProvider(ai);
-  const engineName = provider ? ai.engine : `${DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma 4'} on your phone`;
+  const engineName = provider ? ai.engine : tr('toolsa.chatOnPhone', { model: DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma 4' });
   // When this chat ends, unanswered "remember this?" items and a short summary go to the "I noticed" inbox.
   const { endChat } = useChatLearning(person.id, msgs, lang);
 
@@ -97,7 +97,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           if (n) setMsgs((all) => all.map((x) => (x.at === at ? { ...x, learned: n } : x)));
         })();
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? tr('toolsa.somethingWrong'));
       setFailedQ(t);
     } finally {
       setLive('');
@@ -139,16 +139,16 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>
-              Use what Super Health knows about {person.id === 'me' ? 'me' : person.name}
+              {person.id === 'me' ? tr('toolsa.chatUseKnowsMe') : tr('toolsa.chatUseKnowsName', { name: person.name })}
             </Text>
             <Text style={[Type.footnote, { color: c.textSecondary }]}>
               {useProfile
                 ? usingCloud(ai)
                   ? cloudAllows('list')
-                    ? 'On. A short summary is sent to the cloud AI with each message.'
-                    : 'On, but your saved details stay on this phone. You can allow sending them in AI settings.'
-                  : 'On. Answers fit your health memory. It stays on this phone.'
-                : 'Off. A private chat that ignores your health memory.'}
+                    ? tr('toolsa.chatProfileOnCloud')
+                    : tr('toolsa.chatProfileOnLocalOnly')
+                  : tr('toolsa.chatProfileOnDevice')
+                : tr('toolsa.chatProfileOff')}
             </Text>
           </View>
           <Switch testID="chat-profile" value={useProfile} onValueChange={setUseProfile} trackColor={{ true: c.primary }} />
@@ -156,7 +156,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         {msgs.map((m, i) =>
           m.role === 'me' ? (
             <View key={i} style={{ gap: 10 }}>
-              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
+              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomEndRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
                 <Text style={[Type.body, { color: c.onPrimary }]}>{m.text}</Text>
               </View>
               {m.flag ? <RedFlagCard flag={m.flag} note={tr('safety.rfAnswerBelow')} /> : null}
@@ -165,7 +165,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             <View key={i} style={{ gap: 8 }}>
               {m.checked?.length ? (
                 <Text testID="checked-sensors" style={{ color: c.textSecondary, fontSize: 12.5 }}>
-                  Checked {m.checked.join(' · ')}
+                  {tr('toolsa.chatChecked', { list: m.checked.join(' · ') })}
                 </Text>
               ) : null}
               <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
@@ -173,27 +173,27 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               {m.learned ? <LearnedChip count={m.learned} personId={person.id} /> : null}
               {m.memory && !m.saved ? (
                 <View testID="remember-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
-                  <Text style={[Type.headline, { color: c.text }]}>🧠 Remember this for {person.id === 'me' ? 'you' : person.name}?</Text>
+                  <Text style={[Type.headline, { color: c.text }]}>{person.id === 'me' ? tr('toolsa.chatRememberYou') : tr('toolsa.chatRememberName', { name: person.name })}</Text>
                   {describeSuggestion(m.memory).map((d) => (
                     <Text key={d} style={[Type.body, { color: c.text }]}>
                       • {d}
                     </Text>
                   ))}
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <GlassButton testID="remember-yes" title="Save" onPress={() => remember(i, true)} style={{ flex: 1 }} />
-                    <GlassButton title="Not now" variant="glass" onPress={() => remember(i, false)} style={{ flex: 1 }} />
+                    <GlassButton testID="remember-yes" title={tr('toolsa.save')} onPress={() => remember(i, true)} style={{ flex: 1 }} />
+                    <GlassButton title={tr('toolsa.notNow')} variant="glass" onPress={() => remember(i, false)} style={{ flex: 1 }} />
                   </View>
                 </View>
               ) : m.saved === 'yes' ? (
                 <Pressable accessibilityRole="button" onPress={() => router.push('/tools/memory' as never)}>
-                  <Text style={{ color: c.textSecondary, fontSize: 13 }}>✓ Saved to health memory · See it ›</Text>
+                  <Text style={{ color: c.textSecondary, fontSize: 13 }}>{tr('toolsa.chatSavedMemory')}</Text>
                 </Pressable>
               ) : null}
             </View>
           ),
         )}
         {ai.busy && checking.length ? (
-          <Text style={{ color: c.primary, fontSize: 13, fontWeight: '700' }}>Checking {checking.join(' · ')}…</Text>
+          <Text style={{ color: c.primary, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.chatChecking', { list: checking.join(' · ') })}</Text>
         ) : null}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
@@ -205,7 +205,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             testID="chat-input"
             value={q}
             onChangeText={setQ}
-            placeholder="Message"
+            placeholder={tr('toolsa.chatPlaceholder')}
             placeholderTextColor={c.textSecondary}
             multiline
             style={{
@@ -229,7 +229,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))}
           />
         </View>
-        <GlassButton testID="chat-send" title={ai.busy ? 'Thinking…' : 'Send'} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
+        <GlassButton testID="chat-send" title={ai.busy ? tr('toolsa.thinking') : tr('toolsa.send')} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {msgs.length ? (
             <Pressable
@@ -239,18 +239,18 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
                 setMsgs([]);
               }}
               hitSlop={8}>
-              <Text style={{ color: c.link, fontWeight: '700' }}>New chat</Text>
+              <Text style={{ color: c.link, fontWeight: '700' }}>{tr('toolsa.chatNew')}</Text>
             </Pressable>
           ) : (
             <View />
           )}
           <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
-            <Text style={{ color: c.textSecondary, fontSize: 13 }}>Using {engineName} · Change ›</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 13 }}>{tr('toolsa.chatUsing', { engine: engineName })}</Text>
           </Pressable>
         </View>
         <View style={{ alignItems: 'center' }}>
           <Pressable accessibilityRole="button" onPress={() => router.push('/tools/persona' as never)} hitSlop={8}>
-            <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>Personality: {persona.name} · Change ›</Text>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>{tr('toolsa.chatPersonality', { name: persona.name })}</Text>
           </Pressable>
         </View>
         <Muted style={{ fontSize: 13.5, textAlign: 'center' }}>{tr('safety.aiMistakes')}</Muted>

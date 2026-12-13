@@ -8,27 +8,30 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { clearGraph, embedSupported, graphContext, loadGraph, neighbors, removeNode, setGraphOn, setVectors, TYPE_EMOJI, useGraph, type NodeType } from '@/lib/graph';
 import { usePeople } from '@/lib/people';
+import { rtl } from '@/lib/rtl';
+import { useT, type MessageKey } from '@/i18n';
 
 const ORDER: NodeType[] = ['condition', 'medicine', 'lab', 'symptom', 'doctor', 'visit', 'test', 'bill', 'insurance', 'place', 'goal', 'other'];
-const PLURAL: Record<NodeType, string> = {
-  condition: 'Conditions',
-  medicine: 'Medicines',
-  lab: 'Lab results',
-  symptom: 'Symptoms',
-  doctor: 'Doctors and care',
-  visit: 'Visits',
-  test: 'Tests',
-  bill: 'Bills',
-  insurance: 'Insurance',
-  place: 'Places',
-  goal: 'Goals',
-  other: 'Other',
+const PLURAL: Record<NodeType, MessageKey> = {
+  condition: 'toolsa.graphTypeCondition',
+  medicine: 'toolsa.graphTypeMedicine',
+  lab: 'toolsa.graphTypeLab',
+  symptom: 'toolsa.graphTypeSymptom',
+  doctor: 'toolsa.graphTypeDoctor',
+  visit: 'toolsa.graphTypeVisit',
+  test: 'toolsa.graphTypeTest',
+  bill: 'toolsa.graphTypeBill',
+  insurance: 'toolsa.graphTypeInsurance',
+  place: 'toolsa.graphTypePlace',
+  goal: 'toolsa.graphTypeGoal',
+  other: 'toolsa.graphTypeOther',
 };
 
 /** Deep memory: see the knowledge graph, turn it on or off, and try a search. */
 export default function GraphScreen() {
   const c = useTheme();
   const g = useGraph();
+  const tr = useT();
   const { active } = usePeople();
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -39,51 +42,49 @@ export default function GraphScreen() {
   }, [active]);
 
   const nodes = g.person === active ? g.graph.nodes : [];
-  const search = async () => setFound((await graphContext(q)) || 'Nothing about that yet.');
+  const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
 
   return (
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          🕸️ Deep memory
+          {tr('toolsa.graphTitle')}
         </Text>
-        <Muted style={{ fontSize: 15.5 }}>
-          Super Health connects the dots in your health: which medicine treats what, which doctor ordered which test, which bill came from which visit. When you ask the AI something, it follows those links to answer with your whole story. All on this phone.
-        </Muted>
+        <Muted style={{ fontSize: 15.5 }}>{tr('toolsa.graphIntro')}</Muted>
       </FadeIn>
 
       <GlassCard gap={12}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Text style={[Type.headline, { color: c.text }]}>Deep memory</Text>
-            <Muted style={{ fontSize: 13.5 }}>Build links from visits, snaps, conversations and facts.</Muted>
+            <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphDeepMemory')}</Text>
+            <Muted style={{ fontSize: 13.5 }}>{tr('toolsa.graphDeepMemoryHint')}</Muted>
           </View>
           <Switch testID="graph-on" value={g.on} onValueChange={setGraphOn} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Text style={[Type.headline, { color: c.text }]}>Smarter search</Text>
+            <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphSmarterSearch')}</Text>
             <Muted style={{ fontSize: 13.5 }}>
               {embedSupported()
-                ? 'Finds notes by meaning, not just words (“heart pills” finds lisinopril). One-time 165 MB download of Google’s EmbeddingGemma.'
-                : 'Needs the full app on an iPhone.'}
+                ? tr('toolsa.graphSmarterHint')
+                : tr('toolsa.graphNeedsFullApp')}
             </Muted>
-            {g.embedStatus === 'downloading' ? <Muted style={{ fontSize: 13 }}>Downloading… {Math.round(g.progress * 100)}%</Muted> : null}
-            {g.vectors && (g.embedStatus === 'ready' || g.embedStatus === 'off') ? <Muted style={{ fontSize: 13 }}>On ✓ (loads only while searching)</Muted> : null}
-            {g.embedStatus === 'error' ? <Muted style={{ fontSize: 13, color: c.danger }}>Couldn’t load. Try again on Wi-Fi.</Muted> : null}
+            {g.embedStatus === 'downloading' ? <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphDownloading', { pct: Math.round(g.progress * 100) })}</Muted> : null}
+            {g.vectors && (g.embedStatus === 'ready' || g.embedStatus === 'off') ? <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphVectorsOn')}</Muted> : null}
+            {g.embedStatus === 'error' ? <Muted style={{ fontSize: 13, color: c.danger }}>{tr('toolsa.graphLoadErr')}</Muted> : null}
           </View>
           <Switch testID="graph-vectors" value={g.vectors} onValueChange={setVectors} disabled={!embedSupported() || !g.on} />
         </View>
         <Muted style={{ fontSize: 13 }}>
-          {nodes.length} things · {g.graph.edges.length} links · {g.graph.chunks.length} notes{g.busy ? ' · adding a note…' : ''}
+          {tr(g.busy ? 'toolsa.graphCountsBusy' : 'toolsa.graphCounts', { things: nodes.length, links: g.graph.edges.length, notes: g.graph.chunks.length })}
         </Muted>
       </GlassCard>
 
       {g.on ? (
         <GlassCard gap={8}>
-          <Text style={[Type.headline, { color: c.text }]}>Try it</Text>
-          <Field value={q} onChangeText={setQ} placeholder="e.g. my blood pressure medicine" onSubmitEditing={search} returnKeyType="search" />
-          <GlassButton title="Search my history" variant="glass" onPress={search} />
+          <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphTryIt')}</Text>
+          <Field value={q} onChangeText={setQ} placeholder={tr('toolsa.graphSearchPlaceholder')} onSubmitEditing={search} returnKeyType="search" />
+          <GlassButton title={tr('toolsa.graphSearch')} variant="glass" onPress={search} />
           {found ? <Text style={[Type.footnote, { color: c.text }]}>{found}</Text> : null}
         </GlassCard>
       ) : null}
@@ -94,7 +95,7 @@ export default function GraphScreen() {
         return (
           <GlassCard key={t} gap={8}>
             <Text style={[Type.headline, { color: c.text }]}>
-              {TYPE_EMOJI[t]} {PLURAL[t]}
+              {TYPE_EMOJI[t]} {tr(PLURAL[t])}
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {list.map((n) => (
@@ -115,14 +116,14 @@ export default function GraphScreen() {
                       {links.length ? (
                         links.map((l, i) => (
                           <Text key={i} style={[Type.footnote, { color: c.text }]}>
-                            {l.out ? '→' : '←'} {l.rel} {TYPE_EMOJI[l.other!.type]} {l.other!.name}
+                            {l.out === !rtl() ? '→' : '←'} {l.rel} {TYPE_EMOJI[l.other!.type]} {l.other!.name}
                           </Text>
                         ))
                       ) : (
-                        <Muted style={{ fontSize: 13 }}>No links yet.</Muted>
+                        <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphNoLinks')}</Muted>
                       )}
                       <Pressable accessibilityRole="button" onPress={() => removeNode(open!).then(() => setOpen(null))} hitSlop={8}>
-                        <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>Remove this</Text>
+                        <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
                       </Pressable>
                     </View>
                   );
@@ -133,9 +134,9 @@ export default function GraphScreen() {
       })}
 
       {!nodes.length && g.on ? (
-        <Muted>Nothing here yet. It fills in as you use Magic Snap, take visit notes, translate a conversation or answer the get-to-know-you questions.</Muted>
+        <Muted>{tr('toolsa.graphEmpty')}</Muted>
       ) : null}
-      {nodes.length ? <GlassButton title="Erase deep memory for this person" variant="danger" onPress={() => clearGraph()} /> : null}
+      {nodes.length ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph()} /> : null}
     </Screen>
   );
 }

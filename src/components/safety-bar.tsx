@@ -180,8 +180,8 @@ export function EmergencySheet({ visible, onClose }: { visible: boolean; onClose
           testID="emergency-sheet"
           style={{
             backgroundColor: c.glassFillOpaque,
-            borderTopLeftRadius: Radius.sheet,
-            borderTopRightRadius: Radius.sheet,
+            borderTopStartRadius: Radius.sheet,
+            borderTopEndRadius: Radius.sheet,
             borderWidth: 0.5,
             borderColor: c.line,
             maxHeight: '90%',

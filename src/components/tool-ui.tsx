@@ -6,9 +6,11 @@ import { openLink } from '@/components/rich-text';
 import { Button, Card, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { parseJSON, runAI, type Part } from '@/lib/ai';
 import { success } from '@/lib/haptics';
 import { savePDF, textToHTML } from '@/lib/pdf';
+import { aiLanguageName } from '@/lib/languages';
 
 /** A plain text box in the app's style. */
 export function Field(props: React.ComponentProps<typeof TextInput>) {
@@ -47,11 +49,12 @@ export function Bullets({ items, title, color, style }: { items?: string[]; titl
 }
 
 /** Outside links (government pages, nonprofits). */
-export function Links({ links, title = 'Helpful links' }: { links: [string, string][]; title?: string }) {
+export function Links({ links, title }: { links: [string, string][]; title?: string }) {
   const c = useTheme();
+  const t = useT();
   return (
     <Card>
-      <Text style={{ color: c.text, fontWeight: '800', fontSize: 15.5 }}>{title}</Text>
+      <Text style={{ color: c.text, fontWeight: '800', fontSize: 15.5 }}>{title ?? t('screens.toolLinks')}</Text>
       {links.map(([label, url]) => (
         <Text key={url} onPress={() => openLink(url)} style={{ color: c.accent, fontSize: 15, fontWeight: '600', paddingVertical: 3 }}>
           {label} ›
@@ -64,6 +67,7 @@ export function Links({ links, title = 'Helpful links' }: { links: [string, stri
 /** A letter or script the person can edit, copy, share or save as a PDF. */
 export function LetterCard({ title, text, note }: { title: string; text: string; note?: string }) {
   const c = useTheme();
+  const t = useT();
   const [body, setBody] = useState(text);
   const [copied, setCopied] = useState(false);
   const [seen, setSeen] = useState(text);
@@ -74,11 +78,11 @@ export function LetterCard({ title, text, note }: { title: string; text: string;
   return (
     <Card testID="letter">
       <Text style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>{title}</Text>
-      <Muted>Fill in anything in [brackets]. You can edit the text right here.</Muted>
+      <Muted>{t('screens.toolLetterHint')}</Muted>
       <Field value={body} onChangeText={setBody} multiline style={{ minHeight: 260, fontSize: 14.5 }} />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Button
-          title={copied ? 'Copied ✓' : 'Copy'}
+          title={copied ? t('screens.toolCopied') : t('screens.toolCopy')}
           variant="ghost"
           onPress={async () => {
             await Clipboard.setStringAsync(body);
@@ -86,8 +90,8 @@ export function LetterCard({ title, text, note }: { title: string; text: string;
             setCopied(true);
           }}
         />
-        <Button title="Share" variant="ghost" onPress={() => Share.share({ message: body })} />
-        <Button title="Save as PDF" variant="ghost" onPress={() => savePDF(textToHTML(title, body), title)} />
+        <Button title={t('screens.tipShare')} variant="ghost" onPress={() => Share.share({ message: body })} />
+        <Button title={t('screens.toolSavePdf')} variant="ghost" onPress={() => savePDF(textToHTML(title, body), title)} />
       </View>
       {note ? <Text style={{ color: c.textSecondary, fontSize: 12 }}>{note}</Text> : null}
     </Card>
@@ -96,11 +100,12 @@ export function LetterCard({ title, text, note }: { title: string; text: string;
 
 /** Run the AI and parse a JSON answer, with busy / error state. */
 export function useAIJson<T>() {
+  const t = useT();
   const [data, setData] = useState<T | null>(null);
   const [raw, setRaw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const run = async (parts: Part[], check: (d: T) => boolean = () => true, failMsg = 'Couldn’t read that clearly. Try again.') => {
+  const run = async (parts: Part[], check: (d: T) => boolean = () => true, failMsg?: string) => {
     setData(null);
     setRaw('');
     setErr('');
@@ -113,9 +118,9 @@ export function useAIJson<T>() {
         success();
         return j;
       }
-      setErr(failMsg);
+      setErr(failMsg ?? t('screens.toolReadFail'));
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('screens.toolWentWrong'));
     } finally {
       setBusy(false);
     }
@@ -131,7 +136,7 @@ export function useAIJson<T>() {
       setRaw(out);
       return out;
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('screens.toolWentWrong'));
       return '';
     } finally {
       setBusy(false);
@@ -142,4 +147,4 @@ export function useAIJson<T>() {
 
 /** "Answer in Spanish" etc., so AI replies follow the app language. */
 export const langLine = (lang: string) =>
-  lang === 'es' ? 'Write your answer in Spanish.' : lang === 'ht' ? 'Write your answer in Haitian Creole.' : 'Write your answer in English.';
+  `Write your answer in ${aiLanguageName(lang)}.`;

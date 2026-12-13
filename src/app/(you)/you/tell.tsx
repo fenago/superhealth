@@ -17,6 +17,7 @@ import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "@/lib/tell";
 import { useDictation } from "@/lib/voice";
 import { saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
+import { localeOf } from "@/lib/format";
 
 /**
  * "Tell me about you" (/you/tell).
@@ -106,7 +107,7 @@ export default function TellScreen() {
     if (!found) return;
     setBusy(true);
     try {
-      const d = new Date().toLocaleDateString(lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT", {
+      const d = new Date().toLocaleDateString(localeOf(lang), {
         month: "short",
         day: "numeric",
         year: "numeric",

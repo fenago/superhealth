@@ -49,6 +49,8 @@ import {
 } from '@/lib/calendar';
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang, type Lang } from '@/lib/i18n';
+import { localeOf } from '@/lib/format';
+import { back, fwd } from '@/lib/rtl';
 
 export type AddToCalendarProps = {
   kind?: CalKind | 'meds';
@@ -66,7 +68,7 @@ export type AddToCalendarProps = {
   testID?: string;
 };
 
-const locale = (lang: Lang) => (lang === 'ht' ? 'fr' : lang === 'es' ? 'es-US' : 'en-US');
+const locale = (lang: Lang) => localeOf(lang);
 const dayWord = (d: Date, lang: Lang) => d.toLocaleDateString(locale(lang), { weekday: 'short', month: 'short', day: 'numeric' });
 const timeWord = (d: Date, lang: Lang) => d.toLocaleTimeString(locale(lang), { hour: 'numeric', minute: '2-digit' });
 
@@ -268,7 +270,7 @@ function Stepper({ label, value, less, more, onStep, canLess }: { label: string;
   );
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      {btn(-1, less, '‹', !canLess)}
+      {btn(-1, less, back(), !canLess)}
       <View
         accessible
         accessibilityRole="adjustable"
@@ -280,7 +282,7 @@ function Stepper({ label, value, less, more, onStep, canLess }: { label: string;
         <Text style={[Type.footnote, { color: c.textSecondary }]}>{label}</Text>
         <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{value}</Text>
       </View>
-      {btn(1, more, '›')}
+      {btn(1, more, fwd())}
     </View>
   );
 }

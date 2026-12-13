@@ -17,7 +17,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { getFeature, type Feature } from '@/lib/features';
 import { loadHousehold, saveHousehold } from '@/lib/household';
-import { useLang, type Lang } from '@/lib/i18n';
+import { baseLang, useLang, type Lang } from '@/lib/i18n';
 import { addFacts, applyProfile, CHECKS, INTERVIEW_KEY, refreshMemory, setMyName } from '@/lib/memory';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
@@ -56,7 +56,8 @@ const CHECK_TR: Record<string, { es?: string; ht?: string }> = Object.fromEntrie
 );
 const checkLabel = (id: string, lang: Lang, t: TFn) => {
   if (id === 'f_colon') return t('onboarding.fColon');
-  return (lang !== 'en' ? CHECK_TR[id]?.[lang] : undefined) ?? CHECKS[id] ?? id;
+  const b = baseLang(lang);
+  return (b !== 'en' ? CHECK_TR[id]?.[b] : undefined) ?? CHECKS[id] ?? id;
 };
 
 type A = {

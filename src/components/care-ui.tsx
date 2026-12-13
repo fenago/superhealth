@@ -12,6 +12,7 @@ import { BLOOD_TYPES, setBloodType, type BloodAnswer } from '@/lib/blood-type';
 import type { CareMember } from '@/lib/care-team';
 import type { Cue } from '@/lib/cues';
 import { useLang } from '@/lib/i18n';
+import { localeOf } from '@/lib/format';
 
 /**
  * Small building blocks for the care team, the You dashboard and Home: one-tap actions (call,
@@ -25,7 +26,7 @@ export const telUrl = (phone: string, ext?: string) => `tel:${phone.replace(/[^\
 export function fmtDate(d: string, lang: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
   const t = new Date(`${d}T12:00:00`);
-  return isNaN(t.getTime()) ? d : t.toLocaleDateString(lang === 'ht' ? 'fr-HT' : lang, { month: 'short', day: 'numeric', year: 'numeric' });
+  return isNaN(t.getTime()) ? d : t.toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 export function mapsUrl(m: Pick<CareMember, 'address' | 'name' | 'mapsUrl'>): string | null {
   const place = m.address || m.name;

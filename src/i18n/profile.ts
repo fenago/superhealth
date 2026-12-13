@@ -1,6 +1,6 @@
 /** Profile, "About you", memory and More. Source: docs/audits/2026-12-12/words.md. */
 const en = {
-  languageNote: 'Español and Kreyòl are new. Many screens are still in English. We’re adding more each update.',
+  languageNote: 'Some screens may still be in English. We add more translations with each update.',
   whichLanguage: 'What language do you want to read in?',
 
   // Google AI key: what is sent (AI settings)
@@ -40,7 +40,7 @@ const en = {
 
 // NEEDS NATIVE REVIEW
 const es: Partial<typeof en> = {
-  languageNote: 'El español es nuevo. Muchas pantallas siguen en inglés. Agregamos más en cada actualización.',
+  languageNote: 'Algunas pantallas pueden seguir en inglés. Agregamos más traducciones en cada actualización.',
   whichLanguage: '¿En qué idioma quiere leer?',
   cloudTitle: 'Lo que recibirá Google',
   cloudAlways: 'Cuando usa un modelo de Google, lo que escribe, dice o fotografía para la IA se envía a Google.',
@@ -76,7 +76,7 @@ const es: Partial<typeof en> = {
 
 // NEEDS NATIVE REVIEW
 const ht: Partial<typeof en> = {
-  languageNote: 'Kreyòl la nouvo. Anpil paj toujou an angle. N ap ajoute plis chak mizajou.',
+  languageNote: 'Gen kèk paj ki ka toujou an anglè. N ap ajoute plis tradiksyon chak mizajou.',
   whichLanguage: 'Nan ki lang ou vle li?',
   cloudTitle: 'Sa Google ap resevwa',
   cloudAlways: 'Lè ou itilize yon modèl Google, sa ou ekri, sa ou di oswa foto ou pran pou IA a ale jwenn Google.',

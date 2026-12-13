@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 
 import { Button, Card, Hero, Muted, Screen } from '@/components/ui';
+import { useT } from '@/i18n';
 import { finishFromLink } from '@/lib/auth';
 import { success } from '@/lib/haptics';
 
@@ -11,6 +12,7 @@ export default function AuthFinish() {
   const params = useLocalSearchParams<{ code?: string; error_description?: string }>();
   const [state, setState] = useState<'working' | 'done' | 'error'>('working');
   const [err, setErr] = useState('');
+  const t = useT();
 
   useEffect(() => {
     let live = true;
@@ -23,7 +25,7 @@ export default function AuthFinish() {
       })
       .catch((e: any) => {
         if (!live) return;
-        setErr(e?.message ?? 'That link didn’t work. Please ask for a new one.');
+        setErr(e?.message ?? '');
         setState('error');
       });
     return () => {
@@ -33,20 +35,20 @@ export default function AuthFinish() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Signing in' }} />
+      <Stack.Screen options={{ title: t('screens.authSigningIn') }} />
       {state === 'error' ? (
         <>
-          <Hero title="That link didn’t work" />
+          <Hero title={t('screens.authLinkFailed')} />
           <Card>
-            <Text style={{ color: '#FF5CAD', fontSize: 15 }}>{err}</Text>
-            <Muted>Links work once, for about an hour, and only on the phone where you asked for them.</Muted>
-            <Button title="Get a new link" onPress={() => router.replace('/more/sign-in' as never)} />
-            <Button title="Go to Home" variant="ghost" onPress={() => router.replace('/')} />
+            <Text style={{ color: '#FF5CAD', fontSize: 15 }}>{err || t('screens.authLinkFailedBody')}</Text>
+            <Muted>{t('screens.authLinkRules')}</Muted>
+            <Button title={t('screens.authNewLink')} onPress={() => router.replace('/more/sign-in' as never)} />
+            <Button title={t('screens.authGoHome')} variant="ghost" onPress={() => router.replace('/')} />
           </Card>
         </>
       ) : (
         <>
-          <Hero title="Signing you in…" />
+          <Hero title={t('screens.authSigningYouIn')} />
           <ActivityIndicator color="#61D8FE" />
         </>
       )}

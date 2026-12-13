@@ -9,10 +9,13 @@ import { GlassButton } from '@/components/glass';
 import { useTheme } from '@/hooks/use-theme';
 import { GUIDE_IDS, getSection, plain } from '@/lib/content';
 import { pickRuns, t, useLang } from '@/lib/i18n';
+import { fwd } from '@/lib/rtl';
+import { useT } from '@/i18n';
 
 export default function GuideIndex() {
   const c = useTheme();
   const { lang } = useLang();
+  const tr = useT();
   const [q, setQ] = useState('');
   const go = () => q.trim() && router.push({ pathname: '/guide/search', params: { q: q.trim() } });
   return (
@@ -20,15 +23,9 @@ export default function GuideIndex() {
       <DailyTip />
       <Hero
         title={t('guide', lang)}
-        subtitle={
-          lang === 'es'
-            ? 'Dónde ir, cómo pagar, chequeos y cada tema de la lista.'
-            : lang === 'ht'
-              ? 'Ki kote pou ale, kijan pou peye, egzamen ak chak sijè nan lis la.'
-              : 'Where to go, how to pay, checkups and every topic on the list.'
-        }
+        subtitle={tr('toolsc.guideSub')}
       />
-      <GlassButton testID="open-full-list" title="The full list: every item with its evidence" variant="glass" icon="list.bullet.rectangle" onPress={() => router.push('/guide/full-list' as never)} />
+      <GlassButton testID="open-full-list" title={tr('toolsc.guideFullList')} variant="glass" icon="list.bullet.rectangle" onPress={() => router.push('/guide/full-list' as never)} />
       <TextInput
         testID="guide-search"
         value={q}
@@ -55,7 +52,7 @@ export default function GuideIndex() {
                 <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{plain(pickRuns([{ t: s.title }], s.titleTr, lang))}</Text>
                 <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{plain(pickRuns([{ t: s.sub }], s.subTr, lang))}</Text>
               </View>
-              <Text style={{ color: c.textSecondary, fontSize: 20 }}>›</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 20 }}>{fwd()}</Text>
             </Pressable>
           );
         })}

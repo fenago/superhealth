@@ -101,7 +101,7 @@ export default function Interactions() {
           ) : null}
 
           {res.risks.map((r) => (
-            <View key={r.id + r.a + r.b} style={{ gap: 3, borderLeftWidth: 3, borderLeftColor: c.danger, paddingLeft: 10 }}>
+            <View key={r.id + r.a + r.b} style={{ gap: 3, borderStartWidth: 3, borderStartColor: c.danger, paddingStart: 10 }}>
               <Text style={{ color: c.danger, fontWeight: '800', fontSize: 15.5 }}>
                 {r.a} + {r.b}
               </Text>
@@ -110,7 +110,7 @@ export default function Interactions() {
             </View>
           ))}
           {res.hits.map((h) => (
-            <View key={h.a + h.b} style={{ gap: 3, borderLeftWidth: 3, borderLeftColor: h.serious ? c.danger : c.accent, paddingLeft: 10 }}>
+            <View key={h.a + h.b} style={{ gap: 3, borderStartWidth: 3, borderStartColor: h.serious ? c.danger : c.accent, paddingStart: 10 }}>
               <Text style={{ color: h.serious ? c.danger : c.text, fontWeight: '800', fontSize: 15.5 }}>
                 {h.a} + {h.b}
               </Text>
@@ -120,7 +120,7 @@ export default function Interactions() {
           {res.sedating.length ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('medicine.ixAlcohol', { list: res.sedating.join(', ') })}</Text> : null}
           {res.labels.map((l) => {
             const f = foodWarnings(l);
-            return f.length ? <Bullets key={l.query} title={`${l.query}: food and drink`} items={f.map((x) => x.what)} /> : null;
+            return f.length ? <Bullets key={l.query} title={t('toolsb.ixFoodDrink', { x: l.query })} items={f.map((x) => x.what)} /> : null;
           })}
 
           {res.labels.length ? <Muted>{t('medicine.ixChecked', { list: res.labels.map((l) => l.query).join(', ') })}</Muted> : null}
@@ -135,7 +135,7 @@ export default function Interactions() {
         </Card>
       ) : null}
       {plain ? <AIAnswer text={plain === '…' ? '' : plain} busy={ai.busy} /> : null}
-      <Links links={[['Source: openFDA drug labels', 'https://open.fda.gov/apis/drug/label/'], ['DailyMed (full labels, NIH)', 'https://dailymed.nlm.nih.gov']]} />
+      <Links links={[[t('toolsb.ixSrcFda'), 'https://open.fda.gov/apis/drug/label/'], [t('toolsb.ixSrcDailyMed'), 'https://dailymed.nlm.nih.gov']]} />
       <NextSteps id="interactions" />
     </Screen>
   );

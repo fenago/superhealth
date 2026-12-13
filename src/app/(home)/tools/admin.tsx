@@ -7,6 +7,7 @@ import { openLink } from '@/components/rich-text';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { ADMIN_EDIT_URL, clearAdminTest, refreshAdmin, SAFETY, testAdminPersona, usePersona } from '@/lib/persona';
 
 /**
@@ -23,6 +24,7 @@ export default function Admin() {
 function AdminScreen() {
   const c = useTheme();
   const s = usePersona();
+  const t = useT();
   const [name, setName] = useState(s.adminName);
   const [text, setText] = useState(s.adminPersona);
   const [msg, setMsg] = useState('');
@@ -32,51 +34,51 @@ function AdminScreen() {
   return (
     <Screen noTopInset>
       <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-        Admin: default AI persona
+        {t('toolsa.adminTitle')}
       </Text>
       <Muted>
-        This is the personality everyone gets unless they pick their own. Now in use: “{s.adminName}” (from {s.adminSource}).
+        {t('toolsa.adminIntro', { name: s.adminName, source: s.adminSource })}
       </Muted>
 
       <GlassCard gap={8}>
-        <Text style={[Type.headline, { color: c.text }]}>Name</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{t('toolsa.adminName')}</Text>
         <TextInput testID="admin-name" value={name} onChangeText={setName} style={field} />
-        <Text style={[Type.headline, { color: c.text }]}>Persona</Text>
+        <Text style={[Type.headline, { color: c.text }]}>{t('toolsa.adminPersona')}</Text>
         <TextInput testID="admin-persona" value={text} onChangeText={setText} multiline style={[field, { minHeight: 160, textAlignVertical: 'top' }]} />
-        <Muted style={{ fontSize: 12.5 }}>The safety rules are added after this automatically.</Muted>
+        <Muted style={{ fontSize: 12.5 }}>{t('toolsa.adminSafetyNote')}</Muted>
       </GlassCard>
 
       <GlassButton
         testID="admin-test"
-        title="Test on this phone"
+        title={t('toolsa.adminTest')}
         onPress={async () => {
           await testAdminPersona(name.trim(), text.trim());
-          setMsg('Now using this persona on this phone. Open Chat to try it.');
+          setMsg(t('toolsa.adminTestMsg'));
         }}
       />
       <GlassButton
-        title="Publish for everyone"
+        title={t('toolsa.adminPublish')}
         variant="glass"
         icon="square.and.arrow.up"
         onPress={async () => {
           await Share.share({ message: json });
-          setMsg('Paste this into config/persona.json on GitHub (or send it to Mia). Every phone picks it up on its next launch.');
+          setMsg(t('toolsa.adminPublishMsg'));
         }}
       />
-      <GlassButton title="Edit the default on GitHub" variant="glass" onPress={() => openLink(ADMIN_EDIT_URL)} />
+      <GlassButton title={t('toolsa.adminEditGithub')} variant="glass" onPress={() => openLink(ADMIN_EDIT_URL)} />
       <GlassButton
-        title="Stop testing, use the published default"
+        title={t('toolsa.adminStopTest')}
         variant="glass"
         onPress={async () => {
           await clearAdminTest();
           const ok = await refreshAdmin();
-          setMsg(ok ? 'Using the published default.' : 'Using the default built into the app (the online copy could not be reached).');
+          setMsg(ok ? t('toolsa.adminUsingPublished') : t('toolsa.adminUsingBuiltIn'));
         }}
       />
       {msg ? <Muted style={{ color: c.text }}>{msg}</Muted> : null}
 
       <View style={{ gap: 6 }}>
-        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>SAFETY RULES (ALWAYS ADDED)</Text>
+        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('toolsa.adminSafetyHeader')}</Text>
         <Text style={[Type.footnote, { color: c.textSecondary }]}>{SAFETY}</Text>
       </View>
     </Screen>

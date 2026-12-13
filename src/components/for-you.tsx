@@ -75,8 +75,8 @@ export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boole
         if (empty && !noAsk) {
           out.push({
             key: 'list',
-            title: 'Make my health list',
-            sub: 'The tests and habits that matter for you. About 3 minutes.',
+            title: t('screens.forYouList'),
+            sub: t('screens.forYouListSub'),
             sf: 'checklist',
             emoji: '📝',
             route: '/build',

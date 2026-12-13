@@ -32,6 +32,7 @@ import { activeId } from '@/lib/people';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { usePromise } from '@/lib/promises';
 import { addWin } from '@/lib/wins';
+import { localeOf } from '@/lib/format';
 
 /**
  * Labs promise, step 1 and 2 (imagineer.md L1 "Lab Price Card" and L2 "Your value sits here").
@@ -40,7 +41,7 @@ import { addWin } from '@/lib/wins';
  * values, and the trend since last time.
  */
 
-const locale = (lang: Lang) => (lang === 'es' ? 'es-US' : lang === 'ht' ? 'fr-HT' : 'en-US');
+const locale = (lang: Lang) => localeOf(lang);
 const dateText = (iso: string | number, lang: Lang) => {
   const d = typeof iso === 'number' ? new Date(iso) : new Date(`${iso}T12:00:00`);
   return d.toLocaleDateString(locale(lang), { month: 'short', day: 'numeric', year: 'numeric' });

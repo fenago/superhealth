@@ -8,6 +8,7 @@ import { GlassBackdrop, PressableScale, useReduceMotion } from '@/components/gla
 import { useTheme } from '@/hooks/use-theme';
 import { MATERIAL } from '@/lib/icons';
 import { useThemePref } from '@/lib/theme-pref';
+import { mirrorIf } from '@/lib/rtl';
 
 /**
  * The calm look (inspired by TIDE): a soft pastel wash in the brand colors, frosted cards,
@@ -98,6 +99,7 @@ export function Icon({ sf, size = 22, color }: { sf: string; size?: number; colo
       }}
       size={size}
       tintColor={color}
+      style={mirrorIf(sf)}
     />
   );
 }

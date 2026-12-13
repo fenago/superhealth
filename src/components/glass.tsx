@@ -47,6 +47,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { press as hapticLight, tick as hapticSelection } from '@/lib/haptics';
 import { useMotion } from '@/lib/motion-pref';
 import { useThemePref } from '@/lib/theme-pref';
+import { mirrorIf } from '@/lib/rtl';
 
 /* ------------------------------------------------------------------ */
 /* Accessibility flags (one native listener each, shared by all users) */
@@ -248,7 +249,7 @@ export function GlassCard({
       ) : null}
       {/* Top-edge specular line: the cheap cue that sells "glass" off iOS 26. */}
       {!opaque ? (
-        <View style={[styles.highlight, { borderTopLeftRadius: radius, borderTopRightRadius: radius, borderColor: c.glassHighlight }]} />
+        <View style={[styles.highlight, { borderTopStartRadius: radius, borderTopEndRadius: radius, borderColor: c.glassHighlight }]} />
       ) : null}
       {children}
     </View>
@@ -360,7 +361,7 @@ export function GlassButton({
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : icon ? (
-        <SymbolView name={icon} size={17} weight="semibold" tintColor={fg} />
+        <SymbolView name={icon} size={17} weight="semibold" tintColor={fg} style={mirrorIf(icon)} />
       ) : null}
       <Text style={[Type.headline, { color: fg }]} dynamicTypeRamp="headline" maxFontSizeMultiplier={1.4} numberOfLines={1}>
         {title}

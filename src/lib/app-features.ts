@@ -23,7 +23,7 @@ const WHEN: Record<string, string> = {
   triage: 'feeling sick or hurt, no insurance, unsure where to go (video visit, urgent care, clinic, ER) or what it costs',
   nearby: 'needs a clinic, low-cost or sliding-fee clinic, pharmacy or urgent care near them',
   visitprep: 'has a doctor or telehealth visit coming up, wants questions ready',
-  translate: 'speaks Spanish or Haitian Creole and will talk with a doctor, nurse or pharmacist (live interpreter)',
+  translate: 'speaks a language other than English (Spanish, Haitian Creole, Chinese, Vietnamese…) and will talk with a doctor, nurse or pharmacist (live interpreter)',
   call: 'needs to phone a clinic, hospital, insurer or pharmacy and wants exact words',
   visit: 'wants to record and remember what the doctor said',
   report: 'wants a one-page health summary to show a new doctor',
@@ -134,7 +134,7 @@ export function catalogPrompt(focus?: 'doctor' | 'medicine' | 'labs'): string {
 
 // ---- Code-side suggestions for obvious intents ----
 
-export type SuggestProfile = { lang?: 'en' | 'es' | 'ht'; meds?: string[]; uninsured?: boolean };
+export type SuggestProfile = { lang?: string; meds?: string[]; uninsured?: boolean };
 
 const R = {
   noIns: /\b(no|without|don.?t have|lost( my)?|can.?t afford)\b[^.?!]{0,20}\b(insurance|coverage|medicaid)\b|\buninsured\b|sin seguro|no tengo seguro|pa gen asirans|san asirans/i,
@@ -167,7 +167,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   const t = text.toLowerCase();
   const out: string[] = [];
   const add = (...ids: string[]) => ids.forEach((id) => !out.includes(id) && appFeature(id) && out.push(id));
-  const nonEnglish = profile.lang === 'es' || profile.lang === 'ht';
+  const nonEnglish = !!profile.lang && profile.lang !== 'en';
   const aboutVisit = R.visit.test(t) || /\b(doctor|nurse)\b|m(é|e)dico|doktè/i.test(t);
   if (R.sick.test(t) || (R.noIns.test(t) && /\b(doctor|care|clinic|sick)\b|m(é|e)dico|doktè/i.test(t))) add('triage');
   if (R.medCost.test(t) && (R.med.test(t) || (profile.meds ?? []).some((m) => m && t.includes(m.toLowerCase().split(' ')[0])))) add('cheaper');

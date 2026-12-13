@@ -10,6 +10,7 @@ import { Frost, OnScene } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { aiReady, aiState, aiSupported, cloudProvider, runAI, useAI, usingCloud } from '@/lib/ai';
 import { cloudAllows, useCloudConsent } from '@/lib/consent';
 import { parseReply } from '@/lib/agent';
@@ -21,13 +22,15 @@ import { findNudges } from '@/lib/proactive';
 import { usePeople } from '@/lib/people';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
+import { fwd } from '@/lib/rtl';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function greeting(name: string) {
+export function greeting(name: string, t: ReturnType<typeof useT>) {
   const h = new Date().getHours();
-  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  return name ? `${part}, ${name}` : part;
+  if (h < 12) return name ? t('screens.greetMorningName', { name }) : t('screens.greetMorning');
+  if (h < 18) return name ? t('screens.greetAfternoonName', { name }) : t('screens.greetAfternoon');
+  return name ? t('screens.greetEveningName', { name }) : t('screens.greetEvening');
 }
 
 /**
@@ -63,6 +66,7 @@ async function sensorContext(cloud: boolean): Promise<string> {
 /** An AI-written brief for today, made once a day per person and kept on the phone. */
 export function TodayBrief() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const { active } = usePeople();
   const [brief, setBrief] = useState<{ text: string; actions: Feature[] } | null>(null);
@@ -87,11 +91,11 @@ export function TodayBrief() {
       setBrief({ text: r.text, actions: r.actions });
       await AsyncStorage.setItem(key, JSON.stringify({ text: r.text, actions: r.actions.map((a) => a.id) }));
     } catch (e: any) {
-      if (e?.message !== 'busy') setErr(e?.message ?? 'Could not make today’s brief.');
+      if (e?.message !== 'busy') setErr(e?.message ?? t('screens.todayBriefFail'));
     } finally {
       setLive('');
     }
-  }, [key]);
+  }, [key, t]);
 
   useEffect(() => {
     let alive = true;
@@ -115,9 +119,9 @@ export function TodayBrief() {
   if (needsDevice) {
     return (
       <GlassCard gap={8}>
-        <Text style={[Type.headline, { color: c.text }]}>☀️ Your daily brief</Text>
-        <Muted>Your daily brief is written by the AI on your phone, so your health stays private. Turn on the phone’s AI helper to get it.</Muted>
-        <GlassButton title="AI settings" variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} />
+        <Text style={[Type.headline, { color: c.text }]}>☀️ {t('screens.todayBrief')}</Text>
+        <Muted>{t('screens.todayBriefDevice')}</Muted>
+        <GlassButton title={t('screens.todayAiSettings')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} />
       </GlassCard>
     );
   }
@@ -126,13 +130,13 @@ export function TodayBrief() {
     const loading = ai.status === 'downloading' || ai.status === 'loading';
     return (
       <GlassCard gap={8}>
-        <Text style={[Type.headline, { color: c.text }]}>☀️ Your daily brief</Text>
+        <Text style={[Type.headline, { color: c.text }]}>☀️ {t('screens.todayBrief')}</Text>
         <Muted>
           {loading
-            ? `Your AI helper is getting ready (${Math.round(ai.progress * 100)}%). Your first brief appears here when it’s done.`
-            : 'Turn on your AI helper and it will write you a short brief every day from your health memory and Apple Health.'}
+            ? t('screens.todayGettingReady', { pct: Math.round(ai.progress * 100) })
+            : t('screens.todayTurnOnBody')}
         </Muted>
-        {!loading ? <GlassButton title={aiSupported() ? 'Turn on the AI helper' : 'Set up the AI helper'} variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} /> : null}
+        {!loading ? <GlassButton title={aiSupported() ? t('screens.todayTurnOn') : t('screens.todaySetUp')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/ai-settings')} /> : null}
       </GlassCard>
     );
   }
@@ -140,14 +144,14 @@ export function TodayBrief() {
   return (
     <GlassCard gap={10} testID="today-brief">
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={[Type.headline, { color: c.text }]}>☀️ Today</Text>
+        <Text style={[Type.headline, { color: c.text }]}>☀️ {t('screens.todayToday')}</Text>
         {brief && !ai.busy ? (
           <Pressable accessibilityRole="button" onPress={make} hitSlop={8}>
-            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>Refresh</Text>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{t('screens.todayRefresh')}</Text>
           </Pressable>
         ) : null}
       </View>
-      {brief ? <Markdown text={brief.text} /> : live ? <Markdown text={live} busy /> : <Muted>Writing your brief…</Muted>}
+      {brief ? <Markdown text={brief.text} /> : live ? <Markdown text={live} busy /> : <Muted>{t('screens.todayWriting')}</Muted>}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
       {brief?.actions.map((f) => (
         <GlassButton key={f.id} title={`${f.icon} ${f.title}`} variant="glass" onPress={() => router.push(f.route as never)} />
@@ -161,6 +165,7 @@ type Step = { id: string; title: string; sub: string; sf: string; emoji: string;
 /** "Get the most out of Super Health": the setup steps, with a progress ring of sorts. Hides when all done. */
 export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
   const c = useTheme();
+  const t = useT();
   const k = useCalm();
   const ai = useAI();
   const mem = useMemory();
@@ -175,12 +180,12 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
 
   const { score } = completeness(mem);
   const steps: Step[] = [
-    { id: 'ai', title: 'Turn on your AI helper', sub: 'Free and private, on your phone', sf: 'sparkles', emoji: '✨', done: aiReady(ai), go: () => router.push('/tools/ai-settings') },
-    { id: 'interview', title: 'Tell me about you', sub: '2 minutes. Tap or talk.', sf: 'mic.fill', emoji: '🎙️', done: flags.interview || score >= 0.6, go: () => router.push('/tools/interview' as never) },
-    { id: 'meds', title: 'Add your medicines', sub: 'Checks mixes and finds lower prices', sf: 'pills.fill', emoji: '💊', done: !!mem.form.meds || mem.facts.some((f) => f.kind === 'med'), go: () => router.push('/tools/interview' as never) },
-    ...(healthAvailable() ? [{ id: 'health', title: 'Connect Apple Health', sub: 'Steps, sleep, heart and blood pressure', sf: 'heart.fill', emoji: '❤️', done: flags.health, go: () => router.push('/tools/health') }] : []),
-    { id: 'family', title: 'Add your family', sub: 'Help everyone you care for', sf: 'person.3', emoji: '👨‍👩‍👧', done: people.length > 1, go: () => router.push('/build') },
-    { id: 'reminders', title: 'Set a reminder', sub: 'Medicines and checkups, on time', sf: 'bell.fill', emoji: '⏰', done: flags.reminders, go: () => router.push('/tools/reminders') },
+    { id: 'ai', title: t('screens.setupAi'), sub: t('screens.setupAiSub'), sf: 'sparkles', emoji: '✨', done: aiReady(ai), go: () => router.push('/tools/ai-settings') },
+    { id: 'interview', title: t('screens.setupInterview'), sub: t('screens.setupInterviewSub'), sf: 'mic.fill', emoji: '🎙️', done: flags.interview || score >= 0.6, go: () => router.push('/tools/interview' as never) },
+    { id: 'meds', title: t('screens.setupMeds'), sub: t('screens.setupMedsSub'), sf: 'pills.fill', emoji: '💊', done: !!mem.form.meds || mem.facts.some((f) => f.kind === 'med'), go: () => router.push('/tools/interview' as never) },
+    ...(healthAvailable() ? [{ id: 'health', title: t('screens.setupHealth'), sub: t('screens.setupHealthSub'), sf: 'heart.fill', emoji: '❤️', done: flags.health, go: () => router.push('/tools/health') }] : []),
+    { id: 'family', title: t('screens.setupFamily'), sub: t('screens.setupFamilySub'), sf: 'person.3', emoji: '👨‍👩‍👧', done: people.length > 1, go: () => router.push('/build') },
+    { id: 'reminders', title: t('screens.setupReminder'), sub: t('screens.setupReminderSub'), sf: 'bell.fill', emoji: '⏰', done: flags.reminders, go: () => router.push('/tools/reminders') },
   ];
   const done = steps.filter((s) => s.done).length;
   if (done === steps.length) return null;
@@ -188,13 +193,13 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
 
   if (scene)
     return (
-      <PressableScale testID="setup-checklist" accessibilityRole="button" accessibilityLabel={`Next step: ${s.title}`} haptic="selection" onPress={s.go} style={{ alignSelf: 'flex-start' }}>
+      <PressableScale testID="setup-checklist" accessibilityRole="button" accessibilityLabel={t('screens.setupNextA11y', { title: s.title })} haptic="selection" onPress={s.go} style={{ alignSelf: 'flex-start' }}>
         <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 7, paddingHorizontal: 12 }}>
           <Icon sf={s.sf} size={13} color={OnScene.text} />
           <Text style={{ color: OnScene.text, fontSize: 13, fontWeight: '500' }}>
             {s.title} · {done}/{steps.length}
           </Text>
-          <Text style={{ color: OnScene.soft, fontSize: 14 }}>›</Text>
+          <Text style={{ color: OnScene.soft, fontSize: 14 }}>{fwd()}</Text>
         </Frost>
       </PressableScale>
     );
@@ -203,7 +208,7 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
     <PressableScale
       testID="setup-checklist"
       accessibilityRole="button"
-      accessibilityLabel={`Next step: ${s.title}, ${s.sub}`}
+      accessibilityLabel={t('screens.setupNextSubA11y', { title: s.title, sub: s.sub })}
       haptic="selection"
       onPress={s.go}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: k.card, borderRadius: 28, padding: 18, borderWidth: 1, borderColor: k.edge }}>
@@ -212,11 +217,11 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: k.soft, fontSize: 13, fontWeight: '500' }}>
-          Set up · {done} of {steps.length} done
+          {t('screens.setupProgress', { done, total: steps.length })}
         </Text>
         <Text style={{ color: k.ink, fontSize: 16, fontWeight: '600' }}>{s.title}</Text>
       </View>
-      <Text style={{ color: k.soft, fontSize: 20 }}>›</Text>
+      <Text style={{ color: k.soft, fontSize: 20 }}>{fwd()}</Text>
     </PressableScale>
   );
 }
@@ -224,28 +229,29 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
 /** The big "talk to me" card at the top of Today. */
 export function TalkCard() {
   const c = useTheme();
+  const t = useT();
   const mem = useMemory();
   const name = displayName(mem);
   return (
     <GlassCard gap={12} padding={18}>
       <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-        {greeting(name)}
+        {greeting(name, t)}
       </Text>
-      <Text style={[Type.callout, { color: c.textSecondary }]}>Ask me anything, or tell me what’s going on. Bills, medicines, insurance, how you feel.</Text>
+      <Text style={[Type.callout, { color: c.textSecondary }]}>{t('screens.talkIntro')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <PressableScale
           testID="home-talk"
           accessibilityRole="button"
-          accessibilityLabel="Talk to your AI helper"
+          accessibilityLabel={t('screens.talkA11y')}
           haptic="selection"
           onPress={() => router.push({ pathname: '/tools/chat', params: { talk: '1' } })}
           style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontSize: 32 }}>🎙️</Text>
         </PressableScale>
-        <PressableScale testID="home-search" accessibilityRole="search" accessibilityLabel="Type a question" haptic="selection" onPress={() => router.push('/tools/chat')} style={{ flex: 1 }}>
+        <PressableScale testID="home-search" accessibilityRole="search" accessibilityLabel={t('screens.talkTypeA11y')} haptic="selection" onPress={() => router.push('/tools/chat')} style={{ flex: 1 }}>
           <GlassCard radius={999} padding={14} style={{ paddingHorizontal: 18 }}>
             <Text style={[Type.callout, { color: c.textSecondary }]} numberOfLines={1}>
-              Or type here…
+              {t('screens.talkTypeHere')}
             </Text>
           </GlassCard>
         </PressableScale>

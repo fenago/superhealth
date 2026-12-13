@@ -6,6 +6,8 @@
  * facts. Facts are only things the person said about themselves or the person they care for.
  * Nothing here is ever saved as confirmed: every fact becomes a 'suggested' row that waits for a yes.
  */
+import { aiLanguageName } from '@/lib/languages';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 export type NoticedKind = 'med' | 'allergy' | 'condition' | 'lab' | 'goal' | 'worry' | 'money' | 'life' | 'symptom' | 'care' | 'insurance' | 'other'
   // Added for the care team and blood type (noticed.ts): a doctor goes to care_contacts, blood type to people.blood_type on yes.
@@ -47,16 +49,16 @@ export type Turn = { role: 'me' | 'ai'; text: string };
 /** Lab keys the app knows (Engine.LAB_IDS); anything else is dropped. */
 export const LAB_KEYS = ['a1c', 'glu', 'ldl', 'hdl', 'tg', 'apob', 'lpa', 'sbp', 'dbp', 'cac', 'crp', 'tt', 'psa', 'vitd', 'egfr'];
 
-const LANG_NAME = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' } as const;
 
-export function summaryPrompt(turns: Turn[], lang: keyof typeof LANG_NAME = 'en'): string {
+export function summaryPrompt(turns: Turn[], lang: string = 'en'): string {
   const transcript = turns
     .map((t) => `${t.role === 'me' ? 'Person' : 'Helper'}: ${t.text.replace(/```[\s\S]*?(```|$)/g, '').trim().slice(0, 600)}`)
     .join('\n')
     .slice(-6000);
   return `Read this chat between a person and the Super Health helper. Write what the app should remember about the person.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object, no other text:
-{"summary":["3 to 5 short lines in ${LANG_NAME[lang]}, about the person and what they need, not about the helper"],
+{"summary":["3 to 5 short lines in ${aiLanguageName(lang)}, about the person and what they need, not about the helper"],
  "facts":[{"kind":"med|allergy|condition|lab|goal|worry|money|life|symptom|care|insurance|other","text":"short, under 15 words","promise":"doctor|medicine|labs"}]}
 Rules:
 - Facts are only things the person said about themselves or the person they care for. Never guesses, never things the helper said.

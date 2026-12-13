@@ -6,12 +6,14 @@ import { Blocks } from '@/components/blocks';
 import { Muted, Screen } from '@/components/ui';
 import { getSection, plain } from '@/lib/content';
 import { pickRuns, t, useLang } from '@/lib/i18n';
+import { useT } from '@/i18n';
 
 export default function SectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { lang } = useLang();
+  const tr = useT();
   const s = getSection(id);
-  if (!s) return <Screen noTopInset><Muted>Not found.</Muted></Screen>;
+  if (!s) return <Screen noTopInset><Muted>{tr('toolsc.guideNotFound')}</Muted></Screen>;
   const title = plain(pickRuns([{ t: s.title }], s.titleTr, lang));
   return (
     <Screen noTopInset>

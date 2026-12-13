@@ -8,26 +8,28 @@ import { PersonSwitcher } from '@/components/person-switcher';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { buildInsights, KIND_INFO, KIND_ORDER, type Insight } from '@/lib/insights';
 import { usePeople } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 
 export function InsightCard({ it }: { it: Insight }) {
   const c = useTheme();
+  const t = useT();
   const toneColor = it.tone === 'high' ? c.danger : it.tone === 'watch' ? c.human : null;
   return (
     <GlassCard gap={8} testID={`insight-${it.id}`}>
       {toneColor ? (
         <Text style={[Type.caption1, { color: toneColor, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 }]}>
-          {it.tone === 'high' ? 'Outside the healthy range' : 'Worth watching'}
+          {it.tone === 'high' ? t('toolsb.insHigh') : t('toolsb.insWatch')}
         </Text>
       ) : null}
       <Text style={[Type.headline, { color: c.text }]}>{it.title}</Text>
       <Text style={[Type.subheadline, { color: c.text }]}>{it.body}</Text>
-      <Text style={[Type.footnote, { color: c.textSecondary, fontStyle: 'italic' }]}>Why you’re seeing this: {it.why.replace(/^Because /, 'because ')}</Text>
+      <Text style={[Type.footnote, { color: c.textSecondary, fontStyle: 'italic' }]}>{t('toolsb.insWhy', { why: it.why.replace(/^Because /, 'because ') })}</Text>
       {it.route ? (
         <GlassButton
-          title={it.action ?? 'Open'}
+          title={it.action ?? t('toolsb.insOpen')}
           variant="glass"
           onPress={() => router.push((it.params ? { pathname: it.route, params: it.params } : it.route) as never)}
         />
@@ -39,6 +41,7 @@ export function InsightCard({ it }: { it: Insight }) {
 /** Personal picks for the selected family member, built from their My list. */
 export default function Insights() {
   const c = useTheme();
+  const t = useT();
   const { people, active } = usePeople();
   const person = people.find((p) => p.id === active)!;
   const [res, setRes] = useState<ReturnType<typeof buildInsights> | null>(null);
@@ -60,19 +63,19 @@ export default function Insights() {
     <Screen noTopInset>
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          {person.id === 'me' ? 'Your personal picks' : `Picks for ${person.name}`}
+          {person.id === 'me' ? t('toolsb.insTitleMe') : t('toolsb.insTitleOther', { name: person.name })}
         </Text>
-        <Muted>Built from what’s in My list. Each one says why it’s there. These are things to learn about and talk over with a doctor or pharmacist, not medical advice.</Muted>
+        <Muted>{t('toolsb.insIntro')}</Muted>
       </View>
       <PersonSwitcher />
 
       {res && !items.length ? (
         <GlassCard gap={10}>
-          <Text style={[Type.title3, { color: c.text }]}>Nothing here yet</Text>
+          <Text style={[Type.title3, { color: c.text }]}>{t('toolsb.insEmpty')}</Text>
           <Muted>
-            Tell us a little about {who === 'you' ? 'yourself' : who}: age, conditions, medicines or lab numbers. It takes about 3 minutes, and the more you add, the more personal this gets.
+            {who === 'you' ? t('toolsb.insTellMe') : t('toolsb.insTellOther', { name: who })}
           </Muted>
-          <GlassButton testID="insights-start" title="Fill in My list" onPress={() => router.push('/build')} />
+          <GlassButton testID="insights-start" title={t('toolsb.insFill')} onPress={() => router.push('/build')} />
         </GlassCard>
       ) : null}
 
@@ -100,7 +103,7 @@ export default function Insights() {
 
       {items.length ? (
         <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>
-          Education, not medical advice. Never start, stop or change a medicine without talking to the prescriber. In an emergency, call 911.
+          {t('toolsb.insFooter')}
         </Muted>
       ) : null}
     </Screen>

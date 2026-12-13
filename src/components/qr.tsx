@@ -3,6 +3,8 @@ import qrcode from 'qrcode-generator';
 import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 
+import { useT } from '@/i18n';
+
 /** UTF-8 bytes, so names and notes in Spanish or Creole (é, ñ…) scan correctly. */
 function utf8(s: string): number[] {
   const out: number[] = [];
@@ -28,6 +30,7 @@ export function makeQr(text: string) {
 
 /** A QR code drawn with plain views: each row's dark runs become one view, so it stays light. */
 export const QrCode = memo(function QrCode({ text, size = 240, color = '#000', background = '#fff' }: { text: string; size?: number; color?: string; background?: string }) {
+  const t = useT();
   const rows = useMemo(() => {
     const q = makeQr(text);
     const n = q.getModuleCount();
@@ -50,7 +53,7 @@ export const QrCode = memo(function QrCode({ text, size = 240, color = '#000', b
   const quiet = 4;
   const cell = size / (rows.n + quiet * 2);
   return (
-    <View accessibilityRole="image" accessibilityLabel="QR code with emergency medical information" style={{ width: size, height: size, backgroundColor: background }}>
+    <View accessibilityRole="image" accessibilityLabel={t('screens.qrA11y')} style={{ width: size, height: size, backgroundColor: background }}>
       {rows.out.map(({ y, runs }) =>
         runs.map(([x, w]) => (
           <View key={`${y}-${x}`} style={{ position: 'absolute', left: (x + quiet) * cell, top: (y + quiet) * cell, width: w * cell + 0.5, height: cell + 0.5, backgroundColor: color }} />

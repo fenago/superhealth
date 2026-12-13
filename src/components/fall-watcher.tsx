@@ -10,11 +10,11 @@ import { useT, type TFn } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 import { loadIce } from '@/lib/emergency';
 import { fallOn, fallSupported, onFallSetting, setTestHandler, watchFalls } from '@/lib/fall';
+import { ttsLocale } from '@/lib/languages';
 
 const WAIT = 30;
 
 /** Voice for spoken prompts. Creole has no iOS voice, so it's read with a French one (as in Explain). */
-const VOICE = { en: 'en-US', es: 'es-US', ht: 'fr-FR' } as const;
 
 /**
  * Always mounted. While fall check-in is on and the app is open, watches for a fall and asks
@@ -40,7 +40,7 @@ export function FallWatcher() {
     langRef.current = lang;
   }, [t, lang]);
   const T: TFn = (key, vars) => tRef.current(key, vars);
-  const say = (text: string) => Speech.speak(text, { rate: 0.9, language: VOICE[langRef.current] });
+  const say = (text: string) => Speech.speak(text, { rate: 0.9, language: ttsLocale(langRef.current) });
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {

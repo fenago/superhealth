@@ -19,6 +19,7 @@ import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { savePhoto } from '@/lib/repo/photos';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Bottle = {
   name?: string;
@@ -34,6 +35,7 @@ type Bottle = {
 };
 
 const PROMPT = `Read this photo of a pharmacy pill bottle label.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object, no other text:
 {"name": medicine name as printed, "strength": e.g. "500 mg", "directions": the directions exactly as written, word for word,
  "times_per_day": number of times a day if the label says a fixed number, else null,
@@ -107,7 +109,7 @@ export default function PillScan() {
       const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: PROMPT }], setRaw);
       const j = parseJSON<Bottle>(out);
       if (!j?.name) {
-        setErr('Couldn’t read the bottle clearly. Turn it so the label faces you, in good light, and try again.');
+        setErr(t('toolsb.pillCantRead'));
         return;
       }
       setB(j);
@@ -121,7 +123,7 @@ export default function PillScan() {
       success();
       check(niceName(j.name));
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('toolsb.lblWrong'));
     }
   };
 
@@ -207,10 +209,10 @@ export default function PillScan() {
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>Take one photo of the label on your pill bottle. Super Health reads it, you check it, and then it can set reminders and a refill date, and check for FDA recalls and problems with your other medicines.</Muted>
-        <PhotoButtons onPhoto={read} label="Photograph the bottle" />
+        <Muted>{t('toolsb.pillIntro')}</Muted>
+        <PhotoButtons onPhoto={read} label={t('toolsb.pillPhoto')} />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
-        {ai.busy && !b ? <AIAnswer text={raw ? 'Reading the label…' : ''} busy /> : null}
+        {ai.busy && !b ? <AIAnswer text={raw ? t('toolsb.lblReading') : ''} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
 
         {b ? (
@@ -224,7 +226,7 @@ export default function PillScan() {
               <Label>{t('safety.pillName')}</Label>
               <Field testID="pill-name" accessibilityLabel={t('safety.pillName')} value={nameIn} onChangeText={setNameIn} editable={!done} />
             </View>
-            {official && official.toLowerCase() !== name.toLowerCase() ? <Muted>Official name: {official}</Muted> : null}
+            {official && official.toLowerCase() !== name.toLowerCase() ? <Muted>{t('toolsb.pillOfficial', { x: official })}</Muted> : null}
             <View style={{ gap: 6 }}>
               <Label>{t('safety.pillStrength')}</Label>
               <Field testID="pill-strength" accessibilityLabel={t('safety.pillStrength')} value={strengthIn} onChangeText={setStrengthIn} editable={!done} />
@@ -287,9 +289,9 @@ export default function PillScan() {
                 {noRemindWhy}
               </Text>
             ) : null}
-            {runsOut ? <Row label="Runs out about" value={new Date(runsOut).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} /> : null}
-            {b.refills ? <Row label="Refills left" value={b.refills} /> : null}
-            {b.pharmacy ? <Row label="Pharmacy" value={b.pharmacy} /> : null}
+            {runsOut ? <Row label={t('toolsb.pillRunsOut')} value={new Date(runsOut).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} /> : null}
+            {b.refills ? <Row label={t('toolsb.pillRefillsLeft')} value={b.refills} /> : null}
+            {b.pharmacy ? <Row label={t('toolsb.pillPharmacy')} value={b.pharmacy} /> : null}
 
             {!often ? <Muted>{t('safety.pillChooseOften')}</Muted> : null}
             <Button
@@ -304,27 +306,27 @@ export default function PillScan() {
 
         {b ? (
           <Card>
-            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>Safety checks</Text>
-            {recalls === null ? <Muted>Checking FDA recalls…</Muted> : recalls.length ? null : <Muted>No FDA recalls found for this medicine.</Muted>}
+            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('toolsb.pillSafety')}</Text>
+            {recalls === null ? <Muted>{t('toolsb.pillCheckingRecalls')}</Muted> : recalls.length ? null : <Muted>{t('toolsb.pillNoRecalls')}</Muted>}
             {recalls?.map((r) => (
               <View key={r.date + r.product} style={{ gap: 2 }}>
                 <Text style={{ color: c.danger, fontWeight: '700' }}>
-                  FDA recall {r.date} · {r.classification}
+                  {t('toolsb.pillRecall', { date: r.date, cls: r.classification })}
                 </Text>
                 <Text style={{ color: c.text, fontSize: 14 }}>{r.reason}</Text>
-                <Muted>{r.firm}. Check the maker and lot number on your bottle with your pharmacist before you stop anything.</Muted>
+                <Muted>{t('toolsb.pillRecallNote', { firm: r.firm })}</Muted>
               </View>
             ))}
-            {hits === null ? <Muted>Checking against your other medicines…</Muted> : hits.length ? null : <Muted>{t('safety.pillNoInteractions')}</Muted>}
+            {hits === null ? <Muted>{t('toolsb.pillCheckingOthers')}</Muted> : hits.length ? null : <Muted>{t('safety.pillNoInteractions')}</Muted>}
             {hits?.map((h) => (
               <View key={h.a + h.b} style={{ gap: 2 }}>
                 <Text style={{ color: h.serious ? c.danger : c.text, fontWeight: '700' }}>
-                  {h.a} and {h.b}
+                  {t('toolsb.pillPair', { a: h.a, b: h.b })}
                 </Text>
                 <Muted>“{h.quote}”</Muted>
               </View>
             ))}
-            <Text style={{ color: c.textSecondary, fontSize: 12 }}>From the FDA’s public databases. Only the medicine names are sent. Ask your pharmacist before changing how you take anything.</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 12 }}>{t('toolsb.pillFooter')}</Text>
           </Card>
         ) : null}
       </AIGate>

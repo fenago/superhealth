@@ -11,6 +11,7 @@ import { parseJSON, runAI, useAI } from '@/lib/ai';
 import { addToMyMeds, listRows, niceName } from '@/lib/drug-lookup';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Label = {
   name?: string;
@@ -35,6 +36,7 @@ const AS_NEEDED = /as needed|if needed|when needed|\bprn\b|needed for/i;
 const NOT_FIXED = /week|every other day|monthly|as directed|before (sex|activity)/i;
 
 const PROMPT = `Read this photo of a medicine label, pharmacy bottle or box.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object, no other text:
 {"name": generic or brand name, "strength": e.g. "20 mg", "form": e.g. "tablet",
  "directions": the directions exactly as written,
@@ -68,9 +70,9 @@ export default function LabelReader() {
       if (j?.name) {
         setLabel(j);
         success();
-      } else setErr('Couldn’t read the label clearly. Try again in good light, close up, with the words flat and in focus.');
+      } else setErr(t('toolsb.lblCantRead'));
     } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong.');
+      setErr(e?.message ?? t('toolsb.lblWrong'));
     }
   };
 
@@ -93,10 +95,10 @@ export default function LabelReader() {
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>Take a clear photo of the label on a pill bottle or medicine box. Super Health reads it and explains it in plain words.</Muted>
-        <PhotoButtons onPhoto={read} label="Photograph a label" />
+        <Muted>{t('toolsb.lblIntro')}</Muted>
+        <PhotoButtons onPhoto={read} label={t('toolsb.lblPhoto')} />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
-        {ai.busy && !label ? <AIAnswer text={raw ? 'Reading the label…' : ''} busy /> : null}
+        {ai.busy && !label ? <AIAnswer text={raw ? t('toolsb.lblReading') : ''} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
 
         {label ? (
@@ -105,11 +107,11 @@ export default function LabelReader() {
             <Muted>{[label.strength, label.form].filter(Boolean).join(' · ')}</Muted>
             {label.plain ? (
               <View style={{ backgroundColor: c.primarySoft, borderRadius: 10, padding: 12, gap: 4 }}>
-                <Text style={{ color: c.text, fontWeight: '800' }}>How to take it</Text>
+                <Text style={{ color: c.text, fontWeight: '800' }}>{t('toolsb.lblHowTo')}</Text>
                 <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{label.plain}</Text>
               </View>
             ) : null}
-            {label.directions ? <Muted>Label says: “{label.directions}”</Muted> : null}
+            {label.directions ? <Muted>{t('toolsb.lblSays', { x: label.directions })}</Muted> : null}
             {label.purpose ? (
               <Text style={{ color: c.text, fontSize: 15 }}>
                 <Text style={{ fontWeight: '700' }}>{t('medicine.labelOftenUsed')} </Text>
@@ -118,7 +120,7 @@ export default function LabelReader() {
             ) : null}
             {label.warnings?.length ? (
               <View style={{ gap: 2 }}>
-                <Text style={{ color: c.danger, fontWeight: '800' }}>Warnings</Text>
+                <Text style={{ color: c.danger, fontWeight: '800' }}>{t('toolsb.lblWarnings')}</Text>
                 {label.warnings.map((w) => (
                   <Text key={w} style={{ color: c.text, fontSize: 14.5 }}>
                     • {w}
@@ -128,12 +130,12 @@ export default function LabelReader() {
             ) : null}
             {label.quantity || label.refills ? (
               <Muted>
-                {[label.quantity && `Quantity: ${label.quantity}`, label.days_supply && `${label.days_supply}-day supply`, label.refills && `Refills: ${label.refills}`]
+                {[label.quantity && t('toolsb.lblQty', { x: label.quantity }), label.days_supply && t('toolsb.lblSupply', { x: label.days_supply }), label.refills && t('toolsb.lblRefills', { x: label.refills })]
                   .filter(Boolean)
                   .join(' · ')}
               </Muted>
             ) : null}
-            {mm?.found.length ? <Text style={{ color: c.text, fontWeight: '700' }}>In Super Health: {mm.found.map((x) => Engine.MEDS[x.k].label).join(', ')}</Text> : null}
+            {mm?.found.length ? <Text style={{ color: c.text, fontWeight: '700' }}>{t('toolsb.lblInApp', { list: mm.found.map((x) => Engine.MEDS[x.k].label).join(', ') })}</Text> : null}
             {rows.map((r) => (
               <View key={r[1]} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Text style={{ color: c.text, fontSize: 14.5, flexShrink: 1 }}>{r[1]}</Text>
@@ -141,7 +143,7 @@ export default function LabelReader() {
               </View>
             ))}
             <Button
-              title={added ? 'Added to My list ✓' : 'Add to my medicines'}
+              title={added ? t('toolsb.lblAdded') : t('toolsb.lblAdd')}
               onPress={async () => {
                 await addToMyMeds(name);
                 success();
@@ -154,12 +156,12 @@ export default function LabelReader() {
               </Text>
             ) : (
               <Button
-                title={n > 1 ? `Set ${n} daily reminders` : 'Set a daily reminder'}
+                title={n > 1 ? t('toolsb.lblSetN', { n }) : t('toolsb.lblSetOne')}
                 variant="ghost"
                 onPress={() => router.push({ pathname: '/tools/reminders', params: { title: `Take ${name}${label.strength ? ' ' + label.strength : ''}`, repeat: 'daily' } })}
               />
             )}
-            <Text style={{ color: c.textSecondary, fontSize: 12 }}>✨ Read by AI. Always follow the label and your pharmacist. Ask them if anything here doesn’t match.</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 12 }}>{t('toolsb.lblFooter')}</Text>
           </Card>
         ) : null}
       </AIGate>

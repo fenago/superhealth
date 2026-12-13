@@ -39,7 +39,7 @@ function BlockView({ b }: { b: Block }) {
         return <RichText runs={b.runs} tr={b.tr} style={{ color: c.textSecondary, fontSize: 14.5, lineHeight: 21 }} />;
       if (b.cls === 'warnbox')
         return (
-          <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm }}>
+          <View style={{ borderStartWidth: 4, borderStartColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm }}>
             <RichText runs={b.runs} tr={b.tr} />
           </View>
         );
@@ -132,7 +132,7 @@ function BlockView({ b }: { b: Block }) {
         );
       if (b.kind === 'warnbox')
         return (
-          <View style={{ borderLeftWidth: 4, borderLeftColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm, gap: 6 }}>
+          <View style={{ borderStartWidth: 4, borderStartColor: c.danger, backgroundColor: c.dangerSoft, padding: 10, borderRadius: Radius.sm, gap: 6 }}>
             <Blocks blocks={b.children} />
           </View>
         );

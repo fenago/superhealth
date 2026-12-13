@@ -8,15 +8,16 @@ import { NextSteps } from '@/components/feature-ui';
 import { Frost, sceneShadow } from '@/components/scene';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT, type MessageKey } from '@/i18n';
 import { byDay, KIND_COLOR, loadHistory, type HistoryItem, type Kind } from '@/lib/history';
 import { MATERIAL } from '@/lib/icons';
 
-const FILTERS: { id: 'all' | Kind; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'meds', label: 'Medicines' },
-  { id: 'mood', label: 'Mood' },
-  { id: 'sleep', label: 'Sleep' },
-  { id: 'readings', label: 'Readings' },
+const FILTERS: { id: 'all' | Kind; label: MessageKey }[] = [
+  { id: 'all', label: 'toolsb.histAll' },
+  { id: 'meds', label: 'toolsb.histMeds' },
+  { id: 'mood', label: 'toolsb.histMood' },
+  { id: 'sleep', label: 'toolsb.histSleep' },
+  { id: 'readings', label: 'toolsb.histReadings' },
 ];
 
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -24,6 +25,7 @@ const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric'
 /** Everything you logged, newest first, grouped by day (Tide's Focus Log). */
 export default function HistoryScreen() {
   const c = useTheme();
+  const t = useT();
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [filter, setFilter] = useState<'all' | Kind>('all');
 
@@ -40,7 +42,7 @@ export default function HistoryScreen() {
     <Screen noTopInset>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {FILTERS.map((f) => (
-          <Chip key={f.id} label={f.label} selected={filter === f.id} onPress={() => setFilter(f.id)} />
+          <Chip key={f.id} label={t(f.label)} selected={filter === f.id} onPress={() => setFilter(f.id)} />
         ))}
       </View>
 
@@ -49,9 +51,9 @@ export default function HistoryScreen() {
           testID="history-empty"
           sf="list.bullet.clipboard"
           emoji="🗒️"
-          title={filter === 'all' ? 'Nothing logged yet' : 'Nothing here yet'}
-          body="Doses, check-ins, mood, nights and readings you log show up here, day by day."
-          action={{ title: 'Do an evening check-in', onPress: () => router.push('/tools/checkin' as never) }}
+          title={filter === 'all' ? t('toolsb.histEmptyAll') : t('toolsb.histEmpty')}
+          body={t('toolsb.histEmptyBody')}
+          action={{ title: t('toolsb.histCheckin'), onPress: () => router.push('/tools/checkin' as never) }}
         />
       ) : null}
 
@@ -78,7 +80,7 @@ export default function HistoryScreen() {
         </View>
       ))}
 
-      {items && shown.length ? <Muted>Everything here stays on your phone.</Muted> : null}
+      {items && shown.length ? <Muted>{t('toolsb.histPrivate')}</Muted> : null}
       <NextSteps id="history" />
     </Screen>
   );

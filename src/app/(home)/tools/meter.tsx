@@ -6,17 +6,20 @@ import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/comp
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { success } from '@/lib/haptics';
 import { healthAvailable, saveBloodPressure, saveGlucose } from '@/lib/health';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { addReading, bpBand, loadReadings, sugarBand, type Reading } from '@/lib/readings';
+import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Read = { kind?: 'bp' | 'glucose' | 'unknown'; sys?: number; dia?: number; pulse?: number; mgdl?: number; unit?: string };
 
 /** Photo of a blood pressure cuff or glucose meter screen → numbers saved to the phone and Apple Health. */
 export default function Meter() {
   const c = useTheme();
+  const t = useT();
   const ai = useAIJson<Read>();
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [sys, setSys] = useState('');
@@ -41,12 +44,13 @@ export default function Meter() {
         {
           type: 'text',
           text: `This is a photo of the screen of a home blood pressure monitor or a blood glucose meter. Read the big numbers.
+${ANY_INPUT_LANGUAGE}
 Reply with ONLY JSON: {"kind":"bp"|"glucose"|"unknown","sys": systolic (top/SYS) or null,"dia": diastolic (bottom/DIA) or null,"pulse": pulse or null,"mgdl": glucose in mg/dL or null,"unit": unit shown}
 If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you can't read.`,
         },
       ],
       (x) => x.kind === 'bp' ? !!(x.sys && x.dia) : x.kind === 'glucose' ? !!x.mgdl : false,
-      'Couldn’t read the screen. Hold the phone straight on, close up, without glare.',
+      t('toolsb.mtrCantRead'),
     );
     if (d?.kind === 'bp') {
       setKind('bp');
@@ -78,7 +82,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
     } else return;
     success();
     track('reading');
-    setSaved(health ? 'Saved to Super Health and Apple Health ✓' : 'Saved on this phone ✓');
+    setSaved(health ? t('toolsb.mtrSavedHealth') : t('toolsb.mtrSavedPhone'));
   };
 
   const bps = log.filter((r) => r.kind === 'bp').slice(0, 14);
@@ -87,63 +91,63 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>Take a photo of your blood pressure cuff or glucose meter screen. Super Health reads the numbers, tells you what they mean and saves them (to Apple Health too, if you allow it).</Muted>
-        <PhotoButtons onPhoto={read} label="Photograph my meter" />
+        <Muted>{t('toolsb.mtrIntro')}</Muted>
+        <PhotoButtons onPhoto={read} label={t('toolsb.mtrPhoto')} />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
-        {ai.busy ? <AIAnswer text="Reading the numbers…" busy /> : null}
+        {ai.busy ? <AIAnswer text={t('toolsb.mtrReading')} busy /> : null}
         {ai.err ? <Muted style={{ color: c.danger }}>{ai.err}</Muted> : null}
       </AIGate>
       <Card style={{ borderColor: bandColor }}>
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Chip label="Blood pressure" selected={kind === 'bp'} onPress={() => setKind('bp')} />
-          <Chip label="Blood sugar" selected={kind === 'glucose'} onPress={() => setKind('glucose')} />
+          <Chip label={t('toolsb.mtrBp')} selected={kind === 'bp'} onPress={() => setKind('bp')} />
+          <Chip label={t('toolsb.mtrSugar')} selected={kind === 'glucose'} onPress={() => setKind('glucose')} />
         </View>
         {kind === 'bp' ? (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Label>Top</Label>
+              <Label>{t('toolsb.mtrTop')}</Label>
               <Field value={sys} onChangeText={(v) => setSys(v.replace(/\D/g, ''))} keyboardType="number-pad" />
             </View>
             <View style={{ flex: 1, gap: 4 }}>
-              <Label>Bottom</Label>
+              <Label>{t('toolsb.mtrBottom')}</Label>
               <Field value={dia} onChangeText={(v) => setDia(v.replace(/\D/g, ''))} keyboardType="number-pad" />
             </View>
             <View style={{ flex: 1, gap: 4 }}>
-              <Label>Pulse</Label>
+              <Label>{t('toolsb.mtrPulse')}</Label>
               <Field value={pulse} onChangeText={(v) => setPulse(v.replace(/\D/g, ''))} keyboardType="number-pad" />
             </View>
           </View>
         ) : (
           <>
-            <Label>Blood sugar (mg/dL)</Label>
+            <Label>{t('toolsb.mtrSugarMg')}</Label>
             <Field value={mg} onChangeText={(v) => setMg(v.replace(/\D/g, ''))} keyboardType="number-pad" style={{ width: 120 }} />
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              <Chip label="Fasting (8+ hours, no food)" selected={fasting} onPress={() => setFasting(true)} />
-              <Chip label="After eating" selected={!fasting} onPress={() => setFasting(false)} />
+              <Chip label={t('toolsb.mtrFasting')} selected={fasting} onPress={() => setFasting(true)} />
+              <Chip label={t('toolsb.mtrAfterEating')} selected={!fasting} onPress={() => setFasting(false)} />
             </View>
           </>
         )}
         {band ? <Text style={{ color: band.level >= 2 ? c.danger : c.text, fontWeight: '800', fontSize: 16 }}>{band.label}</Text> : null}
-        <Button title="Save reading" onPress={save} testID="meter-save" />
+        <Button title={t('toolsb.mtrSave')} onPress={save} testID="meter-save" />
         {saved ? <Muted>{saved}</Muted> : null}
       </Card>
       {avg ? (
         <Card>
           <Text style={{ color: c.text, fontWeight: '800' }}>
-            Your last {bps.length} blood pressure readings average {avg[0]}/{avg[1]}
+            {t('toolsb.mtrAvg', { n: bps.length, sys: avg[0], dia: avg[1] })}
           </Text>
-          <Muted>{bpBand(avg[0], avg[1]).label}. Doctors trust the average of many home readings more than one reading at the office.</Muted>
+          <Muted>{t('toolsb.mtrAvgNote', { band: bpBand(avg[0], avg[1]).label })}</Muted>
           {bps.slice(0, 7).map((r) => (
             <Text key={r.t} style={{ color: c.textSecondary, fontSize: 13.5 }}>
               {new Date(r.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: {r.sys}/{r.dia}
-              {r.pulse ? ` · pulse ${r.pulse}` : ''}
+              {r.pulse ? t('toolsb.mtrPulseSuffix', { n: r.pulse }) : ''}
             </Text>
           ))}
         </Card>
       ) : null}
       <Card>
-        <Text style={{ color: c.text, fontWeight: '800' }}>For an accurate blood pressure</Text>
-        <Muted>Sit for 5 minutes, back supported, feet flat, arm resting at heart level. No coffee, exercise or smoking for 30 minutes. Take 2 readings a minute apart.</Muted>
+        <Text style={{ color: c.text, fontWeight: '800' }}>{t('toolsb.mtrTipTitle')}</Text>
+        <Muted>{t('toolsb.mtrTip')}</Muted>
       </Card>
       <NextSteps id="meter" />
     </Screen>

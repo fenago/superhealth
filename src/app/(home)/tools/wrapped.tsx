@@ -8,12 +8,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { displayName } from '@/lib/memory';
 import { getProgress, track, type Progress } from '@/lib/progress';
 import { celebrate, money, startOfYear } from '@/lib/wins';
+import { fmtDate, fmtNumber } from '@/lib/format';
+import { useT } from '@/i18n';
 
 const MILE = 2100;
 
 /** Health Wrapped: the year in one shareable story. */
 export default function Wrapped() {
   const c = useTheme();
+  const t = useT();
   const [p, setP] = useState<Progress | null>(null);
   const [year] = useState(() => new Date().getFullYear());
   const [since] = useState(() => startOfYear());
@@ -22,7 +25,7 @@ export default function Wrapped() {
     getProgress().then(setP);
   }, []);
 
-  if (!p) return <Screen noTopInset><Muted>Wrapping up your year…</Muted></Screen>;
+  if (!p) return <Screen noTopInset><Muted>{t('toolsc.wrapLoading')}</Muted></Screen>;
   const s = p.stats;
   const yearSteps = Object.entries(s.steps)
     .filter(([d]) => d.startsWith(String(year)))
@@ -33,33 +36,33 @@ export default function Wrapped() {
   const name = displayName();
 
   const cards: { emoji: string; big: string; small: string }[] = [
-    yearSteps ? { emoji: '👟', big: `${Math.round(yearSteps / MILE).toLocaleString('en-US')} miles`, small: `${yearSteps.toLocaleString('en-US')} steps tracked by your phone` } : null,
-    best ? { emoji: '🏅', big: `${best[1].toLocaleString('en-US')} steps`, small: `Your best day: ${new Date(best[0] + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}` } : null,
-    s.savedYear ? { emoji: '💰', big: money(s.savedYear), small: 'saved on health care' } : null,
-    winsYear.length ? { emoji: '🏆', big: `${winsYear.length} wins`, small: winsYear.slice(-3).map((w) => w.text).join(' · ') } : null,
-    s.visits ? { emoji: '📝', big: `${s.visits} visit${s.visits > 1 ? 's' : ''}`, small: 'summarized so nothing was forgotten' } : null,
-    s.events.snap ? { emoji: '✨', big: `${s.events.snap} Magic Snaps`, small: 'bills, bottles, labs and meals made clear' } : null,
-    s.events.translate ? { emoji: '🗣️', big: `${s.events.translate} conversations`, small: 'with your doctor, in your language' } : null,
-    s.readings ? { emoji: '🩺', big: `${s.readings} readings`, small: 'you know your numbers' } : null,
-    s.walkTests.length ? { emoji: '🚶', big: `${Math.max(...s.walkTests).toLocaleString('en-US')} feet`, small: 'your best 6-minute walk' } : null,
-    activeDays ? { emoji: '🔥', big: `${activeDays} days`, small: 'you took a step for your health' } : null,
-    { emoji: p.level.emoji, big: p.level.name, small: `${p.earned.length} badges earned` },
+    yearSteps ? { emoji: '👟', big: t('toolsc.wrapMiles', { count: Math.round(yearSteps / MILE), n: fmtNumber(Math.round(yearSteps / MILE)) }), small: t('toolsc.wrapStepsTracked', { n: fmtNumber(yearSteps) }) } : null,
+    best ? { emoji: '🏅', big: t('toolsc.wrapSteps', { count: best[1], n: fmtNumber(best[1]) }), small: t('toolsc.wrapBestDay', { date: fmtDate(best[0] + 'T12:00', undefined, { month: 'long', day: 'numeric' }) }) } : null,
+    s.savedYear ? { emoji: '💰', big: money(s.savedYear), small: t('toolsc.wrapSaved') } : null,
+    winsYear.length ? { emoji: '🏆', big: t('toolsc.wrapWins', { count: winsYear.length }), small: winsYear.slice(-3).map((w) => w.text).join(' · ') } : null,
+    s.visits ? { emoji: '📝', big: t('toolsc.wrapVisits', { count: s.visits }), small: t('toolsc.wrapVisitsSmall') } : null,
+    s.events.snap ? { emoji: '✨', big: t('toolsc.wrapSnaps', { count: s.events.snap }), small: t('toolsc.wrapSnapsSmall') } : null,
+    s.events.translate ? { emoji: '🗣️', big: t('toolsc.wrapConvos', { count: s.events.translate }), small: t('toolsc.wrapConvosSmall') } : null,
+    s.readings ? { emoji: '🩺', big: t('toolsc.wrapReadings', { count: s.readings }), small: t('toolsc.wrapReadingsSmall') } : null,
+    s.walkTests.length ? { emoji: '🚶', big: t('toolsc.wrapFeet', { n: fmtNumber(Math.max(...s.walkTests)) }), small: t('toolsc.wrapFeetSmall') } : null,
+    activeDays ? { emoji: '🔥', big: t('toolsc.wrapDays', { count: activeDays }), small: t('toolsc.wrapDaysSmall') } : null,
+    { emoji: p.level.emoji, big: p.level.name, small: t('toolsc.wrapBadges', { count: p.earned.length }) },
   ].filter((x): x is { emoji: string; big: string; small: string } => !!x);
 
   const share = async () => {
     track('share');
-    celebrate('Shared your year!', '🎁');
+    celebrate(t('toolsc.wrapShared'), '🎁');
     await Share.share({
-      message: [`🎁 ${name ? `${name}’s` : 'My'} ${year} Health Wrapped`, ...cards.map((x) => `${x.emoji} ${x.big}: ${x.small}`), '', 'Made with Super Health'].join('\n'),
+      message: [`🎁 ${name ? t('toolsc.wrapTitleNamed', { name, year }) : t('toolsc.wrapTitleMine', { year })}`, ...cards.map((x) => `${x.emoji} ${x.big}: ${x.small}`), '', t('toolsc.wrapMadeWith')].join('\n'),
     });
   };
 
   return (
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 4 }}>
-        <Text style={[Type.caption1, { color: c.textSecondary }]}>YOUR YEAR</Text>
+        <Text style={[Type.caption1, { color: c.textSecondary }]}>{t('toolsc.wrapYourYear')}</Text>
         <Text accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
-          🎁 {name ? `${name}’s` : 'Your'} {year} Health Wrapped
+          🎁 {name ? t('toolsc.wrapTitleNamed', { name, year }) : t('toolsc.wrapTitleYour', { year })}
         </Text>
       </FadeIn>
       {cards.map((x, i) => (
@@ -75,9 +78,9 @@ export default function Wrapped() {
           </GlassCard>
         </FadeIn>
       ))}
-      {cards.length <= 1 ? <Muted>Your story is just starting. Use Super Health for a few weeks and come back. This fills up fast.</Muted> : null}
-      <GlassButton testID="wrapped-share" title="Share my year" icon="square.and.arrow.up" onPress={share} />
-      <Muted style={{ fontSize: 12.5 }}>Sharing sends only these lines, to whoever you pick.</Muted>
+      {cards.length <= 1 ? <Muted>{t('toolsc.wrapEmpty')}</Muted> : null}
+      <GlassButton testID="wrapped-share" title={t('toolsc.wrapShare')} icon="square.and.arrow.up" onPress={share} />
+      <Muted style={{ fontSize: 12.5 }}>{t('toolsc.wrapShareNote')}</Muted>
     </Screen>
   );
 }

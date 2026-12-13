@@ -2,6 +2,7 @@ import { dbAvailable } from '@/lib/db';
 import { addReminder, askPermission, loadReminders, removeReminder, supported } from '@/lib/reminders';
 import * as repo from '@/lib/repo';
 import AsyncStorage from '@/lib/store';
+import { localeOf } from '@/lib/format';
 
 /**
  * When each medicine is taken. Nothing is assumed: a medicine has no times until the person says
@@ -146,7 +147,7 @@ export const saysAsNeeded = (text: string | null | undefined) => /\b(as needed|p
 /** "21:00" → "9:00 PM" in the person's language. */
 export function clockLabel(t: string, lang: string): string {
   const [h, m] = t.split(':').map(Number);
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString(lang === 'en' ? 'en-US' : lang === 'es' ? 'es-US' : 'fr-HT', {
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(localeOf(lang), {
     hour: 'numeric',
     minute: '2-digit',
   });

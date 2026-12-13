@@ -7,6 +7,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { translateOr, useT, type MessageKey, type TFn } from '@/i18n';
 import { useLang, type Lang } from '@/lib/i18n';
 import { positionWord, trendOf, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
+import { localeOf } from '@/lib/format';
 
 /**
  * Lab results UI shared by "Your lab results" and one test's history: a trend line chart with the
@@ -14,14 +15,13 @@ import { positionWord, trendOf, usualRange, type LabPoint, type LabSeries } from
  * there is nothing to turn off for Reduce Motion. Every chart reads its numbers out loud.
  */
 
-const LOCALE: Record<Lang, string> = { en: 'en-US', es: 'es-US', ht: 'fr-HT' };
 
 /** "Mar 4, 2021" in the person's language. */
 export function dateText(iso: string | null, lang: Lang, t: TFn): string {
   if (!iso) return t('labres.resNoDate');
   const d = new Date(`${iso}T12:00:00`);
   if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(LOCALE[lang], { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export const valueText = (p: LabPoint) => `${p.text}${p.unit ? ` ${p.unit}` : ''}`;
@@ -258,7 +258,7 @@ export function MiniRange({ s }: { s: LabSeries }) {
         style={{
           position: 'absolute',
           left: `${pct(v)}%`,
-          marginLeft: -8,
+          marginStart: -8,
           width: 16,
           height: 16,
           borderRadius: 8,

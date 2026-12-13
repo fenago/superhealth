@@ -13,6 +13,7 @@ import { ingest } from '@/lib/graph';
 import { track } from '@/lib/progress';
 import { useLang } from '@/lib/i18n';
 import { useTranscriber } from '@/lib/voice';
+import { useT } from '@/i18n';
 
 type L = { id: string; name: string; native: string; stt: string; tts?: string };
 const LANGS: L[] = [
@@ -36,6 +37,7 @@ type Turn = { who: 'me' | 'them'; said: string; meant: string; t: number };
 export default function Translate() {
   const c = useTheme();
   const { lang } = useLang();
+  const t = useT();
   const tr = useTranscriber('en');
   const [mine, setMine] = useState<string>(lang === 'en' ? 'es' : lang);
   const [theirs, setTheirs] = useState<string>('en');
@@ -122,12 +124,12 @@ They said: "${said}"`,
     const last = [...turns].reverse().find((x) => x.who !== who);
     return (
       <GlassCard key={who} gap={10} tint={who === 'me' ? 'primary' : 'accent'} style={flip ? { transform: [{ rotate: '180deg' }] } : undefined}>
-        <Text style={[Type.caption1, { color: c.textSecondary }]}>{who === 'me' ? 'YOU' : 'DOCTOR OR CAREGIVER'} · {l.native}</Text>
-        {last ? <Text style={[Type.title3, { color: c.text }]}>{last.meant}</Text> : <Muted>{who === 'me' ? 'Tap and speak in your language.' : `Tap and speak in ${l.name}.`}</Muted>}
+        <Text style={[Type.caption1, { color: c.textSecondary }]}>{who === 'me' ? t('toolsc.transYouCaps') : t('toolsc.transThemCaps')} · {l.native}</Text>
+        {last ? <Text style={[Type.title3, { color: c.text }]}>{last.meant}</Text> : <Muted>{who === 'me' ? t('toolsc.transTapMine') : t('toolsc.transTapTheirs', { lang: l.name })}</Muted>}
         {active ? <Text style={[Type.callout, { color: c.text, fontStyle: 'italic' }]}>{(tr.text + ' ' + tr.partial).trim() || '…'}</Text> : null}
         <GlassButton
           testID={`talk-${who}`}
-          title={active ? '✓ Done, translate' : who === 'me' ? `🎙️ Hablar / Speak (${l.native})` : `🎙️ Speak (${l.native})`}
+          title={active ? t('toolsc.transDone') : who === 'me' ? t('toolsc.transSpeakMe', { lang: l.native }) : t('toolsc.transSpeak', { lang: l.native })}
           variant={active ? 'human' : 'primary'}
           size="lg"
           onPress={active ? done : () => listen(who)}
@@ -141,61 +143,61 @@ They said: "${said}"`,
     <Screen noTopInset>
       <AIGate>
         <Muted style={{ fontSize: 15.5 }}>
-          Speak in your own language and the phone says it in the other person’s. Put the phone between you. Translated on your phone with the on-phone AI.
+          {t('toolsc.transIntro')}
         </Muted>
 
         <GlassCard gap={8}>
-          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>My language</Text>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('toolsc.transMyLang')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {LANGS.map((l) => (
               <Chip key={l.id} label={l.native} selected={mine === l.id} onPress={() => setMine(l.id)} />
             ))}
           </View>
-          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>Their language</Text>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('toolsc.transTheirLang')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {LANGS.map((l) => (
               <Chip key={l.id} label={l.native} selected={theirs === l.id} onPress={() => setTheirs(l.id)} />
             ))}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Muted>Face to face (their side upside down)</Muted>
+            <Muted>{t('toolsc.transFace')}</Muted>
             <Switch value={face} onValueChange={setFace} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Muted>Read translations out loud</Muted>
+            <Muted>{t('toolsc.transReadAloud')}</Muted>
             <Switch value={speak} onValueChange={setSpeak} />
           </View>
         </GlassCard>
 
-        {!tr.available ? <Muted>Voice needs the full app on an iPhone. You can still type in chat.</Muted> : null}
+        {!tr.available ? <Muted>{t('toolsc.transNoVoice')}</Muted> : null}
         {tr.error ? <Muted style={{ color: c.danger }}>{tr.error}</Muted> : null}
 
         {side('them', face)}
-        {busy ? <Muted style={{ textAlign: 'center' }}>Translating…</Muted> : null}
+        {busy ? <Muted style={{ textAlign: 'center' }}>{t('toolsc.transBusy')}</Muted> : null}
         {side('me')}
 
         {turns.length ? (
           <GlassCard gap={8}>
-            <Text style={[Type.headline, { color: c.text }]}>Conversation</Text>
+            <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.transConvo')}</Text>
             <ScrollView ref={scroll} style={{ maxHeight: 320 }} nestedScrollEnabled>
               {turns.map((x) => (
                 <View key={x.t} style={{ marginBottom: 10, padding: 10, borderRadius: Radius.md, backgroundColor: x.who === 'me' ? c.primarySoft : c.accentSoft }}>
-                  <Text style={[Type.caption1, { color: c.textSecondary }]}>{x.who === 'me' ? 'You' : 'Doctor or caregiver'}</Text>
+                  <Text style={[Type.caption1, { color: c.textSecondary }]}>{x.who === 'me' ? t('toolsc.transYou') : t('toolsc.transThem')}</Text>
                   <Text style={[Type.subheadline, { color: c.text }]}>{x.said}</Text>
                   <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>→ {x.meant}</Text>
                 </View>
               ))}
             </ScrollView>
-            <GlassButton title={saved ? 'Saved ✓' : '📝 Save and make a visit summary'} onPress={saveIt} />
+            <GlassButton title={saved ? t('toolsc.transSaved') : t('toolsc.transSave')} onPress={saveIt} />
           </GlassCard>
         ) : null}
 
         <GlassCard tint="danger" gap={6}>
-          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>You have a right to a free interpreter</Text>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('toolsc.transRightTitle')}</Text>
           <Muted style={{ fontSize: 14 }}>
-            Hospitals and clinics that take Medicare or Medicaid must give you a qualified interpreter at no cost. Ask for one for anything serious: a diagnosis, surgery, consent forms or a new treatment. Say: “I need an interpreter, please.” / “Necesito un intérprete, por favor.”
+            {t('toolsc.transRightBody')}
           </Muted>
-          <Muted style={{ fontSize: 12.5 }}>✨ AI translation can make mistakes. Repeat back doses and instructions to be sure.</Muted>
+          <Muted style={{ fontSize: 12.5 }}>{t('toolsc.transAiNote')}</Muted>
         </GlassCard>
       </AIGate>
     </Screen>

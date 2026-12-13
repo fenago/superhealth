@@ -30,6 +30,7 @@ import { loadForm, toProfile } from "@/lib/profile";
 import { usePromise } from "@/lib/promises";
 import { careContacts, contactEvents } from "@/lib/repo";
 import { loadYou } from "@/lib/you";
+import { localeOf } from "@/lib/format";
 
 type Card = {
   key: string;
@@ -122,7 +123,7 @@ async function forYou(
         : null;
       if (last && who) {
         const when = new Date(last.at).toLocaleDateString(
-          lang === "en" ? "en-US" : lang === "es" ? "es-US" : "fr-HT",
+          localeOf(lang),
           { month: "long", day: "numeric" },
         );
         out.push({

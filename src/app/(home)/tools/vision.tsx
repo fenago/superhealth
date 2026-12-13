@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
 import { success, tick } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
+import { useT, type MessageKey } from '@/i18n';
 
 /**
  * Vision check: an Amsler grid for each eye (the standard home check for macular degeneration)
@@ -18,11 +19,12 @@ type Eye = 'right' | 'left';
 type Result = { t: number; right: number[]; left: number[]; smallest: number | null };
 const N = 16; // grid squares per side
 const SIZES = [28, 22, 18, 14, 11, 9, 7];
-const LINES = ['A healthy day', 'starts with a walk', 'and a glass of water', 'Take your pills with food', 'Call the clinic on Monday', 'Bring your list of medicines', 'Ask about the generic price'];
+const LINES: MessageKey[] = ['toolsc.visLine1', 'toolsc.visLine2', 'toolsc.visLine3', 'toolsc.visLine4', 'toolsc.visLine5', 'toolsc.visLine6', 'toolsc.visLine7'];
 const key = () => `hsl-vision-${activeId()}`;
 
 export default function VisionScreen() {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const [step, setStep] = useState<'intro' | Eye | 'read' | 'done'>('intro');
   const [marks, setMarks] = useState<{ right: number[]; left: number[] }>({ right: [], left: [] });
@@ -61,30 +63,30 @@ In 4 to 6 plain sentences, explain what this means and when to see someone. Rule
     <Screen noTopInset>
       {step === 'intro' || step === 'done' ? (
         <Card>
-          <H level={3}>Before you start</H>
-          <Muted>Wear your usual reading glasses. Use good light. Hold the phone about 14 to 16 inches from your eyes, a little closer than arm’s length.</Muted>
-          <Muted>First you’ll look at a grid with one eye covered, then the other. Then you’ll read a few lines of text.</Muted>
-          <Button title={step === 'done' ? 'Check again' : 'Start the vision check'} onPress={() => { setMarks({ right: [], left: [] }); setText(''); setStep('right'); }} testID="vision-start" />
+          <H level={3}>{t('toolsc.visBeforeTitle')}</H>
+          <Muted>{t('toolsc.visBefore1')}</Muted>
+          <Muted>{t('toolsc.visBefore2')}</Muted>
+          <Button title={step === 'done' ? t('toolsc.visAgain') : t('toolsc.visStart')} onPress={() => { setMarks({ right: [], left: [] }); setText(''); setStep('right'); }} testID="vision-start" />
         </Card>
       ) : null}
 
       {step === 'done' ? (
         <Card testID="vision-result">
-          <H level={3}>{flagged ? 'You marked part of the grid' : 'The grid looked even'}</H>
+          <H level={3}>{flagged ? t('toolsc.visFlagged') : t('toolsc.visEven')}</H>
           <Muted>
-            Right eye: {marks.right.length ? `${marks.right.length} squares marked` : 'nothing marked'}. Left eye: {marks.left.length ? `${marks.left.length} squares marked` : 'nothing marked'}.
+            {t('toolsc.visEyes', { right: marks.right.length ? t('toolsc.visMarked', { count: marks.right.length }) : t('toolsc.visNothing'), left: marks.left.length ? t('toolsc.visMarked', { count: marks.left.length }) : t('toolsc.visNothing') })}
           </Muted>
-          <Muted>Smallest line you read: {smallest ? `${smallest} pt` : 'none'}.</Muted>
-          {flagged ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>If these wavy or missing spots are new, see an eye doctor within a few days. If they came on suddenly, go today.</Text> : null}
+          <Muted>{t('toolsc.visSmallest', { size: smallest ? t('toolsc.visPt', { n: smallest }) : t('toolsc.visNone') })}</Muted>
+          {flagged ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{t('toolsc.visWarn')}</Text> : null}
           <AIGate>
-            <Button title="Explain my result" variant="ghost" onPress={explain} testID="vision-explain" />
+            <Button title={t('toolsc.visExplain')} variant="ghost" onPress={explain} testID="vision-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />
           </AIGate>
         </Card>
       ) : null}
 
-      {past.length > 1 && step === 'done' ? <Muted>Doing the grid once a week helps you notice changes early.</Muted> : null}
-      <Text style={{ color: c.textSecondary, fontSize: 12 }}>A home screen, not an eye exam. The Amsler grid is what eye doctors give people to check at home for changes from macular degeneration.</Text>
+      {past.length > 1 && step === 'done' ? <Muted>{t('toolsc.visWeekly')}</Muted> : null}
+      <Text style={{ color: c.textSecondary, fontSize: 12 }}>{t('toolsc.visNote')}</Text>
       <NextSteps id="vision" />
 
       <Modal visible={step === 'right' || step === 'left'} animationType="slide" onRequestClose={() => setStep('intro')}>
@@ -106,13 +108,14 @@ In 4 to 6 plain sentences, explain what this means and when to see someone. Rule
 }
 
 function Grid({ eye, marked, onToggle, onDone, onCancel }: { eye: Eye; marked: number[]; onToggle: (i: number) => void; onDone: () => void; onCancel: () => void }) {
+  const t = useT();
   const { width } = useWindowDimensions();
   const size = Math.min(width - 32, 420);
   const cell = size / N;
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', gap: 18, padding: 16 }}>
-      <Text style={{ color: '#111', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>Cover your {eye === 'right' ? 'LEFT' : 'RIGHT'} eye</Text>
-      <Text style={{ color: '#333', fontSize: 15, textAlign: 'center' }}>Look only at the black dot. Tap any squares where lines look wavy, bent, blurry or missing.</Text>
+      <Text style={{ color: '#111', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{eye === 'right' ? t('toolsc.visCoverLeft') : t('toolsc.visCoverRight')}</Text>
+      <Text style={{ color: '#333', fontSize: 15, textAlign: 'center' }}>{t('toolsc.visGridHelp')}</Text>
       <View style={{ width: size, height: size, borderWidth: 1, borderColor: '#000', flexDirection: 'row', flexWrap: 'wrap' }} testID="vision-grid">
         {Array.from({ length: N * N }, (_, i) => (
           <Pressable
@@ -127,29 +130,30 @@ function Grid({ eye, marked, onToggle, onDone, onCancel }: { eye: Eye; marked: n
         <View style={{ position: 'absolute', left: size / 2 - 6, top: size / 2 - 6, width: 12, height: 12, borderRadius: 6, backgroundColor: '#000', pointerEvents: 'none' }} />
       </View>
       <Pressable onPress={onDone} style={{ backgroundColor: '#111', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 999 }} testID="vision-next">
-        <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '600' }}>{marked.length ? 'Done marking' : 'All lines look straight'}</Text>
+        <Text style={{ color: '#FFF', fontSize: 17, fontWeight: '600' }}>{marked.length ? t('toolsc.visDoneMarking') : t('toolsc.visAllStraight')}</Text>
       </Pressable>
       <Pressable onPress={onCancel}>
-        <Text style={{ color: '#555', fontSize: 15 }}>Cancel</Text>
+        <Text style={{ color: '#555', fontSize: 15 }}>{t('toolsc.visCancel')}</Text>
       </Pressable>
     </View>
   );
 }
 
 function ReadCard({ onPick }: { onPick: (size: number | null) => void }) {
+  const t = useT();
   return (
     <View style={{ flex: 1, backgroundColor: '#FFFFFF', padding: 24, paddingTop: 70, gap: 14 }}>
-      <Text style={{ color: '#111', fontSize: 18, fontWeight: '700' }}>Both eyes open, phone 14 to 16 inches away.</Text>
-      <Text style={{ color: '#333', fontSize: 15 }}>Tap the smallest line you can read without squinting.</Text>
+      <Text style={{ color: '#111', fontSize: 18, fontWeight: '700' }}>{t('toolsc.visReadTitle')}</Text>
+      <Text style={{ color: '#333', fontSize: 15 }}>{t('toolsc.visReadHelp')}</Text>
       {SIZES.map((s, i) => (
         <Pressable key={s} onPress={() => onPick(s)} style={{ paddingVertical: 4 }} testID={`vision-line-${s}`}>
           <Text style={{ color: '#000', fontSize: s }} allowFontScaling={false}>
-            {LINES[i]}
+            {t(LINES[i])}
           </Text>
         </Pressable>
       ))}
       <Pressable onPress={() => onPick(null)} style={{ marginTop: 10 }}>
-        <Text style={{ color: '#555', fontSize: 15 }}>I can’t read any of these</Text>
+        <Text style={{ color: '#555', fontSize: 15 }}>{t('toolsc.visCantRead')}</Text>
       </Pressable>
     </View>
   );

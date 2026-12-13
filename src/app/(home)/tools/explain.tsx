@@ -8,7 +8,7 @@ import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/comp
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { useT } from '@/i18n';
+import { useT, type MessageKey } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 
 const LANGS: [string, string, string][] = [
@@ -25,6 +25,25 @@ const LANGS: [string, string, string][] = [
   ['Tagalog', 'tl', 'fil-PH'],
 ];
 const LEVELS = ['Very simple (5th grade)', 'Simple', 'Detailed'];
+/** On-screen names; the English values above go into the AI prompt. */
+const LANG_KEYS: Record<string, MessageKey> = {
+  'English': 'toolsa.explainLangEn',
+  'Spanish': 'toolsa.explainLangEs',
+  'Haitian Creole': 'toolsa.explainLangHt',
+  'Portuguese': 'toolsa.explainLangPt',
+  'Vietnamese': 'toolsa.explainLangVi',
+  'Chinese': 'toolsa.explainLangZh',
+  'Arabic': 'toolsa.explainLangAr',
+  'Russian': 'toolsa.explainLangRu',
+  'French': 'toolsa.explainLangFr',
+  'Korean': 'toolsa.explainLangKo',
+  'Tagalog': 'toolsa.explainLangTl',
+};
+const LEVEL_KEYS: Record<string, MessageKey> = {
+  'Very simple (5th grade)': 'toolsa.explainLevelVerySimple',
+  Simple: 'toolsa.explainLevelSimple',
+  Detailed: 'toolsa.explainLevelDetailed',
+};
 
 /** Any medical paper (discharge papers, test results, a letter, an article) → plain words in your language, read aloud. */
 export default function Explain() {
@@ -34,7 +53,7 @@ export default function Explain() {
   const ai = useAIJson<unknown>();
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [text, setText] = useState('');
-  const [to, setTo] = useState(lang === 'es' ? 'Spanish' : lang === 'ht' ? 'Haitian Creole' : 'English');
+  const [to, setTo] = useState(LANGS.find((l) => l[1] === lang)?.[0] ?? 'English');
   const [level, setLevel] = useState(LEVELS[0]);
   const [out, setOut] = useState('');
   const [speaking, setSpeaking] = useState(false);
@@ -66,18 +85,18 @@ If it shows lab results: say "in, below or above the usual range" (never a disea
       {/* Lab numbers don't need the AI: the typed range view works for everyone. */}
       <Button title={t('labs.typeResult')} variant="ghost" onPress={() => router.push('/tools/lab-tests')} testID="explain-type-result" />
       <AIGate>
-        <Muted>Photograph any medical paper (hospital discharge papers, test results, a doctor’s letter, a consent form) or paste text. Super Health explains it in plain words, in your language, and can read it out loud.</Muted>
+        <Muted>{t('toolsa.explainIntro')}</Muted>
         <Card>
-          <Label>Explain it in</Label>
+          <Label>{t('toolsa.explainIn')}</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {LANGS.map(([l]) => (
-              <Chip key={l} label={l} selected={to === l} onPress={() => setTo(l)} />
+              <Chip key={l} label={t(LANG_KEYS[l])} selected={to === l} onPress={() => setTo(l)} />
             ))}
           </View>
-          <Label>How simple?</Label>
+          <Label>{t('toolsa.explainHowSimple')}</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {LEVELS.map((l) => (
-              <Chip key={l} label={l} selected={level === l} onPress={() => setLevel(l)} />
+              <Chip key={l} label={t(LEVEL_KEYS[l])} selected={level === l} onPress={() => setLevel(l)} />
             ))}
           </View>
         </Card>
@@ -86,16 +105,16 @@ If it shows lab results: say "in, below or above the usual range" (never a disea
             setPhoto(p);
             go(p);
           }}
-          label="Photograph a paper"
+          label={t('toolsa.explainPhoto')}
         />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
         <Card>
-          <Label>Or paste the text</Label>
-          <Field value={text} onChangeText={setText} multiline placeholder="Paste from a patient portal, email or website" />
-          <Button title={ai.busy ? 'Working…' : 'Explain'} onPress={() => go()} />
+          <Label>{t('toolsa.explainPaste')}</Label>
+          <Field value={text} onChangeText={setText} multiline placeholder={t('toolsa.explainPastePlaceholder')} />
+          <Button title={ai.busy ? t('toolsa.working') : t('toolsa.explainBtn')} onPress={() => go()} />
         </Card>
-        {ai.busy || out ? <AIAnswer text={out || ai.raw} busy={ai.busy} title="In plain words" /> : null}
-        {out ? <Button title={speaking ? '⏹ Stop reading' : '🔊 Read it to me'} variant="ghost" onPress={speak} /> : null}
+        {ai.busy || out ? <AIAnswer text={out || ai.raw} busy={ai.busy} title={t('toolsa.explainResultTitle')} /> : null}
+        {out ? <Button title={speaking ? t('toolsa.explainStop') : t('toolsa.explainRead')} variant="ghost" onPress={speak} /> : null}
         {ai.err ? <Muted style={{ color: c.danger }}>{ai.err}</Muted> : null}
       </AIGate>
       <NextSteps id="explain" />

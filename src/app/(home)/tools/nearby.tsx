@@ -14,6 +14,7 @@ import { LAB_TESTS } from '@/data/lab-tests';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { CARE_COSTS, costText, isNight, openNow, type CareId } from '@/lib/care-costs';
 import { saveTriage, useLastTriage, type LastTriage } from '@/lib/care-loop';
+import { fwd } from '@/lib/rtl';
 
 type Place = {
   q: string;
@@ -124,7 +125,7 @@ export default function Nearby() {
             <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t('doctor.nearbyTeleSub')}</Text>
           </View>
           <Text accessible={false} importantForAccessibility="no" style={{ color: c.textSecondary, fontSize: 20 }}>
-            {tele ? '⌄' : '›'}
+            {tele ? '⌄' : fwd()}
           </Text>
         </Pressable>
         {tele ? <TelehealthOptions night={night} /> : null}
@@ -141,7 +142,7 @@ export default function Nearby() {
               accessibilityLabel={t('steps.nMapsLabel', { place: label, price, open: t(isOpen ? 'steps.nOpen' : 'steps.nClosed') })}
               accessibilityHint={t(p.sub)}
               onPress={() => open(p)}
-              style={({ pressed }) => ({ flex: 1, padding: 14, paddingRight: 4, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
+              style={({ pressed }) => ({ flex: 1, padding: 14, paddingEnd: 4, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
               <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: er ? c.danger : c.primary }} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{label}</Text>
@@ -157,7 +158,7 @@ export default function Nearby() {
               </View>
             </Pressable>
             {/* Share the kind of place (and the town, never the exact location) so family can find one too. */}
-            <View style={{ paddingTop: 6, paddingRight: 6 }}>
+            <View style={{ paddingTop: 6, paddingEnd: 6 }}>
               <ShareButton
                 kind="place"
                 variant="icon"
@@ -172,11 +173,11 @@ export default function Nearby() {
       </View>
 
       <Card>
-        <H level={3}>Official finders</H>
-        <Button title="Health centers (HRSA)" variant="ghost" onPress={() => openLink('https://findahealthcenter.hrsa.gov/')} />
-        <Button title="Free and charitable clinics" variant="ghost" onPress={() => openLink('https://nafcclinics.org/find-clinic/')} />
-        <Button title="Where to go: ER, urgent care or doctor?" variant="ghost" onPress={() => router.push('/guide/where')} />
-        {/florida/i.test(state) ? <Button title="Florida: hurricanes, heat and mosquitoes" variant="ghost" onPress={() => router.push('/guide/florida')} /> : null}
+        <H level={3}>{t('toolsb.nearOfficial')}</H>
+        <Button title={t('toolsb.nearHrsa')} variant="ghost" onPress={() => openLink('https://findahealthcenter.hrsa.gov/')} />
+        <Button title={t('toolsb.nearFree')} variant="ghost" onPress={() => openLink('https://nafcclinics.org/find-clinic/')} />
+        <Button title={t('toolsb.nearWhere')} variant="ghost" onPress={() => router.push('/guide/where')} />
+        {/florida/i.test(state) ? <Button title={t('toolsb.nearFlorida')} variant="ghost" onPress={() => router.push('/guide/florida')} /> : null}
       </Card>
       <NextSteps id="nearby" />
     </Screen>
