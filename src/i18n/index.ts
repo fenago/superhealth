@@ -32,6 +32,7 @@ import skin from './skin';
 import cabinet from './cabinet';
 import receipt from './receipt';
 import you from './you';
+import about from './about';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -43,7 +44,7 @@ import you from './you';
  *   Missing es/ht strings fall back to English. Outside React: `translate(key, lang, vars)`.
  * - Coverage: `node scripts/i18n-coverage.mjs` lists keys that still lack es or ht.
  */
-export const CATALOGS = { ai, care, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers } as const;
+export const CATALOGS = { about, ai, care, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

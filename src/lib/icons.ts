@@ -3,6 +3,10 @@
  * real icons instead of emoji. Unknown names fall back to the emoji passed in.
  */
 export const MATERIAL: Record<string, string> = {
+  'lock.shield.fill': 'shield_lock',
+  'wifi.slash': 'wifi_off',
+  'leaf.fill': 'eco',
+  'lightbulb.fill': 'lightbulb',
   'cloud.sun': 'partly_cloudy_day',
   'cabinet.fill': 'inventory_2',
   'camera.metering.center.weighted': 'center_focus_strong',

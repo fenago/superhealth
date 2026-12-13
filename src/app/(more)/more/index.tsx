@@ -141,6 +141,8 @@ export default function More() {
         <ShareButton kind="invite" variant="link" testID="more-invite" />
       </View>
       <View style={group}>
+        <Row testID="more-about-app" title={tr('about.rowTitle')} sub={tr('about.rowSub')} onPress={() => router.push('/more/about-app' as never)} />
+        {sep}
         <Row testID="more-about" title="About us" sub="Our founders, how items are rated and what this isn't" onPress={() => router.push('/more/about')} />
         {sep}
         <Row title="Terms of use and medical disclaimer" onPress={() => router.push('/more/terms')} />
