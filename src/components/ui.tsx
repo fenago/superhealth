@@ -58,7 +58,7 @@ export function Hero({ title, subtitle, children }: PropsWithChildren<{ title: s
   const c = useTheme();
   return (
     <View style={styles.hero}>
-      <Text style={[styles.heroTitle, { color: c.text }, sceneShadow]} accessibilityRole="header">
+      <Text style={[styles.heroTitle, { color: c.text }, sceneShadow]} accessibilityRole="header" maxFontSizeMultiplier={1.6}>
         {title}
       </Text>
       {subtitle ? <Text style={[styles.heroSub, { color: c.textSecondary }, sceneShadow]}>{subtitle}</Text> : null}
@@ -140,7 +140,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
           borderColor: selected ? c.text : mode === 'opaque' ? c.line : c.glassStroke,
         },
       ]}>
-      <Text style={{ color: selected ? c.background : c.text, fontSize: 14, fontWeight: '600', textAlign: 'center' }}>
+      <Text style={{ color: selected ? c.background : c.text, fontSize: 14, fontWeight: '600' }}>
         {label}
       </Text>
     </PressableScale>
@@ -218,9 +218,7 @@ export function Disclosure({
             <Text style={{ color: c.textSecondary, fontSize: 12, fontWeight: '700' }}>{count}</Text>
           </View>
         ) : null}
-        <Text accessible={false} importantForAccessibility="no" style={{ color: c.textSecondary, fontSize: 18, transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
-          ›
-        </Text>
+        <Text style={{ color: c.textSecondary, fontSize: 18, transform: [{ rotate: open ? '90deg' : '0deg' }] }}>›</Text>
       </Pressable>
       {open ? <View style={styles.discBody}>{children}</View> : null}
     </View>
@@ -255,8 +253,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   btnText: { fontSize: 15, fontWeight: '700' },
-  // 44 pt tall at minimum (Apple's and the team's tap-target rule); grows with big text.
-  chip: { borderWidth: 1, borderRadius: Radius.pill, paddingVertical: 10, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
+  chip: { borderWidth: 1, borderRadius: Radius.pill, paddingVertical: 9, paddingHorizontal: 16, minHeight: 38, justifyContent: 'center' },
   pill: { borderRadius: Radius.pill, paddingVertical: 2, paddingHorizontal: 9, alignSelf: 'flex-start' },
   disc: { borderWidth: 1, borderRadius: Radius.tile, overflow: 'hidden' },
   discHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 18, minHeight: 56 },

@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState, type ReactNode } from 'react';
-import { Pressable, Share, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { Share, Text, TextInput, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { openLink } from '@/components/rich-text';
 import { Button, Card, Muted } from '@/components/ui';
@@ -16,8 +16,6 @@ export function Field(props: React.ComponentProps<typeof TextInput>) {
   return (
     <TextInput
       placeholderTextColor={c.textSecondary}
-      // VoiceOver reads the label, not only a placeholder that disappears once typing starts.
-      accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
       {...props}
       style={[
         { backgroundColor: c.glassFill, borderColor: c.glassStroke, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 16, paddingVertical: 13, fontSize: 15.5, color: c.text },
@@ -55,17 +53,9 @@ export function Links({ links, title = 'Helpful links' }: { links: [string, stri
     <Card>
       <Text style={{ color: c.text, fontWeight: '800', fontSize: 15.5 }}>{title}</Text>
       {links.map(([label, url]) => (
-        <Pressable
-          key={url}
-          accessibilityRole="link"
-          accessibilityLabel={label}
-          onPress={() => openLink(url)}
-          style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ flexShrink: 1, color: c.accent, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-          <Text accessible={false} importantForAccessibility="no" style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>
-            ›
-          </Text>
-        </Pressable>
+        <Text key={url} onPress={() => openLink(url)} style={{ color: c.accent, fontSize: 15, fontWeight: '600', paddingVertical: 3 }}>
+          {label} ›
+        </Text>
       ))}
     </Card>
   );
