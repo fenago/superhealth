@@ -117,7 +117,12 @@ export async function eraseEverything(): Promise<boolean> {
     W.syncToday({ steps: -1, goal: 7000, streak: 0, refill: '', reminder: '', medsTotal: 0, medsTaken: 0, day: '' });
   });
   await step(clearKey);
-  await step(resetCloudConsent);
+  await step(() => resetCloudConsent('google'));
+  await step(() => resetCloudConsent('superhealth'));
+  await step(async () => {
+    const { forgetAICloud } = require('@/lib/ai-cloud') as typeof import('@/lib/ai-cloud');
+    await forgetAICloud();
+  });
   await step(async () => {
     const { signOut } = require('@/lib/auth') as typeof import('@/lib/auth');
     await signOut();

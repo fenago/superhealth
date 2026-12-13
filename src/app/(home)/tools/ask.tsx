@@ -57,7 +57,7 @@ export default function Ask() {
       const ctx = await listContext();
       const note = safetyNoteForAI(flag);
       const prompt = `About the person (private, from their Super Health list): ${ctx}\n${history ? `Earlier in this chat:\n${history}\n` : ''}Their question: ${t}${note ? `\n\n${note}` : ''}`;
-      const out = await runAI([{ type: 'text', text: prompt }], setLive);
+      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, undefined, { task: 'chat', lang });
       setMsgs((m) => [...m, { role: 'ai', text: out }]);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
@@ -90,7 +90,7 @@ export default function Ask() {
               {m.flag ? <RedFlagCard flag={m.flag} note={tr('safety.rfAnswerBelow')} /> : null}
             </View>
           ) : (
-            <AIAnswer key={i} text={m.text} />
+            <AIAnswer key={i} text={m.text} emergency={!!msgs[i - 1]?.flag} />
           ),
         )}
         {ai.busy ? <AIAnswer text={live} busy /> : null}

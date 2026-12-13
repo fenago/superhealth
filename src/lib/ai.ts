@@ -3,13 +3,20 @@ import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
-import { cloudAllows, cloudConsent, cloudReady } from '@/lib/consent';
+import { aiCloudAvailable, askSuperHealth, type AITask } from '@/lib/ai-cloud';
+import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
+import type { Lang } from '@/lib/i18n';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import Engine from '@/lib/engine';
 import { inExpoGo, isIOS } from '@/lib/native';
 import { loadForm, toProfile } from '@/lib/profile';
 
 /**
+ * Where AI answers come from (docs/ai-v2.md):
+ * - 'superhealth': Super Health AI, our cloud proxy (ai-cloud.ts → supabase/functions/ai-answer). Needs consent.
+ * - 'device':      Private mode, Gemma on the phone. Nothing leaves the phone. Optional 2.6 GB download.
+ * - a Google model id: the person's own Google AI key (advanced). Needs consent.
+ *
  * Gemma 4 running on the phone through LiteRT-LM. Nothing is sent to a server: the model file
  * is downloaded once and every answer is computed on the device. Two sizes to choose from.
  */
@@ -66,7 +73,7 @@ type State = {
   progress: number;
   error: string;
   busy: boolean;
-  engine: string; // 'device' or a Google model id (bring-your-own key)
+  engine: string; // 'superhealth', 'device' (Private mode) or a Google model id (bring-your-own key)
   hasKey: boolean;
   deviceModel: DeviceModel['id'];
 };
@@ -74,6 +81,7 @@ let state: State = { status: 'off', progress: 0, error: '', busy: false, engine:
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => {
   state = { ...state, ...p };
+  setActiveCloud(cloudProvider(state));
   listeners.forEach((l) => l());
 };
 export function useAI() {
@@ -93,8 +101,10 @@ export async function loadEngine() {
   const [engine, key, dm] = await Promise.all([getEngine(), getKey().catch(() => null), AsyncStorage.getItem(MODEL_KEY).catch(() => null), cloudReady]);
   const m = DEVICE_MODELS.find((x) => x.id === dm) ?? DEVICE_MODELS[0];
   if (m.id !== MODEL.id && !llm) Object.assign(MODEL, m);
-  // A Google model is used only after the person has read and agreed to what is sent (AI settings).
-  set({ engine: key && cloudConsent().agreed ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
+  // A cloud AI is used only after the person has read and agreed to what is sent to it.
+  const sh = engine === 'superhealth' && aiCloudAvailable && cloudConsent('superhealth').agreed;
+  const google = engine !== 'device' && engine !== 'superhealth' && !!key && cloudConsent('google').agreed;
+  set({ engine: sh ? 'superhealth' : google ? engine : 'device', hasKey: !!key, deviceModel: MODEL.id });
 }
 
 /** Switch between the two on-phone sizes. The other file stays on the phone unless removed. */
@@ -117,9 +127,17 @@ export async function chooseEngine(id: string) {
   await loadEngine();
 }
 
-/** True when answers can be produced right now, on the phone or with the person's Google key. */
-export const aiReady = (s: State) => (s.engine !== 'device' && s.hasKey) || s.status === 'ready';
-export const usingCloud = (s: State) => s.engine !== 'device' && s.hasKey;
+/** Which cloud AI answers right now, or null for Private mode (on the phone). */
+export function cloudProvider(s: State): CloudProvider | null {
+  if (s.engine === 'superhealth') return cloudConsent('superhealth').agreed ? 'superhealth' : null;
+  if (s.engine !== 'device' && s.hasKey) return 'google';
+  return null;
+}
+/** True when answers can be produced right now: by a cloud AI the person agreed to, or on the phone. */
+export const aiReady = (s: State) => !!cloudProvider(s) || s.status === 'ready';
+export const usingCloud = (s: State) => !!cloudProvider(s);
+/** Turn on Super Health AI (after the person agreed in the consent card). */
+export const turnOnSuperHealthAI = () => chooseEngine('superhealth');
 
 /** Download (first time) and load the model. Safe to call repeatedly. */
 export async function startAI() {
@@ -172,6 +190,9 @@ export type RunOpts = {
   onTool?: (t: SensorTool) => void;
   /** Background work (deep memory, daily brief): waits until nobody is waiting on the AI, so it never slows what you're doing. */
   background?: boolean;
+  /** For Super Health AI: what kind of request this is, and the app language. */
+  task?: AITask;
+  lang?: Lang;
 };
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
@@ -204,7 +225,7 @@ export async function runAI(parts: Part[], onToken?: (soFar: string) => void, hi
   return run;
 }
 
-const NOT_SHARED = '(Their saved health details are private: they have not allowed sending them to Google.)';
+const NOT_SHARED = '(Their saved health details are private: they have not allowed sending them to the cloud AI.)';
 
 /**
  * Before anything goes to Google: take out the person's saved list and memory unless they allowed it.
@@ -224,6 +245,25 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   if (usingCloud(state) && opts.background && !cloudAllows('background')) {
     if (state.status !== 'ready') throw new Error('busy');
     return ask(parts, onToken, system, opts);
+  }
+  if (cloudProvider(state) === 'superhealth') {
+    set({ busy: true });
+    try {
+      const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
+      const safe = await redactForCloud(parts);
+      // Sensor tools stay on the phone: Super Health AI answers from what is sent, nothing else.
+      const r = await askSuperHealth({
+        task: opts.task ?? (parts.some((p) => p.type === 'image') ? 'photo' : 'chat'),
+        lang: opts.lang,
+        system,
+        parts: [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
+      });
+      const out = cleanAnswer(r.text);
+      onToken?.(out);
+      return out;
+    } finally {
+      set({ busy: false });
+    }
   }
   if (usingCloud(state)) {
     set({ busy: true });

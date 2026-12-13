@@ -1,12 +1,13 @@
 /**
  * The chat AI's persona.
- * - App-wide default (admin): config/persona.json in the GitHub repo, fetched at launch and cached.
- *   Edit that file and every phone picks it up on its next launch; no app update needed.
- *   If it can't be fetched, the copy built into the app is used.
+ * - App-wide default: config/persona.json, bundled into the app, so every change goes through code
+ *   review, `node scripts/check-ai-prompt.mjs` and a release (B-068). It is no longer fetched from
+ *   GitHub at launch. The admin screen can still fetch the repo copy to try it on one phone.
  * - Each person can pick a style or write their own in More > AI personality.
  * - The safety rules below are always added and can't be edited away.
  */
 import { agentInstructions } from '@/lib/agent';
+import { CARE_COSTS, PRICES_CHECKED, type CareId } from '@/lib/care-costs';
 import type { Lang } from '@/lib/i18n';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
@@ -95,28 +96,24 @@ async function load() {
   try {
     const [cache, test, choice, custom] = await Promise.all([K.cache, K.test, K.choice, K.custom].map((k) => AsyncStorage.getItem(k)));
     const patch: Partial<State> = { choice: choice ?? 'default', custom: custom ?? '' };
-    if (cache) {
-      const c = JSON.parse(cache);
-      if (valid(c)) Object.assign(patch, { adminName: c.name || BUILT_IN.name, adminPersona: c.persona, adminSource: 'online' });
-    }
+    // An old cached copy from GitHub is ignored: the bundled, reviewed persona wins (B-068).
+    if (cache) AsyncStorage.removeItem(K.cache).catch(() => {});
     if (test) {
       const t = JSON.parse(test);
       if (valid(t)) Object.assign(patch, { adminName: t.name || 'Test persona', adminPersona: t.persona, adminSource: 'this phone (test)' });
     }
     set(patch);
   } catch {}
-  refreshAdmin();
 }
 load();
 
-/** Fetch the app-wide default from GitHub and cache it. Quietly keeps the old one if offline. */
+/** Admin only: fetch the repo's persona and use it on this phone until restart. Quietly keeps the old one if offline. */
 export async function refreshAdmin(): Promise<boolean> {
   try {
     const r = await fetch(`${ADMIN_URL}?t=${Date.now()}`);
     if (!r.ok) return false;
     const j = await r.json();
     if (!valid(j)) return false;
-    await AsyncStorage.setItem(K.cache, JSON.stringify(j));
     if (state.adminSource !== 'this phone (test)') set({ adminName: j.name || BUILT_IN.name, adminPersona: j.persona, adminSource: 'online' });
     return true;
   } catch {
@@ -163,14 +160,16 @@ export const FORMAT = `How to lay out every answer:
 - Then keep it easy to scan: short "### " headings, bullet points, short lines. No paragraph longer than two sentences.
 - End with one next step the person can do today, on its own line starting with "Next: ".
 
-Show, don't just tell. Add a visual whenever the answer has:
+Show, don't just tell. Every answer that has prices, other numbers to compare, steps, or things over time MUST include the matching visual below. Pick:
 - Prices for the same thing in different places (pharmacies, labs, coupon vs cash, places to get care): a price comparison.
 - Other amounts to compare: a bar chart.
 - Steps, a process, or "where to go": a step diagram.
 - Things that happen over days or weeks (what happens after a test, a refill plan, when to follow up): a timeline.
 - The person's own lab number, with the usual range printed on their report: a range block.
 - Two or more options with several details each: a small table with | columns |.
-Skip visuals only for casual chat, a yes/no answer, or when there is just one number.
+Skip visuals only for casual chat, a yes/no answer, or when there is just one number. At most 2 visuals per answer.
+Never add a visual in an emergency or crisis answer: 911 or 988 comes first, in words.
+Typical self-pay prices for places to get care, checked ${PRICES_CHECKED} (use these, never other numbers): ${careLine()}.
 
 Price comparison, exactly like this. "low" and "high" are the price range; leave out "high" for one price. Cheapest first:
 \`\`\`compare
@@ -214,6 +213,16 @@ The person's own health numbers (lab results, blood pressure, blood sugar):
 - Visuals of general facts that are not about this person (for example, what different tests cost) are fine.
 
 - Put one key tip or warning on a line starting with "> ". Never use it to scare.`;
+
+function careLine(): string {
+  const name: Record<CareId, string> = { pharm: 'pharmacist advice', chc: 'community health center', tele: 'video visit', retail: 'pharmacy clinic', urgent: 'urgent care', er: 'ER' };
+  return (Object.keys(CARE_COSTS) as CareId[])
+    .map((id) => {
+      const c = CARE_COSTS[id];
+      return `${name[id]} ${c.high === 0 ? 'free' : id === 'er' ? `$${c.low.toLocaleString('en-US')} or more` : `$${c.low} to $${c.high}`}`;
+    })
+    .join('; ');
+}
 
 const LANG_NAME: Record<Lang, string> = { en: 'English', es: 'Spanish', ht: 'Haitian Creole' };
 

@@ -10,7 +10,7 @@ import { Frost, OnScene } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiReady, aiState, aiSupported, runAI, useAI, usingCloud } from '@/lib/ai';
+import { aiReady, aiState, aiSupported, cloudProvider, runAI, useAI, usingCloud } from '@/lib/ai';
 import { cloudAllows, useCloudConsent } from '@/lib/consent';
 import { parseReply } from '@/lib/agent';
 import { getFeature, type Feature } from '@/lib/features';
@@ -68,7 +68,7 @@ export function TodayBrief() {
   const [brief, setBrief] = useState<{ text: string; actions: Feature[] } | null>(null);
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
-  const consent = useCloudConsent();
+  const consent = useCloudConsent(cloudProvider(ai) ?? 'google');
   const key = `hsl-today-${active}-${today()}`;
   // With Google chosen but no consent for background work, the brief needs the AI on the phone.
   const needsDevice = usingCloud(ai) && !(consent.agreed && consent.background) && ai.status !== 'ready';

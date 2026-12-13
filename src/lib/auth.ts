@@ -58,6 +58,9 @@ export function initAuth() {
   }
 }
 
+/** The current sign-in outside React (null when signed out). Used by Super Health AI (ai-cloud.ts). */
+export const authSession = () => state.session;
+
 export function useAuth() {
   return useSyncExternalStore(
     (f) => {

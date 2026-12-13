@@ -1,20 +1,30 @@
 import { Markdown } from '@/components/markdown';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiDownloaded, aiReady, aiSupported, MODEL, startAI, useAI, usingCloud } from '@/lib/ai';
-import { inExpoGo } from '@/lib/native';
+import { SuperHealthAICard } from '@/components/ai-cloud-card';
+import { useT } from '@/i18n';
+import { aiDownloaded, aiReady, aiSupported, cloudProvider, MODEL, startAI, useAI } from '@/lib/ai';
+import { aiCloudAvailable } from '@/lib/ai-cloud';
+import { polishAnswer } from '@/lib/ai-format';
+import { PLACE_NAME } from '@/lib/care-costs';
 
-/** Shows the setup card until Gemma is ready, then renders children. */
+/**
+ * Until an AI can answer, shows "Turn on your AI helper" with two choices (docs/ai-v2.md):
+ * Super Health AI (works right away, after a plain consent card) or Private mode (on the phone,
+ * a Wi-Fi download). If Private mode was downloaded before, it loads straight away.
+ */
 export function AIGate({ children }: { children: ReactNode }) {
   const c = useTheme();
+  const t = useT();
   const ai = useAI();
   const supported = aiSupported();
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     // If the model was downloaded before, load it straight away (no big download).
@@ -24,62 +34,88 @@ export function AIGate({ children }: { children: ReactNode }) {
   }, [supported, ai.status]);
 
   if (aiReady(ai)) return <>{children}</>;
-  if (!supported) {
-    return (
-      <Card>
-        <H level={3}>Turn on the AI helper</H>
-        <Muted>
-          {inExpoGo
-            ? 'This test version can’t run the on-phone AI (the TestFlight app can). To talk to the AI here, add a free Google AI key. It takes about a minute.'
-            : 'The on-phone AI needs an iPhone. You can still use the AI helper with a free Google AI key.'}
-        </Muted>
-        <Button testID="ai-add-key" title="Add a Google AI key" onPress={() => router.push('/tools/ai-settings')} />
-      </Card>
-    );
-  }
   const pct = Math.round(ai.progress * 100);
+  const size = MODEL.sizeGB;
   return (
     <Card testID="ai-setup">
-      <H level={3}>Set up the on-device AI</H>
-      <Muted>
-        Super Health uses {MODEL.name}, Google’s open AI model, running entirely on your phone. Your questions and photos never leave the
-        phone. It’s a one-time download of about {MODEL.sizeGB} GB, so use Wi-Fi.
-      </Muted>
-      {ai.status === 'downloading' ? (
-        <View style={{ gap: 6 }}>
-          <View style={{ height: 12, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
-            <View style={{ width: `${pct}%`, height: '100%', backgroundColor: c.primary }} />
+      <H level={3}>{t('ai.setupTitle')}</H>
+      <Muted>{t('ai.setupBody')}</Muted>
+      {aiCloudAvailable ? (
+        asking ? (
+          <SuperHealthAICard onDone={() => setAsking(false)} />
+        ) : (
+          <View style={{ gap: 4 }}>
+            <Button testID="ai-use-cloud" title={t('ai.useCloud')} onPress={() => setAsking(true)} />
+            <Muted style={{ fontSize: 13 }}>{t('ai.useCloudSub')}</Muted>
           </View>
-          <Muted>Downloading… {pct}%. You can keep using the app.</Muted>
+        )
+      ) : null}
+      {supported ? (
+        <View style={{ gap: 6 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t('ai.usePrivate')}</Text>
+          <Muted style={{ fontSize: 13 }}>{t('ai.usePrivateSub', { size })}</Muted>
+          {ai.status === 'downloading' ? (
+            <View style={{ gap: 6 }}>
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: pct }}
+                style={{ height: 12, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
+                <View style={{ width: `${pct}%`, height: '100%', backgroundColor: c.primary }} />
+              </View>
+              <Muted>{t('ai.privateDownloading', { pct })}</Muted>
+            </View>
+          ) : ai.status === 'loading' ? (
+            <Muted>{t('ai.privateLoading')}</Muted>
+          ) : (
+            <>
+              {ai.status === 'error' ? <Muted style={{ color: c.danger }}>{ai.error}</Muted> : null}
+              <Button
+                testID="ai-download"
+                variant="ghost"
+                title={ai.status === 'error' ? t('ai.tryAgain') : t('ai.privateDownload', { size })}
+                onPress={startAI}
+              />
+            </>
+          )}
         </View>
-      ) : ai.status === 'loading' ? (
-        <Muted>Getting the AI ready…</Muted>
-      ) : (
-        <>
-          {ai.status === 'error' ? <Muted style={{ color: c.danger }}>{ai.error}</Muted> : null}
-          <Button testID="ai-download" title={ai.status === 'error' ? 'Try again' : `Download (${MODEL.sizeGB} GB)`} onPress={startAI} />
-        </>
-      )}
-      <Muted style={{ fontSize: 12.5 }}>Needs an iPhone 15 Pro or newer for best speed. You can remove it in More to free up space.</Muted>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
-        <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>Pick a different size, or use your own Google AI key ›</Text>
+      ) : null}
+      <Pressable testID="ai-add-key" accessibilityRole="button" onPress={() => router.push('/tools/ai-settings')} hitSlop={8}>
+        <Text style={{ color: c.link, fontWeight: '700', fontSize: 14 }}>{t('ai.moreChoices')}</Text>
       </Pressable>
     </Card>
   );
 }
 
-/** An AI answer, clearly labeled, with a way to report a bad answer. */
-export function AIAnswer({ text, busy, title }: { text: string; busy?: boolean; title?: string }) {
+/**
+ * An AI answer, clearly labeled, with a way to report a bad answer. When the answer is complete,
+ * code adds the visuals the model forgot and the safety lines it left out (lib/ai-format.ts).
+ */
+export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?: boolean; title?: string; emergency?: boolean }) {
   const c = useTheme();
-  const cloud = usingCloud(useAI());
+  const t = useT();
+  const who = cloudProvider(useAI());
+  const shown = useMemo(
+    () =>
+      busy || !text
+        ? text
+        : polishAnswer(text, {
+            emergency,
+            careLabel: (id) => t(PLACE_NAME[id]),
+            careTitle: t('ai.careCostTitle'),
+            notes: { meds: t('ai.safetyMeds'), diagnosis: t('ai.safetyDiagnosis') },
+          }),
+    [text, busy, emergency, t],
+  );
   if (!text && !busy) return null;
+  const by = who === 'superhealth' ? t('ai.aiByCloud') : who === 'google' ? t('ai.aiByGoogle') : t('ai.aiByPhone');
   return (
     <Card testID="ai-answer" style={{ borderColor: c.accent }}>
       {title ? <H level={3}>{title}</H> : null}
-      {text ? <Markdown text={text} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>Thinking…</Text>}
+      {shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>Thinking…</Text>}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>
-          ✨ AI-generated {cloud ? 'by Google with your key' : 'on your phone'} · education, not medical advice
+          ✨ {by} · {t('ai.aiNotAdvice')}
         </Text>
         {!busy ? (
           <Pressable
@@ -101,8 +137,9 @@ export async function pickPhoto(from: 'camera' | 'library'): Promise<Photo | nul
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (!p.granted) return null;
   }
-  // base64 is only used if the person chose a Google model; on-device Gemma reads the file directly.
-  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, allowsEditing: false, base64: true };
+  // base64 is only used by a cloud AI (Super Health AI or Google); on-device Gemma reads the file directly.
+  // quality 0.5 keeps a typical photo under the 2.5 MB Super Health AI limit; exif stays off (the default), so no location is sent.
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5, allowsEditing: false, base64: true, exif: false };
   const r = from === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   const a = r.canceled ? null : r.assets[0];
   return a ? { uri: a.uri, base64: a.base64 ?? undefined } : null;

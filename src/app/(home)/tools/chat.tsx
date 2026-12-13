@@ -11,7 +11,10 @@ import { SafetyBar } from '@/components/safety-bar';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiReady, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { aiReady, cloudProvider, DEVICE_MODELS, runAI, useAI, usingCloud } from '@/lib/ai';
+import { useChatLearning } from '@/lib/ai-learn';
+import { cloudAllows } from '@/lib/consent';
+import { NoticedInbox } from '@/components/noticed-inbox';
 import { graphContext } from '@/lib/graph';
 import { track } from '@/lib/progress';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
@@ -46,7 +49,10 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const [err, setErr] = useState('');
   const [checking, setChecking] = useState<string[]>([]);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const engineName = usingCloud(ai) ? ai.engine : (DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma');
+  const provider = cloudProvider(ai);
+  const engineName = provider === 'superhealth' ? 'Super Health AI' : provider ? ai.engine : `Private mode (${DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma'})`;
+  // When this chat ends, unanswered "remember this?" items and a short summary go to the "I noticed" inbox.
+  const { endChat } = useChatLearning(person.id, msgs, lang);
 
   const remember = async (i: number, yes: boolean) => {
     const m = msgs[i];
@@ -82,6 +88,8 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       const checked: string[] = [];
       const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(lang), {
         tools: true,
+        task: 'chat',
+        lang,
         onTool: (tool) => {
           if (!checked.includes(tool.label)) checked.push(tool.label);
           setChecking([...checked]);
@@ -129,7 +137,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             <Text style={[Type.footnote, { color: c.textSecondary }]}>
               {useProfile
                 ? usingCloud(ai)
-                  ? 'On. A short summary is sent to Google with each message.'
+                  ? cloudAllows('list')
+                    ? 'On. A short summary is sent to the cloud AI with each message.'
+                    : 'On, but your saved details stay on this phone. You can allow sending them in AI settings.'
                   : 'On. Answers fit your health memory. It stays on this phone.'
                 : 'Off. A private chat that ignores your health memory.'}
             </Text>
@@ -151,7 +161,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
                   Checked {m.checked.join(' · ')}
                 </Text>
               ) : null}
-              <AIAnswer text={m.text} />
+              <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
               {m.actions?.length ? (
                 <View style={{ gap: 6 }}>
                   {m.actions.map((f) => (
@@ -185,6 +195,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         ) : null}
         {ai.busy ? <AIAnswer text={live} busy /> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+        {!ai.busy && msgs.length ? <NoticedInbox personId={person.id} /> : null}
         {heardFlag ? <RedFlagCard flag={heardFlag} /> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TextInput
@@ -218,7 +229,13 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         <GlassButton testID="chat-send" title={ai.busy ? 'Thinking…' : 'Send'} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {msgs.length ? (
-            <Pressable accessibilityRole="button" onPress={() => setMsgs([])} hitSlop={8}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                endChat();
+                setMsgs([]);
+              }}
+              hitSlop={8}>
               <Text style={{ color: c.link, fontWeight: '700' }}>New chat</Text>
             </Pressable>
           ) : (

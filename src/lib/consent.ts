@@ -19,59 +19,75 @@ export function useAck(key: string) {
 }
 
 /**
- * Consent for sending data to Google when the person uses their own Google AI key.
+ * Consent for sending data to a cloud AI. There are two cloud AIs, each with its own consent:
+ * - 'superhealth': Super Health AI, our own proxy (supabase/functions/ai-answer, Anthropic Claude by default)
+ * - 'google':      the person's own Google AI key (advanced)
  *
- * Turning on a Google model means what the person types, says or photographs for the AI goes to
- * Google. Everything else is a separate, opt-in choice, off by default:
+ * Turning one on means what the person types, says or photographs for the AI goes to that provider.
+ * Everything else is a separate, opt-in choice, off by default:
  * - list:       My list and what the app remembers (age, conditions, medicines, allergies, labs, money, household)
  * - health:     Apple Health numbers, saved readings, steps and motion
  * - location:   where the phone is
  * - notes:      health history: visit notes, translated talks and Magic Snap scans
- * - background: let the daily brief and deep-memory building run in Google's cloud
+ * - background: let the daily brief, deep-memory building and chat summaries run in the cloud
  *
  * Without `background`, jobs the person did not start run on the phone's own AI, or are skipped.
- * Kept on this phone only.
+ * `cloudAllows(k)` answers for the cloud AI in use right now (set by ai.ts). Kept on this phone only.
  */
 export type CloudKind = 'list' | 'health' | 'location' | 'notes' | 'background';
 export const CLOUD_KINDS: CloudKind[] = ['list', 'health', 'location', 'notes', 'background'];
 export type CloudConsent = { agreed: boolean; at: number } & Record<CloudKind, boolean>;
+export type CloudProvider = 'google' | 'superhealth';
 
-const CLOUD_KEY = 'hsl-cloud-consent-v1';
+const CLOUD_KEY: Record<CloudProvider, string> = { google: 'hsl-cloud-consent-v1', superhealth: 'hsl-cloud-consent-sh-v1' };
 export const NO_CLOUD_CONSENT: CloudConsent = { agreed: false, at: 0, list: false, health: false, location: false, notes: false, background: false };
 
-let cloud: CloudConsent = NO_CLOUD_CONSENT;
+const cloud: Record<CloudProvider, CloudConsent> = { google: NO_CLOUD_CONSENT, superhealth: NO_CLOUD_CONSENT };
+/** The cloud AI in use right now; ai.ts keeps this in step with the chosen engine. */
+let active: CloudProvider | null = null;
 const cloudSubs = new Set<() => void>();
-export const cloudReady: Promise<void> = AsyncStorage.getItem(CLOUD_KEY)
-  .then((v) => {
-    if (v) cloud = { ...NO_CLOUD_CONSENT, ...JSON.parse(v) };
-  })
-  .catch(() => {});
+const notify = () => cloudSubs.forEach((f) => f());
 
-/** The current choices, outside React. */
-export const cloudConsent = () => cloud;
-/** True when the person agreed to Google and allowed this kind of data. */
-export const cloudAllows = (k: CloudKind) => cloud.agreed && cloud[k];
+const loadOne = (p: CloudProvider) =>
+  AsyncStorage.getItem(CLOUD_KEY[p])
+    .then((v) => {
+      if (v) cloud[p] = { ...NO_CLOUD_CONSENT, ...JSON.parse(v) };
+    })
+    .catch(() => {});
+export const cloudReady: Promise<void> = Promise.all([loadOne('google'), loadOne('superhealth')]).then(() => {});
 
-export async function saveCloudConsent(c: CloudConsent) {
-  cloud = c;
-  cloudSubs.forEach((f) => f());
-  await AsyncStorage.setItem(CLOUD_KEY, JSON.stringify(c));
+/** The current choices for one provider (Google by default, for older callers), outside React. */
+export const cloudConsent = (p: CloudProvider = 'google') => cloud[p];
+/** Which cloud AI's consent `cloudAllows` reads. Called by ai.ts. */
+export function setActiveCloud(p: CloudProvider | null) {
+  if (active === p) return;
+  active = p;
+  notify();
 }
-export async function resetCloudConsent() {
-  cloud = NO_CLOUD_CONSENT;
-  cloudSubs.forEach((f) => f());
-  await AsyncStorage.removeItem(CLOUD_KEY);
+export const activeCloud = () => active;
+/** True when the cloud AI in use was agreed to and this kind of data is allowed for it. */
+export const cloudAllows = (k: CloudKind, p: CloudProvider | null = active) => !!p && cloud[p].agreed && cloud[p][k];
+
+export async function saveCloudConsent(c: CloudConsent, p: CloudProvider = 'google') {
+  cloud[p] = c;
+  notify();
+  await AsyncStorage.setItem(CLOUD_KEY[p], JSON.stringify(c));
+}
+export async function resetCloudConsent(p: CloudProvider = 'google') {
+  cloud[p] = NO_CLOUD_CONSENT;
+  notify();
+  await AsyncStorage.removeItem(CLOUD_KEY[p]);
 }
 
-export function useCloudConsent(): CloudConsent {
-  const [c, setC] = useState(cloud);
+export function useCloudConsent(p: CloudProvider = 'google'): CloudConsent {
+  const [c, setC] = useState(cloud[p]);
   useEffect(() => {
-    const f = () => setC(cloud);
+    const f = () => setC(cloud[p]);
     cloudSubs.add(f);
     cloudReady.then(f);
     return () => {
       cloudSubs.delete(f);
     };
-  }, []);
+  }, [p]);
   return c;
 }

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Switch, Text, TextInput, View } from 'react-native';
 
+import { SuperHealthAICard } from '@/components/ai-cloud-card';
 import { openLink } from '@/components/rich-text';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
@@ -150,9 +151,11 @@ export default function AISettings() {
 
   return (
     <Screen noTopInset>
+      <H level={3}>Where answers come from</H>
+      <SuperHealthAICard />
       <Card>
-        <H level={3}>Where answers come from</H>
-        <Muted style={{ fontSize: 13.5 }}>On this phone (private and free). Pick a size:</Muted>
+        <H level={3}>Private mode</H>
+        <Muted style={{ fontSize: 13.5 }}>The AI runs only on this phone. Nothing leaves it, and it’s free. Pick a size:</Muted>
         {DEVICE_MODELS.map((m) => (
           <View key={m.id} style={{ gap: 2 }}>
             <Chip

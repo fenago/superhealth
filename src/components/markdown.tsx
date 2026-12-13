@@ -1,7 +1,22 @@
-import { memo, useMemo, type ReactNode } from 'react';
-import { Text, View, type TextStyle } from 'react-native';
+import { memo, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, Text, View, type TextStyle } from 'react-native';
 
-import { CostBars, parseChart, parseCompare, parseFlow, parseRange, parseTimeline, PriceCompare, RangeGauge, StepFlow, Timeline } from '@/components/charts';
+import {
+  CostBars,
+  describeCostBars,
+  describePriceCompare,
+  describeRange,
+  describeTimeline,
+  parseChart,
+  parseCompare,
+  parseFlow,
+  parseRange,
+  parseTimeline,
+  PriceCompare,
+  RangeGauge,
+  StepFlow,
+  Timeline,
+} from '@/components/charts';
 import { openLink } from '@/components/rich-text';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -128,35 +143,57 @@ function Inline({ text, style, header }: { text: string; style?: TextStyle; head
 
 const VIZ = new Set(['chart', 'flow', 'compare', 'prices', 'range', 'timeline']);
 
-/** One visual block, parsed once per body (so streaming text around it doesn't redraw it). */
+/**
+ * One visual block, parsed once per body (so streaming text around it doesn't redraw it).
+ * Every visual has a text alternative: VoiceOver reads its label, and "Read as text" shows the
+ * same words on screen (for magnifier users, copying, or anyone who prefers words).
+ */
 const Viz = memo(function Viz({ lang, body }: { lang: string; body: string }) {
-  const el = useMemo(() => {
+  const c = useTheme();
+  const t = useT();
+  const [asText, setAsText] = useState(false);
+  const { el, desc } = useMemo((): { el: ReactNode; desc: string } => {
     switch (lang) {
       case 'flow': {
         const steps = parseFlow(body);
-        return steps.length ? <StepFlow steps={steps} renderStep={(s) => <Inline text={s} style={{ fontSize: 14.5, lineHeight: 20 }} />} /> : null;
+        // The steps are already words on screen; no second copy needed.
+        return { el: steps.length ? <StepFlow steps={steps} renderStep={(s) => <Inline text={s} style={{ fontSize: 14.5, lineHeight: 20 }} />} /> : null, desc: '' };
       }
       case 'chart': {
         const p = parseChart(body);
-        return p ? <CostBars {...p} /> : null;
+        return p ? { el: <CostBars {...p} />, desc: describeCostBars(p, t) } : { el: null, desc: '' };
       }
       case 'compare':
       case 'prices': {
         const p = parseCompare(body);
-        return p ? <PriceCompare {...p} /> : null;
+        return p ? { el: <PriceCompare {...p} />, desc: describePriceCompare(p, t) } : { el: null, desc: '' };
       }
       case 'range': {
         const p = parseRange(body);
-        return p ? <RangeGauge {...p} /> : null;
+        return p ? { el: <RangeGauge {...p} />, desc: describeRange(p, t) } : { el: null, desc: '' };
       }
       case 'timeline': {
         const p = parseTimeline(body);
-        return p ? <Timeline {...p} /> : null;
+        return p ? { el: <Timeline {...p} />, desc: describeTimeline(p, t) } : { el: null, desc: '' };
       }
     }
-    return null;
-  }, [lang, body]);
-  return el;
+    return { el: null, desc: '' };
+  }, [lang, body, t]);
+  if (!el) return null;
+  if (!desc) return <>{el}</>;
+  return (
+    <View style={{ gap: 6 }}>
+      {el}
+      <Pressable testID="viz-as-text" accessibilityRole="button" hitSlop={8} onPress={() => setAsText((v) => !v)} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}>
+        <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{asText ? t('ai.hideText') : t('ai.readAsText')}</Text>
+      </Pressable>
+      {asText ? (
+        <Text selectable style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>
+          {desc}
+        </Text>
+      ) : null}
+    </View>
+  );
 });
 
 function Table({ rows }: { rows: string[][] }) {

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { RangeGauge } from '@/components/charts';
@@ -12,6 +12,7 @@ import { RANGES, addLabEntries, readPrinted, roundTo, urgentFor, type RangeKey }
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { parseJSON, runAI, useAI } from '@/lib/ai';
+import { noticeFromLabs, settledFromPhoto, type Proposed } from '@/lib/ai-learn';
 import { success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
@@ -81,6 +82,8 @@ export default function LabPhoto() {
   const [problems, setProblems] = useState<Problem[]>([]);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
+  /** What this read proposed to the "I noticed" inbox; removed if the person saves it here. */
+  const noticed = useRef<Proposed>([]);
 
   const read = async (p: Photo) => {
     setPhoto(p);
@@ -109,6 +112,9 @@ export default function LabPhoto() {
       if (good.length || badOnes.length) {
         setRows(good);
         if (good.length) success();
+        noticeFromLabs(activeId(), good)
+          .then((r) => (noticed.current = r))
+          .catch(() => {});
       } else setErr(t('labs.noneFound'));
     } catch (e: any) {
       setErr(e?.message ?? t('labs.somethingWrong'));
@@ -125,6 +131,8 @@ export default function LabPhoto() {
   const save = async () => {
     if (!valid.length) return;
     const id = activeId();
+    await settledFromPhoto(noticed.current).catch(() => {});
+    noticed.current = [];
     const f = (await loadForm(id)) ?? EMPTY_FORM;
     const labs = { ...f.labs };
     for (const r of valid) labs[r.k] = String(parseFloat(r.value.replace(',', '.')));

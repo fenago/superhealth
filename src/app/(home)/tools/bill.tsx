@@ -6,7 +6,9 @@ import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/comp
 import { Bullets, Field, LetterCard, Links, langLine, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { noticeFromBill } from '@/lib/ai-learn';
 import { useLang } from '@/lib/i18n';
+import { activeId } from '@/lib/people';
 
 type Line = { item: string; code?: string; amount?: number; flag?: string };
 type Bill = {
@@ -49,7 +51,10 @@ export default function BillScreen() {
       [{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: PROMPT + '\n' + langLine(lang) }],
       (d) => !!d.lines?.length || d.total != null,
       'Couldn’t read the bill. Try again flat, in good light, one page at a time.',
-    );
+    ).then((d) => {
+      // Offer to remember the money worry (never the bill's details) in the "I noticed" inbox.
+      if (d) noticeFromBill(activeId(), d).catch(() => {});
+    });
   };
 
   const ASKS: [string, string][] = [

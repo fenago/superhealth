@@ -1,5 +1,5 @@
 import AsyncStorage from '@/lib/store';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
@@ -13,7 +13,9 @@ import { addToMyMeds, niceName } from '@/lib/drug-lookup';
 import { findInteractions, getLabel, type Hit } from '@/lib/fda-label';
 import { success } from '@/lib/haptics';
 import { drugRecalls, rxNormalize, type Recall } from '@/lib/health-apis';
+import { noticeFromPill, settledFromPhoto, type Proposed } from '@/lib/ai-learn';
 import { addFacts } from '@/lib/memory';
+import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
 
@@ -72,6 +74,8 @@ export default function PillScan() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [raw, setRaw] = useState('');
   const [b, setB] = useState<Bottle | null>(null);
+  /** What this read proposed to the "I noticed" inbox; removed if the person saves it here. */
+  const noticed = useRef<Proposed>([]);
   // The confirm step: what was read, editable, plus how often (never assumed).
   const [nameIn, setNameIn] = useState('');
   const [strengthIn, setStrengthIn] = useState('');
@@ -106,6 +110,9 @@ export default function PillScan() {
         return;
       }
       setB(j);
+      noticeFromPill(activeId(), { name: niceName(j.name), strength: j.strength })
+        .then((r) => (noticed.current = r))
+        .catch(() => {});
       setNameIn(niceName(j.name));
       setStrengthIn(j.strength ?? '');
       setPerDay(clamp(j.times_per_day, 1, 4, 1));
@@ -185,6 +192,8 @@ export default function PillScan() {
       }
       if (runsOut && (await addRefill(name, b.quantity ?? 0, pillsPerDay, filled, runsOut))) parts.push(t('safety.pillDoneRefill'));
     }
+    await settledFromPhoto(noticed.current).catch(() => {});
+    noticed.current = [];
     await addFacts([{ kind: 'med', text: `${title}${b.directions ? ': ' + b.directions : ''}` }], 'scan');
     import('@/lib/widget-sync').then((m) => m.syncWidgets()).catch(() => {});
     setSaving(false);
