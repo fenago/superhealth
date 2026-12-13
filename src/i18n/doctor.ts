@@ -104,6 +104,29 @@ const en = {
   // Care near me
   nearbyTele: 'Video visit (telehealth)',
   nearbyTeleSub: 'See a clinician by video, often any time. About $30–$90.',
+
+  // Hub: video visit first (for people with no insurance)
+  teleTop: 'No insurance? See a doctor by video today, {cost}.',
+  teleTopSub: 'Talk to a real doctor or nurse from your phone. No insurance needed. Many are open day and night.',
+  teleTopBtn: 'See a doctor by video',
+  teleTopHide: 'Hide video visit choices',
+
+  // Hub agent (the chat box on each hub). Shared words live here.
+  agentTitle: 'Ask about seeing a doctor',
+  agentHint: 'Ask about where to go, what it costs and how to pay less.',
+  agentQ1: 'I have no insurance. Where should I go for a sore throat?',
+  agentQ2: 'How much does a video visit cost?',
+  agentQ3: 'Is there a clinic that charges by income?',
+  agentFact1: 'Video visit: {tele}. Often open day and night.',
+  agentFact2: 'Community health center: {chc}.',
+  agentFact3: 'Urgent care: {urgent}. The ER: {er}.',
+  agentPlaceholder: 'Type your question',
+  agentSend: 'Ask',
+  agentSendLabel: 'Send your question',
+  agentOffTitle: 'Good to know',
+  agentTurnOn: 'Turn on AI to ask questions',
+  agentTurnOnSub: 'Free. Works on your phone, so your questions stay private.',
+  agentError: 'Something went wrong. Please try again.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -204,6 +227,27 @@ const es: Partial<typeof en> = {
 
   nearbyTele: 'Consulta por video (telemedicina)',
   nearbyTeleSub: 'Hable con un profesional por video, a menudo a cualquier hora. Unos $30–$90.',
+
+  teleTop: '¿No tiene seguro? Vea a un médico por video hoy, {cost}.',
+  teleTopSub: 'Hable con un médico o enfermero de verdad desde su teléfono. No necesita seguro. Muchos atienden de día y de noche.',
+  teleTopBtn: 'Ver a un médico por video',
+  teleTopHide: 'Ocultar opciones de video',
+
+  agentTitle: 'Pregunte sobre ver a un médico',
+  agentHint: 'Pregunte adónde ir, cuánto cuesta y cómo pagar menos.',
+  agentQ1: 'No tengo seguro. ¿Adónde voy por un dolor de garganta?',
+  agentQ2: '¿Cuánto cuesta una consulta por video?',
+  agentQ3: '¿Hay una clínica que cobre según mis ingresos?',
+  agentFact1: 'Consulta por video: {tele}. Muchas atienden de día y de noche.',
+  agentFact2: 'Centro de salud comunitario: {chc}.',
+  agentFact3: 'Atención urgente: {urgent}. Sala de emergencias: {er}.',
+  agentPlaceholder: 'Escriba su pregunta',
+  agentSend: 'Preguntar',
+  agentSendLabel: 'Enviar su pregunta',
+  agentOffTitle: 'Bueno saber',
+  agentTurnOn: 'Active la IA para hacer preguntas',
+  agentTurnOnSub: 'Gratis. Funciona en su teléfono, así sus preguntas quedan privadas.',
+  agentError: 'Algo salió mal. Inténtelo de nuevo.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -304,6 +348,27 @@ const ht: Partial<typeof en> = {
 
   nearbyTele: 'Vizit pa videyo (telemedsin)',
   nearbyTeleSub: 'Wè yon pwofesyonèl pa videyo, souvan nenpòt lè. Anviwon $30–$90.',
+
+  teleTop: 'Ou pa gen asirans? Wè yon doktè pa videyo jodi a, {cost}.',
+  teleTopSub: 'Pale ak yon vrè doktè oswa enfimyè nan telefòn ou. Ou pa bezwen asirans. Anpil ladan yo louvri lajounen kou lannwit.',
+  teleTopBtn: 'Wè yon doktè pa videyo',
+  teleTopHide: 'Kache chwa vizit pa videyo yo',
+
+  agentTitle: 'Poze kesyon sou wè yon doktè',
+  agentHint: 'Mande ki kote pou ale, konbyen sa koute ak kijan pou peye mwens.',
+  agentQ1: 'Mwen pa gen asirans. Ki kote pou m ale pou yon gòj fè mal?',
+  agentQ2: 'Konbyen yon vizit pa videyo koute?',
+  agentQ3: 'Èske gen yon klinik ki fè peye selon revni?',
+  agentFact1: 'Vizit pa videyo: {tele}. Souvan louvri lajounen kou lannwit.',
+  agentFact2: 'Sant sante kominotè: {chc}.',
+  agentFact3: 'Swen ijan: {urgent}. Sal ijans: {er}.',
+  agentPlaceholder: 'Tape kesyon ou',
+  agentSend: 'Mande',
+  agentSendLabel: 'Voye kesyon ou',
+  agentOffTitle: 'Bon pou konnen',
+  agentTurnOn: 'Limen AI a pou poze kesyon',
+  agentTurnOnSub: 'Gratis. Li mache sou telefòn ou, kidonk kesyon ou yo rete prive.',
+  agentError: 'Gen yon bagay ki pa mache. Tanpri eseye ankò.',
 };
 
 export default { en, es, ht };

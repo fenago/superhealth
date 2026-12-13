@@ -138,6 +138,16 @@ const en = {
 
   // Explain a paper
   typeResult: 'Got lab results? Type a number to see where it sits',
+
+  // Hub agent
+  agentTitle: 'Ask about lab tests',
+  agentHint: 'Ask about which test, what it costs and what results mean.',
+  agentQ1: 'How much is an A1C test without insurance?',
+  agentQ2: 'Can I order a cholesterol test myself?',
+  agentQ3: 'What does my blood test result mean?',
+  agentFact1: 'You can order many common blood tests yourself, often for $29 to $59.',
+  agentFact2: 'No doctor visit needed. You go to a nearby lab, like Quest or Labcorp.',
+  agentFact3: 'Got results? Type a number and we’ll show where it sits.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -268,6 +278,15 @@ const es: Partial<typeof en> = {
   somethingWrong: 'Algo salió mal. Inténtelo de nuevo.',
 
   typeResult: '¿Tiene resultados? Escriba un número para ver dónde queda',
+
+  agentTitle: 'Pregunte sobre análisis',
+  agentHint: 'Pregunte qué análisis hacerse, cuánto cuesta y qué significan los resultados.',
+  agentQ1: '¿Cuánto cuesta un análisis de A1C sin seguro?',
+  agentQ2: '¿Puedo pedir yo mismo un análisis de colesterol?',
+  agentQ3: '¿Qué significa el resultado de mi análisis de sangre?',
+  agentFact1: 'Puede pedir muchos análisis de sangre comunes usted mismo, a menudo por $29 a $59.',
+  agentFact2: 'No necesita ver al médico. Va a un laboratorio cercano, como Quest o Labcorp.',
+  agentFact3: '¿Ya tiene resultados? Escriba un número y le mostramos dónde queda.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -398,6 +417,15 @@ const ht: Partial<typeof en> = {
   somethingWrong: 'Gen yon bagay ki pa mache. Tanpri eseye ankò.',
 
   typeResult: 'Ou gen rezilta? Tape yon nimewo pou w wè ki kote li tonbe',
+
+  agentTitle: 'Poze kesyon sou tès laboratwa',
+  agentHint: 'Mande ki tès pou fè, konbyen li koute ak sa rezilta yo vle di.',
+  agentQ1: 'Konbyen yon tès A1C koute san asirans?',
+  agentQ2: 'Èske mwen ka kòmande yon tès kolestewòl tèt mwen?',
+  agentQ3: 'Kisa rezilta tès san mwen an vle di?',
+  agentFact1: 'Ou ka kòmande anpil tès san tèt ou, souvan pou $29 rive $59.',
+  agentFact2: 'Ou pa bezwen wè doktè. Ou ale nan yon laboratwa toupre, tankou Quest oswa Labcorp.',
+  agentFact3: 'Ou gen rezilta deja? Tape yon nimewo, n ap montre w ki kote li tonbe.',
 };
 
 export default { en, es, ht };

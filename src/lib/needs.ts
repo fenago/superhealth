@@ -5,7 +5,7 @@ import type { MessageKey } from "@/i18n";
 import { useSyncExternalStore } from "react";
 
 /**
- * The three hubs behind Home's doors: See a doctor, Pay less for medicines, Get lab tests.
+ * The three hubs behind Home's doors: See a doctor, Lower prices for the medicines you take, Get lab tests.
  * A hub is data, not a hand-written list (architecture.md §2): its start action and "Also helps"
  * come from features.ts (promise + tier + order); this file only adds the words, the guide links and
  * outside links. Every hub has the same shape: Start here, For you, Also helps (max 4), Learn (max 3).
@@ -47,7 +47,7 @@ const HUB_META: Record<HubId, Omit<Need, "id" | "title" | "sf" | "emoji">> = {
     tint: "danger",
     safety: true,
   },
-  medicine: { introKey: "tools.medIntro", learn: ["paying"], tint: "human" },
+  medicine: { introKey: "medicine.hubIntro", learn: ["paying"], tint: "human" },
   labs: {
     introKey: "tools.labsIntro",
     startTitleKey: "tools.labsStartTitle",
