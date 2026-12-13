@@ -1,9 +1,32 @@
-/** Home screen. Source: docs/audits/2026-12-12/words.md ("Home"). */
+/** Home screen. Source: docs/audits/2026-12-12/words.md ("Home") and imagineer.md D2 ("The loop closes"). */
 const en = {
   question: 'What do you need help with?',
   askQuestion: 'Or ask a question',
   moreWays: 'More ways to help',
   getStarted: 'Get started: {done} of {total} done',
+  askLabel: 'Ask a question',
+  talkLabel: 'Talk instead of typing',
+  everything: 'Everything Super Health can do',
+  settings: 'Settings',
+
+  // How did it go? (1 to 3 days after "Where to go")
+  loopTitle: 'How did it go?',
+  loopAsked: 'You asked where to go for: {problem}.',
+  loopBetter: 'Feeling better',
+  loopWent: 'Went to a visit',
+  loopSick: 'Still sick',
+  loopBetterReply: 'So glad you’re feeling better. Take care of yourself.',
+  loopCost: 'What did it cost?',
+  loopCostLabel: 'Dollars you paid',
+  loopSave: 'Save',
+  loopSkip: 'Skip',
+  loopSaved: 'You chose well. That’s about {amount} less than urgent care.',
+  loopWin: 'Got care for {amount}',
+  loopThanks: 'Thanks for telling us. If the bill is hard to pay, ask about a payment plan or financial help.',
+  loopSickReply: 'Sorry you’re still sick. It may be time to get checked again.',
+  loopWhereNow: 'Where to go now',
+  loopWorse: 'Getting worse fast? Call 911.',
+  loopClose: 'Close',
 };
 
 // NEEDS NATIVE REVIEW
@@ -12,6 +35,28 @@ const es: Partial<typeof en> = {
   askQuestion: 'O haga una pregunta',
   moreWays: 'Más formas de ayudar',
   getStarted: 'Para empezar: {done} de {total}',
+  askLabel: 'Hacer una pregunta',
+  talkLabel: 'Hablar en vez de escribir',
+  everything: 'Todo lo que Super Health puede hacer',
+  settings: 'Ajustes',
+
+  loopTitle: '¿Cómo le fue?',
+  loopAsked: 'Usted preguntó adónde ir por: {problem}.',
+  loopBetter: 'Me siento mejor',
+  loopWent: 'Fui a una consulta',
+  loopSick: 'Sigo enfermo',
+  loopBetterReply: 'Qué bueno que se siente mejor. Cuídese.',
+  loopCost: '¿Cuánto le costó?',
+  loopCostLabel: 'Dólares que pagó',
+  loopSave: 'Guardar',
+  loopSkip: 'Omitir',
+  loopSaved: 'Eligió bien. Son unos {amount} menos que en atención de urgencia.',
+  loopWin: 'Recibí atención por {amount}',
+  loopThanks: 'Gracias por contarnos. Si le cuesta pagar la factura, pregunte por un plan de pagos o ayuda financiera.',
+  loopSickReply: 'Lamentamos que siga enfermo. Quizás sea hora de que lo revisen otra vez.',
+  loopWhereNow: 'Adónde ir ahora',
+  loopWorse: '¿Empeora rápido? Llame al 911.',
+  loopClose: 'Cerrar',
 };
 
 // NEEDS NATIVE REVIEW
@@ -20,6 +65,28 @@ const ht: Partial<typeof en> = {
   askQuestion: 'Oswa poze yon kesyon',
   moreWays: 'Lòt fason nou ka ede',
   getStarted: 'Pou kòmanse: {done} sou {total} fèt',
+  askLabel: 'Poze yon kesyon',
+  talkLabel: 'Pale olye ou ekri',
+  everything: 'Tout sa Super Health ka fè',
+  settings: 'Paramèt',
+
+  loopTitle: 'Kijan sa te pase?',
+  loopAsked: 'Ou te mande ki kote pou ale pou: {problem}.',
+  loopBetter: 'Mwen santi m pi byen',
+  loopWent: 'Mwen te al wè yon moun',
+  loopSick: 'Mwen toujou malad',
+  loopBetterReply: 'Nou kontan ou santi w pi byen. Pran swen tèt ou.',
+  loopCost: 'Konbyen sa te koute?',
+  loopCostLabel: 'Konbyen dola ou te peye',
+  loopSave: 'Anrejistre',
+  loopSkip: 'Sote',
+  loopSaved: 'Ou te chwazi byen. Sa se anviwon {amount} mwens pase swen ijan.',
+  loopWin: 'Mwen te jwenn swen pou {amount}',
+  loopThanks: 'Mèsi paske ou di nou sa. Si bòdwo a difisil pou peye, mande pou yon plan peman oswa èd finansye.',
+  loopSickReply: 'Nou regrèt ou toujou malad. Petèt li lè pou yo egzamine w ankò.',
+  loopWhereNow: 'Ki kote pou ale kounye a',
+  loopWorse: 'Li vin pi mal rapid? Rele 911.',
+  loopClose: 'Fèmen',
 };
 
 export default { en, es, ht };
