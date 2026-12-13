@@ -18,13 +18,13 @@ type Ctx = {
   /** True when "System" picked light because Reduce Transparency or larger text is on. */
   calmLight: boolean;
 };
-const ThemeCtx = createContext<Ctx>({ pref: 'system', setPref: () => {}, scheme: 'light', calmLight: false });
+const ThemeCtx = createContext<Ctx>({ pref: 'dark', setPref: () => {}, scheme: 'dark', calmLight: false });
 
 /**
  * The scheme the app is drawing right now, for style constants that can't call a hook
  * (`OnScene`, `sceneShadow` in scene.tsx). Updated on every provider render.
  */
-let active: Scheme = 'light';
+let active: Scheme = 'dark';
 export const activeScheme = (): Scheme => active;
 /** Idempotent: the same inputs always write the same value, so calling it while rendering is safe. */
 const remember = (s: Scheme) => {
@@ -50,7 +50,7 @@ function useReduceTransparencyFlag() {
  *   or larger text is on (easier to read: solid paper surfaces, no moving video).
  */
 export function ThemePrefProvider({ children }: PropsWithChildren) {
-  const [pref, setPrefState] = useState<ThemePref>('system');
+  const [pref, setPrefState] = useState<ThemePref>('dark');
   const system = useColorScheme();
   const { fontScale } = useWindowDimensions();
   const reduceTransparency = useReduceTransparencyFlag();
