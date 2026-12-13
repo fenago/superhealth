@@ -49,7 +49,7 @@ export default function More() {
   const sep = <View style={{ height: 0.5, backgroundColor: c.line, marginLeft: 14 }} />;
   return (
     <Screen>
-      <Hero title={t('more', lang)} subtitle="Your settings, privacy, and how Super Health works." />
+      <Hero title={tr('tools.tabMore')} subtitle={tr('tools.moreSub')} />
       <View style={group}>
         <Row
           testID="more-account"
@@ -80,17 +80,20 @@ export default function More() {
       </Card>
       {onboard !== null ? <FirstRun forceOpen startStep={onboard} onClose={() => setOnboard(null)} /> : null}
       <View style={group}>
-        <Row testID="more-memory" title="What Super Health knows about me" sub="The health memory your AI helper uses. Edit anything." onPress={() => router.push('/tools/memory' as never)} />
+        <Row testID="more-learn" title={tr('tools.mLearn')} sub={tr('tools.mLearnSub')} onPress={() => router.push('/guide')} />
+        {sep}
+        <Row testID="more-everything" title={tr('tools.mEverything')} sub={tr('tools.mEverythingSub')} onPress={() => router.push('/tools')} />
+      </View>
+      <View style={group}>
+        <Row testID="more-memory" title={tr('tools.mYou')} sub={tr('tools.mYouSub')} onPress={() => router.push('/you' as never)} />
         {sep}
         <Row testID="more-needs" title="Answer the get-to-know-you questions" sub="About 2 minutes. Tap or talk." onPress={() => router.push('/tools/interview' as never)} />
         {sep}
         <Row testID="more-welcome" title="See the welcome screens again" sub="Language, safety, AI helper and Apple Health" onPress={() => setOnboard(0)} />
         {sep}
-        <Row testID="more-everything" title="Everything Super Health can do" sub="Every tool and screen, grouped. Your AI helper can open any of them for you." onPress={() => router.push('/tools')} />
-        {sep}
         <Row testID="more-picks" title="Personal picks" sub="What to consider, ask and explore, for you or family" onPress={() => router.push('/tools/insights' as never)} />
         {sep}
-        <Row testID="more-chat" title="Chat with the AI helper" sub="Talk about anything, any time" onPress={() => router.push('/tools/chat')} />
+        <Row testID="more-health" title={tr('tools.mHealth')} sub={tr('tools.mHealthSub')} onPress={() => router.push('/tools/health' as never)} />
         {sep}
         <Row testID="more-persona" title="AI personality" sub="How the chat talks to you" onPress={() => router.push('/tools/persona' as never)} />
         {sep}

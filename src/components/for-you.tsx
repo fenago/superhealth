@@ -9,9 +9,8 @@ import { Frost, OnScene, sceneShadow } from '@/components/scene';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { getFeature } from '@/lib/features';
 import { buildInsights, hasProfile, topThree } from '@/lib/insights';
-import { getNeed, type NeedId } from '@/lib/needs';
+import { getNeed, hubTools, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { describe, loadReminders, upcoming } from '@/lib/reminders';
@@ -67,7 +66,7 @@ export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boole
         }
         for (const id of needs) {
           const need = getNeed(id);
-          const f = need && getFeature(need.start);
+          const f = need && hubTools(need.id).start;
           if (need && f) out.push({ key: f.id, title: f.title, sub: f.tagline, sf: f.sf ?? need.sf, emoji: f.icon, route: f.route, tint: need.tint });
         }
         if (live) setItems(out.slice(0, 3));

@@ -1,9 +1,20 @@
 /**
- * The app's features, described for people (Home > Features, More > Features).
+ * The app's features, described for people (Home > Everything, the hubs, More > More tools).
  * Each entry says what it does, where the information comes from and what stays private.
- * Add an entry here whenever a new feature ships.
+ * Add an entry here whenever a new feature ships, and give it a promise and a tier in META below.
+ *
+ * Hubs and the Tools screen are built from `promise` + `tier` + `order` (architecture.md §2):
+ * - promise: which of the three promises it serves, or bills / safety / you / extra.
+ * - tier: 'start' (the hub's one big action), 'core' (one of the ~22 tools shown under a promise),
+ *   'extra' (More tools), 'setting' (lives in You or More, not in the tool grid), 'dev' (hidden in
+ *   release builds) or 'hidden' (not a tool: the Ask tab, Home cards, chat prompts).
+ * - mergedInto: a duplicate that is shown as part of another tool. Its route keeps working.
  */
-export type Feature = {
+export type ToolPromise = 'doctor' | 'medicine' | 'labs' | 'bills' | 'safety' | 'you' | 'extra';
+export type ToolTier = 'start' | 'core' | 'extra' | 'setting' | 'dev' | 'hidden';
+export type ToolMeta = { promise: ToolPromise; tier: ToolTier; order?: number; mergedInto?: string };
+
+export type Feature = ToolMeta & {
   id: string;
   route: string;
   title: string;
@@ -29,7 +40,7 @@ export const GROUPS: { id: GroupId; title: string; blurb: string }[] = [
   { id: 'app', title: 'Privacy and settings', blurb: 'Voice, Face ID and AI choices' },
 ];
 
-export const FEATURES: Feature[] = [
+const RAW: Omit<Feature, keyof ToolMeta>[] = [
   {
     id: 'scan',
     route: '/tools/scan',
@@ -103,7 +114,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'voice',
-    route: '/build',
+    route: '/you/meds',
     title: 'Talk instead of type',
     tagline: 'Say your medicines, we write them.',
     icon: '🎙️',
@@ -144,7 +155,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'family',
-    route: '/build',
+    route: '/you',
     title: 'Family profiles',
     tagline: 'A health list for everyone you care for.',
     icon: '👨‍👩‍👧',
@@ -173,7 +184,7 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'memory',
-    route: '/tools/memory',
+    route: '/you',
     title: 'Your health memory',
     tagline: 'What Super Health knows about you, all editable.',
     icon: '🧠',
@@ -952,4 +963,96 @@ export const FEATURES: Feature[] = [
   },
 ];
 
+/** Promise, tier and order for every feature. Anything missing here counts as an extra. */
+const META: Record<string, ToolMeta> = {
+  // See a doctor
+  triage: { promise: 'doctor', tier: 'start' },
+  nearby: { promise: 'doctor', tier: 'core', order: 1 },
+  visitprep: { promise: 'doctor', tier: 'core', order: 2 },
+  translate: { promise: 'doctor', tier: 'core', order: 3 },
+  call: { promise: 'doctor', tier: 'core', order: 4 },
+  visit: { promise: 'doctor', tier: 'extra', mergedInto: 'visitprep' },
+  report: { promise: 'doctor', tier: 'extra', mergedInto: 'visitprep' },
+  // Pay less for medicines
+  cheaper: { promise: 'medicine', tier: 'start' },
+  pillscan: { promise: 'medicine', tier: 'core', order: 1 },
+  interactions: { promise: 'medicine', tier: 'core', order: 2 },
+  refills: { promise: 'medicine', tier: 'core', order: 3 },
+  reminders: { promise: 'medicine', tier: 'core', order: 4 },
+  scan: { promise: 'medicine', tier: 'extra', mergedInto: 'pillscan' },
+  label: { promise: 'medicine', tier: 'extra', mergedInto: 'pillscan' },
+  took: { promise: 'medicine', tier: 'extra', mergedInto: 'refills' },
+  pharmacy: { promise: 'medicine', tier: 'extra', mergedInto: 'refills' },
+  // Get lab tests
+  labtests: { promise: 'labs', tier: 'start' },
+  labphoto: { promise: 'labs', tier: 'core', order: 1 },
+  insights: { promise: 'labs', tier: 'core', order: 2 },
+  explain: { promise: 'labs', tier: 'core', order: 3 },
+  // Bills and coverage
+  coverage: { promise: 'bills', tier: 'core', order: 1 },
+  bill: { promise: 'bills', tier: 'core', order: 2 },
+  aid: { promise: 'bills', tier: 'core', order: 3 },
+  appeal: { promise: 'bills', tier: 'core', order: 4 },
+  card: { promise: 'bills', tier: 'core', order: 5 },
+  // Safety
+  emergency: { promise: 'safety', tier: 'core', order: 1 },
+  alerts: { promise: 'safety', tier: 'core', order: 2 },
+  fall: { promise: 'safety', tier: 'core', order: 3 },
+  // You and settings (reached from the You and More tabs, not the tool grid)
+  memory: { promise: 'you', tier: 'setting' },
+  interview: { promise: 'you', tier: 'setting' },
+  family: { promise: 'you', tier: 'setting' },
+  health: { promise: 'you', tier: 'setting' },
+  voice: { promise: 'you', tier: 'setting' },
+  lock: { promise: 'you', tier: 'setting' },
+  persona: { promise: 'you', tier: 'setting' },
+  aisettings: { promise: 'you', tier: 'setting' },
+  simple: { promise: 'you', tier: 'setting' },
+  motion: { promise: 'you', tier: 'setting' },
+  widgets: { promise: 'you', tier: 'setting' },
+  // More tools
+  progress: { promise: 'extra', tier: 'extra', order: 1 },
+  week: { promise: 'extra', tier: 'extra', mergedInto: 'progress' },
+  wrapped: { promise: 'extra', tier: 'extra', mergedInto: 'progress' },
+  wins: { promise: 'extra', tier: 'extra', order: 2 },
+  snap: { promise: 'extra', tier: 'extra', order: 3 },
+  checkin: { promise: 'extra', tier: 'extra', order: 4 },
+  history: { promise: 'extra', tier: 'extra', order: 5 },
+  meter: { promise: 'extra', tier: 'extra', order: 6 },
+  steps: { promise: 'extra', tier: 'extra', order: 7 },
+  walktest: { promise: 'extra', tier: 'extra', order: 8 },
+  pulse: { promise: 'extra', tier: 'extra', order: 9 },
+  journal: { promise: 'extra', tier: 'extra', order: 10 },
+  mood: { promise: 'extra', tier: 'extra', order: 11 },
+  night: { promise: 'extra', tier: 'extra', order: 12 },
+  hearing: { promise: 'extra', tier: 'extra', order: 13 },
+  vision: { promise: 'extra', tier: 'extra', order: 14 },
+  plate: { promise: 'extra', tier: 'extra', order: 15 },
+  menu: { promise: 'extra', tier: 'extra', order: 16 },
+  // Not tools: the Ask tab itself, Home cards and canned chat prompts
+  chat: { promise: 'extra', tier: 'hidden' },
+  ask: { promise: 'extra', tier: 'hidden', mergedInto: 'chat' },
+  brief: { promise: 'extra', tier: 'hidden' },
+  headsup: { promise: 'extra', tier: 'hidden' },
+  sensors: { promise: 'extra', tier: 'hidden' },
+  lookups: { promise: 'extra', tier: 'hidden' },
+  // Developer view of the AI's memory graph
+  graph: { promise: 'extra', tier: 'dev' },
+};
+
+export const FEATURES: Feature[] = RAW.map((f) => ({ ...f, ...(META[f.id] ?? { promise: 'extra', tier: 'extra' }) }));
+
 export const getFeature = (id: string) => FEATURES.find((f) => f.id === id);
+
+const byOrder = (a: Feature, b: Feature) => (a.order ?? 99) - (b.order ?? 99);
+/** Shown somewhere a person can browse: not a setting, not hidden, not dev-only (unless in development). */
+export const isBrowsable = (f: Feature) => f.tier === 'start' || f.tier === 'core' || f.tier === 'extra' || (__DEV__ && f.tier === 'dev');
+
+/** The one big action for a promise's hub. */
+export const startTool = (p: ToolPromise) => FEATURES.find((f) => f.promise === p && f.tier === 'start');
+/** The core tools for a promise, in order, without merged duplicates. */
+export const coreTools = (p: ToolPromise) => FEATURES.filter((f) => f.promise === p && f.tier === 'core').sort(byOrder);
+/** Every tool on the main grid (start + core), about 22. */
+export const mainTools = () => FEATURES.filter((f) => (f.tier === 'start' || f.tier === 'core') && !f.mergedInto);
+/** More tools: extras that aren't merged into another tool. */
+export const extraTools = () => FEATURES.filter((f) => (f.tier === 'extra' || (__DEV__ && f.tier === 'dev')) && !f.mergedInto).sort(byOrder);

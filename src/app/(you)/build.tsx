@@ -16,7 +16,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { content, form, type Run } from '@/lib/content';
 import Engine, { type LabResult, type MedMatch, type Plan, type PlanItem } from '@/lib/engine';
 import { t, useLang, type Lang } from '@/lib/i18n';
-import { clearForm, EMPTY_FORM, loadForm, saveForm, toProfile, type FormState } from '@/lib/profile';
+import { clearForm, EMPTY_FORM, loadForm, toProfile, type FormState } from '@/lib/profile';
+import { dbAvailable } from '@/lib/db';
+import { patchForm } from '@/lib/you';
+import { useT } from '@/i18n';
 
 const PH = content.ui.placeholders as Record<string, Record<string, string>>;
 const ph = (en: string, lang: Lang) => (lang === 'en' ? en : PH[en]?.[lang] ?? en);
@@ -265,6 +268,9 @@ export default function Build() {
   const resultsY = useRef(0);
 
   const { active } = usePeople();
+  // Each change is saved on its own, for the person the form was loaded for (B-041). Medicines and
+  // allergies are edited row by row in You, so a stale copy of this form can never delete them.
+  const loaded = useRef<{ pid: string; f: FormState } | null>(null);
   // Reload when the tab comes back into view (medicines added from the scanner show up)
   // and whenever a different family member is picked.
   useFocusEffect(
@@ -272,6 +278,7 @@ export default function Build() {
       let live = true;
       loadForm(active).then((s) => {
         if (!live) return;
+        loaded.current = { pid: active, f: s ?? EMPTY_FORM };
         setF(s ?? EMPTY_FORM);
         setBuilt((b) => (b ? (s ?? null) : null));
       });
@@ -282,11 +289,12 @@ export default function Build() {
   );
 
   const update = (patch: Partial<FormState>) => {
-    setF((prev) => {
-      const next = { ...prev, ...patch };
-      saveForm(next);
-      return next;
-    });
+    const cur = loaded.current;
+    if (!cur) return;
+    const next = { ...cur.f, ...patch };
+    loaded.current = { pid: cur.pid, f: next };
+    setF(next);
+    patchForm(cur.pid, cur.f, next).catch((e) => console.warn('patchForm', e));
   };
   const toggle = (id: string) => update({ on: f.on.includes(id) ? f.on.filter((x) => x !== id) : [...f.on, id] });
 
@@ -311,7 +319,9 @@ export default function Build() {
         text: 'Clear',
         style: 'destructive',
         onPress: () => {
+          const pid = loaded.current?.pid ?? active;
           clearForm();
+          loaded.current = { pid, f: EMPTY_FORM };
           setF(EMPTY_FORM);
           setBuilt(null);
         },
@@ -369,12 +379,17 @@ export default function Build() {
               {g.id === 'g-about' && ck.id === 's_care' ? (
                 <View style={{ gap: 4, marginVertical: 6 }}>
                   <Muted>Allergies to medicines or foods (optional)</Muted>
-                  <Field value={f.allergy} onChangeText={(v) => update({ allergy: v })} placeholder={ph('e.g. fish, shellfish, aspirin', lang)} autoCorrect={false} />
+                  {dbAvailable ? (
+                    <EditInYou text={f.allergy} kind="allergies" />
+                  ) : (
+                    <Field value={f.allergy} onChangeText={(v) => update({ allergy: v })} placeholder={ph('e.g. fish, shellfish, aspirin', lang)} autoCorrect={false} />
+                  )}
                 </View>
               ) : null}
             </View>
           ))}
-          {g.id === 'g-meds' ? (
+          {g.id === 'g-meds' && dbAvailable ? <EditInYou text={f.meds} kind="meds" /> : null}
+          {g.id === 'g-meds' && !dbAvailable ? (
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <Field
                 testID="meds"
@@ -529,4 +544,19 @@ export default function Build() {
 
 function id_isLpa(ids: string[]) {
   return ids.length === 1 && ids[0] === 'lpa';
+}
+
+/** Medicines and allergies, read-only here: they are changed one at a time in You, so nothing is lost. */
+function EditInYou({ text, kind }: { text: string; kind: 'meds' | 'allergies' }) {
+  const c = useTheme();
+  const t = useT();
+  return (
+    <View style={{ gap: 2 }} testID={`build-${kind}`}>
+      <Text style={{ color: c.text, fontSize: 16 }}>{text.trim() || t('you.formMedsNone')}</Text>
+      <Muted>{t('you.formMedsSub')}</Muted>
+      <Text accessibilityRole="link" onPress={() => router.push(`/you/${kind}` as never)} style={{ color: c.link, fontSize: 15, fontWeight: '600', paddingVertical: 8 }}>
+        {t('you.changeInYou')} ›
+      </Text>
+    </View>
+  );
 }
