@@ -118,3 +118,10 @@ Use this shape so the orchestrator can merge findings from everyone:
 | Release manager | `release-manager` | agent |
 
 Shared skills: `journey-audit`, `disney-moment`, `plain-language`, `simulator-walkthrough`, `release-checklist`.
+
+## Decisions made by the user (2026-12-12)
+
+- Fix all 172 findings in `docs/audits/2026-12-12-backlog.md`, not just the top 10.
+- Go ahead with the 4-tab layout (Home, You, Ask, More).
+- Keep the option for a personal Google AI key, behind clear per-type consent (see the privacy fixes).
+- Don't wait for the user on these. Ask only about things that need a person: native-speaker review, clinician sign-off, accounts, keys, spending.
