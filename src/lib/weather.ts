@@ -8,7 +8,8 @@ import { fetchOfficialAlerts } from '@/lib/weather-triggers';
 export type Alert = OfficialAlert;
 export type Conditions = { tempF?: number; feelsF?: number; maxFeelsF?: number; humidity?: number; aqi?: number; pm25?: number };
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+/** Privacy rule: location leaves the phone rounded to 0.1° (about 7 miles). */
+const r2 = (n: number) => Math.round(n * 10) / 10;
 
 /** Official NWS alerts, through the shared client (rounded to 0.1°, tests and marine alerts left out, deduped). */
 export async function nwsAlerts(lat: number, lon: number): Promise<OfficialAlert[]> {
