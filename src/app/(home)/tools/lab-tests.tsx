@@ -184,6 +184,7 @@ export default function LabTests() {
       {/* ------------------------------ 1. Which test? ------------------------------ */}
       <Text style={[Type.body, { color: c.text }]}>{t('labs.pickIntro')}</Text>
       <GlassButton title={t('labs.notSure')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights')} testID="labs-not-sure" />
+      <GlassButton title={t('tools.n_hometests')} variant="glass" icon="storefront" onPress={() => router.push('/tools/home-tests')} testID="labs-home-tests" />
 
       <View style={{ gap: 8 }}>
         <SectionLabel text={t('labs.whichTest')} />

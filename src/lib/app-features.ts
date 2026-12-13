@@ -88,6 +88,7 @@ const WHEN: Record<string, string> = {
   menu: 'eating out and wants dishes that fit their health',
   graph: 'wants to see how their health facts connect',
   labday: 'has booked or plans a lab test and wants a fasting reminder, the price, or what to bring',
+  hometests: 'wants a test they can buy at a drugstore (CVS, Walgreens, Walmart) and do at home: COVID or flu, pregnancy, ovulation, UTI, HIV self-test, A1C, cholesterol, FIT colon test, blood sugar meter or drug test',
   steady: 'notices hand shaking or trembling, or wonders if a medicine made their hands shaky',
   triggers: 'thinks weather, pressure changes, heat, humidity, pollen or bad air set off headaches, joint pain, asthma, sinus trouble or low mood',
   fast: 'thinks someone may be having a stroke (face droop, arm weakness, slurred speech): call 911 first, then this check',
@@ -154,6 +155,7 @@ const R = {
   medCost: /\b(expensive|afford|pay less|cheaper|cost|price|coupon|discount|too much)\b|caro|precio|pagar menos|cuesta|ch(è|e)|pri\b|peye mwens/i,
   med: /\b(medicine|medication|meds?|pills?|prescription|rx|insulin|inhaler|ozempic|wegovy|mounjaro|eliquis|jardiance|statin|metformin|lisinopril|atorvastatin|rosuvastatin)\b|medicina|medicamento|pastilla|receta|medikaman|grenn/i,
   labTest: /\b(lab tests?|blood tests?|blood work|cholesterol test|a1c|thyroid test|test without a doctor|get tested)\b|an(á|a)lisis|prueba de sangre|laboratorio|tès san|laboratwa/i,
+  homeTest: /\b(home tests?|at-home tests?|tests? (at|from) home|test (myself )?at home|(cvs|walgreens|walmart|drugstore|pharmacy) tests?|over the counter tests?|otc tests?|self-tests?)\b|prueba(s)? (casera|en casa)|prueba de (la )?farmacia|hacerme la prueba en casa|tès lakay|fè tès lakay|tès famasi/i,
   labResult: /\b(lab results?|my results|explain my (labs?|results)|test results?)\b|resultados|rezilta/i,
   bill: /\b(bill|charged|invoice|statement)\b|factura|cuenta del hospital|bòdwo/i,
   denied: /\b(denied|denial|appeal|refused to cover|won.?t cover)\b|negaron|apelar|refize/i,
@@ -188,6 +190,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.sick.test(t) || (R.noIns.test(t) && /\b(doctor|care|clinic|sick)\b|m(é|e)dico|doktè/i.test(t))) add('triage');
   if (R.medCost.test(t) && (R.med.test(t) || (profile.meds ?? []).some((m) => m && t.includes(m.toLowerCase().split(' ')[0])))) add('cheaper');
   if (R.labResult.test(t)) add('labphoto');
+  if (R.homeTest.test(t)) add('hometests');
   if (R.labTest.test(t)) add('labtests');
   if (R.visit.test(t)) add('visitprep');
   if (nonEnglish && aboutVisit) add('translate');
