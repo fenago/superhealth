@@ -1,5 +1,5 @@
 import { dbAvailable } from '@/lib/db';
-import { allergies, conditions, labResults, medications, people, transaction, type LabResultRow } from '@/lib/repo';
+import { allergies, conditions, labResults, medications, people, transaction, type LabResultRow, type PersonRow } from '@/lib/repo';
 import { categoryOf, FORM_CHECKS, norm, splitList } from '@/lib/repo/schema';
 import AsyncStorage from '@/lib/store';
 
@@ -28,6 +28,35 @@ export const EMPTY_FORM: FormState = { age: '', sex: '', allergy: '', meds: '', 
 
 /** The Lp(a) unit is a display setting, so it stays in kv. */
 const lpaKey = (id: string) => `hsl-lpa-unit-${id}`;
+/** "My insurance has high deductibles or copays": coverage, not a condition, and people.insurance has no value for it. */
+const underKey = (id: string) => `hsl-ins-under-${id}`;
+/** Insurance ticks. They live in people.insurance (and kv for i_under), never in conditions. */
+export const INSURANCE_CODES = ['i_none', 'i_under'];
+export const isInsuranceCode = (code: string | null | undefined) => !!code && INSURANCE_CODES.includes(code);
+
+const cleaned = new Set<string>();
+/**
+ * Cleanup, once per person per launch (a no-op once clean): older versions saved "I have no health insurance" (and the high-deductible box)
+ * as a condition. Move that answer to the coverage field and drop the condition rows.
+ */
+export async function cleanInsuranceConditions(pid: string) {
+  if (!dbAvailable || cleaned.has(pid)) return;
+  cleaned.add(pid);
+  try {
+    const rows = (await conditions.list(pid, { status: ['confirmed', 'suggested'] })).filter(
+      (c) => isInsuranceCode(c.code) || /^(i have )?no health insurance$/i.test(c.label.trim()),
+    );
+    if (rows.length) {
+      const p = await people.get(pid);
+      if (rows.some((c) => c.code !== 'i_under') && p && !p.insurance) await people.update(pid, { insurance: 'none' });
+      if (rows.some((c) => c.code === 'i_under')) await AsyncStorage.setItem(underKey(pid), '1');
+      for (const c of rows) await conditions.forget(c.id);
+    }
+  } catch (e) {
+    cleaned.delete(pid);
+    console.warn('insurance cleanup failed', e);
+  }
+}
 /** A typed lab value edited again within this window updates the same row instead of adding history. */
 const RETYPE_MS = 10 * 60 * 1000;
 const today = () => {
@@ -35,6 +64,33 @@ const today = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 const labText = (r: LabResultRow) => r.value_text ?? (r.value != null ? String(r.value) : '');
+
+/** Remember the "high deductibles or copays" answer (kv, since people.insurance has no value for it). */
+export async function setUnderinsured(pid: string, on: boolean) {
+  if (!dbAvailable) return;
+  const cur = (await AsyncStorage.getItem(underKey(pid))) === '1';
+  if (cur === on) return;
+  if (on) await AsyncStorage.setItem(underKey(pid), '1');
+  else await AsyncStorage.removeItem(underKey(pid));
+}
+
+/** Save the person's coverage and language (the people row). No-op on web. */
+export async function saveBasics(u: { insurance?: PersonRow['insurance']; lang?: PersonRow['lang'] }, id?: string) {
+  if (!dbAvailable) return;
+  try {
+    await peopleReady;
+    const pid = id ?? activeId();
+    await people.ensureMe();
+    const p = await people.get(pid);
+    if (!p) return;
+    const patch: Partial<Pick<PersonRow, 'insurance' | 'lang'>> = {};
+    if (u.insurance !== undefined && u.insurance !== p.insurance) patch.insurance = u.insurance;
+    if (u.lang !== undefined && u.lang !== p.lang) patch.lang = u.lang;
+    if (Object.keys(patch).length) await people.update(pid, patch);
+  } catch (e) {
+    console.warn('saveBasics failed', e);
+  }
+}
 
 /** Load the active person's form (or a given person's). Null when nothing has been entered. */
 export async function loadForm(id?: string): Promise<FormState | null> {
@@ -45,15 +101,20 @@ export async function loadForm(id?: string): Promise<FormState | null> {
       const s = await AsyncStorage.getItem(formKey(pid));
       return s ? { ...EMPTY_FORM, ...JSON.parse(s) } : null;
     }
-    const [p, conds, meds, alls, labs, lpaU] = await Promise.all([
+    await cleanInsuranceConditions(pid);
+    const [p, conds, meds, alls, labs, lpaU, under] = await Promise.all([
       people.get(pid),
       conditions.list(pid),
       medications.list(pid),
       allergies.list(pid),
       labResults.latest(pid),
       AsyncStorage.getItem(lpaKey(pid)),
+      AsyncStorage.getItem(underKey(pid)),
     ]);
-    const on = conds.filter((c) => c.code).map((c) => c.code!);
+    const on = conds.filter((c) => c.code && !isInsuranceCode(c.code)).map((c) => c.code!);
+    // Coverage comes from the person, not from conditions.
+    if (p?.insurance === 'none') on.push('i_none');
+    if (under === '1') on.push('i_under');
     if (!p?.birth_year && !p?.sex && !on.length && !meds.length && !alls.length && !labs.length) return null;
     return {
       age: p?.birth_year ? String(new Date().getFullYear() - p.birth_year) : '',
@@ -111,8 +172,9 @@ export async function saveForm(f: FormState, id?: string) {
         await people.update(pid, { birth_year: birth, sex, ...(ins !== undefined ? { insurance: ins } : {}) });
 
       // Ticked boxes, by code. Free-text conditions (no code) belong to memory and are left alone.
-      const conds = (await conditions.list(pid)).filter((c) => c.code);
-      const want = new Set(f.on);
+      // Insurance ticks are coverage (people.insurance above, kv below), never conditions.
+      const conds = (await conditions.list(pid)).filter((c) => c.code && !isInsuranceCode(c.code));
+      const want = new Set(f.on.filter((x) => !isInsuranceCode(x)));
       const have = new Set(conds.map((c) => c.code!));
       for (const code of want)
         if (!have.has(code)) await conditions.add(pid, { code, label: FORM_CHECKS[code] ?? code, category: categoryOf(code), source: 'typed' });
@@ -149,6 +211,7 @@ export async function saveForm(f: FormState, id?: string) {
       }
     });
     if ((await AsyncStorage.getItem(lpaKey(pid))) !== f.lpaU) await AsyncStorage.setItem(lpaKey(pid), f.lpaU);
+    await setUnderinsured(pid, f.on.includes('i_under'));
   } catch (e) {
     console.warn('saveForm failed', e);
   }

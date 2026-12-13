@@ -100,6 +100,7 @@ const en = {
 
   // Where a fact came from
   s_typed: "You typed it",
+  s_chose: "You chose it",
   s_interview: "From your answers",
   s_photo: "From a photo",
   s_barcode: "From a barcode scan",
@@ -286,6 +287,7 @@ const es: Partial<typeof en> = {
   d_visit_notes: "Notas de cita",
   d_other: "Documento",
   s_typed: "Usted lo escribió",
+  s_chose: "Usted lo eligió",
   s_interview: "De sus respuestas",
   s_photo: "De una foto",
   s_barcode: "De un código de barras",
@@ -464,6 +466,7 @@ const ht: Partial<typeof en> = {
   d_visit_notes: "Nòt vizit",
   d_other: "Dokiman",
   s_typed: "Ou te ekri l",
+  s_chose: "Ou te chwazi l",
   s_interview: "Nan repons ou yo",
   s_photo: "Nan yon foto",
   s_barcode: "Nan yon kòd ba",

@@ -521,6 +521,20 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     sf: 'phone.bubble',
   },
   {
+    id: 'telehealth',
+    route: '/doctor?tele=1',
+    title: 'See a doctor by video',
+    tagline: 'A real doctor from your phone, today. No insurance needed.',
+    icon: '📹',
+    what: 'Opens the doctor page with video visits you can pay for yourself: talk to a real doctor or nurse from your phone, often the same day, with typical prices shown up front. Good for people with no insurance or high copays.',
+    source: 'Typical US self-pay prices for video visits, which vary by service.',
+    privacy: 'Nothing is sent anywhere until you choose a service and open it.',
+    needs: 'Internet to open a video visit service.',
+    group: 'care',
+    next: ['triage', 'nearby'],
+    sf: 'video.fill',
+  },
+  {
     id: 'triage',
     route: '/tools/triage',
     title: 'Where to go now',
@@ -594,7 +608,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
   {
     id: 'cheaper',
     route: '/tools/cheaper',
-    title: 'Pay less for your medicine',
+    title: 'Lower prices for the medicines you take',
     tagline: 'Same medicine, a lower price.',
     icon: '💲',
     what: 'For each of your medicines, Super Health checks the FDA database for a generic version and links to discount cash prices and free-medicine programs. It lists proven ways to pay less, like 90-day fills and health-center pharmacies, and the AI can suggest cheaper options to ask your doctor about.',
@@ -969,6 +983,8 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
 const META: Record<string, ToolMeta> = {
   // See a doctor
   triage: { promise: 'doctor', tier: 'start' },
+  // A shortcut to the doctor hub's video-visit card: picked in onboarding and pinned to Home, not a grid tool.
+  telehealth: { promise: 'doctor', tier: 'hidden' },
   nearby: { promise: 'doctor', tier: 'core', order: 1 },
   visitprep: { promise: 'doctor', tier: 'core', order: 2 },
   translate: { promise: 'doctor', tier: 'core', order: 3 },

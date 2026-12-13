@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { dbAvailable } from "@/lib/db";
 import { peopleReady } from "@/lib/people";
-import { saveForm, type FormState } from "@/lib/profile";
+import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
 import * as repo from "@/lib/repo";
 import type { Source, Status } from "@/lib/repo";
 import type { DedupeTable } from "@/lib/repo/dedupe";
@@ -99,6 +99,8 @@ export type YouRow = {
   thumb: string | null;
   /** For notes: goal, worry, insurance… */
   factKind?: string;
+  /** Picked from a list of choices (a ticked box), so "You chose it" rather than "You typed it". */
+  chosen?: boolean;
 };
 
 /** What the You header needs about the person themself. */
@@ -128,6 +130,7 @@ type AnyRow = {
   status?: Status;
   deleted_at?: number | null;
 } & Record<string, unknown>;
+const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 function toRow(kind: YouKind, r: AnyRow): YouRow {
@@ -137,7 +140,8 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
   let sub: string | null = null;
   switch (kind) {
     case "meds":
-      title = str(r.display) || str(r.raw_text);
+      // Shown with a capital first letter ("rosuvastatin" → "Rosuvastatin"); the stored text is unchanged.
+      title = capFirst(str(r.display) || str(r.raw_text));
       sub =
         str(r.dose_text) ||
         (r.display && r.display !== r.raw_text ? str(r.raw_text) : null);
@@ -185,6 +189,8 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     sources: [r.source],
     thumb: null,
     factKind: kind === "notes" ? str(r.kind) : undefined,
+    // A ticked box (it has a form code) was tapped, not typed.
+    chosen: kind === "conditions" && !!r.code,
   };
 }
 
@@ -360,6 +366,8 @@ export async function loadYou(personId: string): Promise<YouData> {
   }
   // One-time cleanup of duplicates saved by older versions (no-op after the first run).
   await repo.mergeDuplicates(personId).catch((e) => console.warn("dedupe", e));
+  // One-time: insurance answers saved as conditions by older versions move to coverage.
+  await cleanInsuranceConditions(personId);
   const [prov, docs, person] = await Promise.all([
     repo.provenanceMap().catch(() => new Map<string, Source[]>()),
     repo.documents.list(personId) as unknown as Promise<AnyRow[]>,
@@ -672,7 +680,8 @@ export async function patchForm(
         const coded = (await repo.conditions.list(personId)).filter(
           (c) => c.code,
         );
-        for (const code of added)
+        // Insurance ticks are coverage (people.insurance / kv), never condition rows.
+        for (const code of added.filter((x) => !isInsuranceCode(x)))
           if (!coded.some((c) => c.code === code))
             await repo.conditions.add(personId, {
               code,
@@ -740,6 +749,8 @@ export async function patchForm(
     });
     if (prev.lpaU !== next.lpaU)
       await AsyncStorage.setItem(`hsl-lpa-unit-${personId}`, next.lpaU);
+    if (prev.on.includes("i_under") !== next.on.includes("i_under"))
+      await setUnderinsured(personId, next.on.includes("i_under"));
   } catch (e) {
     console.warn("patchForm failed", e);
   }

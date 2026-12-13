@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/calm';
@@ -15,11 +15,12 @@ import { BottomTabInset, Colors } from '@/constants/theme';
 import { LAB_TESTS, type LabTestId } from '@/data/lab-tests';
 import { useT, type MessageKey } from '@/i18n';
 import { CARE_COSTS } from '@/lib/care-costs';
-import { mainTools, type Feature } from '@/lib/features';
+import { getFeature, mainTools, type Feature } from '@/lib/features';
 import { announce } from '@/lib/haptics';
 import { loadHousehold, saveHousehold } from '@/lib/household';
 import { useLang } from '@/lib/i18n';
 import { addFacts, applyProfile, useMemory } from '@/lib/memory';
+import { saveBasics } from '@/lib/profile';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 import { markAnswered, markStartDone, saveZip, START_STEPS, startProgress, useStart, type StartStep } from '@/lib/onboarding';
 import { isPinned, togglePin } from '@/lib/pins';
@@ -59,12 +60,17 @@ const CARE_FACT: Record<string, string> = {
 };
 const LAB_CONDS = ['c_sugar', 'c_bp', 'c_chol', 'c_kidney', 'c_heart'];
 const LAB_NAME: Partial<Record<LabTestId, MessageKey>> = { a1c: 'onboarding.stLabA1c', lipid: 'onboarding.stLabLipid', cmp: 'onboarding.stLabCmp' };
-/** The tools people can pick: the main grid for the three promises and bills, in that order. */
-const PICKABLE: Feature[] = (['doctor', 'medicine', 'labs', 'bills'] as const).flatMap((p) =>
-  mainTools()
-    .filter((f) => f.promise === p)
-    .sort((a, b) => (a.tier === 'start' ? -1 : b.tier === 'start' ? 1 : (a.order ?? 99) - (b.order ?? 99))),
-);
+/** The video-visit shortcut (opens the doctor hub's telehealth card). */
+const TELE_ID = 'telehealth';
+/** The tools people can pick: the main grid for the three promises and bills, in that order, with a video visit first. */
+const PICKABLE: Feature[] = [
+  ...[getFeature(TELE_ID)].filter((f): f is Feature => !!f),
+  ...(['doctor', 'medicine', 'labs', 'bills'] as const).flatMap((p) =>
+    mainTools()
+      .filter((f) => f.promise === p)
+      .sort((a, b) => (a.tier === 'start' ? -1 : b.tier === 'start' ? 1 : (a.order ?? 99) - (b.order ?? 99))),
+  ),
+];
 
 type MedPrice = { state: 'none' } | { state: 'loading'; med: string } | { state: 'nope'; med: string } | { state: 'ok'; med: string; low: number; high: number; qty: number };
 
@@ -104,7 +110,16 @@ export default function Start() {
   const [care, setCare] = useState<string[]>([]);
   const [feats, setFeats] = useState<string[] | null>(null);
   const [pinned, setPinned] = useState<string[]>([]);
-  const [footerH, setFooterH] = useState(150);
+  // While the keyboard is up, the footer sits right on top of it (no tab-bar inset).
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   const toggle = (list: string[], v: string, only?: string) =>
     list.includes(v) ? list.filter((x) => x !== v) : v === only ? [v] : [...list.filter((x) => x !== only), v];
@@ -112,6 +127,8 @@ export default function Start() {
   /** Tools that fit the answers so far, picked for them up front (they can change it). */
   const suggested = () => {
     const ids: string[] = [];
+    // No insurance, or not enough: a low-cost video visit comes first.
+    if (ins === 'none' || ins === 'some') ids.push(TELE_ID);
     if (ins === 'none' || ins === 'notsure') ids.push('triage', 'nearby', 'coverage');
     if (ins === 'some') ids.push('cheaper', 'bill');
     if (meds.trim()) ids.push('cheaper', 'refills');
@@ -124,10 +141,16 @@ export default function Start() {
 
   /** Save this screen's answer (nothing if it was left empty). */
   async function save(x: Screen) {
-    if (x === 'lang') markAnswered('lang');
+    if (x === 'lang') {
+      // The person's language, so You doesn't still ask for it.
+      await saveBasics({ lang });
+      markAnswered('lang');
+    }
     if (x === 'insurance' && ins) {
+      // Coverage only (people.insurance, the insurance note): never a condition.
       if (ins === 'none') await applyProfile({ on: ['i_none'] });
       if (ins === 'some') await applyProfile({ on: ['i_under'] });
+      if (ins === 'notsure') await saveBasics({ insurance: 'unknown' });
       const text = ins === 'none' ? 'No insurance' : ins === 'some' ? 'Insurance, but high deductibles or copays' : 'Not sure what coverage they have';
       await addFacts([{ kind: 'insurance', text }], 'interview');
       markAnswered('insurance');
@@ -214,193 +237,202 @@ export default function Start() {
     <View style={{ flex: 1, backgroundColor: '#2A2229' }}>
       <Stack.Screen options={{ headerShown: false }} />
       <Scene kind={timeOfDay()} />
-      <ScrollView
-        key={s}
-        style={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 12, paddingBottom: (s === 'reveal' ? bottom : footerH) + 24, gap: 18 }}>
-        {s !== 'reveal' ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View
-              accessible
-              accessibilityRole="progressbar"
-              accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : t('onboarding.stProgress', { n: qn, total })}
-              style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
-              <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
+      {/* The footer is its own area under the scroll view (never over the content) and rides up with the keyboard. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          key={s}
+          style={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="never"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 12, paddingBottom: s === 'reveal' ? bottom + 24 : 24, gap: 18 }}>
+          {s !== 'reveal' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : t('onboarding.stProgress', { n: qn, total })}
+                style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
+                <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
+              </View>
+              <PressableScale testID="st-skip-all" accessibilityRole="button" accessibilityHint={t('onboarding.stSkipAllHint')} hitSlop={8} haptic="selection" onPress={skipAll} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stSkipAll')}</Text>
+              </PressableScale>
             </View>
-            <PressableScale testID="st-skip-all" accessibilityRole="button" accessibilityHint={t('onboarding.stSkipAllHint')} hitSlop={8} haptic="selection" onPress={skipAll} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stSkipAll')}</Text>
-            </PressableScale>
-          </View>
-        ) : null}
+          ) : null}
 
-        {s === 'reveal' ? (
-          <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds : mem.form.on} pinned={pinned} onHome={leave} />
-        ) : (
-          <FadeIn style={{ gap: 18 }}>
-            {s === 'lang' && i === 0 && resume !== '1' ? (
-              <View style={{ gap: 10 }}>
-                <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stKicker')}</Text>
-                <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody')}</Text>
-              </View>
-            ) : null}
-            <Question s={s} />
-            {s === 'lang' ? (
-              <View style={{ gap: 16 }}>
-                <LanguageChips />
-                <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 20, ...sceneShadow }}>{t('safety.emergencyLine')}</Text>
-              </View>
-            ) : null}
-            {s === 'insurance' ? (
-              <View style={{ gap: 10 }}>
-                {INS.map((o) => (
-                  <Option key={o.id} testID={`st-ins-${o.id}`} radio label={t(o.key)} sf={o.sf} on={ins === o.id} onPress={() => setIns(ins === o.id ? '' : o.id)} />
-                ))}
-              </View>
-            ) : null}
-            {s === 'meds' ? (
-              <View style={{ gap: 12 }}>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                  <TextInput
-                    testID="st-meds"
-                    accessibilityLabel={t('onboarding.stMedsQ')}
-                    value={meds}
-                    onChangeText={(x) => {
-                      medsRef.current = x;
-                      setMeds(x);
-                      if (x) setNoMeds(false);
-                    }}
-                    onEndEditing={(e) => {
-                      if (typeof e.nativeEvent.text !== 'string') return;
-                      medsRef.current = e.nativeEvent.text;
-                      setMeds(e.nativeEvent.text);
-                    }}
-                    placeholder={t('onboarding.stMedsPh')}
-                    placeholderTextColor={OnScene.faint}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    multiline
-                    style={[field, { flex: 1, minHeight: 56 }]}
-                  />
-                  <MicButton
-                    lang={lang}
-                    onText={(x) => {
-                      const v = meds ? `${meds}, ${x}` : x;
-                      medsRef.current = v;
-                      setMeds(v);
-                      setNoMeds(false);
+          {s === 'reveal' ? (
+            <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds : mem.form.on} pinned={pinned} onHome={leave} />
+          ) : (
+            <FadeIn style={{ gap: 18 }}>
+              {s === 'lang' && i === 0 && resume !== '1' ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stKicker')}</Text>
+                  <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody')}</Text>
+                </View>
+              ) : null}
+              <Question s={s} />
+              {s === 'lang' ? (
+                <View style={{ gap: 16 }}>
+                  <LanguageChips />
+                  <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 20, ...sceneShadow }}>{t('safety.emergencyLine')}</Text>
+                </View>
+              ) : null}
+              {s === 'insurance' ? (
+                <View style={{ gap: 10 }}>
+                  {INS.map((o) => (
+                    <Option key={o.id} testID={`st-ins-${o.id}`} radio label={t(o.key)} sf={o.sf} on={ins === o.id} onPress={() => setIns(ins === o.id ? '' : o.id)} />
+                  ))}
+                </View>
+              ) : null}
+              {s === 'meds' ? (
+                <View style={{ gap: 12 }}>
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <TextInput
+                      testID="st-meds"
+                      accessibilityLabel={t('onboarding.stMedsQ')}
+                      value={meds}
+                      onChangeText={(x) => {
+                        medsRef.current = x;
+                        setMeds(x);
+                        if (x) setNoMeds(false);
+                      }}
+                      onEndEditing={(e) => {
+                        if (typeof e.nativeEvent.text !== 'string') return;
+                        medsRef.current = e.nativeEvent.text;
+                        setMeds(e.nativeEvent.text);
+                      }}
+                      placeholder={t('onboarding.stMedsPh')}
+                      placeholderTextColor={OnScene.faint}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      // One line: Return goes on to the next question instead of adding a new line.
+                      returnKeyType={meds.trim() ? 'next' : 'done'}
+                      submitBehavior="blurAndSubmit"
+                      onSubmitEditing={(e) => {
+                        const v = e.nativeEvent.text ?? medsRef.current;
+                        medsRef.current = v;
+                        setMeds(v);
+                        if (v.trim()) go(true);
+                        else Keyboard.dismiss();
+                      }}
+                      style={[field, { flex: 1, minHeight: 56 }]}
+                    />
+                    <MicButton
+                      lang={lang}
+                      onText={(x) => {
+                        const v = meds ? `${meds}, ${x}` : x;
+                        medsRef.current = v;
+                        setMeds(v);
+                        setNoMeds(false);
+                      }}
+                    />
+                  </View>
+                  <Option
+                    testID="st-meds-none"
+                    label={t('onboarding.stMedsNone')}
+                    on={noMeds}
+                    onPress={() => {
+                      setNoMeds(!noMeds);
+                      medsRef.current = '';
+                      setMeds('');
                     }}
                   />
                 </View>
-                <Option
-                  testID="st-meds-none"
-                  label={t('onboarding.stMedsNone')}
-                  on={noMeds}
-                  onPress={() => {
-                    setNoMeds(!noMeds);
-                    medsRef.current = '';
-                    setMeds('');
-                  }}
+              ) : null}
+              {s === 'conditions' ? (
+                <View style={{ gap: 10 }}>
+                  {CONDS.map(([id, key]) => (
+                    <Option key={id} testID={`st-${id}`} label={t(key)} on={conds.includes(id)} onPress={() => setConds(toggle(conds, id, 'none'))} />
+                  ))}
+                  <Option testID="st-cond-none" label={t('onboarding.stCondNone')} on={conds.includes('none')} onPress={() => setConds(toggle(conds, 'none', 'none'))} />
+                </View>
+              ) : null}
+              {s === 'zip' ? (
+                <TextInput
+                  testID="st-zip"
+                  accessibilityLabel={t('onboarding.stZipLabel')}
+                  value={zip}
+                  onChangeText={(x) => setZip(x.replace(/\D/g, '').slice(0, 5))}
+                  keyboardType="number-pad"
+                  returnKeyType="done"
+                  maxLength={5}
+                  autoComplete="postal-code"
+                  textContentType="postalCode"
+                  placeholder="33101"
+                  placeholderTextColor={OnScene.faint}
+                  onSubmitEditing={() => zip.length === 5 && go(true)}
+                  style={[field, { width: 180, alignSelf: 'center', textAlign: 'center', fontSize: 32, fontWeight: '600', letterSpacing: 2 }]}
                 />
-              </View>
-            ) : null}
-            {s === 'conditions' ? (
-              <View style={{ gap: 10 }}>
-                {CONDS.map(([id, key]) => (
-                  <Option key={id} testID={`st-${id}`} label={t(key)} on={conds.includes(id)} onPress={() => setConds(toggle(conds, id, 'none'))} />
-                ))}
-                <Option testID="st-cond-none" label={t('onboarding.stCondNone')} on={conds.includes('none')} onPress={() => setConds(toggle(conds, 'none', 'none'))} />
-              </View>
-            ) : null}
-            {s === 'zip' ? (
-              <TextInput
-                testID="st-zip"
-                accessibilityLabel={t('onboarding.stZipLabel')}
-                value={zip}
-                onChangeText={(x) => setZip(x.replace(/\D/g, '').slice(0, 5))}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                maxLength={5}
-                autoComplete="postal-code"
-                textContentType="postalCode"
-                placeholder="33101"
-                placeholderTextColor={OnScene.faint}
-                onSubmitEditing={() => zip.length === 5 && go(true)}
-                style={[field, { width: 180, alignSelf: 'center', textAlign: 'center', fontSize: 32, fontWeight: '600', letterSpacing: 2 }]}
-              />
-            ) : null}
-            {s === 'care' ? (
-              <View style={{ gap: 10 }}>
-                {CARE.map((o) => (
-                  <Option key={o.id} testID={`st-care-${o.id}`} label={t(o.key)} sf={o.sf} on={care.includes(o.id)} onPress={() => setCare(toggle(care, o.id, 'me'))} />
-                ))}
-              </View>
-            ) : null}
-            {s === 'features' && feats ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
-                {PICKABLE.map((f) => {
-                  const on = feats.includes(f.id);
-                  const color = f.promise === 'bills' ? OnScene.text : Colors.dark[PROMISES[f.promise as PromiseId].color];
-                  return (
-                    <PressableScale
-                      key={f.id}
-                      testID={`st-feat-${f.id}`}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={toolName(f, lang)}
-                      haptic="selection"
-                      onPress={() => setFeats(toggle(feats, f.id))}
-                      style={{ width: '48.5%' }}>
-                      <Tile on={on}>
-                        <Icon sf={on ? 'checkmark.circle.fill' : (f.sf ?? 'sparkles')} size={20} color={on ? '#14161F' : color} />
-                        <Text style={{ color: on ? '#14161F' : OnScene.text, fontSize: 15, fontWeight: '600', lineHeight: 20 }}>{toolName(f, lang)}</Text>
-                      </Tile>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            ) : null}
-            {s !== 'lang' && s !== 'features' ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Icon sf="lock.fill" size={13} color={OnScene.soft} />
-                <Text style={{ color: OnScene.soft, fontSize: 13, ...sceneShadow }}>{t('onboarding.stPrivate')}</Text>
-              </View>
-            ) : null}
-          </FadeIn>
-        )}
-      </ScrollView>
+              ) : null}
+              {s === 'care' ? (
+                <View style={{ gap: 10 }}>
+                  {CARE.map((o) => (
+                    <Option key={o.id} testID={`st-care-${o.id}`} label={t(o.key)} sf={o.sf} on={care.includes(o.id)} onPress={() => setCare(toggle(care, o.id, 'me'))} />
+                  ))}
+                </View>
+              ) : null}
+              {s === 'features' && feats ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
+                  {PICKABLE.map((f) => {
+                    const on = feats.includes(f.id);
+                    const color = f.promise === 'bills' ? OnScene.text : Colors.dark[PROMISES[f.promise as PromiseId].color];
+                    return (
+                      <PressableScale
+                        key={f.id}
+                        testID={`st-feat-${f.id}`}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={toolName(f, lang)}
+                        haptic="selection"
+                        onPress={() => setFeats(toggle(feats, f.id))}
+                        style={{ width: '48.5%' }}>
+                        <Tile on={on}>
+                          <Icon sf={on ? 'checkmark.circle.fill' : (f.sf ?? 'sparkles')} size={20} color={on ? '#14161F' : color} />
+                          <Text style={{ color: on ? '#14161F' : OnScene.text, fontSize: 15, fontWeight: '600', lineHeight: 20 }}>{toolName(f, lang)}</Text>
+                        </Tile>
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {s !== 'lang' && s !== 'features' ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon sf="lock.fill" size={13} color={OnScene.soft} />
+                  <Text style={{ color: OnScene.soft, fontSize: 13, ...sceneShadow }}>{t('onboarding.stPrivate')}</Text>
+                </View>
+              ) : null}
+            </FadeIn>
+          )}
+        </ScrollView>
 
-      {s !== 'reveal' ? (
-        <View
-          onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: bottom, gap: 6 }}>
-          <LinearGradient colors={['rgba(8,10,18,0)', 'rgba(8,10,18,0.72)']} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
-          <GlassButton
-            testID="st-next"
-            title={s === 'lang' && i === 0 && resume !== '1' ? t('onboarding.stGo') : screens[i + 1] === 'reveal' ? t('onboarding.stFinish') : t('onboarding.ivNext')}
-            size="lg"
-            disabled={!canNext}
-            onPress={() => go(true)}
-          />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-            {i > 0 ? (
-              <PressableScale testID="st-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setI((x) => Math.max(0, x - 1))} style={{ minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivBack')}</Text>
-              </PressableScale>
-            ) : (
-              <View />
-            )}
-            {s !== 'lang' ? (
-              <PressableScale testID="st-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => go(false)} style={{ minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivSkip')}</Text>
-              </PressableScale>
-            ) : null}
+        {s !== 'reveal' ? (
+          <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: kb ? 12 : bottom, gap: 6 }}>
+            <LinearGradient colors={['rgba(8,10,18,0.35)', 'rgba(8,10,18,0.72)']} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
+            <GlassButton
+              testID="st-next"
+              title={s === 'lang' && i === 0 && resume !== '1' ? t('onboarding.stGo') : screens[i + 1] === 'reveal' ? t('onboarding.stFinish') : t('onboarding.ivNext')}
+              size="lg"
+              disabled={!canNext}
+              onPress={() => go(true)}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              {i > 0 ? (
+                <PressableScale testID="st-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setI((x) => Math.max(0, x - 1))} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivBack')}</Text>
+                </PressableScale>
+              ) : (
+                <View />
+              )}
+              {s !== 'lang' ? (
+                <PressableScale testID="st-skip" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => go(false)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivSkip')}</Text>
+                </PressableScale>
+              ) : null}
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -477,7 +509,7 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
   const t = useT();
   const { lang } = useLang();
   const firstMed = useMemo(() => splitMeds(medsText ?? '')[0] ?? '', [medsText]);
-  const [med, setMed] = useState<MedPrice>(firstMed ? { state: 'loading', med: firstMed } : { state: 'none' });
+  const [med, setMed] = useState<MedPrice>(firstMed ? { state: 'loading', med: cap(firstMed) } : { state: 'none' });
 
   useEffect(() => {
     celebrate(t('onboarding.stCelebrate'), '✨');
@@ -500,7 +532,7 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
     })().catch(() => null);
     Promise.race([look, timeout]).then((r) => {
       if (!live) return;
-      setMed(r ? { state: 'ok', ...r } : { state: 'nope', med: firstMed });
+      setMed(r ? { state: 'ok', ...r } : { state: 'nope', med: cap(firstMed) });
       if (r) announce(t('onboarding.stRevealMedPrice', { med: r.med, low: money(r.low), high: money(r.high), qty: r.qty }));
     });
     return () => {
@@ -526,7 +558,8 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
 
   return (
     <View style={{ gap: 14 }}>
-      <FadeIn index={0} style={{ gap: 8, marginTop: 8 }}>
+      {/* Room for the "Super Health is now yours" banner (drawn at the top of the screen) so it never covers the title. */}
+      <FadeIn index={0} style={{ gap: 8, marginTop: 112 }}>
         <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stRevealKicker')}</Text>
         <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 32, lineHeight: 38, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
           {t('onboarding.stRevealTitle')}

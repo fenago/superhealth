@@ -1,9 +1,9 @@
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 
 import { Blocks } from "@/components/blocks";
-import { SafetyDock, TelehealthOptions } from "@/components/doctor-ui";
+import { TelehealthOptions } from "@/components/doctor-ui";
 import {
   FeatureList,
   IconBadge,
@@ -233,8 +233,9 @@ export function Hub({ id }: { id: HubId }) {
   const { people, active } = usePeople();
   const person = people.find((x) => x.id === active);
   const [cards, setCards] = useState<Card[]>([]);
-  const [dockH, setDockH] = useState(96);
-  const [showTele, setShowTele] = useState(false);
+  // "See a doctor by video" (picked in onboarding, pinned to Home) opens this hub with the options showing.
+  const { tele } = useLocalSearchParams<{ tele?: string }>();
+  const [showTele, setShowTele] = useState(id === "doctor" && tele === "1");
   const need = getNeed(id)!;
   const { start, also } = hubTools(id);
 
@@ -307,6 +308,11 @@ export function Hub({ id }: { id: HubId }) {
           </GlassCard>
         </View>
       ) : null}
+
+      {/* The assistant sits right under the top card, on the first screen. */}
+      <View key="agent">
+        <HubAgent hub={id} />
+      </View>
 
       <View key="intro">
         <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
@@ -427,10 +433,6 @@ export function Hub({ id }: { id: HubId }) {
           </View>
         ) : null}
 
-        <View key="agent">
-          <HubAgent hub={id} />
-        </View>
-
         {also.length ? (
           <View key="also" style={{ gap: 8 }}>
             <SectionLabel>{t("tools.alsoHelps")}</SectionLabel>
@@ -473,16 +475,9 @@ export function Hub({ id }: { id: HubId }) {
             </GlassCard>
           </View>
         ) : null}
-        {need.safety ? <View key="dock" style={{ height: dockH }} /> : null}
       </View>
     </Screen>
   );
-  if (!need.safety) return body;
-  // Doctor: 911 and 988 stay pinned above the tab bar while scrolling.
-  return (
-    <View style={{ flex: 1, backgroundColor: c.meshBase }}>
-      {body}
-      <SafetyDock onHeight={setDockH} />
-    </View>
-  );
+  // The header's "Emergency?" link is the one way in here; no second floating button.
+  return body;
 }

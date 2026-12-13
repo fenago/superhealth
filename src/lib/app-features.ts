@@ -8,7 +8,7 @@
  * - suggestFeatures(text, profile): a code-side safety net. The small on-phone model sometimes
  *   forgets its "actions" block, so the chat also adds chips for obvious intents
  *   ("I don't have insurance and need a doctor" → Where to go now; "my Ozempic is too expensive" →
- *   Pay less for your medicine), personalized by the profile (language, medicines).
+ *   Lower prices for the medicines you take), personalized by the profile (language, medicines).
  */
 import { FEATURES, type Feature, type ToolPromise } from '@/lib/features';
 

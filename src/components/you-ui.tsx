@@ -42,6 +42,8 @@ export function useSourceLine() {
   return (r: YouRow) => {
     // Every place it came from, once: "You typed it · From a photo, Dec 3".
     const source = (r.sources?.length ? r.sources : [r.source])
+      // A tapped choice says "You chose it", not "You typed it".
+      .map((s) => (r.chosen && s === "typed" ? "chose" : s))
       .map((s) => translateOr(`you.s_${s}`, lang, t("you.s_other")))
       .filter((x, i, a) => a.indexOf(x) === i)
       .join(" · ");
