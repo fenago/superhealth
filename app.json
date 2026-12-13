@@ -219,7 +219,12 @@
         }
       ],
       "./plugins/with-android-shortcuts",
-      "expo-sqlite",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
       "expo-apple-authentication"
     ],
     "experiments": {
