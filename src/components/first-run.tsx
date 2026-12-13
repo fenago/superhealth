@@ -69,7 +69,7 @@ function SafetyNotes({ scene }: { scene?: boolean }) {
 }
 
 /** English · Español · Kreyòl as a row of chips. One tap switches the whole app. */
-function LanguageChips() {
+export function LanguageChips() {
   const t = useT();
   const { lang, setLang } = useLang();
   return (

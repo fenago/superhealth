@@ -1,13 +1,16 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
 import { CareCheckIn } from '@/components/care-check-in';
-import { AboutYouInvite, Entrance, ProfileInvite, useInviteAsking, useProfileInviteDue, useWelcomeDone, WelcomeCard } from '@/components/first-run';
+import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run';
 import { ForYou } from '@/components/for-you';
+import { toolName } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
+import { FinishProfileCard, TryThisCard } from '@/components/home-cards';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
@@ -16,11 +19,13 @@ import { greetingT, SimpleHome } from '@/components/simple-home';
 import { SetupChecklist } from '@/components/today';
 import { BottomTabInset, Colors } from '@/constants/theme';
 import { useT, type MessageKey } from '@/i18n';
+import { ACK, useAck } from '@/lib/consent';
 import { getFeature } from '@/lib/features';
-import { useLang } from '@/lib/i18n';
+import { useLang, type Lang } from '@/lib/i18n';
 import { getNeed, type NeedId } from '@/lib/needs';
 import { PROMISES, promiseName, promiseSubline, type PromiseId } from '@/lib/promises';
 import { displayName, useMemory } from '@/lib/memory';
+import { useStart } from '@/lib/onboarding';
 import { usePins } from '@/lib/pins';
 import { useSimple } from '@/lib/simple-mode';
 import { money, startOfYear, totalSaved, useWins } from '@/lib/wins';
@@ -32,17 +37,21 @@ const NO_NEEDS: NeedId[] = [];
 const HINT: Record<PromiseId, MessageKey> = { doctor: 'home.hintDoctor', medicine: 'home.hintMedicine', labs: 'home.hintLabs' };
 
 /** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
-function pinnedTiles(pins: string[]) {
-  return pins.map(getFeature).flatMap((f) => (f ? [{ sf: f.sf ?? 'sparkles', title: f.title, route: f.route }] : []));
+function pinnedTiles(pins: string[], lang: Lang) {
+  return pins.map(getFeature).flatMap((f) => (f ? [{ sf: f.sf ?? 'sparkles', title: toolName(f, lang), route: f.route }] : []));
 }
+
+/** The first-run story opens by itself once per launch, only on a fresh install. */
+let startOpened = false;
 
 /**
  * Home: a greeting, one clear question and three big doors (see a doctor, pay for medicines,
  * get lab tests), each with an honest price. Below them, ask anything, anything due now, and the
- * way to everything else. First launch: a small welcome card, never a blocking screen. Profile
- * questions only after a first win, one per visit; until the profile has the basics, an optional
- * "Tell us about you" invite opens the interview. The three blocks fade up in turn (Entrance always
- * lands visible; none with Reduce Motion).
+ * way to everything else. First launch: the "Let's make Super Health yours" story (/start) opens
+ * on top as a normal screen (never a modal), skippable on every step. Until the six profile basics
+ * are in, "Finish your profile" sits near the top with its progress. "Try this" shows one more
+ * useful tool at a time, picked for the person when it can be. The three blocks fade up in turn
+ * (Entrance always lands visible; none with Reduce Motion).
  */
 export default function Home() {
   const mem = useMemory();
@@ -53,8 +62,18 @@ export default function Home() {
   const t = useT();
   const wins = useWins();
   const asking = useInviteAsking();
-  const welcomeDone = useWelcomeDone();
-  const aboutDue = useProfileInviteDue();
+  const start = useStart();
+  const firstRun = useAck(ACK.firstRun).done;
+  // Fresh install: open the story once the flags are read and Home is on screen.
+  useEffect(() => {
+    if (startOpened || !start.loaded || start.done || firstRun !== false) return;
+    const id = setTimeout(() => {
+      if (startOpened) return;
+      startOpened = true;
+      router.push('/start' as never);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [start.loaded, start.done, firstRun]);
   const saved = totalSaved(wins, startOfYear());
   // At large text sizes the bottom of Home is screens away, so 911/988 moves to the top.
   const bigText = useWindowDimensions().fontScale > 1.3;
@@ -96,9 +115,7 @@ export default function Home() {
             </Text>
           ) : null}
           <DockedSession />
-          <WelcomeCard />
-          {/* The welcome card carries its own invite; after it, Home asks until the basics are in. */}
-          {welcomeDone && aboutDue && !asking ? <AboutYouInvite /> : null}
+          <FinishProfileCard />
         </Entrance>
 
         <View style={{ flex: 1, minHeight: 28 }} />
@@ -172,10 +189,11 @@ export default function Home() {
             {/* One ask per visit, and none before the first win. */}
             {wins.length > 0 && !asking ? <SetupChecklist scene /> : null}
             <ForYou needs={NO_NEEDS} scene noAsk />
+            <TryThisCard />
           </View>
-          {pinnedTiles(pins).length ? (
+          {pinnedTiles(pins, lang).length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
-              {pinnedTiles(pins).map((t) => (
+              {pinnedTiles(pins, lang).map((t) => (
                 <PressableScale key={t.route} accessibilityRole="button" accessibilityLabel={t.title} haptic="selection" onPress={() => router.push(t.route as never)}>
                   <Frost dark radius={18} style={{ width: 116, height: 84, padding: 12, justifyContent: 'space-between' }}>
                     <Icon sf={t.sf} size={18} color={OnScene.text} />
