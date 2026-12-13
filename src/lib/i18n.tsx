@@ -1,6 +1,7 @@
 import AsyncStorage from '@/lib/store';
 import { createContext, PropsWithChildren, useContext, useEffect, useState } from 'react';
 
+import common from '@/i18n/common';
 import type { Run, Tr } from '@/lib/content';
 
 export type Lang = 'en' | 'es' | 'ht';
@@ -37,32 +38,11 @@ export function pickRuns(runs: Run[] | undefined, tr: Tr | undefined, lang: Lang
   return runs ?? [];
 }
 
-/** App chrome strings (the guide content itself is translated from the artifact). */
-const UI = {
-  home: { en: 'Home', es: 'Inicio', ht: 'Akèy' },
-  myList: { en: 'My list', es: 'Mi lista', ht: 'Lis mwen' },
-  guide: { en: 'Guide', es: 'Guía', ht: 'Gid' },
-  myHealth: { en: 'My health', es: 'Mi salud', ht: 'Sante mwen' },
-  learn: { en: 'Learn', es: 'Aprender', ht: 'Aprann' },
-  chat: { en: 'Chat', es: 'Chat', ht: 'Chat' },
-  fullList: { en: 'Full list', es: 'Lista completa', ht: 'Lis konplè' },
-  more: { en: 'More', es: 'Más', ht: 'Plis' },
-  search: { en: 'Search', es: 'Buscar', ht: 'Chèche' },
-  buildMyList: { en: 'Build my list', es: 'Crear mi lista', ht: 'Fè lis mwen' },
-  language: { en: 'Language', es: 'Idioma', ht: 'Lang' },
-  emergency: { en: 'Emergency', es: 'Emergencia', ht: 'Ijans' },
-  call911: { en: 'Call 911', es: 'Llamar al 911', ht: 'Rele 911' },
-  crisis: { en: 'Mental health crisis', es: 'Crisis de salud mental', ht: 'Kriz sante mantal' },
-  call988: { en: 'Call or text 988', es: 'Llamar o textear al 988', ht: 'Rele oswa tekste 988' },
-  browse: { en: 'Browse the guide', es: 'Explorar la guía', ht: 'Gade gid la' },
-  notTranslated: {
-    en: '',
-    es: 'Esta parte todavía está en inglés. La estamos traduciendo.',
-    ht: 'Pati sa a toujou an angle. N ap tradui l.',
-  },
-} as const;
-
-export type UIKey = keyof typeof UI;
+/**
+ * App chrome strings. They now live in the typed catalog (src/i18n/common.ts); `t(key, lang)` is kept
+ * so existing screens keep working. New code: `useT()` from '@/i18n' with keys like 'safety.call911'.
+ */
+export type UIKey = keyof typeof common.en;
 export function t(key: UIKey, lang: Lang): string {
-  return UI[key][lang] || UI[key].en;
+  return (lang !== 'en' ? common[lang][key] : undefined) || common.en[key];
 }

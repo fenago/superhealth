@@ -11,15 +11,17 @@ import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { DockedSession } from '@/components/session';
 import { SimpleHome } from '@/components/simple-home';
 import { greeting, SetupChecklist } from '@/components/today';
-import { BottomTabInset } from '@/constants/theme';
+import { BottomTabInset, Colors } from '@/constants/theme';
 import { getFeature } from '@/lib/features';
-import { getNeed, type NeedId } from '@/lib/needs';
+import { useLang } from '@/lib/i18n';
+import { getNeed } from '@/lib/needs';
+import { PROMISES, promiseName, promiseSubline, type PromiseId } from '@/lib/promises';
 import { displayName, useMemory } from '@/lib/memory';
 import { usePins } from '@/lib/pins';
 import { useSimple } from '@/lib/simple-mode';
 
 /** The three big doors on Home: the main reasons people open Super Health. Everything else is one tap behind them. */
-const DOORS: NeedId[] = ['doctor', 'medicine', 'labs'];
+const DOORS: PromiseId[] = ['doctor', 'medicine', 'labs'];
 
 /** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
 function pinnedTiles(pins: string[]) {
@@ -35,6 +37,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const simple = useSimple();
   const pins = usePins();
+  const { lang } = useLang();
   if (simple) return <SimpleHome />;
 
   return (
@@ -71,17 +74,19 @@ export default function Home() {
             What do you need help with?
           </Text>
           {DOORS.map((id) => {
-            const n = getNeed(id);
-            if (!n) return null;
+            if (!getNeed(id)) return null;
+            const p = PROMISES[id];
+            const name = promiseName(id, lang);
+            const sub = promiseSubline(id, lang);
             return (
-              <PressableScale key={id} testID={`door-${id}`} accessibilityRole="button" accessibilityLabel={n.title} accessibilityHint={n.promise} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
+              <PressableScale key={id} testID={`door-${id}`} accessibilityRole="button" accessibilityLabel={name} accessibilityHint={sub} haptic="selection" onPress={() => router.push(`/need/${id}` as never)}>
                 <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 16 }}>
-                  <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon sf={n.sf} size={22} color={OnScene.text} />
+                  <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: Colors.dark[p.soft], alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon sf={p.sf} size={22} color={Colors.dark[p.color]} />
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ color: OnScene.text, fontSize: 19, fontWeight: '700', ...sceneShadow }}>{n.title}</Text>
-                    <Text style={{ color: OnScene.soft, fontSize: 14, ...sceneShadow }}>{n.promise}</Text>
+                    <Text style={{ color: OnScene.text, fontSize: 19, fontWeight: '700', ...sceneShadow }}>{name}</Text>
+                    <Text style={{ color: OnScene.soft, fontSize: 14, ...sceneShadow }}>{sub}</Text>
                   </View>
                   <Icon sf="chevron.right" size={15} color={OnScene.soft} />
                 </Frost>

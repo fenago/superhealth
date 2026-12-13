@@ -1,0 +1,85 @@
+/**
+ * Words inside charts and their spoken (VoiceOver) labels: src/components/charts.tsx.
+ * The range wording follows clinical.md: "usual range", never a disease name on the person's value.
+ */
+const en = {
+  chart: 'Chart',
+  lowest: 'Lowest: {label}.',
+  highest: 'Highest: {label}.',
+  best: 'Best',
+  lowestTag: 'Lowest',
+  estimate: 'estimate',
+  saveAbout: 'Save about {amount}',
+  saveAboutSpoken: 'You could save about {amount}.',
+  prices: 'Prices',
+  usualRange: 'Usual range: {range}',
+  usualRangeSpoken: 'The usual range is {low} to {high}.',
+  yourValue: 'Your value: {value}',
+  yourValueSpoken: 'Your value is {value}.',
+  inRange: 'In the usual range',
+  belowRange: 'Below the usual range',
+  aboveRange: 'Above the usual range',
+  rangesVary: 'Ranges vary by lab. Only your doctor can say what it means for you.',
+  fromAnswer: 'Range from the answer, not from your lab.',
+  source: 'Source: {source}',
+  steps: '{count} steps.',
+  stepOf: 'Step {n} of {count}: {text}.',
+  timeline: 'Timeline, {count} steps.',
+  drawing: 'Drawing…',
+};
+
+// NEEDS NATIVE REVIEW
+const es: Partial<typeof en> = {
+  chart: 'Gráfico',
+  lowest: 'Más bajo: {label}.',
+  highest: 'Más alto: {label}.',
+  best: 'Mejor',
+  lowestTag: 'Más bajo',
+  estimate: 'estimado',
+  saveAbout: 'Ahorre unos {amount}',
+  saveAboutSpoken: 'Podría ahorrar unos {amount}.',
+  prices: 'Precios',
+  usualRange: 'Rango habitual: {range}',
+  usualRangeSpoken: 'El rango habitual es de {low} a {high}.',
+  yourValue: 'Su valor: {value}',
+  yourValueSpoken: 'Su valor es {value}.',
+  inRange: 'Dentro del rango habitual',
+  belowRange: 'Debajo del rango habitual',
+  aboveRange: 'Encima del rango habitual',
+  rangesVary: 'Los rangos cambian según el laboratorio. Solo su médico puede decir qué significa para usted.',
+  fromAnswer: 'Rango tomado de la respuesta, no de su laboratorio.',
+  source: 'Fuente: {source}',
+  steps: '{count} pasos.',
+  stepOf: 'Paso {n} de {count}: {text}.',
+  timeline: 'Línea de tiempo, {count} pasos.',
+  drawing: 'Dibujando…',
+};
+
+// NEEDS NATIVE REVIEW
+const ht: Partial<typeof en> = {
+  chart: 'Graf',
+  lowest: 'Pi ba: {label}.',
+  highest: 'Pi wo: {label}.',
+  best: 'Pi bon',
+  lowestTag: 'Pi ba',
+  estimate: 'estimasyon',
+  saveAbout: 'Ekonomize anviwon {amount}',
+  saveAboutSpoken: 'Ou ka ekonomize anviwon {amount}.',
+  prices: 'Pri',
+  usualRange: 'Nivo abityèl: {range}',
+  usualRangeSpoken: 'Nivo abityèl la se {low} rive {high}.',
+  yourValue: 'Valè ou: {value}',
+  yourValueSpoken: 'Valè ou se {value}.',
+  inRange: 'Nan nivo abityèl la',
+  belowRange: 'Pi ba pase nivo abityèl la',
+  aboveRange: 'Pi wo pase nivo abityèl la',
+  rangesVary: 'Nivo yo chanje selon laboratwa a. Se doktè w sèlman ki ka di sa sa vle di pou ou.',
+  fromAnswer: 'Nivo sa a soti nan repons lan, pa nan laboratwa w.',
+  source: 'Sous: {source}',
+  steps: '{count} etap.',
+  stepOf: 'Etap {n} sou {count}: {text}.',
+  timeline: 'Liy tan, {count} etap.',
+  drawing: 'N ap desinen…',
+};
+
+export default { en, es, ht };

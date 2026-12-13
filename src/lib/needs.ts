@@ -1,3 +1,4 @@
+import { promiseName } from '@/lib/promises';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
@@ -25,7 +26,7 @@ export type Need = {
 export const NEEDS: Need[] = [
   {
     id: 'doctor',
-    title: 'See a doctor',
+    title: promiseName('doctor'),
     promise: 'Telehealth, urgent care or a clinic, and about what it costs.',
     sf: 'stethoscope',
     emoji: '🩺',
@@ -38,7 +39,7 @@ export const NEEDS: Need[] = [
   },
   {
     id: 'medicine',
-    title: 'Pay for my medicines',
+    title: promiseName('medicine'),
     promise: 'Lower prices, savings and help with bills.',
     sf: 'pills',
     emoji: '💊',
@@ -51,7 +52,7 @@ export const NEEDS: Need[] = [
   },
   {
     id: 'labs',
-    title: 'Get lab tests',
+    title: promiseName('labs'),
     promise: 'Low-cost blood tests and what your results mean.',
     sf: 'testtube.2',
     emoji: '🧪',

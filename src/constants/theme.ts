@@ -70,6 +70,13 @@ const light = {
   weakBg: '#EEE8F3',
   skip: '#B42318',
   skipBg: '#FDECEA',
+  // The three promises (see src/lib/promises.ts). Text-safe: each is 4.5:1+ on white and on #F6F8FA.
+  doctor: '#0F766E', // teal, 5.4:1 on white
+  doctorSoft: '#DDF3F0',
+  medicine: '#15803D', // green, 5.0:1 on white
+  medicineSoft: '#DCF5E3',
+  labs: '#6D28D9', // violet, 7.1:1 on white
+  labsSoft: '#EEE7FD',
   // Glass (fallback surfaces and tints; native Liquid Glass draws its own material)
   glassFill: 'rgba(255,255,255,0.74)',
   glassFillOpaque: '#FFFFFF',
@@ -125,6 +132,13 @@ const dark: Record<keyof typeof light, string> = {
   weakBg: 'rgba(201,184,220,0.20)',
   skip: '#FFB4AE',
   skipBg: 'rgba(255,123,114,0.22)',
+  // Promise accents on the dark scene: light tints so text and icons stay above 4.5:1 on dark glass.
+  doctor: '#5EEAD4',
+  doctorSoft: 'rgba(94,234,212,0.20)',
+  medicine: '#86EFAC',
+  medicineSoft: 'rgba(134,239,172,0.20)',
+  labs: '#C4B5FD',
+  labsSoft: 'rgba(196,181,253,0.22)',
   glassFill: 'rgba(14,16,26,0.48)',
   glassFillOpaque: '#2B2733',
   glassStroke: 'rgba(255,255,255,0.16)',

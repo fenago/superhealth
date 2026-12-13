@@ -1,15 +1,21 @@
-import { Fragment, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { Text, View, type TextStyle } from 'react-native';
 
+import { CostBars, parseChart, parseCompare, parseFlow, parseRange, parseTimeline, PriceCompare, RangeGauge, StepFlow, Timeline } from '@/components/charts';
 import { openLink } from '@/components/rich-text';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 
 /**
  * Renders AI answers so they read like a friendly card, not a wall of text:
- * headings, bullets, numbered steps, tables, tip callouts, plus two visual blocks the AI can draw:
- *   ```chart  {"title":"…","unit":"%","bars":[{"label":"…","value":1}]}  ```  → bar chart
- *   ```flow   one step per line                                           ```  → step diagram
+ * headings, bullets, numbered steps, tables, tip callouts, plus visual blocks the AI can draw
+ * (drawn by src/components/charts.tsx; formats in docs/audits/2026-12-12/architecture.md §7):
+ *   ```chart     {"title":"…","unit":"$","bars":[{"label":"…","value":1}],"best":"low"}   → bar chart
+ *   ```flow      one step per line                                                       → step diagram
+ *   ```compare   {"title":"…","items":[{"label":"…","low":5,"high":10}]} (alias ```prices) → price comparison
+ *   ```range     {"title":"Your A1c","value":6.8,"unit":"%","usual":[4,5.6]}              → range gauge
+ *   ```timeline  {"title":"…","steps":[{"when":"Today","what":"…"}]}                      → timeline
  */
 type Block =
   | { k: 'h'; level: number; text: string }
@@ -90,7 +96,7 @@ export function parseBlocks(src: string): Block[] {
 }
 
 /** **bold**, *italic*, `code` and [links](url). */
-function Inline({ text, style }: { text: string; style?: TextStyle }) {
+function Inline({ text, style, header }: { text: string; style?: TextStyle; header?: boolean }) {
   const c = useTheme();
   const parts: ReactNode[] = [];
   const re = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
@@ -113,66 +119,45 @@ function Inline({ text, style }: { text: string; style?: TextStyle }) {
     last = m.index + t.length;
   }
   if (last < text.length) parts.push(text.slice(last));
-  return <Text style={[{ color: c.text, fontSize: 15.5, lineHeight: 23 }, style]}>{parts}</Text>;
-}
-
-type Chart = { title?: string; unit?: string; bars?: { label: string; value: number; note?: string }[] };
-
-function BarChart({ data }: { data: Chart }) {
-  const c = useTheme();
-  const bars = (data.bars ?? []).filter((b) => b && typeof b.value === 'number' && isFinite(b.value));
-  if (!bars.length) return null;
-  const max = Math.max(...bars.map((b) => Math.abs(b.value))) || 1;
-  const colors = [c.primary, c.accent, c.modest, c.skip, c.good];
   return (
-    <View
-      accessibilityLabel={`Chart: ${data.title ?? ''}. ${bars.map((b) => `${b.label} ${b.value}${data.unit ?? ''}`).join(', ')}`}
-      style={{ gap: 10, padding: 12, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
-      {data.title ? <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>📊 {data.title}</Text> : null}
-      {bars.map((b, i) => (
-        <View key={i} style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-            <Text style={{ color: c.text, fontSize: 13.5, flex: 1 }} numberOfLines={2}>
-              {b.label}
-            </Text>
-            <Text style={{ color: c.text, fontSize: 13.5, fontWeight: '700' }}>
-              {b.value}
-              {data.unit ?? ''}
-            </Text>
-          </View>
-          <View style={{ height: 12, borderRadius: 6, backgroundColor: c.backgroundSelected, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.max(4, (Math.abs(b.value) / max) * 100)}%`, height: '100%', borderRadius: 6, backgroundColor: colors[i % colors.length] }} />
-          </View>
-          {b.note ? <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>{b.note}</Text> : null}
-        </View>
-      ))}
-    </View>
+    <Text accessibilityRole={header ? 'header' : undefined} style={[{ color: c.text, fontSize: 15.5, lineHeight: 23 }, style]}>
+      {parts}
+    </Text>
   );
 }
 
-function Flow({ body }: { body: string }) {
-  const c = useTheme();
-  const steps = body
-    .split(/\n|->|→/)
-    .map((s) => s.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').trim())
-    .filter(Boolean);
-  if (!steps.length) return null;
-  return (
-    <View accessibilityLabel={`Steps: ${steps.join(', then ')}`} style={{ gap: 0 }}>
-      {steps.map((s, i) => (
-        <Fragment key={i}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
-            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: c.onPrimary, fontWeight: '800', fontSize: 13 }}>{i + 1}</Text>
-            </View>
-            <Inline text={s} style={{ flex: 1, fontSize: 14.5, lineHeight: 20 }} />
-          </View>
-          {i < steps.length - 1 ? <Text style={{ color: c.primary, textAlign: 'center', fontSize: 16, lineHeight: 20 }}>↓</Text> : null}
-        </Fragment>
-      ))}
-    </View>
-  );
-}
+const VIZ = new Set(['chart', 'flow', 'compare', 'prices', 'range', 'timeline']);
+
+/** One visual block, parsed once per body (so streaming text around it doesn't redraw it). */
+const Viz = memo(function Viz({ lang, body }: { lang: string; body: string }) {
+  const el = useMemo(() => {
+    switch (lang) {
+      case 'flow': {
+        const steps = parseFlow(body);
+        return steps.length ? <StepFlow steps={steps} renderStep={(s) => <Inline text={s} style={{ fontSize: 14.5, lineHeight: 20 }} />} /> : null;
+      }
+      case 'chart': {
+        const p = parseChart(body);
+        return p ? <CostBars {...p} /> : null;
+      }
+      case 'compare':
+      case 'prices': {
+        const p = parseCompare(body);
+        return p ? <PriceCompare {...p} /> : null;
+      }
+      case 'range': {
+        const p = parseRange(body);
+        return p ? <RangeGauge {...p} /> : null;
+      }
+      case 'timeline': {
+        const p = parseTimeline(body);
+        return p ? <Timeline {...p} /> : null;
+      }
+    }
+    return null;
+  }, [lang, body]);
+  return el;
+});
 
 function Table({ rows }: { rows: string[][] }) {
   const c = useTheme();
@@ -195,13 +180,14 @@ function Table({ rows }: { rows: string[][] }) {
 
 export function Markdown({ text, busy }: { text: string; busy?: boolean }) {
   const c = useTheme();
+  const t = useT();
   const blocks = parseBlocks(text);
   return (
     <View style={{ gap: 10 }}>
       {blocks.map((b, i) => {
         switch (b.k) {
           case 'h':
-            return <Inline key={i} text={b.text} style={{ fontSize: b.level <= 2 ? 19 : 17, lineHeight: b.level <= 2 ? 25 : 23, fontWeight: '800', marginTop: i ? 4 : 0 }} />;
+            return <Inline key={i} header text={b.text} style={{ fontSize: b.level <= 2 ? 19 : 17, lineHeight: b.level <= 2 ? 25 : 23, fontWeight: '800', marginTop: i ? 4 : 0 }} />;
           case 'p':
             return <Inline key={i} text={b.text} />;
           case 'li':
@@ -214,7 +200,9 @@ export function Markdown({ text, busy }: { text: string; busy?: boolean }) {
           case 'quote':
             return (
               <View key={i} style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: Radius.control, backgroundColor: c.goodBg, borderLeftWidth: 4, borderLeftColor: c.good }}>
-                <Text style={{ fontSize: 16 }}>💡</Text>
+                <Text accessibilityElementsHidden importantForAccessibility="no" style={{ fontSize: 16 }}>
+                  💡
+                </Text>
                 <Inline text={b.text} style={{ flex: 1 }} />
               </View>
             );
@@ -224,14 +212,9 @@ export function Markdown({ text, busy }: { text: string; busy?: boolean }) {
             return <Table key={i} rows={b.rows} />;
           case 'fence': {
             if (b.lang === 'actions' || b.lang === 'memory') return null;
-            if (b.lang === 'chart' || b.lang === 'flow') {
-              if (b.open && busy) return <Text key={i} style={{ color: c.textSecondary, fontSize: 13 }}>Drawing {b.lang === 'chart' ? 'a chart' : 'the steps'}…</Text>;
-              if (b.lang === 'flow') return <Flow key={i} body={b.body} />;
-              try {
-                return <BarChart key={i} data={JSON.parse(b.body.slice(b.body.indexOf('{'), b.body.lastIndexOf('}') + 1))} />;
-              } catch {
-                return null;
-              }
+            if (VIZ.has(b.lang)) {
+              if (b.open && busy) return <Text key={i} style={{ color: c.textSecondary, fontSize: 13 }}>{t('charts.drawing')}</Text>;
+              return <Viz key={i} lang={b.lang} body={b.body} />;
             }
             return (
               <Text key={i} selectable style={{ fontFamily: 'Menlo', fontSize: 13, color: c.text, backgroundColor: c.backgroundSelected, padding: 10, borderRadius: Radius.control }}>
