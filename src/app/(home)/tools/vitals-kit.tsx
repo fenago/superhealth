@@ -299,7 +299,12 @@ export default function VitalsKit() {
             </View>
           ) : null}
 
-          {step !== 'numbers' && step !== 'throat' && step !== 'skin' ? <GlassButton title={t('vitals.skip')} variant="glass" onPress={next} /> : null}
+          {step !== 'numbers' && step !== 'throat' && step !== 'skin' ? (
+            // A quiet text link, so it doesn't look like the main button.
+            <Pressable testID="kit-skip" accessibilityRole="button" onPress={next} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'center' }}>
+              <Text style={{ color: c.link, fontSize: 16, fontWeight: '600' }}>{t('vitals.skipStep')} ›</Text>
+            </Pressable>
+          ) : null}
         </GlassCard>
       ) : null}
 

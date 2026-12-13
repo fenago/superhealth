@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { breathingRate, type Accel } from '@/lib/breathing';
 import { announce, success, tick } from '@/lib/haptics';
-import { bpm, fingerOn, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { bpm, lensState, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
 import { plainNumber } from '@/lib/vitals-kit';
 
 /** A thin progress bar with a VoiceOver value. */
@@ -54,6 +54,14 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   const t = useT();
   const [state, setState] = useState<'ready' | 'measuring' | 'failed' | 'type'>(pulseSupported ? 'ready' : 'type');
   const [finger, setFinger] = useState(false);
+  // Live troubleshooting: what the lens sees, its color, and how long since the camera last sent a picture.
+  const [lens, setLens] = useState<'none' | 'finger' | 'dark' | 'light'>('none');
+  const [rgb, setRgb] = useState<[number, number, number] | null>(null);
+  const [since, setSince] = useState(0);
+  const lastFrame = useRef(0);
+  const startedAt = useRef(0);
+  const [noPic, setNoPic] = useState(false);
+  const finishRef = useRef<(ok: boolean) => void>(() => {});
   const [live, setLive] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [line, setLine] = useState<number[]>([]);
@@ -64,6 +72,18 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   const finished = useRef(false);
 
   useEffect(() => () => stopRef.current?.(), []);
+  // Tick twice a second while measuring, so "no picture" and "can't see your finger" show up even when no frames come.
+  useEffect(() => {
+    if (state !== 'measuring') return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      setSince((now - startedAt.current) / 1000);
+      setNoPic(now - startedAt.current > 3000 && (lastFrame.current === 0 || now - lastFrame.current > 3000));
+      // Two minutes without a reading: stop and say what to try.
+      if (now - startedAt.current > 120_000) finishRef.current(false);
+    }, 500);
+    return () => clearInterval(id);
+  }, [state]);
 
   const finish = (ok: boolean) => {
     if (finished.current) return;
@@ -81,6 +101,10 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
     onDone(r.bpm);
   };
 
+  useEffect(() => {
+    finishRef.current = finish;
+  });
+
   const start = async () => {
     setErr('');
     const p = await Camera.requestCameraPermissionsAsync();
@@ -91,6 +115,12 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
     setLive(null);
     setElapsed(0);
     setLine([]);
+    setLens('none');
+    setRgb(null);
+    setSince(0);
+    setNoPic(false);
+    lastFrame.current = 0;
+    startedAt.current = Date.now();
     setState('measuring');
     try {
       stopRef.current = startPulse((batch) => {
@@ -98,7 +128,11 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
         all.push(...batch);
         if (all.length > 60 * 40) all.splice(0, all.length - 60 * 40);
         const last = batch.at(-1)!;
-        const on = fingerOn(last);
+        lastFrame.current = Date.now();
+        const seen = lensState(last);
+        setLens(seen);
+        setRgb([last.r, last.g, last.b]);
+        const on = seen === 'finger';
         setFinger(on);
         if (!on) {
           onSince.current = null;
@@ -124,6 +158,20 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   };
 
   if (state === 'type') return <TypeIt testID="kit-pulse-typed" label={t('vitals.pulseType')} lo={30} hi={220} onDone={onDone} />;
+  // No picture for 3 seconds, finger not seen, or counting down: always say which.
+  const noPicture = state === 'measuring' && noPic;
+  const left = Math.max(0, Math.ceil(PULSE_SECONDS - elapsed));
+  const status = noPicture
+    ? t('vitals.pulseNoPicture')
+    : lens === 'none'
+      ? t('vitals.pulseStarting')
+      : lens === 'finger'
+        ? t('vitals.pulseHold', { n: left })
+        : lens === 'dark'
+          ? t('vitals.pulseDark')
+          : t('vitals.pulseCover');
+  // 20 seconds without a finger seen: give the troubleshooting tips and a way out.
+  const stuck = state === 'measuring' && !finger && since > 20;
   const max = Math.max(0.001, ...line.map(Math.abs));
   return (
     <View style={{ gap: 12 }}>
@@ -131,17 +179,29 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
         <>
           <View style={{ alignItems: 'center', gap: 2 }}>
             <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
-            <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text, textAlign: 'center' }]}>
-              {finger ? t('vitals.bpm') : t('vitals.pulseCover')}
-            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('vitals.bpm')}</Text>
           </View>
-          <View style={{ height: 60 }} accessible={false} importantForAccessibility="no-hide-descendants">
-            {line.map((v, i) => (
-              <View key={i} style={{ position: 'absolute', left: `${(i / 90) * 100}%`, top: 28 - (v / max) * 26, width: 4, height: 4, borderRadius: 2, backgroundColor: c.danger }} />
-            ))}
+          {/* What's happening right now, in words, with the color the camera sees. */}
+          <View testID="pulse-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: finger ? c.strong : c.line }}>
+            <View
+              accessible={false}
+              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: rgb ? `rgb(${Math.round(rgb[0])},${Math.round(rgb[1])},${Math.round(rgb[2])})` : 'transparent' }}
+            />
+            <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text, flex: 1 }]}>{status}</Text>
           </View>
+          {finger ? (
+            <View style={{ height: 60 }} accessible={false} importantForAccessibility="no-hide-descendants">
+              {line.map((v, i) => (
+                <View key={i} style={{ position: 'absolute', left: `${(i / 90) * 100}%`, top: 28 - (v / max) * 26, width: 4, height: 4, borderRadius: 2, backgroundColor: c.danger }} />
+              ))}
+            </View>
+          ) : null}
           <Progress value={elapsed / PULSE_SECONDS} label={t('vitals.pulseProgress')} />
-          <GlassButton title={t('vitals.stop')} variant="glass" onPress={() => finish(false)} />
+          {stuck ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('vitals.pulseStuck')}</Text> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            <GlassButton testID="kit-pulse-stop" title={t('vitals.stop')} icon="stop.fill" variant="glass" onPress={() => finish(false)} style={{ flexGrow: 1 }} />
+            {stuck ? <GlassButton testID="kit-pulse-type" title={t('vitals.typeInstead')} variant="glass" onPress={() => { finished.current = true; stopRef.current?.(); stopRef.current = null; setState('type'); }} style={{ flexGrow: 1 }} /> : null}
+          </View>
         </>
       ) : (
         <>

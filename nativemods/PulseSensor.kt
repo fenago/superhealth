@@ -111,6 +111,8 @@ class PulseSensor : Module() {
                   req.addTarget(r.surface)
                   req.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                   req.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                  // Fixed daylight white balance, so the red glow of a lit fingertip isn't "corrected" away.
+                  req.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT)
                   s.setRepeatingRequest(req.build(), null, h)
                 } catch (e: Exception) {
                   // Camera closed while starting.

@@ -16,9 +16,15 @@ export const pulseSupported = !!Native;
 
 export type Sample = { t: number; r: number; g: number; b: number };
 
-/** A finger over the lens with the light on looks bright red: lots of red, little green and blue. */
+/** A finger over the lens with the light on looks red: much more red than green or blue. */
 export function fingerOn(s: Sample) {
-  return s.r > 110 && s.r > s.g * 1.6 && s.r > s.b * 1.6;
+  return s.r > 70 && s.r > s.g * 1.4 && s.r > s.b * 1.4;
+}
+
+/** What the camera sees, in words, so the screen can say what's wrong. */
+export function lensState(s: Sample): 'finger' | 'dark' | 'light' {
+  if (fingerOn(s)) return 'finger';
+  return s.r + s.g + s.b < 60 ? 'dark' : 'light';
 }
 
 function movingAvg(xs: number[], win: number) {

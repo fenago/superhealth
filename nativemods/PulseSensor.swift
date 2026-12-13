@@ -49,8 +49,18 @@ final class PulseSensor: Module {
     frames = f
     queue.async {
       s.startRunning()
-      if cam.hasTorch, (try? cam.lockForConfiguration()) != nil {
-        try? cam.setTorchModeOn(level: 0.7)
+      if (try? cam.lockForConfiguration()) != nil {
+        if cam.hasTorch { try? cam.setTorchModeOn(level: 0.7) }
+        // Fixed daylight white balance: on auto, the camera "corrects" the red glow of a lit fingertip
+        // toward gray, and the finger is never seen.
+        if cam.isLockingWhiteBalanceWithCustomDeviceGainsSupported {
+          var g = cam.deviceWhiteBalanceGains(for: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: 5500, tint: 0))
+          let top = cam.maxWhiteBalanceGain
+          g.redGain = min(max(g.redGain, 1), top)
+          g.greenGain = min(max(g.greenGain, 1), top)
+          g.blueGain = min(max(g.blueGain, 1), top)
+          cam.setWhiteBalanceModeLocked(with: g, completionHandler: nil)
+        }
         cam.unlockForConfiguration()
       }
     }
