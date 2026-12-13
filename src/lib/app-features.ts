@@ -36,6 +36,8 @@ const WHEN: Record<string, string> = {
   scan: 'has a medicine or supplement box and wants to know what it is',
   label: 'cannot read or understand a pill bottle label',
   took: 'not sure if they already took today’s dose',
+  technique: 'uses an inhaler, spacer, insulin pen, eye drops, nasal spray or EpiPen and wants to learn or check how to use it, or the medicine doesn’t seem to work',
+  handsfree: 'wants to talk to the app instead of typing or reading (low vision, hands busy, reads slowly)',
   pharmacy: 'going to the pharmacy and wants to ask for the lowest price',
   labtests: 'wants a blood test or other lab test (cholesterol, A1C, thyroid) at a cash price, maybe without a doctor visit',
   labphoto: 'has a lab report (paper, photo, screenshot, PDF or Word file, even an old one) and wants every result saved and explained',
@@ -156,6 +158,7 @@ const R = {
   interpreter: /\b(interpreter|translate|translator|spanish|creole|my english)\b|int(é|e)rprete|traduc|entèprèt|tradui/i,
   phone: /\b(call|phone)\b.{0,20}\b(clinic|hospital|insurance|pharmacy|office)\b|qu(é|e) decir|kisa pou m di/i,
   pillBottle: /\b(pill bottle|bottle label)\b|frasco|bokal/i,
+  technique: /\b(inhaler|spacer|insulin pen|eye ?drops?|nasal spray|epipen|auto-?injector)\b.{0,40}\b(use|using|technique|right way|correctly|work)\b|\b(how|right way) (do i |to )?use (my |an? )?(inhaler|insulin pen|eye ?drops?|nasal spray|epipen)\b|c(ó|o)mo (uso|usar) (mi |el |la )?(inhalador|pluma|gotas)|kijan pou m sèvi ak (enalatè|plim)/i,
   overall: /\b(how am i doing|how('?s| is) my health|my week in health|weekly (review|summary)|what should i do next)\b|c(ó|o)mo voy|mi semana de salud|kijan m ap fè|semèn sante/i,
 };
 
@@ -189,6 +192,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.reading.test(t)) add('meter');
   if (R.phone.test(t)) add('call');
   if (R.sick.test(t) && profile.uninsured) add('nearby');
+  if (R.technique.test(t)) add('technique');
   if (R.overall.test(t)) add('weekly');
   return out.slice(0, 3);
 }

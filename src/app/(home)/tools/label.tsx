@@ -1,16 +1,20 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
-import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
+import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, pickPhoto, type Photo } from '@/components/ai-ui';
+import { TechniqueLink } from '@/components/technique-link';
 import { Button, Card, Muted, Pill, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { parseJSON, runAI, useAI } from '@/lib/ai';
+import { aiReady, parseJSON, runAI, useAI } from '@/lib/ai';
 import { addToMyMeds, listRows, niceName } from '@/lib/drug-lookup';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
+import { deviceFromText } from '@/lib/technique';
+import { sayOut } from '@/lib/voice-mode';
 
 type Label = {
   name?: string;
@@ -55,6 +59,11 @@ export default function LabelReader() {
   const [label, setLabel] = useState<Label | null>(null);
   const [err, setErr] = useState('');
   const [added, setAdded] = useState(false);
+  const { lang } = useLang();
+  // Opened by hands-free voice ("Read this label"): open the camera, then read the label out loud.
+  const { voice } = useLocalSearchParams<{ voice?: string }>();
+  const byVoice = voice === '1';
+  const opened = useRef(false);
 
   const read = async (p: Photo) => {
     setPhoto(p);
@@ -68,13 +77,35 @@ export default function LabelReader() {
       if (j?.name) {
         setLabel(j);
         success();
-      } else setErr('Couldn’t read the label clearly. Try again in good light, close up, with the words flat and in focus.');
+        if (byVoice) sayOut(labelWords(j), lang);
+      } else {
+        setErr('Couldn’t read the label clearly. Try again in good light, close up, with the words flat and in focus.');
+        if (byVoice) sayOut(t('voice.notHeard'), lang);
+      }
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong.');
     }
   };
 
+  const labelWords = (j: Label) =>
+    [
+      t('voice.labelIs', { name: [niceName(j.name ?? ''), j.strength].filter(Boolean).join(' ') }),
+      j.plain || j.directions ? t('voice.labelHow', { how: (j.plain || j.directions)!.trim() }) : '',
+      j.warnings?.length ? t('voice.labelWarn', { list: j.warnings.slice(0, 3).join('. ') }) : '',
+      t('voice.labelCheck'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+  useEffect(() => {
+    if (!byVoice || opened.current || !aiReady(ai)) return;
+    opened.current = true;
+    pickPhoto('camera').then((p) => p && read(p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byVoice, ai.status, ai.engine]);
+
   const name = label?.name ? niceName(label.name) : '';
+  const device = label ? deviceFromText(`${label.name ?? ''} ${name}`, label.form ?? '') : null;
   const mm = name ? Engine.matchMeds(name) : null;
   const rows = name ? listRows(name) : [];
   const n = typeof label?.times_per_day === 'number' ? Math.round(label.times_per_day) : 0;
@@ -159,6 +190,7 @@ export default function LabelReader() {
                 onPress={() => router.push({ pathname: '/tools/reminders', params: { title: `Take ${name}${label.strength ? ' ' + label.strength : ''}`, repeat: 'daily' } })}
               />
             )}
+            {device ? <TechniqueLink device={device} /> : null}
             <Text style={{ color: c.textSecondary, fontSize: 12 }}>✨ Read by AI. Always follow the label and your pharmacist. Ask them if anything here doesn’t match.</Text>
           </Card>
         ) : null}
