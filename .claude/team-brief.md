@@ -133,9 +133,12 @@ Shared skills: `journey-audit`, `disney-moment`, `plain-language`, `simulator-wa
 ## Protected product decisions (never change without the owner's explicit OK)
 
 These are the spirit of the app. No agent may remove, replace or "simplify" them as a side effect of a fix. If a fix seems to need it, stop and ask the owner.
-- **AI:** Gemma 4 runs on the phone by default. Second: the person's own Google key for bigger Gemma models. Third, tucked away: their own Anthropic key. No server-side AI, ever.
+- **AI:** Gemma 4 runs on the phone by default. Second: the person's own Google key for bigger Gemma models. Third, tucked away under Other options: their own Anthropic key, with the latest Anthropic models to pick from. No server-side AI, ever. The AI knows every feature of the app, recommends the right one as you talk, and uses visuals where they help.
 - **Beauty:** the themed scene videos (rain, forest, sunset, waves, dawn, day, dusk, night) and the animations are part of the product. Only Reduce Motion turns them still.
 - **AI persona** loads from `config/persona.json` on GitHub at launch, cached, with the built-in copy offline.
-- **Every tool stays reachable** and listed on the features page; extras can sit under "More tools".
+- **Every tool stays reachable** and listed on the features page; extras sit under "Advanced".
 - **Privacy first:** health data stays on the phone, encrypted. Nothing leaves without the person's consent.
+- **Look:** dark by default; light mode is an option in Settings.
+- **Emergency help** is always reachable but calm: a two-tap "Emergency?" sheet, plus the full 911/988 bar on symptom screens and when a red flag is detected.
+- **Profile first:** setting up the profile is the first experience and stays prominent on Home until done.
 - **Four tabs:** Home, You, Ask, More. Super Health Plus stays hidden until it unlocks something real.
