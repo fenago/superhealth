@@ -1,57 +1,89 @@
 /**
- * "About Super Health" (/more/about-app): what the app does, why it matters, and what makes it
- * different. Balanced on purpose (owner request): care and prices first, then "it knows you",
- * talking to it, privacy, working anywhere, the planet, safety. Every claim here must stay true:
- * check docs/privacy.html and src/lib/privacy.ts before changing the privacy lines.
+ * "About Super Health" (/more/about-app): what the app does, why it matters, what makes it
+ * different. Owner asks: balanced (privacy is one strength among several) and visual, not a wall
+ * of text. So most strings are short labels for tiles, diagrams and a chart.
+ * Every claim must stay true: check docs/privacy.html and src/lib/privacy.ts before changing the
+ * privacy lines. Prices match the Home chips and the bundled lists.
  */
 const en = {
   rowTitle: 'About Super Health',
   rowSub: 'What it does, why it matters, and what makes it different',
   title: 'About Super Health',
 
-  heroTitle: 'Health care you can afford, answers you can understand, and information that stays yours.',
-  heroBody:
-    'Super Health is for anyone without insurance, or with insurance that doesn’t cover enough. It helps you see a doctor, pay less for medicine, get lab tests at a fair cash price, and understand what it all means. Free to use, and no account needed.',
+  heroTitle: 'Care you can afford. Answers you understand. Information that stays yours.',
+  heroSub: 'For anyone without insurance, or with too little. Free, and no account needed.',
 
+  // Three promises (tiles)
+  pDoctor: 'See a doctor',
+  pDoctorChip: 'Video visit about $30–$90',
+  pMed: 'Pay less for medicine',
+  pMedChip: 'Generics often under $15',
+  pLab: 'Affordable lab tests',
+  pLabChip: 'A1C about $29',
+
+  // Before → after diagram
   whyTitle: 'Why it matters',
-  whyBody:
-    'Millions of people skip a doctor visit, stretch their pills or put off a blood test because they can’t tell what it will cost. Prices are hidden, the words are confusing, and help is spread across dozens of websites. Super Health puts the prices, the next step and a patient explainer in one place, in your pocket, in your language.',
+  beforeTitle: 'Without it',
+  before1: 'Prices are hidden',
+  before2: 'Confusing words',
+  before3: 'Help spread over dozens of websites',
+  before4: 'Skipped visits, stretched pills',
+  afterTitle: 'With Super Health',
+  after1: 'Prices up front',
+  after2: 'Plain words, your language',
+  after3: 'One place, in your pocket',
+  after4: 'A clear next step',
 
-  doctorTitle: 'Talk to a doctor',
-  doctorBody:
-    'Find low-cost video visits, free and sliding-scale clinics, and urgent care near you, with prices shown up front. Get ready for the visit with your questions and history in one card, and understand what the doctor said afterward.',
-  medTitle: 'Pay less for medicine',
-  medBody:
-    'Type, say or scan a medicine and see lower prices from Cost Plus Drugs, store $4 lists and free discount cards. Generics are often under $15. Snap a receipt to see what you could save in a year. Get refill reminders and checks for medicines that don’t mix.',
-  labTitle: 'Affordable lab tests',
-  labBody:
-    'See fair cash prices for common blood tests and order many without insurance. Upload, paste or photograph your results and get them explained in plain words, with charts that show how you are trending over time.',
+  // Savings chart
+  saveTitle: 'Same medicine, much lower price',
+  saveRetail: 'Pharmacy cash price (example)',
+  saveCostPlus: 'Cost Plus Drugs',
+  saveNote: 'Atorvastatin 20 mg, 30 pills. An example: the app shows today’s real prices for your medicines.',
 
-  knowsTitle: 'It knows you, and you’re in charge',
-  knowsBody:
-    'Your profile is the heart of the app. Your medicines, conditions, allergies, lab results and care team shape every answer, so advice fits you instead of “people in general”. It learns as you go, but asks before saving anything. You can see, fix or delete anything it learned, or turn learning off with one switch.',
+  // Profile hub
+  knowsTitle: 'Built around you',
+  hubYou: 'Your profile',
+  hubMeds: 'Medicines',
+  hubLabs: 'Lab results',
+  hubConds: 'Conditions',
+  hubTeam: 'Care team',
+  hubAnswer: 'Answers that fit you, not “people in general”',
+  knowsSub: 'It asks before saving. You can fix or delete anything, or turn learning off.',
 
-  talkTitle: 'Talk to it, show it, use it your way',
-  talkBody:
-    'Ask out loud and hear the answer, or go hands-free. Point the camera at a pill bottle, a bill or a lab report and it reads it for you. Use it in English, Spanish, Haitian Creole and more. Big text, VoiceOver and TalkBack are supported.',
+  // Ways to use it (icon grid)
+  waysTitle: 'Use it your way',
+  wTalk: 'Talk to it',
+  wCamera: 'Show it a label, bill or lab report',
+  wHands: 'Hands-free voice',
+  wLangs: '55 languages',
+  wText: 'Big text and screen readers',
+  wOffline: 'Works without internet',
 
+  // Privacy diagram
   privateTitle: 'Private by design',
-  privateBody:
-    'The AI runs on your phone, not in someone else’s cloud. Your questions, your voice, your photos and your health information stay on this phone, stored encrypted. Nothing about your health leaves unless you choose to send it.',
-  privatePoints:
-    'No account needed. No ads, no tracking, nothing sold.\nWhen the app looks up a price or a doctor, it sends only that name, never who you are or your health history.\nIf you choose a cloud AI with your own key, you see exactly what will be sent and agree first.\n“Erase everything” in More deletes it all from this phone.',
+  phoneLabel: 'On your phone, encrypted',
+  inAi: 'The AI helper',
+  inProfile: 'Your profile',
+  inVoice: 'Your voice',
+  inPhotos: 'Your photos',
+  outLookup: 'Only a medicine or doctor name, to look up prices and doctors. Never who you are.',
+  outCloud: 'Only if you say yes: your own cloud AI key. You see what’s sent first.',
+  noAds: 'No ads',
+  noTracking: 'No tracking',
+  noSelling: 'Nothing sold',
 
-  anywhereTitle: 'Works when you need it',
-  anywhereBody:
-    'Once the AI is downloaded, it answers without an internet connection: in a clinic basement, on a bus, or when your data plan runs out. Your emergency card, medicine list and reminders are always there. It’s built for iPhone and Android.',
-
+  // Planet comparison
   planetTitle: 'Lighter on the planet',
-  planetBody:
-    'Because the AI runs on your phone’s own chip, your questions don’t need to be sent to a data center to be answered. That means less energy and cooling water spent on your behalf in big server farms.',
+  cloudLabel: 'Most AI apps',
+  cloudLine: 'Each question travels to a data center that uses power and cooling water.',
+  phoneAiLabel: 'Super Health',
+  phoneAiLine: 'Answered on your phone’s own chip. No data center needed.',
 
-  safeTitle: 'Safe, honest and on your side',
-  safeBody:
-    'Super Health doesn’t diagnose and doesn’t replace your doctor. It points you to real care. Signs of an emergency go straight to 911, and a crisis goes to the 988 line. It tells you plainly when something needs a doctor soon, and when it doesn’t know.',
+  // Safety
+  safeTitle: 'Safe and honest',
+  safe911: 'Emergency',
+  safe988: 'Crisis line',
+  safeSub: 'It doesn’t diagnose or replace your doctor. It points you to real care and says when it doesn’t know.',
 
   closing: 'One app for your doctor, your medicine and your lab tests, built around you, and kept on your phone.',
   privacyLink: 'Read the full privacy policy',
@@ -62,41 +94,64 @@ const es: Partial<typeof en> = {
   rowTitle: 'Acerca de Super Health',
   rowSub: 'Qué hace, por qué importa y qué la hace diferente',
   title: 'Acerca de Super Health',
-  heroTitle: 'Atención médica que puede pagar, respuestas que puede entender e información que sigue siendo suya.',
-  heroBody:
-    'Super Health es para quien no tiene seguro, o tiene un seguro que no cubre lo suficiente. Le ayuda a ver a un médico, pagar menos por sus medicinas, hacerse análisis a un precio justo en efectivo y entender lo que todo significa. Es gratis y no necesita una cuenta.',
+  heroTitle: 'Atención que puede pagar. Respuestas que entiende. Información que sigue siendo suya.',
+  heroSub: 'Para quien no tiene seguro, o tiene muy poco. Gratis y sin cuenta.',
+  pDoctor: 'Vea a un médico',
+  pDoctorChip: 'Consulta por video de $30 a $90',
+  pMed: 'Pague menos por medicinas',
+  pMedChip: 'Genéricos a menudo por menos de $15',
+  pLab: 'Análisis a buen precio',
+  pLabChip: 'A1C cerca de $29',
   whyTitle: 'Por qué importa',
-  whyBody:
-    'Millones de personas dejan de ir al médico, estiran sus pastillas o posponen un análisis de sangre porque no saben cuánto les va a costar. Los precios están escondidos, las palabras confunden y la ayuda está repartida en decenas de sitios web. Super Health reúne los precios, el próximo paso y una explicación paciente en un solo lugar, en su bolsillo y en su idioma.',
-  doctorTitle: 'Hable con un médico',
-  doctorBody:
-    'Encuentre consultas por video de bajo costo, clínicas gratuitas o de pago según ingresos y centros de atención urgente cerca de usted, con los precios a la vista. Prepare la consulta con sus preguntas e historial en una sola tarjeta, y entienda después lo que dijo el médico.',
-  medTitle: 'Pague menos por sus medicinas',
-  medBody:
-    'Escriba, diga o escanee una medicina y vea precios más bajos en Cost Plus Drugs, listas de $4 de las tiendas y tarjetas de descuento gratis. Los genéricos a menudo cuestan menos de $15. Tome una foto del recibo para ver cuánto podría ahorrar en un año. Reciba recordatorios para resurtir y revise qué medicinas no se deben mezclar.',
-  labTitle: 'Análisis de laboratorio a buen precio',
-  labBody:
-    'Vea precios justos en efectivo para análisis de sangre comunes y pida muchos sin seguro. Suba, pegue o tome una foto de sus resultados y reciba una explicación en palabras sencillas, con gráficas que muestran cómo van cambiando.',
-  knowsTitle: 'Le conoce, y usted manda',
-  knowsBody:
-    'Su perfil es el corazón de la app. Sus medicinas, condiciones, alergias, resultados y equipo médico dan forma a cada respuesta, para que el consejo sea para usted y no para “la gente en general”. Aprende con el uso, pero pregunta antes de guardar algo. Puede ver, corregir o borrar lo que aprendió, o apagar el aprendizaje con un solo botón.',
-  talkTitle: 'Háblele, muéstrele, úsela a su manera',
-  talkBody:
-    'Pregunte en voz alta y escuche la respuesta, o úsela sin manos. Apunte la cámara a un frasco de pastillas, una factura o un resultado de laboratorio y ella lo lee por usted. Úsela en español, inglés, criollo haitiano y más. Funciona con letra grande, VoiceOver y TalkBack.',
+  beforeTitle: 'Sin la app',
+  before1: 'Los precios están escondidos',
+  before2: 'Palabras confusas',
+  before3: 'Ayuda repartida en decenas de sitios',
+  before4: 'Citas perdidas, pastillas estiradas',
+  afterTitle: 'Con Super Health',
+  after1: 'Precios a la vista',
+  after2: 'Palabras sencillas, en su idioma',
+  after3: 'Todo en un lugar, en su bolsillo',
+  after4: 'Un próximo paso claro',
+  saveTitle: 'La misma medicina, mucho más barata',
+  saveRetail: 'Precio en efectivo en farmacia (ejemplo)',
+  saveCostPlus: 'Cost Plus Drugs',
+  saveNote: 'Atorvastatina 20 mg, 30 pastillas. Es un ejemplo: la app muestra los precios reales de hoy para sus medicinas.',
+  knowsTitle: 'Hecha para usted',
+  hubYou: 'Su perfil',
+  hubMeds: 'Medicinas',
+  hubLabs: 'Resultados',
+  hubConds: 'Condiciones',
+  hubTeam: 'Equipo médico',
+  hubAnswer: 'Respuestas para usted, no para “la gente en general”',
+  knowsSub: 'Pregunta antes de guardar. Puede corregir o borrar lo que sea, o apagar el aprendizaje.',
+  waysTitle: 'Úsela a su manera',
+  wTalk: 'Háblele',
+  wCamera: 'Muéstrele una etiqueta, factura o resultado',
+  wHands: 'Voz sin manos',
+  wLangs: '55 idiomas',
+  wText: 'Letra grande y lectores de pantalla',
+  wOffline: 'Funciona sin internet',
   privateTitle: 'Privada desde el diseño',
-  privateBody:
-    'La IA funciona en su teléfono, no en la nube de otra persona. Sus preguntas, su voz, sus fotos y su información de salud se quedan en este teléfono, guardadas con cifrado. Nada sobre su salud sale a menos que usted decida enviarlo.',
-  privatePoints:
-    'No necesita cuenta. Sin anuncios, sin rastreo, no vendemos nada.\nCuando la app busca un precio o un médico, envía solo ese nombre, nunca quién es usted ni su historial.\nSi elige una IA en la nube con su propia clave, verá exactamente qué se enviará y lo aceptará primero.\n“Borrar todo” en Más lo elimina todo de este teléfono.',
-  anywhereTitle: 'Funciona cuando la necesita',
-  anywhereBody:
-    'Una vez descargada la IA, responde sin internet: en el sótano de una clínica, en el autobús o cuando se le acaban los datos. Su tarjeta de emergencia, su lista de medicinas y sus recordatorios siempre están ahí. Funciona en iPhone y Android.',
+  phoneLabel: 'En su teléfono, cifrado',
+  inAi: 'La IA',
+  inProfile: 'Su perfil',
+  inVoice: 'Su voz',
+  inPhotos: 'Sus fotos',
+  outLookup: 'Solo el nombre de una medicina o un médico, para buscar precios y médicos. Nunca quién es usted.',
+  outCloud: 'Solo si usted dice que sí: su propia clave de IA en la nube. Ve primero qué se envía.',
+  noAds: 'Sin anuncios',
+  noTracking: 'Sin rastreo',
+  noSelling: 'No vendemos nada',
   planetTitle: 'Más ligera para el planeta',
-  planetBody:
-    'Como la IA funciona con el propio chip de su teléfono, sus preguntas no tienen que viajar a un centro de datos para ser respondidas. Eso significa menos energía y menos agua de enfriamiento gastadas por usted en grandes centros de servidores.',
-  safeTitle: 'Segura, honesta y de su lado',
-  safeBody:
-    'Super Health no da diagnósticos ni reemplaza a su médico. Le lleva a atención real. Las señales de emergencia van directo al 911, y una crisis va a la línea 988. Le dice claramente cuándo algo necesita un médico pronto, y cuándo no sabe.',
+  cloudLabel: 'La mayoría de las apps de IA',
+  cloudLine: 'Cada pregunta viaja a un centro de datos que gasta energía y agua de enfriamiento.',
+  phoneAiLabel: 'Super Health',
+  phoneAiLine: 'Se responde con el chip de su teléfono. No hace falta un centro de datos.',
+  safeTitle: 'Segura y honesta',
+  safe911: 'Emergencia',
+  safe988: 'Línea de crisis',
+  safeSub: 'No da diagnósticos ni reemplaza a su médico. Le lleva a atención real y dice cuándo no sabe.',
   closing: 'Una sola app para su médico, sus medicinas y sus análisis, hecha para usted y guardada en su teléfono.',
   privacyLink: 'Leer la política de privacidad completa',
   aboutUsLink: 'Nuestros fundadores y cómo calificamos',
@@ -106,41 +161,64 @@ const ht: Partial<typeof en> = {
   rowTitle: 'Konsènan Super Health',
   rowSub: 'Sa li fè, poukisa li enpòtan, ak sa ki fè l diferan',
   title: 'Konsènan Super Health',
-  heroTitle: 'Swen sante ou ka peye, repons ou ka konprann, ak enfòmasyon ki rete pou ou.',
-  heroBody:
-    'Super Health se pou nenpòt moun ki pa gen asirans, oswa ki gen yon asirans ki pa kouvri ase. Li ede w wè yon doktè, peye mwens pou medikaman, fè tès laboratwa a yon pri lajan kach ki jis, epi konprann sa tout sa vle di. Li gratis, epi ou pa bezwen kont.',
+  heroTitle: 'Swen ou ka peye. Repons ou konprann. Enfòmasyon ki rete pou ou.',
+  heroSub: 'Pou nenpòt moun ki pa gen asirans, oswa ki gen twò piti. Gratis, san kont.',
+  pDoctor: 'Wè yon doktè',
+  pDoctorChip: 'Vizit videyo anviwon $30–$90',
+  pMed: 'Peye mwens pou medikaman',
+  pMedChip: 'Jenerik souvan anba $15',
+  pLab: 'Tès laboratwa ki pa chè',
+  pLabChip: 'A1C anviwon $29',
   whyTitle: 'Poukisa sa enpòtan',
-  whyBody:
-    'Plizyè milyon moun sote vizit doktè, fè grenn yo dire pi lontan, oswa ranvwaye yon tès san paske yo pa konnen konbyen sa ap koute. Pri yo kache, mo yo konfizyon, epi èd la gaye sou plizyè douzèn sit entènèt. Super Health mete pri yo, pwochen etap la ak yon esplikasyon pasyan nan yon sèl kote, nan pòch ou, nan lang ou.',
-  doctorTitle: 'Pale ak yon doktè',
-  doctorBody:
-    'Jwenn vizit videyo ki pa chè, klinik gratis oswa ki chaje dapre revni, ak swen ijan toupre w, avèk pri yo devan je w. Prepare vizit la ak kesyon w ak istwa w nan yon sèl kat, epi konprann sa doktè a te di apre.',
-  medTitle: 'Peye mwens pou medikaman',
-  medBody:
-    'Tape, di oswa eskane yon medikaman epi wè pri ki pi ba nan Cost Plus Drugs, lis $4 magazen yo ak kat rabè gratis. Jenerik yo souvan koute mwens pase $15. Pran foto resi a pou w wè konbyen ou ta ka ekonomize nan yon ane. Resevwa rapèl pou renouvle epi verifye ki medikaman ki pa dwe melanje.',
-  labTitle: 'Tès laboratwa ki pa chè',
-  labBody:
-    'Wè pri lajan kach ki jis pou tès san komen yo, epi kòmande anpil san asirans. Mete, kole oswa pran foto rezilta w yo epi jwenn yon esplikasyon ak mo senp, avèk grafik ki montre kijan yo ap chanje.',
-  knowsTitle: 'Li konnen w, epi se ou ki kòmande',
-  knowsBody:
-    'Pwofil ou se kè aplikasyon an. Medikaman w, kondisyon w, alèji w, rezilta w ak ekip swen w fòme chak repons, pou konsèy la fèt pou ou, pa pou “moun an jeneral”. Li aprann pandan w ap sèvi avè l, men li mande w anvan li sove anyen. Ou ka wè, korije oswa efase sa li aprann, oswa fèmen aprantisaj la ak yon sèl bouton.',
-  talkTitle: 'Pale avè l, montre l, sèvi avè l jan w vle',
-  talkBody:
-    'Poze kesyon w byen fò epi tande repons lan, oswa sèvi avè l san men. Vize kamera a sou yon boutèy grenn, yon bòdwo oswa yon rezilta laboratwa epi li li l pou ou. Sèvi avè l an kreyòl ayisyen, angle, panyòl ak lòt lang. Li mache ak gwo lèt, VoiceOver ak TalkBack.',
+  beforeTitle: 'San li',
+  before1: 'Pri yo kache',
+  before2: 'Mo ki konfizyon',
+  before3: 'Èd gaye sou plizyè douzèn sit',
+  before4: 'Vizit sote, grenn ki fè dire',
+  afterTitle: 'Avèk Super Health',
+  after1: 'Pri yo devan je w',
+  after2: 'Mo senp, nan lang ou',
+  after3: 'Yon sèl kote, nan pòch ou',
+  after4: 'Yon pwochen etap ki klè',
+  saveTitle: 'Menm medikaman, pri pi ba anpil',
+  saveRetail: 'Pri lajan kach nan famasi (egzanp)',
+  saveCostPlus: 'Cost Plus Drugs',
+  saveNote: 'Atòvastatin 20 mg, 30 grenn. Se yon egzanp: aplikasyon an montre pri reyèl jodi a pou medikaman w.',
+  knowsTitle: 'Fèt pou ou',
+  hubYou: 'Pwofil ou',
+  hubMeds: 'Medikaman',
+  hubLabs: 'Rezilta laboratwa',
+  hubConds: 'Kondisyon',
+  hubTeam: 'Ekip swen',
+  hubAnswer: 'Repons ki fèt pou ou, pa pou “moun an jeneral”',
+  knowsSub: 'Li mande anvan li sove. Ou ka korije oswa efase nenpòt bagay, oswa fèmen aprantisaj la.',
+  waysTitle: 'Sèvi avè l jan w vle',
+  wTalk: 'Pale avè l',
+  wCamera: 'Montre l yon etikèt, bòdwo oswa rezilta',
+  wHands: 'Vwa san men',
+  wLangs: '55 lang',
+  wText: 'Gwo lèt ak lektè ekran',
+  wOffline: 'Mache san entènèt',
   privateTitle: 'Prive depi nan konsepsyon',
-  privateBody:
-    'AI a mache sou telefòn ou, pa nan nwaj lòt moun. Kesyon w, vwa w, foto w ak enfòmasyon sante w rete sou telefòn sa a, sere ak chifreman. Anyen sou sante w pa soti sof si ou chwazi voye l.',
-  privatePoints:
-    'Ou pa bezwen kont. Pa gen piblisite, pa gen swivi, nou pa vann anyen.\nLè aplikasyon an chèche yon pri oswa yon doktè, li voye sèlman non sa a, pa janm kiyès ou ye ni istwa sante w.\nSi ou chwazi yon AI nan nwaj ak pwòp kle w, ou wè egzakteman sa ki pral voye epi ou dakò anvan.\n“Efase tout” nan Plis efase tout bagay sou telefòn sa a.',
-  anywhereTitle: 'Li la lè ou bezwen l',
-  anywhereBody:
-    'Lè AI a fin telechaje, li reponn san entènèt: nan sousòl yon klinik, nan bis, oswa lè done w fini. Kat ijans ou, lis medikaman w ak rapèl ou toujou la. Li mache sou iPhone ak Android.',
+  phoneLabel: 'Sou telefòn ou, chifre',
+  inAi: 'AI a',
+  inProfile: 'Pwofil ou',
+  inVoice: 'Vwa w',
+  inPhotos: 'Foto w',
+  outLookup: 'Sèlman non yon medikaman oswa yon doktè, pou chèche pri ak doktè. Pa janm kiyès ou ye.',
+  outCloud: 'Sèlman si ou di wi: pwòp kle AI nan nwaj ou. Ou wè sa k ap voye anvan.',
+  noAds: 'Pa gen piblisite',
+  noTracking: 'Pa gen swivi',
+  noSelling: 'Nou pa vann anyen',
   planetTitle: 'Pi lejè pou planèt la',
-  planetBody:
-    'Paske AI a mache sou pwòp chip telefòn ou, kesyon w pa bezwen ale nan yon sant done pou jwenn repons. Sa vle di mwens enèji ak mwens dlo pou refwadi gaspiye pou ou nan gwo sant sèvè.',
-  safeTitle: 'San danje, onèt, epi bò kote w',
-  safeBody:
-    'Super Health pa fè dyagnostik epi li pa ranplase doktè w. Li mennen w bay swen tout bon. Siy ijans ale dirèk nan 911, epi yon kriz ale nan liy 988 la. Li di w klè lè yon bagay bezwen yon doktè byento, ak lè li pa konnen.',
+  cloudLabel: 'Pifò aplikasyon AI',
+  cloudLine: 'Chak kesyon vwayaje nan yon sant done ki itilize kouran ak dlo pou refwadi.',
+  phoneAiLabel: 'Super Health',
+  phoneAiLine: 'Repons lan fèt sou chip telefòn ou. Pa bezwen sant done.',
+  safeTitle: 'San danje, onèt',
+  safe911: 'Ijans',
+  safe988: 'Liy kriz',
+  safeSub: 'Li pa fè dyagnostik epi li pa ranplase doktè w. Li mennen w bay swen tout bon epi li di lè li pa konnen.',
   closing: 'Yon sèl aplikasyon pou doktè w, medikaman w ak tès laboratwa w, fèt pou ou, epi sere sou telefòn ou.',
   privacyLink: 'Li tout règleman konfidansyalite a',
   aboutUsLink: 'Fondatè nou yo ak kijan nou evalye bagay',

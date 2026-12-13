@@ -3,6 +3,15 @@
  * real icons instead of emoji. Unknown names fall back to the emoji passed in.
  */
 export const MATERIAL: Record<string, string> = {
+  'person.2.fill': 'group',
+  'camera.fill': 'photo_camera',
+  'globe': 'language',
+  'xmark.circle.fill': 'cancel',
+  'checkmark.circle.fill': 'check_circle',
+  'arrow.down': 'arrow_downward',
+  'server.rack': 'dns',
+  'iphone': 'smartphone',
+  'bolt.fill': 'bolt',
   'lock.shield.fill': 'shield_lock',
   'wifi.slash': 'wifi_off',
   'leaf.fill': 'eco',
