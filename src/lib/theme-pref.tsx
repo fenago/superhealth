@@ -68,14 +68,16 @@ export function ThemePrefProvider({ children }: PropsWithChildren) {
     AsyncStorage.setItem(KEY, p).catch(() => {});
   };
 
-  const calmLight = pref === 'system' && (reduceTransparency || fontScale >= LARGE_TEXT);
-  const scheme: Scheme = pref === 'light' || pref === 'dark' ? pref : calmLight ? 'light' : system === 'dark' ? 'dark' : 'light';
+  // Super Health always uses its moving scenery with white text (the tuned look), so the app stays dark.
+  void pref; void system; void reduceTransparency; void fontScale; void LARGE_TEXT;
+  const calmLight = false;
+  const scheme: Scheme = 'dark';
   // Written during render (not in an effect) so children that read OnScene in this same render see it.
   remember(scheme);
 
   // Native parts (tab bar, headers, alerts, keyboard) follow the app. Only force a scheme when the app
   // chose one; "auto" otherwise, so `useColorScheme` keeps reporting the phone's real setting.
-  const override = pref !== 'system' ? pref : calmLight ? 'light' : 'auto';
+  const override = 'dark' as const;
   useEffect(() => {
     if (Platform.OS !== 'web') Appearance.setColorScheme(override);
   }, [override]);
