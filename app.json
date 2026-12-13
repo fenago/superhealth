@@ -14,8 +14,8 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, for doctor visit notes, for the translator, and for the overnight cough and snore check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
         "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label, bill, meal or meter reading so the AI helper can read it. Photos are not saved by Super Health. They are read on your phone, or sent to Google only if you add your own Google AI key.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us.",
-        "NSLocationAlwaysUsageDescription": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
+        "NSLocationAlwaysUsageDescription": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us."
       },
       "deploymentTarget": "16.4",
       "usesAppleSignIn": true,
@@ -115,14 +115,14 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. It is not tracked over time or sent to us.",
-          "locationAlwaysAndWhenInUsePermission": "If you turn on the pharmacy arrival tip, your iPhone notices when you arrive at the pharmacy you saved and shows what to ask to pay less. Your location is not tracked over time or sent to us.",
+          "locationAlwaysAndWhenInUsePermission": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
           "isAndroidBackgroundLocationEnabled": true
         }
       ],
       [
         "expo-sensors",
         {
-          "motionPermission": "Super Health reads your step count and motion to show your daily steps and goal. Steps stay on your phone unless you add your own Google AI key and allow sharing health data."
+          "motionPermission": "Super Health reads your step count and motion to show your daily steps and goal, to measure hand steadiness, and for the arm check in the stroke check. Steps stay on your phone unless you add your own Google AI key and allow sharing health data."
         }
       ],
       [

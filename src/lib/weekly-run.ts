@@ -271,7 +271,11 @@ export function runWeeklyNow(personId = 'me'): Promise<StoredReview | null> {
     const prev = await latestReview(personId);
     const input = await loadWeeklyInput(personId, prev);
     if (!input) return null;
-    return saveReview(buildWeeklyReview(input));
+    const review = buildWeeklyReview(input);
+    // Steadiness checks and weather check-ins (lib/sensor-weekly.ts) join "What changed".
+    const sensor = require('@/lib/sensor-weekly') as typeof import('@/lib/sensor-weekly');
+    review.changed.push(...(await sensor.sensorWeekLines(personId, input.sinceMs).catch(() => [])));
+    return saveReview(review);
   })().finally(() => {
     running = null;
   });

@@ -69,6 +69,7 @@ export function getDB(): DB | null {
     console.warn('You tables failed', e);
   }
   try { (require('@/lib/weekly-table') as typeof import('@/lib/weekly-table')).ensureWeeklyTable(d); } catch (e) { console.warn('Weekly table failed', e); }
+  try { (require('@/lib/sensor-store') as typeof import('@/lib/sensor-store')).ensureSensorTables(d); } catch (e) { console.warn('Sensor tables failed', e); }
   db = d;
   return d;
 }
