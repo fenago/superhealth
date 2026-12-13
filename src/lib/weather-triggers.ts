@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
+import { NWS_USER_AGENT, nwsUrl, parseNws, type OfficialAlert } from '@/lib/official-weather';
 import { dailyFromHourly, roundCoord, type DayWeather, type Hourly } from '@/lib/triggers';
 
 /**
@@ -10,6 +11,9 @@ import { dailyFromHourly, roundCoord, type DayWeather, type Hourly } from '@/lib
  * - Open-Meteo (free, no key): hourly pressure, temperature, feels-like and humidity, plus air
  *   quality and pollen, for the last 14 days and the next 2. Only coordinates rounded to 0.1°
  *   (about 7 miles) are sent. Nothing else: no name, no id, no symptoms.
+ * - National Weather Service (no key): official heat, cold, storm and air alerts for the same
+ *   rounded point (fetchOfficialAlerts, below). The barometer stays the main pressure source.
+ * - AirNow (optional key, lib/airnow.ts): the official AQI when a key is saved.
  */
 
 /** Average a few seconds of barometer readings (hPa). null when there's no barometer. */
@@ -100,4 +104,27 @@ export async function fetchWeather(lat: number, lon: number): Promise<WeatherPac
     aqiNow: h.aqi?.[i] ?? null,
     pollenNow: pollen[i] ?? null,
   };
+}
+
+/* ---------------- official alerts (National Weather Service) ---------------- */
+
+let nwsCache: { at: number; url: string; v: OfficialAlert[] } | null = null;
+
+/**
+ * Active official alerts for the rounded point (0.1°), with a generic User-Agent and nothing else.
+ * Cached 10 minutes. null when the service can't be reached (so the screen can say so); [] when
+ * there are none. Outside the US the NWS returns nothing.
+ */
+export async function fetchOfficialAlerts(lat: number, lon: number): Promise<{ alerts: OfficialAlert[]; at: Date } | null> {
+  const url = nwsUrl(lat, lon);
+  if (nwsCache && nwsCache.url === url && Date.now() - nwsCache.at < 10 * 60_000) return { alerts: nwsCache.v, at: new Date(nwsCache.at) };
+  // Browsers don't allow setting User-Agent; the web preview sends its own.
+  const headers: Record<string, string> = { Accept: 'application/geo+json', ...(Platform.OS === 'web' ? {} : { 'User-Agent': NWS_USER_AGENT }) };
+  const j = await fetch(url, { headers })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  if (!j) return null;
+  const v = parseNws(j);
+  nwsCache = { at: Date.now(), url, v };
+  return { alerts: v, at: new Date() };
 }

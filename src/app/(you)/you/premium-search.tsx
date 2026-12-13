@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 
+import { AirNowKeyCard } from '@/components/airnow-key';
 import { ActionPill } from '@/components/care-ui';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { Screen } from '@/components/ui';
@@ -98,6 +99,7 @@ export default function PremiumSearch() {
         <Text style={[Type.subheadline, { color: c.text }]}>{t('care.premiumPrivacy')}</Text>
         {!on ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.premiumOff')}</Text> : null}
       </GlassCard>
+      <AirNowKeyCard key="airnow" />
     </Screen>
   );
 }

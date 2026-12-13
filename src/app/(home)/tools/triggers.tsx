@@ -7,22 +7,27 @@ import { Platform, Switch, Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { Crisis988Buttons } from '@/components/red-flag-card';
 import { GlassCard } from '@/components/glass';
+import { OfficialAlerts } from '@/components/official-alerts';
 import { Button, Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT, type MessageKey } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
+import { fetchAirNow } from '@/lib/airnow';
 import { ensureChannel } from '@/lib/geofence';
 import { announce, tick } from '@/lib/haptics';
 import { useMemory } from '@/lib/memory';
+import { pickNotify, tuneAll, type AirNowReading, type OfficialAlert } from '@/lib/official-weather';
 import { activeId } from '@/lib/people';
 import { loadDayLogs, saveWeatherDays, setSymptomDay } from '@/lib/sensor-store';
 import AsyncStorage from '@/lib/store';
 import { daysToGo, findLinks, forecastWarnings, lowMoodDays, riskAlerts, riskGroups, SYMPTOMS, type DayLog, type Link, type RiskGroup, type Symptom } from '@/lib/triggers';
-import { fetchWeather, readBarometer, type WeatherPack } from '@/lib/weather-triggers';
+import { fetchOfficialAlerts, fetchWeather, readBarometer, type WeatherPack } from '@/lib/weather-triggers';
 
 const WARN_KEY = 'hsl-trigger-warn';
 const WARN_SENT = 'hsl-trigger-warn-day';
 const CHANNEL = 'weather';
+/** Official alerts already notified (notifyKey → time), so each one is sent once. */
+const NWS_SEEN = 'hsl-nws-seen';
 
 const today = () => {
   const d = new Date();
@@ -39,6 +44,9 @@ export default function Triggers() {
   const [baro, setBaro] = useState<number | null | undefined>(undefined);
   const [state, setState] = useState<'idle' | 'loading' | 'noLoc' | 'error' | 'ok'>('idle');
   const [warn, setWarn] = useState(false);
+  const [official, setOfficial] = useState<{ alerts: OfficialAlert[]; at: Date } | null>(null);
+  const [officialFailed, setOfficialFailed] = useState(false);
+  const [air, setAir] = useState<{ reading: AirNowReading; at: Date } | null>(null);
 
   const day = today();
   const todayLog = logs.find((l) => l.date === day);
@@ -53,8 +61,12 @@ export default function Triggers() {
         const perm = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
         if (!perm.granted) return setState('noLoc');
         const pos = await Location.getLastKnownPositionAsync().then((p) => p ?? Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
-        const [w, b] = await Promise.all([fetchWeather(pos.coords.latitude, pos.coords.longitude), readBarometer()]);
+        const { latitude: la, longitude: lo } = pos.coords;
+        const [w, b, o, an] = await Promise.all([fetchWeather(la, lo), readBarometer(), fetchOfficialAlerts(la, lo).catch(() => null), fetchAirNow(la, lo).catch(() => null)]);
         setBaro(b);
+        setOfficial(o);
+        setOfficialFailed(!o);
+        setAir(an);
         if (!w) return setState('error');
         setWx(w);
         setState('ok');
@@ -92,7 +104,28 @@ export default function Triggers() {
     mem.facts.map((f) => f.text),
     Number.isFinite(age) ? age : null,
   );
-  const alerts = riskAlerts(wx ? { ...wx.days[wx.today], ...maxDay(wx.days[wx.today], tomorrow) } : null, groups);
+  const alerts = riskAlerts(wx ? { ...wx.days[wx.today], ...maxDay(wx.days[wx.today], tomorrow, air?.reading.aqi) } : null, groups);
+  const groupKey = groups.join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tuned = useMemo(() => (official ? tuneAll(official.alerts, groups) : null), [official, groupKey]);
+
+  // An official alert that matters for this person: one notification per alert, only when heads-ups are on.
+  // Lock-screen words are generic: the event name, never the person's conditions.
+  useEffect(() => {
+    if (!warn || !tuned?.length || Platform.OS === 'web') return;
+    (async () => {
+      const seen = JSON.parse((await AsyncStorage.getItem(NWS_SEEN)) ?? '{}') as Record<string, number>;
+      const { notify, seen: next } = pickNotify(tuned, seen);
+      await AsyncStorage.setItem(NWS_SEEN, JSON.stringify(next));
+      if (!notify.length) return;
+      await ensureChannel(CHANNEL, t('triggers.channel'));
+      for (const n of notify)
+        await Notifications.scheduleNotificationAsync({
+          content: { title: t('wxalerts.nTitle'), body: t('wxalerts.nBody', { event: n.alert.event }), data: { url: '/tools/triggers' } },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(Date.now() + 5_000), channelId: CHANNEL },
+        }).catch(() => null);
+    })();
+  }, [warn, tuned, t]);
 
   // Heads-up notification for this evening, once a day, when on and a pattern is in tomorrow's forecast.
   const w0 = warnings[0];
@@ -172,6 +205,8 @@ export default function Triggers() {
         </GlassCard>
       ) : null}
 
+      <OfficialAlerts tuned={tuned} checkedAt={official?.at ?? null} failed={officialFailed && state === 'ok'} air={air} groupWords={groupWords} />
+
       {warnings.length || alerts.length ? (
         <GlassCard tint="accent" gap={10} testID="triggers-warnings">
           <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
@@ -244,10 +279,11 @@ export default function Triggers() {
           <Switch value={warn} onValueChange={setWarnOn} accessibilityLabel={t('triggers.warnMe')} testID="triggers-warn" />
         </View>
         <Muted>{warn ? t('triggers.warnOn') : t('triggers.warnOff')}</Muted>
+        {warn ? <Muted>{t('wxalerts.warnAlso')}</Muted> : null}
       </GlassCard>
 
       <Muted style={{ fontSize: 12.5 }}>
-        {t('triggers.note')} {t('triggers.privacy')}
+        {t('triggers.note')} {t('triggers.privacy')} {t('wxalerts.privacy')}
       </Muted>
       <NextSteps id="triggers" />
     </Screen>
@@ -255,7 +291,7 @@ export default function Triggers() {
 }
 
 /** The worse of today and tomorrow, for heat and air heads-ups. */
-function maxDay(a: WeatherPack['days'][string] | undefined, b: WeatherPack['days'][string] | null) {
+function maxDay(a: WeatherPack['days'][string] | undefined, b: WeatherPack['days'][string] | null, officialAqi?: number | null) {
   const m = (x?: number | null, y?: number | null) => (x == null ? (y ?? null) : y == null ? x : Math.max(x, y));
-  return { feelsMaxF: m(a?.feelsMaxF, b?.feelsMaxF), tempMaxF: m(a?.tempMaxF, b?.tempMaxF), aqiMax: m(a?.aqiMax, b?.aqiMax), pollenMax: m(a?.pollenMax, b?.pollenMax) };
+  return { feelsMaxF: m(a?.feelsMaxF, b?.feelsMaxF), tempMaxF: m(a?.tempMaxF, b?.tempMaxF), aqiMax: m(m(a?.aqiMax, b?.aqiMax), officialAqi), pollenMax: m(a?.pollenMax, b?.pollenMax) };
 }

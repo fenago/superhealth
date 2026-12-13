@@ -1,25 +1,18 @@
 /**
  * Weather, air and official alerts for where you are. Only rough coordinates are sent (rounded to about 1 km),
- * never your name. Alerts: US National Weather Service (api.weather.gov). Heat and air: Open-Meteo.
+ * never your name. Alerts: US National Weather Service (api.weather.gov, rounded to 0.1°). Heat and air: Open-Meteo.
  */
-export type Alert = { event: string; headline: string; severity: string; instruction?: string; ends?: string };
+import type { OfficialAlert } from '@/lib/official-weather';
+import { fetchOfficialAlerts } from '@/lib/weather-triggers';
+
+export type Alert = OfficialAlert;
 export type Conditions = { tempF?: number; feelsF?: number; maxFeelsF?: number; humidity?: number; aqi?: number; pm25?: number };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export async function nwsAlerts(lat: number, lon: number): Promise<Alert[]> {
-  const res = await fetch(`https://api.weather.gov/alerts/active?point=${r2(lat)},${r2(lon)}`, {
-    headers: { Accept: 'application/geo+json', 'User-Agent': 'SuperHealth health app' },
-  });
-  if (!res.ok) return [];
-  const j = await res.json();
-  return (j.features ?? []).map((f: any) => ({
-    event: f.properties.event,
-    headline: f.properties.headline,
-    severity: f.properties.severity,
-    instruction: f.properties.instruction,
-    ends: f.properties.ends ?? f.properties.expires,
-  }));
+/** Official NWS alerts, through the shared client (rounded to 0.1°, tests and marine alerts left out, deduped). */
+export async function nwsAlerts(lat: number, lon: number): Promise<OfficialAlert[]> {
+  return (await fetchOfficialAlerts(lat, lon))?.alerts ?? [];
 }
 
 export async function conditions(lat: number, lon: number): Promise<Conditions> {

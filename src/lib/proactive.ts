@@ -2,14 +2,19 @@ import AsyncStorage from '@/lib/store';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { translate } from '@/i18n';
 import { loadGraph } from '@/lib/graph';
 import { healthAvailable, healthTrends } from '@/lib/health';
+import { savedLang } from '@/lib/i18n';
 import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
+import { notifyKey, tuneAll, worthNotifying, type OfficialAlert } from '@/lib/official-weather';
 import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
+import { riskGroups } from '@/lib/triggers';
 import { isSensitiveName } from '@/lib/sensitive';
 import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
+import { fetchOfficialAlerts } from '@/lib/weather-triggers';
 
 /**
  * The proactive helper: looks across everything on the phone and speaks up first.
@@ -49,7 +54,7 @@ const HEAT_MEDS: [RegExp, string][] = [
   [/lithium/i, 'lithium levels can rise when you sweat a lot'],
   [/oxybutynin|diphenhydramine|benadryl|amitriptyline|quetiapine|olanzapine/i, 'this medicine can stop you sweating normally'],
 ];
-let wxCache: { at: number; v: Conditions | null } | null = null;
+let wxCache: { at: number; v: Conditions | null; official: OfficialAlert[] } | null = null;
 
 /** Only if location is already allowed: never asks from the background. */
 async function heatAirNudges(person: string): Promise<Nudge[]> {
@@ -59,22 +64,43 @@ async function heatAirNudges(person: string): Promise<Nudge[]> {
   if (!perm?.granted) return [];
   if (!wxCache || Date.now() - wxCache.at > 60 * 60_000) {
     const pos = (await Location.getLastKnownPositionAsync().catch(() => null)) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }).catch(() => null));
-    wxCache = { at: Date.now(), v: pos ? await conditions(pos.coords.latitude, pos.coords.longitude).catch(() => null) : null };
+    const [v, o] = pos
+      ? await Promise.all([conditions(pos.coords.latitude, pos.coords.longitude).catch(() => null), fetchOfficialAlerts(pos.coords.latitude, pos.coords.longitude).catch(() => null)])
+      : [null, null];
+    wxCache = { at: Date.now(), v, official: o?.alerts ?? [] };
   }
   const w = wxCache.v;
-  if (!w) return [];
+  const official = wxCache.official;
+  if (!w && !official.length) return [];
   const f = await loadForm(person).catch(() => null);
   const facts = await loadFacts(person).catch(() => []);
+  const age = parseInt(f?.age ?? '', 10);
+  const tuned = tuneAll(official, riskGroups(f?.on ?? [], facts.map((x) => x.text), Number.isFinite(age) ? age : null)).filter(worthNotifying);
+  const lang = await savedLang().catch(() => 'en');
+  // Official alerts first; they replace the app's own heat or air nudge of the same kind (no double nudge).
+  const officialNudges: Nudge[] = tuned.slice(0, 2).map((x) => ({
+    id: `nws-${notifyKey(x.alert)}`,
+    emoji: '⚠️',
+    title: translate('wxalerts.nudgeTitle', lang, { event: x.alert.event }),
+    // Never names the person's condition: this text can reach the lock screen.
+    body: translate(x.forYou.length ? 'wxalerts.nudgeBodyYou' : 'wxalerts.nudgeBody', lang),
+    label: translate('wxalerts.nudgeLabel', lang),
+    route: '/tools/alerts',
+    urgent: x.level >= 3,
+  }));
+  const hasHeat = tuned.some((x) => x.alert.kind === 'heat');
+  const hasAir = tuned.some((x) => x.alert.kind === 'air' || x.alert.kind === 'fire');
+  if (!w) return officialNudges;
   const meds = [f?.meds ?? '', ...facts.filter((x) => x.kind === 'med').map((x) => x.text)].join(' ');
   const conds = f?.on ?? [];
   const lungs = facts.some((x) => /asthma|copd|emphysema|bronchitis|lung/i.test(x.text));
   const heartish = conds.some((c) => ['c_heart', 'c_bp', 'c_sugar', 'c_kidney', 's_preg'].includes(c)) || parseInt(f?.age ?? '0', 10) >= 65;
   const day = Math.floor(Date.now() / DAY);
-  const out: Nudge[] = [];
+  const out: Nudge[] = [...officialNudges];
   const feels = w.maxFeelsF ?? w.feelsF ?? 0;
   const hb = heatBand(feels);
   const medWhy = HEAT_MEDS.filter(([re]) => re.test(meds)).map(([, why]) => why);
-  if (hb.level >= 2 || (hb.level >= 1 && (medWhy.length || heartish)))
+  if (!hasHeat && (hb.level >= 2 || (hb.level >= 1 && (medWhy.length || heartish))))
     out.push({
       id: `heat-${day}`,
       emoji: '🌡️',
@@ -86,7 +112,7 @@ async function heatAirNudges(person: string): Promise<Nudge[]> {
       route: '/tools/alerts',
       urgent: hb.level >= 3 && (medWhy.length > 0 || heartish),
     });
-  if (w.aqi != null) {
+  if (w.aqi != null && !hasAir) {
     const ab = aqiBand(w.aqi);
     if (ab.level >= 3 || (ab.level >= 2 && (lungs || heartish)))
       out.push({

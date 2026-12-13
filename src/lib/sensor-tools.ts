@@ -14,7 +14,11 @@ import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
-import { conditions, nwsAlerts } from '@/lib/weather';
+import { fetchAirNow } from '@/lib/airnow';
+import { officialForAI, tuneAll } from '@/lib/official-weather';
+import { riskGroups } from '@/lib/triggers';
+import { conditions } from '@/lib/weather';
+import { fetchOfficialAlerts } from '@/lib/weather-triggers';
 
 /**
  * Small functions the AI can call on its own to "check the room" before it answers:
@@ -90,12 +94,29 @@ export const SENSOR_TOOLS: SensorTool[] = [
     name: 'get_weather',
     consent: 'location',
     label: '☀️ Weather and air',
-    description: 'Current temperature, feels-like and today’s max heat index, humidity, air quality (AQI) and any official weather alerts where the person is. Use before advice about going outside, exercise, heat, asthma or storms.',
+    description:
+      'Current temperature, feels-like and today’s max heat index, humidity, air quality (AQI), and official National Weather Service alerts (heat, cold, storm, air) where the person is, tuned to their conditions with plan tips. Use before advice about going outside, exercise, heat, cold, asthma or storms. Cite official alerts with their source and time.',
     parameters: noArgs,
-    run: async () => {
+    run: async (_a, ctx) => {
       const f = await locate();
-      const [c, alerts] = await Promise.all([conditions(f.lat, f.lon), nwsAlerts(f.lat, f.lon).catch(() => [])]);
-      return { place: f.city, ...c, alerts: alerts.slice(0, 3).map((a) => ({ event: a.event, headline: a.headline })) };
+      const person = activeId();
+      // Tuning to conditions reads health data: for a cloud AI, only with the person's health consent.
+      const mayTune = !ctx?.cloud || cloudAllows('health');
+      const [c, off, air, form, facts] = await Promise.all([
+        conditions(f.lat, f.lon),
+        fetchOfficialAlerts(f.lat, f.lon).catch(() => null),
+        fetchAirNow(f.lat, f.lon).catch(() => null),
+        mayTune ? loadForm(person).catch(() => null) : null,
+        mayTune ? loadFacts(person).catch(() => []) : [],
+      ]);
+      const age = parseInt(form?.age ?? '', 10);
+      const groups = riskGroups(form?.on ?? [], facts.map((x) => x.text), Number.isFinite(age) ? age : null);
+      return {
+        place: f.city,
+        ...c,
+        aqiSource: air ? 'AirNow (official)' : 'Open-Meteo forecast',
+        ...(off ? officialForAI(tuneAll(off.alerts, groups), off.at, air) : { officialAlerts: { error: 'The National Weather Service could not be reached.' } }),
+      };
     },
   },
   {

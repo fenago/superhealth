@@ -4,13 +4,18 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { OfficialAlerts } from '@/components/official-alerts';
 import { Bullets, Links } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { loadForm } from '@/lib/profile';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
-import { useT } from '@/i18n';
-import { aqiBand, conditions, heatBand, nwsAlerts, type Alert, type Conditions } from '@/lib/weather';
+import { useT, type MessageKey } from '@/i18n';
+import { fetchAirNow } from '@/lib/airnow';
+import { tuneAll, type AirNowReading, type OfficialAlert, type Tuned } from '@/lib/official-weather';
+import { riskGroups, type RiskGroup } from '@/lib/triggers';
+import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
+import { fetchOfficialAlerts } from '@/lib/weather-triggers';
 
 const HEAT_RISK = ['c_heart', 'c_bp', 'c_sugar', 'c_kidney', 's_preg'];
 
@@ -20,7 +25,11 @@ export default function Alerts() {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [alerts, setAlerts] = useState<Alert[] | null>(null);
+  const [alerts, setAlerts] = useState<OfficialAlert[] | null>(null);
+  const [tuned, setTuned] = useState<Tuned[] | null>(null);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [airNow, setAirNow] = useState<{ reading: AirNowReading; at: Date } | null>(null);
   const [now, setNow] = useState<Conditions | null>(null);
   const [sensitive, setSensitive] = useState(false);
   const [daily, setDaily] = useState(false);
@@ -33,8 +42,14 @@ export default function Alerts() {
       if (!granted) throw new Error(t('toolsa.alertsLocationOff'));
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
       const { latitude: la, longitude: lo } = pos.coords;
-      const [a, w, f] = await Promise.all([nwsAlerts(la, lo).catch(() => []), conditions(la, lo), loadForm()]);
+      const [o, w, f, an] = await Promise.all([fetchOfficialAlerts(la, lo).catch(() => null), conditions(la, lo), loadForm(), fetchAirNow(la, lo).catch(() => null)]);
+      const a = o?.alerts ?? [];
+      const age = parseInt(f?.age ?? '', 10);
       setAlerts(a);
+      setTuned(o ? tuneAll(a, riskGroups(f?.on ?? [], [], Number.isFinite(age) ? age : null)) : null);
+      setCheckedAt(o?.at ?? null);
+      setFailed(!o);
+      setAirNow(an);
       setNow(w);
       setSensitive(!!f && (f.on.some((id) => HEAT_RISK.includes(id)) || parseInt(f.age, 10) >= 65));
     } catch (e: any) {
@@ -47,6 +62,7 @@ export default function Alerts() {
   const heat = now?.maxFeelsF != null ? heatBand(now.maxFeelsF) : null;
   const air = now?.aqi != null ? aqiBand(now.aqi) : null;
   const hurricane = alerts?.some((a) => /hurricane|tropical|storm surge|flood/i.test(a.event));
+  const groupWords = (gs: RiskGroup[]) => gs.map((g) => t(`triggers.g_${g}` as MessageKey)).join(', ');
   const col = (l: number) => [c.primary, c.accent, c.danger, c.danger, c.danger][l];
 
   return (
@@ -55,14 +71,7 @@ export default function Alerts() {
       <Button title={busy ? t('toolsa.alertsChecking') : alerts ? t('toolsa.alertsCheckAgain') : t('toolsa.alertsCheckHere')} onPress={check} testID="alerts-go" />
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
 
-      {alerts?.map((a) => (
-        <Card key={a.headline} style={{ borderColor: c.danger }}>
-          <Text style={{ color: c.danger, fontWeight: '800', fontSize: 17 }}>⚠️ {a.event}</Text>
-          <Text style={{ color: c.text, fontSize: 14.5 }}>{a.headline}</Text>
-          {a.instruction ? <Muted>{a.instruction.replace(/\s+/g, ' ').slice(0, 500)}</Muted> : null}
-        </Card>
-      ))}
-      {alerts && !alerts.length ? <Muted>{t('toolsa.alertsNone')}</Muted> : null}
+      {alerts ? <OfficialAlerts tuned={tuned} checkedAt={checkedAt} failed={failed} air={airNow} groupWords={groupWords} /> : null}
 
       {heat ? (
         <Card style={{ borderColor: col(heat.level) }}>
