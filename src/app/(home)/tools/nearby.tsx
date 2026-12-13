@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, Text, View } from 'react-native';
 
 import { CentersSection, HospitalsSection, TreatmentSection } from '@/components/care-finder-ui';
 import { TelehealthOptions } from '@/components/doctor-ui';
@@ -92,6 +92,7 @@ export default function Nearby() {
   }, []);
 
   const searchZip = () => {
+    Keyboard.dismiss(); // the number pad has no return key; close it so the results show
     const z = cleanZip(zip);
     const p = z ? zipPoint(z) : null;
     if (!z || !p) {

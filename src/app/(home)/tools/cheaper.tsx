@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, Text, View } from 'react-native';
 
 import { AIAnswer } from '@/components/ai-ui';
 import { PriceCompare, type PriceItem } from '@/components/charts';
@@ -309,6 +309,7 @@ export default function Cheaper() {
   );
 
   const go = () => {
+    Keyboard.dismiss(); // close the keyboard so the prices show
     const list = splitMeds(text).slice(0, 10);
     setTips('');
     if (!list.length) return setErr(t('medicine.typeOne'));
