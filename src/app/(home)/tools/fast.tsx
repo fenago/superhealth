@@ -21,7 +21,7 @@ import { useT, type MessageKey } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { parseJSON, runAI, useAI, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
-import { armDrift, fastDecision, sinceText, speechMatch, type ArmResult, type YesNo } from '@/lib/fast';
+import { armDrift, DRIFT_DEG, fastDecision, sinceText, SPEECH_MIN, speechMatch, type ArmResult, type YesNo } from '@/lib/fast';
 import { announce, press, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import AsyncStorage from '@/lib/store';
@@ -85,6 +85,8 @@ export default function FastCheck() {
   const insets = useSafeAreaInsets();
 
   const [lastWell, setLastWell] = useState<number | null>(null);
+  // "Not sure / woke up like this": no time to show, only what to tell the paramedics.
+  const [unknownTime, setUnknownTime] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [face, setFace] = useState<YesNo>(null);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -131,6 +133,7 @@ export default function FastCheck() {
   }, [decision.call911, t]);
 
   const setLW = (ms: number) => {
+    setUnknownTime(false);
     const v = Math.min(Date.now(), ms);
     setLastWell(v);
     setNow(Date.now());
@@ -189,7 +192,7 @@ export default function FastCheck() {
       const r = armDrift(xs);
       (side === 'left' ? setArmL : setArmR)(r);
       const sideName = t(side === 'left' ? 'fast.left' : 'fast.right');
-      announce(r.ok ? t(r.driftDeg >= 10 ? 'fast.armDrift' : 'fast.armSteady', { side: sideName, deg: Math.round(r.driftDeg) }) : t('fast.armNoSensor'));
+      announce(r.ok ? t(r.driftDeg >= DRIFT_DEG ? 'fast.armDrift' : 'fast.armSteady', { side: sideName, deg: Math.round(r.driftDeg) }) : t('fast.armNoSensor'));
     };
   };
 
@@ -199,7 +202,7 @@ export default function FastCheck() {
   const armLine = (side: 'left' | 'right', r: ArmResult | null) =>
     r ? (
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
-        {r.ok ? t(r.driftDeg >= 10 ? 'fast.armDrift' : 'fast.armSteady', { side: t(side === 'left' ? 'fast.left' : 'fast.right'), deg: Math.round(r.driftDeg) }) : t('fast.armNoSensor')}
+        {r.ok ? t(r.driftDeg >= DRIFT_DEG ? 'fast.armDrift' : 'fast.armSteady', { side: t(side === 'left' ? 'fast.left' : 'fast.right'), deg: Math.round(r.driftDeg) }) : t('fast.armNoSensor')}
       </Text>
     ) : null;
 
@@ -242,8 +245,25 @@ export default function FastCheck() {
               <Muted>{t('fast.paramedics')}</Muted>
             </View>
           ) : null}
+          {unknownTime ? (
+            <Text accessibilityLiveRegion="polite" testID="fast-time-unknown-note" style={{ color: c.text, fontSize: 17, fontWeight: '700', lineHeight: 24 }}>
+              {t('fast.unknownNote')}
+            </Text>
+          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button title={t('fast.setNow')} variant={lastWell ? 'ghost' : 'primary'} onPress={() => setLW(Date.now())} testID="fast-time-now" style={{ flexGrow: 1 }} />
+            <Button title={t('fast.setNow')} variant={lastWell || unknownTime ? 'ghost' : 'primary'} onPress={() => setLW(Date.now())} testID="fast-time-now" style={{ flexGrow: 1 }} />
+            <Button
+              title={t('fast.unknownTime')}
+              variant={lastWell || unknownTime ? 'ghost' : 'primary'}
+              onPress={() => {
+                setUnknownTime(true);
+                setLastWell(null);
+                AsyncStorage.removeItem(LW_KEY).catch(() => {});
+                announce(t('fast.unknownNote'));
+              }}
+              testID="fast-time-unknown"
+              style={{ flexGrow: 1 }}
+            />
             {lastWell ? (
               <>
                 <Button title={t('fast.minus')} variant="ghost" onPress={() => setLW(lastWell - 15 * 60_000)} testID="fast-time-minus" style={{ flexGrow: 1 }} />
@@ -305,7 +325,7 @@ export default function FastCheck() {
           {dict.listening ? <Muted>{dict.partial || t('fast.listening')}</Muted> : null}
           {heard ? (
             <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
-              {t('fast.heard', { text: heard })} {score != null && score < 0.6 ? t('fast.speechMismatch') : t('fast.speechOk')}
+              {t('fast.heard', { text: heard })} {score != null && score < SPEECH_MIN ? t('fast.speechMismatch') : t('fast.speechOk')}
             </Text>
           ) : null}
           <YesNoRow q={t('fast.speechQ')} value={speech} onChange={setSpeech} testID="fast-speech-q" />

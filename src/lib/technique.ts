@@ -59,6 +59,7 @@ export const DEVICES: Record<DeviceId, Device> = {
     id: 'mdi',
     icon: '🫁',
     steps: [
+      s('mdi0', 'prime'),
       s('mdi1', 'shake', { timer: 5, timerKind: 'shake' }),
       s('mdi2', 'cap'),
       s('mdi3', 'breatheOut'),
@@ -69,12 +70,13 @@ export const DEVICES: Record<DeviceId, Device> = {
       s('mdi8', 'wait', { timer: 60, timerKind: 'between' }),
       s('mdi9', 'rinse'),
     ],
-    mistakes: ['mmShake', 'mmBreatheOut', 'mmTooFast', 'mmNoHold', 'mmTwoPuffs', 'mmEmpty', 'mmRinse'],
+    mistakes: ['mmPrime', 'mmShake', 'mmBreatheOut', 'mmTooFast', 'mmNoHold', 'mmTwoPuffs', 'mmEmpty', 'mmRinse'],
   },
   mdiSpacer: {
     id: 'mdiSpacer',
     icon: '🫁',
     steps: [
+      s('sp0', 'prime'),
       s('sp1', 'shake', { timer: 5, timerKind: 'shake' }),
       s('sp2', 'cap'),
       s('sp3', 'breatheOut'),
@@ -85,7 +87,7 @@ export const DEVICES: Record<DeviceId, Device> = {
       s('sp8', 'wait', { timer: 60, timerKind: 'between' }),
       s('sp9', 'rinse'),
     ],
-    mistakes: ['mmShake', 'mmSpacerWhistle', 'mmSpacerTwo', 'mmSpacerWait', 'mmNoHold', 'mmSpacerClean', 'mmRinse'],
+    mistakes: ['mmPrime', 'mmShake', 'mmSpacerWhistle', 'mmSpacerTwo', 'mmSpacerWait', 'mmNoHold', 'mmSpacerClean', 'mmRinse'],
   },
   dpi: {
     id: 'dpi',
@@ -152,7 +154,7 @@ export const DEVICES: Record<DeviceId, Device> = {
       s('ai2', 'cap'),
       s('ai3', 'site'),
       s('ai4', 'inject'),
-      s('ai5', 'hold', { timer: 3, timerKind: 'autoHold' }),
+      s('ai5', 'hold', { timer: 10, timerKind: 'autoHold' }),
       s('ai6', 'call'),
     ],
     mistakes: ['mmAiThumb', 'mmAiWait', 'mmAiSite', 'mmAiTrainer', 'mmAiExpired', 'mmAiTwo'],
@@ -164,7 +166,10 @@ export const DEVICE_ORDER: DeviceId[] = ['mdi', 'mdiSpacer', 'dpi', 'insulinPen'
 export const isDevice = (x: unknown): x is DeviceId => typeof x === 'string' && (DEVICE_ORDER as string[]).includes(x);
 
 // Name and form words. Lowercase, checked in this order (an auto-injector before "pen", insulin before inhaler).
-const AUTO = /\b(epi ?pen|auvi ?q|adrenaclick|epinephrine auto|auto ?injector|autoinyector|oto ?enjekt)/;
+// The auto-injector coach is for epinephrine only: "auto-injector" alone (Humira, sumatriptan…) is not enough.
+const AUTO = /\b(epi[ -]?pen|auvi[ -]?q|adrenaclick|symjepi|epinephrine|epinefrina|epinefrin|adrenalina|adrenalin)/;
+// GLP-1 pens are not insulin: their steps differ (no insulin coach for them).
+const GLP1 = /\b(semaglutide|tirzepatide|liraglutide|dulaglutide|exenatide|ozempic|wegovy|mounjaro|zepbound|victoza|saxenda|trulicity|byetta|bydureon)\b/;
 const INSULIN = /\b(insulin|insulina|ensilin|lantus|humalog|novolog|basaglar|levemir|tresiba|toujeo|admelog|apidra|fiasp|lyumjev|semglee|rezvoglar|humulin|novolin|kwikpen|flexpen|flextouch|solostar)\b/;
 const EYE = /(\beye ?drops?\b|\bophthalmic\b|\bophth\b|gotas (para (los )?)?ojos|gout (pou )?je|\blatanoprost\b|\bxalatan\b|\blumigan\b|\bbimatoprost\b|\btravatan\b|\btravoprost\b|\bdorzolamide\b|\bcosopt\b|\bbrimonidine\b|\balphagan\b|\bcombigan\b|\brestasis\b|\bxiidra\b|\bartificial tears\b|\blagrimas artificiales\b|\bsystane\b)/;
 const NASAL_NOT = /\b(narcan|naloxone|kloxxado)\b/;
@@ -180,6 +185,7 @@ export function deviceFromText(name: string, form = ''): DeviceId | null {
   const t = `${name} ${form}`.toLowerCase().normalize('NFC');
   if (!t.trim()) return null;
   if (AUTO.test(t)) return 'autoInjector';
+  if (GLP1.test(t)) return null;
   if (INSULIN.test(t)) return 'insulinPen';
   if (EYE.test(t)) return 'eyeDrops';
   if (!NASAL_NOT.test(t) && NASAL.test(t)) return 'nasalSpray';

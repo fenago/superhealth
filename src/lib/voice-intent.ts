@@ -69,7 +69,8 @@ export function voiceIntent(text: string, opts: { meds?: string[]; waiting?: boo
   const flag = detectRedFlags(text);
   const t = fold(text);
   if (flag.level) return { kind: 'emergency', flag };
-  if (/\b(call|llama|llamar|rele) (a |al )?911\b|\b911\b/.test(t)) return { kind: 'emergency', flag: { level: '911', reason: null, poison: false, crisis: false } };
+  // 911 as digits or spoken words ("nine one one", "nueve uno uno", "nèf en en" folded to "nef en en").
+  if (/\b(call|llama|llamar|rele) (a |al )?911\b|\b911\b|\b9 1 1\b|\bnine one one\b|\bnueve uno uno\b|\bnef en en\b/.test(t)) return { kind: 'emergency', flag: { level: '911', reason: null, poison: false, crisis: false } };
   if (!t) return { kind: 'ask', text: '' };
 
   // Short control words. Yes/no only count as answers when something is waiting (or alone).

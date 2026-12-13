@@ -8,6 +8,7 @@ import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
 import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
+import { isSensitiveName } from '@/lib/sensitive';
 import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
 
 /**
@@ -124,7 +125,8 @@ export async function findNudges(): Promise<Nudge[]> {
       out.push({
         id: `refill-${r.id}-${r.filled}`,
         emoji: '💊',
-        title: left <= 0 ? `${r.name} may have run out` : `${r.name} runs out in ${left} day${left === 1 ? '' : 's'}`,
+        // A private medicine (HIV, PrEP, opioid treatment…) is never named on a lock screen or on Home.
+        title: ((n) => (left <= 0 ? `${n} may have run out` : `${n} runs out in ${left} day${left === 1 ? '' : 's'}`))(isSensitiveName(r.name) ? 'A medicine' : r.name),
         body: 'Call the pharmacy now so you don’t miss a dose. Ask if a 90-day supply or a discount card is cheaper.',
         label: 'Plan my refill',
         route: '/tools/refills',
@@ -202,7 +204,7 @@ export async function findNudges(): Promise<Nudge[]> {
     out.push({
       id: `newmed-${med.id}`,
       emoji: '🙂',
-      title: `How is ${med.name} going?`,
+      title: isSensitiveName(med.name) ? 'How is your new medicine going?' : `How is ${med.name} going?`,
       body: 'New medicines can take a few weeks to settle. Tell me about any side effects and I’ll help you decide if it’s worth a call.',
       label: 'Check in',
       route: chat(`I started ${med.name} recently. Here's how it's going: `),

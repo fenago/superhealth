@@ -3,6 +3,7 @@
  * Pure modules only. Run: bun scripts/voice-coach-selftest.ts
  */
 import { BREATH, BreathTracker, classifyBreath, feedbackFor, type Level } from '@/lib/breath-audio';
+import coachCatalog from '@/i18n/coach';
 import { DEVICE_ORDER, DEVICES, deviceFromText } from '@/lib/technique';
 import { dialable, sayPhone, speakable, voiceIntent, type VoiceIntent } from '@/lib/voice-intent';
 
@@ -70,6 +71,12 @@ want('Kanpe', { kind: 'stop' });
 // Edge cases
 want('Goodbye', { kind: 'stop' });
 want('Call 911', { kind: 'emergency' });
+// S14: 911 said as words, in all three languages.
+want('nine one one', { kind: 'emergency' });
+want('Call nine one one now', { kind: 'emergency' });
+want('nueve uno uno', { kind: 'emergency' });
+want('Llama al nueve uno uno', { kind: 'emergency' });
+want('Rele nèf en en', { kind: 'emergency' });
 want('lisinopril price', { kind: 'cheaper', med: 'lisinopril' });
 want('How do I use my insulin pen', { kind: 'technique', device: 'insulinPen' });
 const em = voiceIntent('I have chest pain and can’t breathe');
@@ -105,6 +112,33 @@ check('every device has steps and mistakes', DEVICE_ORDER.every((d) => DEVICES[d
 check('MDI has a breath step and a 10 s hold', DEVICES.mdi.steps.some((s) => s.breath) && DEVICES.mdi.steps.some((s) => s.timer === 10));
 check('pen holds the needle 10 s', DEVICES.insulinPen.steps.some((s) => s.timer === 10 && s.timerKind === 'needle'));
 check('eye drops press the tear duct', DEVICES.eyeDrops.steps.some((s) => s.timerKind === 'duct'));
+// S9: the auto-injector coach is for epinephrine only; GLP-1 pens are not insulin.
+dev('Auvi-Q 0.3 mg', '', 'autoInjector');
+dev('Symjepi', '', 'autoInjector');
+dev('epinephrine 0.3 mg', 'auto-injector', 'autoInjector');
+dev('Humira', 'auto-injector', null);
+dev('sumatriptan', 'autoinjector', null);
+dev('Ozempic 1 mg', 'pen injector', null);
+dev('semaglutide', 'pen', null);
+dev('Mounjaro 5 mg', '', null);
+dev('Trulicity', 'pen', null);
+dev('Victoza', 'pen', null);
+dev('Humalog KwikPen', '', 'insulinPen');
+// M3: epinephrine hold 10 s with the auto-injector timer; ER and second-dose words.
+const ai5 = DEVICES.autoInjector.steps.find((s) => s.key === 'ai5');
+check('epinephrine holds 10 s', ai5?.timer === 10 && ai5.timerKind === 'autoHold', ai5);
+const coachEn = coachCatalog.en as Record<string, string>;
+check('ai5 counts to 10 and mentions 3 seconds', /count to 10/.test(coachEn.ai5) && /3 seconds/.test(coachEn.ai5));
+check('ai6 says ER, can come back, second injector', /ER/.test(coachEn.ai6) && /come back/.test(coachEn.ai6) && /second injector/.test(coachEn.ai6) && /911/.test(coachEn.ai6));
+// S10: inhaler priming steps and mistake.
+check('MDI starts with priming', DEVICES.mdi.steps[0].key === 'mdi0' && DEVICES.mdiSpacer.steps[0].key === 'sp0');
+check('priming is a common mistake', DEVICES.mdi.mistakes.includes('mmPrime') && DEVICES.mdiSpacer.mistakes.includes('mmPrime'));
+for (const lg of ['es', 'ht'] as const) {
+  const c = coachCatalog[lg] as Record<string, string>;
+  const keys = DEVICE_ORDER.flatMap((d) => [...DEVICES[d].steps.map((s) => s.key), ...DEVICES[d].mistakes]);
+  const missing = keys.filter((k) => !c[k] || !coachEn[k]);
+  check(`coach ${lg}: every step and mistake has words`, !missing.length, missing);
+}
 
 /* ------------------------------- breath audio ------------------------------ */
 

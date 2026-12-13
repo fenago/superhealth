@@ -16,6 +16,7 @@ import { dbAvailable } from '@/lib/db';
 import { bloodTypeOf, cleanRow, previousRow, type ReportProvider, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { careContacts, careOrders, documents, facts, labReports, labResults, people, transaction, writeProvenance, type CareContactRow, type DocumentRow, type LabReportRow, type LabResultRow } from '@/lib/repo';
 import { resultMeta } from '@/lib/lab-interpret';
+import { isSensitiveName } from '@/lib/sensitive';
 import { db, uuid } from '@/lib/repo/base';
 import { normOrg, roleFromText } from '@/lib/care-team';
 
@@ -273,7 +274,7 @@ export async function saveLabReport(
         added++;
       }
     }
-    if (!reused && clean.some((r) => testById(r.catalog_id)?.sensitive)) await labReports.update(rep.id, { sensitive: 1 }, 'import');
+    if (!reused && clean.some((r) => testById(r.catalog_id)?.sensitive || isSensitiveName(r.name))) await labReports.update(rep.id, { sensitive: 1 }, 'import');
     for (const r of ready) {
       const p = previousRow(r);
       if (!p || p.date >= meta.collected) continue;
@@ -400,7 +401,7 @@ export async function loadLabSeries(personId: string): Promise<LabSeries[]> {
     const panel = [...sorted].reverse().find((r) => r.panel)?.panel ?? null;
     const catId = [...sorted].reverse().find((r) => r.catalog_id)?.catalog_id;
     const test = testById(catId) ?? (named?.name ? matchTest(named.name, { panel: panel ?? '' }) : null);
-    const sensitive = !!test?.sensitive || sorted.some((r) => r.sensitive === 1);
+    const sensitive = !!test?.sensitive || sorted.some((r) => r.sensitive === 1) || isSensitiveName(named?.name) || isSensitiveName(key);
     out.push({ key, name: named?.name ?? '', panel, points: pts, latest: point(last), test, sensitive });
   }
   return out.sort((a, b) => (b.latest.date ?? '').localeCompare(a.latest.date ?? '') || a.name.localeCompare(b.name));

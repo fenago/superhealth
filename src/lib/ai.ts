@@ -431,6 +431,8 @@ export type RunOpts = {
    * on-phone translation of the app's own words. Throws if Gemma isn't ready.
    */
   device?: boolean;
+  /** When this call goes to a cloud model, leave private items (sensitive.ts) out of the profile. The lab analysis sets it. */
+  noSensitiveToCloud?: boolean;
 };
 
 /** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
@@ -491,7 +493,8 @@ async function redactForCloud(parts: Part[], allowsList: boolean = cloudAllows('
 async function withProfile(system: string, opts: RunOpts): Promise<string> {
   if (opts.profile === false) return system;
   const withheld = opts.cloudOnce ? !cloudConsent(opts.cloudOnce.provider).list : usingCloud(state) && !cloudAllows('list');
-  const block = withheld ? null : await profileBlock().catch(() => null);
+  const toCloud = !!opts.cloudOnce || usingCloud(state);
+  const block = withheld ? null : await profileBlock({ noSensitive: toCloud && opts.noSensitiveToCloud }).catch(() => null);
   return composeSystem(system, block, withheld);
 }
 

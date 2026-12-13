@@ -13,7 +13,7 @@ import vitalsCatalog from '@/i18n/vitals';
 import { autocorr, bandPass, breathingRate, type Accel } from '@/lib/breathing';
 import { compareWords, nextRetake, normalizeCompare, skinAdvice, type PhotoCheck } from '@/lib/skin-rules';
 import { bottleAge, cleanDrug, normalizeBottles, normalizeReceipt, parseDate, parseLabelText, parseMoney, parseReceiptText, parseStrength, yearlySaving } from '@/lib/snap-parse';
-import { hasEmergency, judgeVitals, parseBP, tempToF } from '@/lib/vitals-kit';
+import { adultAge, emergencyVital, hasEmergency, judgeVitals, lowSugar, parseBP, presentVitals, tempToF } from '@/lib/vitals-kit';
 
 let fails = 0;
 let passes = 0;
@@ -98,6 +98,29 @@ for (const bpm of [8, 12, 16, 20, 26, 34]) {
   check('emergency sugar 45', hasEmergency(judgeVitals({ glucose: 45 })));
   check('emergency temp 105.4', hasEmergency(judgeVitals({ tempF: 105.4 })));
   check('no values → nothing', judgeVitals({}).length === 0);
+  // M1: blood sugar usual 70 to 180, low sugar note at tell and emergency levels.
+  const g = (glucose: number) => judgeVitals({ glucose })[0];
+  check('sugar 150 ok (usual 70–180)', g(150).level === 'ok', g(150));
+  check('sugar 200 tell high', g(200).level === 'tell' && g(200).why === 'high', g(200));
+  check('sugar 60 tell low → low sugar', g(60).level === 'tell' && lowSugar([g(60)]), g(60));
+  check('sugar 50 emergency low → low sugar, glucose is the reason', g(50).level === 'emergency' && lowSugar([g(50)]) && emergencyVital([g(50)]) === 'glucose', g(50));
+  check('sugar 420 emergency high, not low sugar', g(420).level === 'emergency' && !lowSugar([g(420)]));
+  check('emergency reason is the real vital (pulse)', emergencyVital(judgeVitals({ pulse: 160, breath: 16 })) === 'pulse');
+  check('no emergency → reason null', emergencyVital(judgeVitals({ pulse: 72 })) === null);
+  check('i18n rGlucose 70 to 180', vitalsCatalog.en.rGlucose === 'usual: 70 to 180' && /habitual/.test(vitalsCatalog.es.rGlucose ?? '') && /abityèl/.test(vitalsCatalog.ht.rGlucose ?? ''));
+  check('i18n lowSugarNote says juice and 911', /juice/.test(vitalsCatalog.en.lowSugarNote) && /911/.test(vitalsCatalog.en.lowSugarNote));
+  check('es/ht ranges say usual, not normal', !['rPulse', 'rBreath', 'rTemp', 'rBp', 'rGlucose', 'okLine', 'tellHigh', 'tellLow', 'allUsual', 'emergencyNote'].some((k) => /normal|nòmal/i.test(`${(vitalsCatalog.es as Record<string, string>)[k]} ${(vitalsCatalog.ht as Record<string, string>)[k]}`)));
+  // S6: blood pressure flags at 130/80.
+  check('BP 132/78 tell', judgeVitals({ sys: 132, dia: 78 })[0].level === 'tell');
+  check('BP 124/82 tell', judgeVitals({ sys: 124, dia: 82 })[0].level === 'tell');
+  check('BP 122/76 ok', judgeVitals({ sys: 122, dia: 76 })[0].level === 'ok');
+  check('BP 85/60 low', judgeVitals({ sys: 85, dia: 60 })[0].why === 'low');
+  // M2: adult ranges only from 18; children and unknown ages get the numbers only.
+  check('adult 18', adultAge('18') && adultAge(40));
+  check('child 17 not adult', !adultAge('17'));
+  check('unknown age not adult', !adultAge('') && !adultAge(null) && !adultAge(undefined));
+  check('present vitals without verdicts', JSON.stringify(presentVitals({ pulse: 130, tempF: 101, glucose: 60 })) === '["pulse","temp","glucose"]');
+  check('childNote: baby 100.4 °F and 911', /100\.4 °F/.test(vitalsCatalog.en.childNote) && /911/.test(vitalsCatalog.en.childNote));
   check('38.5 °C auto → 101.3 °F', tempToF('38.5') === 101.3, tempToF('38.5'));
   check('101,2 F', tempToF('101,2', 'F') === 101.2);
   check('temp nonsense', tempToF('12') === null);
@@ -210,7 +233,22 @@ const at = (daysAgo: number, extra: Partial<PhotoCheck> = {}): PhotoCheck => ({ 
   check('skin: red streaks → urgent', skinAdvice('wound', [at(3), at(0, { streaks: true })], NOW).level === 'urgent');
   const sf = skinAdvice('wound', [at(3), at(0, { spreading: true, fever: true })], NOW);
   check('skin: spreading + fever → urgent', sf.level === 'urgent' && sf.reasons.includes('spreadFever'), sf);
-  check('skin: spreading alone is not urgent', skinAdvice('wound', [at(3), at(0, { spreading: true, compare: C('same') })], NOW).level !== 'urgent');
+  // S1: spreading redness alone, a fever with a wound, pus with worse pain, any bite, a diabetic foot wound.
+  check('skin: spreading alone → urgent', skinAdvice('wound', [at(3), at(0, { spreading: true, compare: C('same') })], NOW).level === 'urgent');
+  check('skin: fever with a wound → urgent', skinAdvice('wound', [at(3), at(0, { fever: true })], NOW).reasons.includes('woundFever'));
+  check('skin: fever with a mole is not urgent', skinAdvice('mole', [at(30), at(0, { fever: true, compare: C('same') })], NOW).level !== 'urgent');
+  check('skin: pus + worse pain → urgent', skinAdvice('rash', [at(3), at(0, { pus: true, painWorse: true })], NOW).reasons.includes('pusPain'));
+  check('skin: pus alone is not urgent', skinAdvice('rash', [at(3), at(0, { pus: true, compare: C('same') })], NOW).level !== 'urgent');
+  check('skin: any bite → urgent', skinAdvice('other', [at(0, { bite: true })], NOW).reasons.includes('bite'));
+  check('skin: foot wound with diabetes → urgent', skinAdvice('wound', [at(0)], NOW, { foot: true, diabetes: true }).reasons.includes('diabeticFoot'));
+  check('skin: foot wound without diabetes → not urgent', skinAdvice('wound', [at(0)], NOW, { foot: true, diabetes: false }).level !== 'urgent');
+  // M8: a mole that got smaller is a size change (soon), never "healing"; a rash that's smaller heals.
+  const moleSmaller = skinAdvice('mole', [at(30), at(0, { compare: C('smaller') })], NOW);
+  check('skin: mole smaller → soon (size changed)', moleSmaller.level === 'soon' && moleSmaller.reasons.includes('growing'), moleSmaller);
+  check('skin: other smaller → not healing', skinAdvice('other', [at(7), at(0, { compare: C('smaller') })], NOW).level !== 'healing');
+  check('skin: rash smaller → healing', skinAdvice('rash', [at(3), at(0, { compare: C('smaller') })], NOW).level === 'healing');
+  check('skin: r_growing says the size changed', skinCatalog.en.r_growing === 'The size changed.');
+  check('skin: soonShare says not always', /don't always/.test(skinCatalog.en.soonShare));
   const grow = skinAdvice('rash', [at(6), at(3, { compare: C('larger') }), at(0, { compare: C('larger') })], NOW);
   check('skin: keeps growing → soon', grow.level === 'soon' && grow.reasons.includes('growing'), grow);
   check('skin: rash larger once → watch', skinAdvice('rash', [at(3), at(0, { compare: C('larger') })], NOW).level === 'watch');

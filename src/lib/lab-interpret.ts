@@ -1,4 +1,5 @@
 import { qualStatus, type LabTest } from '@/data/lab-catalog';
+import { isSensitiveName } from '@/lib/sensitive';
 
 /**
  * The build-29 lab result fields (docs/schema-edge-cases.md §10), worked out from what was printed.
@@ -19,7 +20,7 @@ const PENDING = /^(pending|tnp|test not performed|see (below|note|comment)|to fo
 const CANCELLED = /^(cancel+ed|not done|qns|quantity not sufficient)\b/i;
 
 export function resultMeta(
-  r: { value: number | null; value_text: string | null; flag: string | null; ref_text: string | null; unit?: string | null },
+  r: { value: number | null; value_text: string | null; flag: string | null; ref_text: string | null; unit?: string | null; name?: string | null },
   test: LabTest | null,
   reportStatus?: string | null,
 ): ResultMeta {
@@ -60,6 +61,6 @@ export function resultMeta(
     comparedValue: cmp && r.value == null ? parseFloat(cmp[2]) : null,
     ref_source: r.ref_text ? 'report' : test && (test.range.low != null || test.range.high != null || test.range.expected?.length) ? 'catalog' : null,
     result_status,
-    sensitive: test?.sensitive ? 1 : 0,
+    sensitive: test?.sensitive || isSensitiveName(r.name) || isSensitiveName(test?.name) ? 1 : 0,
   };
 }

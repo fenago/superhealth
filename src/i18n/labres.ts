@@ -192,6 +192,10 @@ const en = {
   qualExpected: 'The expected result ({expected})',
   qualUnexpected: 'Not the expected result ({expected}). Ask a doctor what it means for you.',
   privTitle: 'Private result',
+  urgentTitle: 'Call your doctor today',
+  urgentBody: 'Call your doctor today about this result, and call 911 if you feel very sick, faint, confused, or have chest pain or trouble breathing.',
+  urgentCallDoc: 'Call {name}',
+  urgentFindDoc: "Find my doctor's number",
   privShow: 'Show this private result',
   privSub: 'Only you see this. It is never shown on Home, in notifications, or sent to a cloud AI.',
 };
@@ -370,6 +374,10 @@ const es: Partial<typeof en> = {
   qualExpected: 'El resultado esperado ({expected})',
   qualUnexpected: 'No es el resultado esperado ({expected}). Pregúntele a un médico qué significa para usted.',
   privTitle: 'Resultado privado',
+  urgentTitle: 'Llame a su médico hoy',
+  urgentBody: 'Llame a su médico hoy por este resultado, y llame al 911 si se siente muy mal, se desmaya, está confundido, o tiene dolor de pecho o le cuesta respirar.',
+  urgentCallDoc: 'Llamar a {name}',
+  urgentFindDoc: 'Buscar el número de mi médico',
   privShow: 'Mostrar este resultado privado',
   privSub: 'Solo usted lo ve. Nunca aparece en Inicio, en notificaciones ni se envía a una IA en la nube.',
 };
@@ -548,6 +556,10 @@ const ht: Partial<typeof en> = {
   qualExpected: 'Rezilta yo te tann nan ({expected})',
   qualUnexpected: 'Se pa rezilta yo te tann nan ({expected}). Mande yon doktè sa sa vle di pou ou.',
   privTitle: 'Rezilta prive',
+  urgentTitle: 'Rele doktè w jodi a',
+  urgentBody: 'Rele doktè w jodi a pou rezilta sa a, epi rele 911 si w santi w trè malad, ou endispoze, ou konfonn, oswa ou gen doulè nan pwatrin oswa pwoblèm pou respire.',
+  urgentCallDoc: 'Rele {name}',
+  urgentFindDoc: 'Chèche nimewo doktè m',
   privShow: 'Montre rezilta prive sa a',
   privSub: 'Se ou sèl ki wè l. Li pa janm parèt sou Akèy, nan notifikasyon, ni voye bay yon IA nan nwaj la.',
 };

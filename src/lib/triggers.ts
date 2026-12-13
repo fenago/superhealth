@@ -18,6 +18,17 @@
 export type Symptom = 'headache' | 'joint' | 'asthma' | 'sinus' | 'mood';
 export const SYMPTOMS: Symptom[] = ['headache', 'joint', 'asthma', 'sinus', 'mood'];
 
+/**
+ * Days with low mood logged in the 7 days ending `today` (YYYY-MM-DD, local). 5 or more shows the
+ * 988 call and text buttons on the triggers screen.
+ */
+export function lowMoodDays(logs: { date: string; symptoms: readonly string[] }[], today: string, days = 7): number {
+  const [y, m, d] = today.split('-').map(Number);
+  const from = new Date(y, m - 1, d - (days - 1));
+  const start = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+  return new Set(logs.filter((l) => l.date >= start && l.date <= today && l.symptoms.includes('mood')).map((l) => l.date)).size;
+}
+
 export type Trigger = 'pressureDrop' | 'heat' | 'humid' | 'badAir' | 'pollen';
 export const TRIGGERS: Trigger[] = ['pressureDrop', 'heat', 'humid', 'badAir', 'pollen'];
 

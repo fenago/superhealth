@@ -520,5 +520,34 @@ if (path) {
   }
 }
 
+/* ---------------- Urgent results (M4): critical flags and the critical-value table ---------------- */
+{
+  const { isUrgentResult, urgentTag } = require('@/lib/lab-urgent') as typeof import('@/lib/lab-urgent');
+  check('urgent: potassium 6.9 flagged HH → URGENT', urgentTag({ catalogId: 'potassium', value: 6.9, unit: 'mmol/L', flag: 'HH' }) === '; URGENT');
+  check('urgent: potassium 6.9 with no flag → URGENT (table)', isUrgentResult({ catalogId: 'potassium', value: 6.9, flag: null }));
+  check('urgent: potassium 5.4 flagged H → not urgent', !isUrgentResult({ catalogId: 'potassium', value: 5.4, flag: 'H' }));
+  check('urgent: potassium 2.7 → urgent', isUrgentResult({ catalogId: 'potassium', value: 2.7 }));
+  check('urgent: sodium 118 / 162 → urgent', isUrgentResult({ catalogId: 'sodium', value: 118 }) && isUrgentResult({ catalogId: 'sodium', value: 162 }));
+  check('urgent: sodium 130 → not urgent', !isUrgentResult({ catalogId: 'sodium', value: 130 }));
+  check('urgent: glucose 50 / 410 → urgent', isUrgentResult({ catalogId: 'glucose', value: 50 }) && isUrgentResult({ catalogId: 'glucose', value: 410 }));
+  check('urgent: glucose 2.5 mmol/L (45 mg/dL) → urgent', isUrgentResult({ catalogId: 'glucose', value: 2.5, unit: 'mmol/L' }));
+  check('urgent: hemoglobin 6.5 → urgent; 9 → not', isUrgentResult({ catalogId: 'hemoglobin', value: 6.5 }) && !isUrgentResult({ catalogId: 'hemoglobin', value: 9 }));
+  check('urgent: platelets 15 and 15000 → urgent', isUrgentResult({ catalogId: 'platelets', value: 15 }) && isUrgentResult({ catalogId: 'platelets', value: 15000 }));
+  check('urgent: INR 5.5 → urgent; 3 → not', isUrgentResult({ catalogId: 'inr', value: 5.5 }) && !isUrgentResult({ catalogId: 'inr', value: 3 }));
+  check('urgent: calcium 6.2 / 13.5 → urgent', isUrgentResult({ catalogId: 'calcium', value: 6.2 }) && isUrgentResult({ catalogId: 'calcium', value: 13.5 }));
+  check('urgent: troponin above range → urgent', isUrgentResult({ catalogId: 'troponin', value: 40, position: 'above' }) && !isUrgentResult({ catalogId: 'troponin', value: 3, position: 'in' }));
+  check('urgent: critical flags (LL, C, CRIT, PANIC, *)', ['LL', 'C', 'CRIT', 'panic', '*'].every((f) => isUrgentResult({ catalogId: 'ldl-cholesterol', value: 100, flag: f })));
+  check('urgent: plain H/L flags are not urgent', !isUrgentResult({ catalogId: 'ldl-cholesterol', value: 190, flag: 'H' }) && urgentTag({ catalogId: 'ldl-cholesterol', value: 190, flag: 'H' }) === '');
+  // M5: pregnancy tests never say "Pregnant." or "Not pregnant." alone.
+  const hcg = testById('hcg-quantitative');
+  const upt = testById('u-urine-pregnancy-test');
+  check('pregnancy: hCG wording says "usually" and 911', /usually means pregnancy/.test(hcg?.ifHigh ?? '') && /911/.test(hcg?.ifHigh ?? '') && /Test again/.test(hcg?.ifLow ?? ''), hcg);
+  check('pregnancy: urine test wording says "usually"', /usually means pregnancy/.test(upt?.ifHigh ?? ''), upt);
+  check('pregnancy: no bare "Pregnant." anywhere', !LAB_TESTS.some((t) => /(^|\. )(Not )?[Pp]regnant\./.test(`${t.ifHigh} ${t.ifLow}`)));
+  check('catalog: no "Infection is present."', !LAB_TESTS.some((t) => /Infection is present/.test(t.ifHigh)));
+  check('catalog: troponin says 911', /call 911/.test(testById('troponin')?.ifHigh ?? ''));
+  check('catalog: potassium very high/low line', /call your doctor today/.test(testById('potassium')?.ifHigh ?? ''));
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 if (failed) throw new Error(`${failed} lab parser checks failed`);

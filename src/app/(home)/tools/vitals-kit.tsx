@@ -1,7 +1,7 @@
 import { File } from 'expo-file-system';
 import { intlLocale } from '@/lib/languages';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, Text, View } from 'react-native';
 
 import type { Photo } from '@/components/ai-ui';
@@ -23,10 +23,11 @@ import { useLang } from '@/lib/i18n';
 import { addFacts } from '@/lib/memory';
 import { escapeHTML, PDF_CSS } from '@/lib/pdf';
 import { usePeople } from '@/lib/people';
+import { loadForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { detectRedFlags, NO_FLAG, type RedFlag } from '@/lib/red-flags';
 import { keepPhoto, nowMs, photoFor, putSnap, useSnaps, type SnapItem } from '@/lib/snap-store';
-import { hasEmergency, judgeVitals, parseBP, plainNumber, tempToF, type KitValues, type VitalJudgement } from '@/lib/vitals-kit';
+import { adultAge, emergencyVital, hasEmergency, judgeVitals, lowSugar, parseBP, plainNumber, presentVitals, tempToF, type KitValues, type VitalJudgement } from '@/lib/vitals-kit';
 
 /**
  * Video visit vitals kit: a guided two-minute check before a video visit (Doctor promise).
@@ -36,6 +37,8 @@ import { hasEmergency, judgeVitals, parseBP, plainNumber, tempToF, type KitValue
  *
  * Never a diagnosis: values outside the usual range say "Tell the doctor"; emergency values show the
  * 911 card. Photos stay on this phone (documents, marked sensitive) and are never sent to an AI.
+ * Adult ranges only: for someone under 18, or whose age isn't saved, the card shows the numbers with no
+ * ranges and no verdicts, plus a note about children's numbers (lib/vitals-kit.ts adultAge).
  * NEEDS CLINICIAN REVIEW: the ranges in lib/vitals-kit.ts.
  */
 type KitPhoto = { role: 'throat' | 'skin'; docId: string | null; uri: string; base64?: string };
@@ -92,11 +95,15 @@ async function photoData(p: KitPhoto): Promise<string | null> {
   return b ? `data:image/jpeg;base64,${b}` : null;
 }
 
-async function kitHTML(k: Kit, t: TFn, lang: string): Promise<string> {
+async function kitHTML(k: Kit, t: TFn, lang: string, adult: boolean): Promise<string> {
   const js = judgeVitals(k);
-  const rows = js
-    .map((j) => `<tr><td>${escapeHTML(t(NAME[j.id]))}</td><td><b>${escapeHTML(valueText(j.id, k, t))}</b></td><td>${escapeHTML(j.level === 'ok' ? t('vitals.pdfUsual') : j.level === 'emergency' ? t('vitals.pdfUrgent') : t('vitals.pdfTell'))}</td><td>${escapeHTML(t(RANGE[j.id]))}</td></tr>`)
-    .join('');
+  const rows = adult
+    ? js
+        .map((j) => `<tr><td>${escapeHTML(t(NAME[j.id]))}</td><td><b>${escapeHTML(valueText(j.id, k, t))}</b></td><td>${escapeHTML(j.level === 'ok' ? t('vitals.pdfUsual') : j.level === 'emergency' ? t('vitals.pdfUrgent') : t('vitals.pdfTell'))}</td><td>${escapeHTML(t(RANGE[j.id]))}</td></tr>`)
+        .join('')
+    : presentVitals(k)
+        .map((id) => `<tr><td>${escapeHTML(t(NAME[id]))}</td><td><b>${escapeHTML(valueText(id, k, t))}</b></td><td></td><td></td></tr>`)
+        .join('');
   const pics = (await Promise.all(k.photos.map(async (p) => ({ p, src: await photoData(p) }))))
     .filter((x) => x.src)
     .map((x) => `<div style="display:inline-block;margin:6px;text-align:center"><img src="${x.src}" style="width:220px;height:220px;object-fit:cover;border-radius:8px"/><br/><small>${escapeHTML(x.p.role === 'throat' ? t('vitals.photoThroat') : t('vitals.photoSkin'))}</small></div>`)
@@ -111,8 +118,7 @@ ${pics ? `<h2>${escapeHTML(t('vitals.cardPhotos'))}</h2>${pics}` : ''}
 }
 
 function kitText(k: Kit, t: TFn, lang: string): string {
-  const js = judgeVitals(k);
-  return [t('vitals.cardTitle'), t('vitals.cardTaken', { time: when(k.at, lang) }), ...js.map((j) => `• ${t(NAME[j.id])}: ${valueText(j.id, k, t)}`), k.note ? `${t('vitals.noteLabel')}: ${k.note}` : '', k.photos.length ? t('vitals.textPhotos', { n: k.photos.length }) : '', t('vitals.pdfFooter')]
+  return [t('vitals.cardTitle'), t('vitals.cardTaken', { time: when(k.at, lang) }), ...presentVitals(k).map((id) => `• ${t(NAME[id])}: ${valueText(id, k, t)}`), k.note ? `${t('vitals.noteLabel')}: ${k.note}` : '', k.photos.length ? t('vitals.textPhotos', { n: k.photos.length }) : '', t('vitals.pdfFooter')]
     .filter(Boolean)
     .join('\n');
 }
@@ -133,6 +139,18 @@ export default function VitalsKit() {
   const [bp, setBp] = useState('');
   const [sugar, setSugar] = useState('');
   const [note, setNote] = useState('');
+  // The active person's saved age: adult ranges only from 18 (null while loading counts as unknown).
+  const [age, setAge] = useState<{ pid: string; age: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadForm(active)
+      .then((f) => live && setAge({ pid: active, age: f?.age ?? '' }))
+      .catch(() => live && setAge({ pid: active, age: '' }));
+    return () => {
+      live = false;
+    };
+  }, [active]);
+  const adult = age?.pid === active && adultAge(age.age);
 
   const idx = STEPS.indexOf(step);
   const next = () => {
@@ -165,7 +183,7 @@ export default function VitalsKit() {
     track('reading');
     // Keep the card (base64 stays in memory only; the photos are already in documents).
     await putSnap(active, 'vitals', { ...done, photos: done.photos.map(({ base64: _b, ...p }) => p) }).catch(() => {});
-    const parts = judgeVitals(done).map((j) => `${j.id === 'pulse' ? 'pulse' : j.id === 'breath' ? 'breathing' : j.id === 'temp' ? 'temperature' : j.id === 'bp' ? 'blood pressure' : 'blood sugar'} ${valueText(j.id, done, t)}`);
+    const parts = presentVitals(done).map((id) => `${id === 'pulse' ? 'pulse' : id === 'breath' ? 'breathing' : id === 'temp' ? 'temperature' : id === 'bp' ? 'blood pressure' : 'blood sugar'} ${valueText(id, done, t)}`);
     if (parts.length) await addFacts([{ kind: 'other', text: `Checked before a video visit on ${new Date().toDateString()}: ${parts.join(', ')}` }], 'you').catch(() => {});
     announce(t('vitals.cardReady'));
   };
@@ -285,27 +303,52 @@ export default function VitalsKit() {
         </GlassCard>
       ) : null}
 
-      {shown ? <KitCard kit={shown} onAgain={restart} onClose={viewing ? () => setViewing(null) : undefined} /> : null}
+      {shown ? <KitCard kit={shown} adult={adult} onAgain={restart} onClose={viewing ? () => setViewing(null) : undefined} /> : null}
       <NextSteps id="vitalskit" />
     </Screen>
   );
 }
 
 /** The "For my doctor" card: time, numbers with calm words, photos, share as PDF, start a video visit. */
-function KitCard({ kit, onAgain, onClose }: { kit: Kit; onAgain: () => void; onClose?: () => void }) {
+function KitCard({ kit, adult, onAgain, onClose }: { kit: Kit; adult: boolean; onAgain: () => void; onClose?: () => void }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
   const [tele, setTele] = useState(false);
-  const js = judgeVitals(kit);
+  // Adult ranges only: for a child or an unknown age, no verdicts at all (only the numbers).
+  const js = adult ? judgeVitals(kit) : [];
+  const shownIds = presentVitals(kit);
+  const levelOf = (id: VitalJudgement['id']) => js.find((j) => j.id === id)?.level ?? 'ok';
   const noteFlag: RedFlag = kit.note ? detectRedFlags(kit.note) : NO_FLAG;
-  const flag: RedFlag = noteFlag.level ? noteFlag : hasEmergency(js) ? { level: '911', reason: 'breathing', poison: false, crisis: false } : NO_FLAG;
+  const emergency = hasEmergency(js);
+  const vital = emergencyVital(js);
+  const flag: RedFlag = noteFlag.level ? noteFlag : emergency ? { level: '911', reason: vital === 'breath' ? 'breathing' : null, poison: false, crisis: false } : NO_FLAG;
   const tell = js.filter((j) => j.level !== 'ok');
-  const a11y = [t('vitals.cardTitle'), t('vitals.cardTaken', { time: when(kit.at, lang) }), ...js.map((j) => lineFor(j, kit, t))].join('. ');
+  // Low blood sugar gets its own words: eat or drink sugar now (instead of "check again in 5 minutes").
+  const sugarLow = lowSugar(js);
+  const sugarEmergency = js.some((j) => j.id === 'glucose' && j.level === 'emergency');
+  const flagNote = emergency ? (sugarEmergency && vital === 'glucose' && sugarLow ? t('vitals.lowSugarNote') : t('vitals.emergencyNote')) : undefined;
+  const a11y = [
+    t('vitals.cardTitle'),
+    t('vitals.cardTaken', { time: when(kit.at, lang) }),
+    ...(adult ? js.map((j) => lineFor(j, kit, t)) : shownIds.map((id) => `${t(NAME[id])}: ${valueText(id, kit, t)}`)),
+  ].join('. ');
 
   return (
     <View style={{ gap: 12 }} testID="kit-card">
-      {flag.level ? <RedFlagCard flag={flag} note={hasEmergency(js) ? t('vitals.emergencyNote') : undefined} /> : null}
+      {flag.level ? <RedFlagCard flag={flag} note={flagNote} /> : null}
+      {sugarLow && !(emergency && vital === 'glucose') ? (
+        <GlassCard tint="danger" gap={6} testID="kit-low-sugar">
+          <Text accessibilityRole="alert" style={{ color: c.text, fontSize: 17, lineHeight: 24, fontWeight: '700' }}>
+            {t('vitals.lowSugarNote')}
+          </Text>
+        </GlassCard>
+      ) : null}
+      {!adult && shownIds.length ? (
+        <GlassCard gap={6} testID="kit-child-note">
+          <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('vitals.childNote')}</Text>
+        </GlassCard>
+      ) : null}
       <GlassCard tint="primary" gap={10}>
         <View accessible accessibilityLabel={a11y} style={{ gap: 4 }}>
           <Text accessibilityRole="header" style={[Type.title2, { color: c.text }]}>
@@ -313,11 +356,11 @@ function KitCard({ kit, onAgain, onClose }: { kit: Kit; onAgain: () => void; onC
           </Text>
           <Muted>{t('vitals.cardTaken', { time: when(kit.at, lang) })}</Muted>
         </View>
-        {js.length ? (
-          js.map((j) => (
-            <View key={j.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingVertical: 6, borderTopWidth: 0.5, borderTopColor: c.line }}>
-              <Text style={{ color: c.textSecondary, fontSize: 16 }}>{t(NAME[j.id])}</Text>
-              <Text style={{ color: j.level === 'ok' ? c.text : c.danger, fontSize: 17, fontWeight: '700', flexShrink: 1, textAlign: 'right' }}>{valueText(j.id, kit, t)}</Text>
+        {shownIds.length ? (
+          shownIds.map((id) => (
+            <View key={id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingVertical: 6, borderTopWidth: 0.5, borderTopColor: c.line }}>
+              <Text style={{ color: c.textSecondary, fontSize: 16 }}>{t(NAME[id])}</Text>
+              <Text style={{ color: levelOf(id) === 'ok' ? c.text : c.danger, fontSize: 17, fontWeight: '700', flexShrink: 1, textAlign: 'right' }}>{valueText(id, kit, t)}</Text>
             </View>
           ))
         ) : (
@@ -360,7 +403,7 @@ function KitCard({ kit, onAgain, onClose }: { kit: Kit; onAgain: () => void; onC
         health
         label={t('vitals.share')}
         title={t('vitals.cardTitle')}
-        html={() => kitHTML(kit, t, lang)}
+        html={() => kitHTML(kit, t, lang, adult)}
         message={async () => kitText(kit, t, lang)}
         testID="kit-share"
       />
