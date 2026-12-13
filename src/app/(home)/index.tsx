@@ -98,6 +98,10 @@ export default function Home() {
               </Text>
             )}
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {/* Magic Snap, in the same top-right spot as on every other screen. */}
+              <PressableScale testID="home-snap" accessibilityRole="button" accessibilityLabel={t('screens.tileSnap')} accessibilityHint={t('screens.tileSnapSub')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/snap' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+                <Icon sf="camera.fill" size={17} color={OnScene.text} />
+              </PressableScale>
               <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('home.askLabel')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
               </PressableScale>

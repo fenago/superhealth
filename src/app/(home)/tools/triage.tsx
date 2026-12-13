@@ -217,7 +217,7 @@ export default function Triage() {
           }))}
           note={t('doctor.checked', { date: PRICES_CHECKED })}
         />
-        <GlassButton title={t('doctor.findCare')} variant="glass" onPress={() => router.push('/tools/nearby')} />
+        <GlassButton title={t('doctor.findCare')} variant="glass" onPress={() => router.push('/tools/nearby?inperson=1' as never)} />
         <GlassButton title={t('doctor.callScript')} variant="glass" onPress={() => router.push('/tools/call')} />
         <Card style={{ borderColor: c.danger }}>
           <Bullets title={t('doctor.erInstead')} color={c.danger} items={[t('doctor.erIfWorse'), t('doctor.erIfFluids'), t('doctor.erIfChild'), t('doctor.erIfWorried')]} />

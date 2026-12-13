@@ -440,7 +440,7 @@ function AdviceCard({ advice, kind, tele, setTele }: { advice: SkinAdvice; kind:
           </Text>
         ))}
         <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('skin.urgentBody')}</Text>
-        <GlassButton title={t('skin.findUrgent')} icon="cross.case.fill" variant="danger" onPress={() => router.push('/tools/nearby' as never)} />
+        <GlassButton title={t('skin.findUrgent')} icon="cross.case.fill" variant="danger" onPress={() => router.push('/tools/nearby?inperson=1' as never)} />
         <GlassButton title={t('skin.call911')} icon="phone.fill" variant="glass" onPress={() => Linking.openURL('tel:911')} />
       </View>
     );

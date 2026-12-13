@@ -151,7 +151,7 @@ async function forYou(
         title: t("tools.fyChc"),
         sub: t("tools.fyChcSub"),
         sf: "cross.case",
-        route: "/tools/nearby",
+        route: "/tools/nearby?inperson=1",
       });
   }
   if (hub === "labs") {

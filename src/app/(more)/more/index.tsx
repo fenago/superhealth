@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Platform, Pressable, Switch, Text, View } from "react-native";
 
 import { FirstRun } from "@/components/first-run";
-import { EmergencyLink } from "@/components/safety-bar";
+import { TopActions } from "@/components/snap-button";
 import { ShareButton } from "@/components/share-button";
 import { PressableScale } from "@/components/glass";
 import {
@@ -94,7 +94,7 @@ export default function More() {
   );
   return (
     <Screen>
-      <EmergencyLink style={{ alignSelf: "flex-end" }} />
+      <TopActions />
       <Hero title={tr("tools.tabMore")} subtitle={tr("tools.moreSub")} />
       <View style={group}>
         <Row

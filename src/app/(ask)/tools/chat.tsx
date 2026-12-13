@@ -1,4 +1,5 @@
 import type React from 'react';
+import { TopActions } from '@/components/snap-button';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
@@ -118,6 +119,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
 
   return (
     <Screen noTopInset={!asTab} scrollRef={scroll}>
+      {asTab ? <TopActions /> : null}
       {/* B-057: with no AI on, words still go to the right promise by keyword. The AI setup below is the side note. */}
       {!aiReady(ai) ? (
         <>

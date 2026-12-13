@@ -55,6 +55,8 @@ const en = {
 
   placesLabel: 'Places: {list}',
   placesSource: 'Source: {source}',
+  inPersonH: 'In-person care near you',
+  inPersonSub: 'Health centers that charge by income, urgent care, hospitals and treatment. Tap to open.',
 };
 
 const es: { [K in keyof typeof en]?: string } = {
@@ -109,6 +111,8 @@ const es: { [K in keyof typeof en]?: string } = {
 
   placesLabel: 'Lugares: {list}',
   placesSource: 'Fuente: {source}',
+  inPersonH: 'Atención en persona cerca de usted',
+  inPersonSub: 'Centros de salud que cobran según sus ingresos, atención urgente, hospitales y tratamiento. Toque para abrir.',
 };
 
 const ht: { [K in keyof typeof en]?: string } = {
@@ -163,6 +167,8 @@ const ht: { [K in keyof typeof en]?: string } = {
 
   placesLabel: 'Kote: {list}',
   placesSource: 'Sous: {source}',
+  inPersonH: 'Swen an pèsòn toupre w',
+  inPersonSub: 'Sant sante ki fè w peye selon revni w, swen ijan, lopital ak tretman. Tape pou louvri.',
 };
 
 export default { en, es, ht };

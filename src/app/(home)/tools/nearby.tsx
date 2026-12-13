@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Linking, Platform, Pressable, Text, View } from 'react-native';
 
@@ -9,8 +9,9 @@ import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
 import { Field } from '@/components/tool-ui';
-import { Button, Card, H, Muted, Screen } from '@/components/ui';
-import { Radius } from '@/constants/theme';
+import { GlassCard } from '@/components/glass';
+import { Button, Card, Disclosure, H, Muted, Screen } from '@/components/ui';
+import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { LAB_TESTS } from '@/data/lab-tests';
 import { useT, type MessageKey, type TFn } from '@/i18n';
@@ -19,7 +20,6 @@ import { cleanZip, roundPoint, zipPoint, type Point } from '@/lib/care-finder';
 import { useStart } from '@/lib/onboarding';
 import { saveTriage, useLastTriage, type LastTriage } from '@/lib/care-loop';
 import { prepareCareData } from '@/lib/care-refresh';
-import { fwd } from '@/lib/rtl';
 
 type Place = {
   q: string;
@@ -72,7 +72,8 @@ export default function Nearby() {
   const [state, setState] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [tele, setTele] = useState(false);
+  // Opened for in-person care (skin urgent care, symptom check, sliding-scale clinics): that section starts open.
+  const inPerson = useLocalSearchParams<{ inperson?: string }>().inperson === '1';
   const [night] = useState(() => isNight());
   // Where the care finder searches from: always rounded (0.1 degree) or a ZIP code's center.
   const [chosen, setPoint] = useState<Point | null>(null);
@@ -136,6 +137,18 @@ export default function Nearby() {
 
   return (
     <Screen noTopInset>
+      {/* Telehealth first: no travel, often open day and night, and usually the cheapest visit. */}
+      <GlassCard tint="danger" gap={10} testID="nearby-tele">
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+          {t('doctor.teleTop', { cost: costText('tele', t).toLowerCase() })}
+        </Text>
+        <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('doctor.teleTopSub')}</Text>
+        <TelehealthOptions night={night} />
+      </GlassCard>
+
+      {/* Everything in person (the free data sources: health centers, hospitals, treatment) folds under one tap. */}
+      <Disclosure title={t('carefind.inPersonH')} sub={<Muted style={{ fontSize: 14 }}>{t('carefind.inPersonSub')}</Muted>} initiallyOpen={inPerson} tone="card" testID="nearby-inperson">
+      <View style={{ gap: 16 }}>
       <Card>
         <H level={3}>{shownWhere ? t('steps.nNear', { where: shownWhere }) : t('steps.nTitle')}</H>
         <Muted>{t('steps.nBody')}</Muted>
@@ -168,24 +181,6 @@ export default function Nearby() {
       {point && ready ? <CentersSection at={point} /> : <Muted>{t('carefind.needPlace')}</Muted>}
 
       <View style={{ gap: 8 }}>
-        {/* Telehealth first: no travel, often open any time, and usually the cheapest visit. */}
-        <Pressable
-          testID="nearby-tele"
-          accessibilityRole="button"
-          accessibilityLabel={`${t('doctor.nearbyTele')}. ${t('doctor.nearbyTeleSub')}`}
-          accessibilityState={{ expanded: tele }}
-          onPress={() => setTele((v) => !v)}
-          style={({ pressed }) => ({ backgroundColor: c.surface, borderColor: c.doctor, borderWidth: 1, borderRadius: Radius.md, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.75 : 1 })}>
-          <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: c.doctor }} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t('doctor.nearbyTele')}</Text>
-            <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t('doctor.nearbyTeleSub')}</Text>
-          </View>
-          <Text accessible={false} importantForAccessibility="no" style={{ color: c.textSecondary, fontSize: 20 }}>
-            {tele ? '⌄' : fwd()}
-          </Text>
-        </Pressable>
-        {tele ? <TelehealthOptions night={night} /> : null}
         {PLACES.map((p) => {
           const price = p.price ? p.price(t) : p.care ? costText(p.care, t) : '';
           const isOpen = usuallyOpen(p);
@@ -239,6 +234,8 @@ export default function Nearby() {
         <Button title={t('toolsb.nearWhere')} variant="ghost" onPress={() => router.push('/guide/where')} />
         {/florida/i.test(state) ? <Button title={t('toolsb.nearFlorida')} variant="ghost" onPress={() => router.push('/guide/florida')} /> : null}
       </Card>
+      </View>
+      </Disclosure>
       <NextSteps id="nearby" />
     </Screen>
   );

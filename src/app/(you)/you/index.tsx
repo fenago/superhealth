@@ -1,4 +1,4 @@
-import { EmergencyLink } from '@/components/safety-bar';
+import { TopActions } from '@/components/snap-button';
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -37,7 +37,7 @@ export default function YouScreen() {
 
   return (
     <Screen>
-      <EmergencyLink style={{ alignSelf: 'flex-end' }} />
+      <TopActions />
       <Hero
         key="hero"
         title={person && person.id !== "me" ? person.name : t("you.title")}
