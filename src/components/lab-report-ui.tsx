@@ -9,9 +9,10 @@ import { Radius, Type } from '@/constants/theme';
 import { qualStatus, type LabTest } from '@/data/lab-catalog';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { aiReady, googleOnceAllowed, useAI } from '@/lib/ai';
+import { aiReady, cloudOnceProviders, useAI } from '@/lib/ai';
+import type { CloudProvider } from '@/lib/consent';
 import { useLang } from '@/lib/i18n';
-import { analyzeReport, readAnalysis, type ReportAnalysis } from '@/lib/lab-analysis';
+import { analyzeReport, deepProviderName, readAnalysis, type ReportAnalysis } from '@/lib/lab-analysis';
 import type { PerformingLab, ReportDetails } from '@/lib/lab-import';
 import { loadLabSeries, positionWord, trendOf, usualRange, type LabSeries } from '@/lib/lab-store';
 import { labReports, type LabReportRow } from '@/lib/repo';
@@ -149,19 +150,19 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
   const [rep, setRep] = useState<LabReportRow | null>(null);
   const [series, setSeries] = useState<LabSeries[]>([]);
   const [an, setAn] = useState<ReportAnalysis>({});
-  const [busy, setBusy] = useState<'basic' | 'deep' | null>(null);
+  const [busy, setBusy] = useState<'basic' | CloudProvider | null>(null);
   const [err, setErr] = useState('');
   const started = useRef(false);
 
   const run = useCallback(
-    async (deep: boolean) => {
-      setBusy(deep ? 'deep' : 'basic');
+    async (deep?: CloudProvider) => {
+      setBusy(deep ?? 'basic');
       setErr('');
       try {
         setAn(await analyzeReport(personId, reportId, lang, { deep }));
       } catch (e) {
         console.warn('lab analysis', e);
-        setErr(t(String((e as Error)?.message) === 'google-not-allowed' ? 'labres.anDeepConsent' : 'labres.anFailed'));
+        setErr(t(String((e as Error)?.message) === 'cloud-not-allowed' ? 'labres.anDeepConsent' : 'labres.anFailed'));
       } finally {
         setBusy(null);
       }
@@ -183,7 +184,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
       // The first read starts by itself right after a report is saved, once per report.
       if (auto && ready && !readAnalysis(r).basic && !started.current) {
         started.current = true;
-        run(false);
+        run();
       }
     })();
     return () => {
@@ -195,7 +196,9 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
   const off = series.filter(outside);
   const trends = series.filter((s) => trendOf(s));
   const engineName = (e: string) => (e === 'device' ? t('labres.anOnPhone') : e);
-  const deepOk = googleOnceAllowed();
+  // Deeper analysis: Gemini and/or Claude, whichever keys the person saved and allowed health details for.
+  const deepWith = cloudOnceProviders();
+  const nameOf = (p: CloudProvider) => (p === 'anthropic' ? 'Claude' : 'Gemini');
 
   return (
     <View style={{ gap: 12 }} testID={testID}>
@@ -213,7 +216,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
             {t('labres.anRunning')}
           </Text>
         ) : ready ? (
-          <Button testID="lab-analysis-run" title={t('labres.anRun')} onPress={() => run(false)} />
+          <Button testID="lab-analysis-run" title={t('labres.anRun')} onPress={() => run()} />
         ) : (
           <>
             <Muted>{t('labres.anWaitAI')}</Muted>
@@ -283,7 +286,11 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
 
       <Card testID="lab-analysis-deep">
         <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
-          {an.deep ? t('labres.anDeepTitle') : t('labres.anDeep')}
+          {an.deep
+            ? t('labres.anDeepTitle', { name: deepProviderName(an.deep.engine) })
+            : deepWith.length === 1
+              ? t('labres.anDeepWith', { name: nameOf(deepWith[0]) })
+              : t('labres.anDeep')}
         </Text>
         {an.deep ? (
           <>
@@ -293,15 +300,23 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
         ) : (
           <>
             <Muted>{t('labres.anDeepSub')}</Muted>
-            {busy === 'deep' ? (
+            {busy && busy !== 'basic' ? (
               <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text }]}>
-                {t('labres.anDeepRunning')}
+                {t('labres.anDeepRunning', { name: nameOf(busy) })}
               </Text>
-            ) : deepOk ? (
-              <Button testID="lab-analysis-deep-run" title={t('labres.anDeepRun')} variant="ghost" onPress={() => run(true)} />
+            ) : deepWith.length ? (
+              deepWith.map((p) => (
+                <Button
+                  key={p}
+                  testID={`lab-analysis-deep-run-${p}`}
+                  title={deepWith.length > 1 ? t('labres.anDeepWith', { name: nameOf(p) }) : t('labres.anDeepRun')}
+                  variant="ghost"
+                  onPress={() => run(p)}
+                />
+              ))
             ) : (
               <>
-                <Muted>{t(ai.hasKey ? 'labres.anDeepConsent' : 'labres.anDeepNoKey')}</Muted>
+                <Muted>{t(ai.hasKey || ai.hasAnthropicKey ? 'labres.anDeepConsent' : 'labres.anDeepNoKey')}</Muted>
                 <Button title={t('labres.anDeepSettings')} variant="ghost" onPress={() => router.push('/tools/ai-settings' as never)} />
               </>
             )}
