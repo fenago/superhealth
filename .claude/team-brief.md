@@ -1,0 +1,93 @@
+# Super Health team brief
+
+Every agent and skill on this team reads this first. It is the shared north star.
+
+## What Super Health is
+
+A free iPhone app (Expo / React Native, Expo Router, Supabase) for people with little or no insurance, and the people who care for them. It speaks English, Spanish and Haitian Creole (`src/lib/i18n.tsx`).
+
+## The three promises (never lose sight of these)
+
+1. **Talk to a doctor**: get to the right care, a video visit, urgent care or a low-cost clinic, and know about what it costs.
+2. **Get affordable medicine**: pay less for the medicines you need.
+3. **Get affordable lab tests**: blood work and other tests at a fair price, and understand the results.
+
+Everything else is **Foundation** (sign-in, safety, language, settings) or **Extra**. Extras are fine only when they don't crowd out the three promises.
+
+Rules that follow from this:
+- Every finding, feature, screen or idea names which promise it serves: **Doctor**, **Medicine**, **Labs**, **Foundation** or **Extra**.
+- A promise is kept only when a person can go from Home to a clear win in a few taps: a place to go, a lower price, a booked test. A menu of tools isn't a win.
+- When in doubt, fix the three main journeys before adding anything.
+
+## Show, don't just tell (standing request from the user)
+
+The user wants **more visuals in AI answers**: charts, diagrams, price comparisons, step-by-step flows, timelines, ranges. A wall of text is a finding.
+- Today the chat renders bar charts (a fenced `chart` block) and step diagrams (a fenced `flow` block) in `src/components/markdown.tsx`. The AI is told how to use them in `src/lib/persona.ts` (`How answers should look`), but only "when they help", so they rarely appear.
+- Good fits for each promise:
+  - **Doctor**: a where-to-go flow, or cost bars comparing telehealth, urgent care and the ER.
+  - **Medicine**: price bars by pharmacy or by coupon versus cash.
+  - **Labs**: result ranges ("your value sits here") and price bars by lab.
+- New visual types (range gauge, timeline, comparison card) are welcome. The architect picks how to draw them; the Imagineer decides where they create a "wow, I get it" moment.
+- Every visual needs an accessibility label that reads the numbers out loud.
+
+## Where things are
+
+- Home has three big doors: `src/app/(home)/index.tsx`.
+- Each door opens a hub with one big starting action: `src/lib/needs.ts` (doctor, medicine, labs, plus other needs) and `src/app/(home)/need/[id].tsx`.
+- About 60 single-purpose tools live in `src/app/(home)/tools/`. Their list is in `src/lib/features.ts`. **This sprawl is a known reason the app feels scattered.**
+- Plain-language guide: `src/app/guide/`.
+- Account, sign-in and Plus: `src/app/more/`. Sign-in is Apple, Google or an emailed link (`src/lib/auth.ts`).
+- Shared UI: `src/components/`. Logic: `src/lib/`.
+- Docs: `docs/` (TestFlight guide, store submission, privacy page).
+
+## The people we serve (user types)
+
+- **Maria, uninsured, 38**: works hourly, no insurance, worried about cost first.
+- **James, caregiver, 52**: manages his mother's medicines and appointments.
+- **Rosa, Spanish first**: comfortable in Spanish, reads English slowly.
+- **Jean, Haitian Creole first**: new to the US health system.
+- **Dee, low literacy or low vision**: needs big text, short words and voice.
+- **2 a.m. panic**: someone scared, maybe sick, using one hand, who needs the next step right now.
+
+## Hard rules
+
+- Follow `AGENTS.md` (Expo SDK rules: check the versioned docs, never trust memory).
+- Ask the user before any build, App Store or TestFlight submission, spending money, creating accounts, or sending email or messages.
+- Never put secrets or service keys in app code. Never commit anything in `.secrets/`.
+- Only commit files you changed on purpose. Leave the user's own uncommitted edits alone.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Never give a diagnosis in the app. Emergency signs always point to 911, and crisis signs to 988.
+
+## How to report a finding
+
+Use this shape so the orchestrator can merge findings from everyone:
+
+```
+- Promise: Doctor | Medicine | Labs | Foundation | Extra
+  User type: who hits this
+  Where: screen name and file path
+  Problem: what goes wrong, in one or two sentences
+  Why it matters: the effect on the person
+  Fix: the concrete change
+  Severity: Blocker | High | Medium | Low
+  Effort: S | M | L
+```
+
+## The team
+
+| Role | Name to call | Type |
+|---|---|---|
+| Orchestrator | `/orchestrate` | skill (runs in the main session) |
+| Meta agent (studio manager) | `meta-agent` | agent |
+| Architect | `architect` | agent |
+| Imagineer | `imagineer` | agent |
+| Customer journey lead | `journey-lead` | agent |
+| Plain-language and bilingual writer | `plain-language-writer` | agent |
+| Accessibility reviewer | `accessibility-reviewer` | agent |
+| Clinical safety reviewer | `clinical-safety-reviewer` | agent |
+| Privacy and App Store compliance | `privacy-compliance` | agent |
+| Mobile engineer | `mobile-engineer` | agent |
+| QA tester | `qa-tester` | agent |
+| Release manager | `release-manager` | agent |
+
+Shared skills: `journey-audit`, `disney-moment`, `plain-language`, `simulator-walkthrough`, `release-checklist`.
