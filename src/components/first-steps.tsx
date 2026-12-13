@@ -13,7 +13,7 @@ import { LAB_TESTS, type LabTestId } from '@/data/lab-tests';
 import { useT, type MessageKey, type TFn } from '@/i18n';
 import { CARE_COSTS } from '@/lib/care-costs';
 import { announce, success } from '@/lib/haptics';
-import { healthAvailable } from '@/lib/health';
+import { isAvailable as healthAvailable } from '@/lib/health-source';
 import { useMemory } from '@/lib/memory';
 import {
   checkStep,
@@ -319,7 +319,7 @@ const KIND_KEY: Record<HealthKind, MessageKey> = {
   glucose: 'steps.kGlucose',
 };
 export const kindList = (t: TFn, kinds: HealthKind[]) => kinds.map((k) => t(KIND_KEY[k])).join(', ');
-/** The icons shown under "Connect Apple Health", one per kind of number it brings in. */
+/** The icons shown under "Connect Apple Health" (Health Connect on Android), one per kind of number it brings in. */
 export const HEALTH_ICONS: [string, MessageKey][] = [
   ['figure.walk', 'steps.kSteps'],
   ['heart.fill', 'steps.kHeart'],
@@ -329,7 +329,7 @@ export const HEALTH_ICONS: [string, MessageKey][] = [
   ['drop.fill', 'steps.kGlucose'],
 ];
 
-/** A row of small labeled icons: what Apple Health brings in. */
+/** A row of small labeled icons: what Apple Health or Health Connect brings in. */
 export function HealthKinds() {
   const t = useT();
   return (
@@ -349,7 +349,8 @@ const WEEK = 7 * 86_400_000;
 /**
  * Home's "Connect Apple Health": until it's connected, what it brings in and one button. After
  * connecting here or in the story, for a week: what actually came in, and a way to see the numbers.
- * iPhone only (Apple Health); not shown on Android, web or Expo Go.
+ * iPhone (Apple Health) and Android (Health Connect); the catalog words say the right name.
+ * Not shown on web or Expo Go.
  */
 export function HealthCard() {
   const t = useT();

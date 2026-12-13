@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { useLang, type Lang } from '@/lib/i18n';
+import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 
 import ai from './ai';
 import care from './care';
@@ -45,8 +46,10 @@ export function translate(key: MessageKey, lang: Lang, vars?: Vars): string {
   const dot = key.indexOf('.');
   const cat = CATALOGS[key.slice(0, dot) as Area] as { en: Record<string, string>; es: Record<string, string | undefined>; ht: Record<string, string | undefined> };
   const k = key.slice(dot + 1);
-  const s = (lang !== 'en' ? cat[lang][k] : undefined) || cat.en[k] || '';
-  return fill(s, vars);
+  const pick = (id: string) => (lang !== 'en' ? cat[lang][id] : undefined) || cat.en[id];
+  // Android: a `<key>_android` string wins, and iPhone words (Apple Health, iPhone…) are reworded.
+  if (isAndroidOS) return fill(forAndroid(pick(`${k}_android`) || pick(k) || '', lang), vars);
+  return fill(pick(k) || '', vars);
 }
 
 export type TFn = (key: MessageKey, vars?: Vars) => string;

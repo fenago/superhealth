@@ -8,6 +8,7 @@ import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { success } from '@/lib/haptics';
 import { healthAvailable, saveBloodPressure, saveGlucose } from '@/lib/health';
+import { healthName } from '@/lib/platform-words';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { addReading, bpBand, loadReadings, sugarBand, type Reading } from '@/lib/readings';
@@ -78,7 +79,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
     } else return;
     success();
     track('reading');
-    setSaved(health ? 'Saved to Super Health and Apple Health ✓' : 'Saved on this phone ✓');
+    setSaved(health ? `Saved to Super Health and ${healthName()} ✓` : 'Saved on this phone ✓');
   };
 
   const bps = log.filter((r) => r.kind === 'bp').slice(0, 14);
@@ -87,7 +88,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
   return (
     <Screen noTopInset>
       <AIGate>
-        <Muted>Take a photo of your blood pressure cuff or glucose meter screen. Super Health reads the numbers, tells you what they mean and saves them (to Apple Health too, if you allow it).</Muted>
+        <Muted>Take a photo of your blood pressure cuff or glucose meter screen. Super Health reads the numbers, tells you what they mean and saves them (to {healthName()} too, if you allow it).</Muted>
         <PhotoButtons onPhoto={read} label="Photograph my meter" />
         {photo ? <PhotoPreview uri={photo.uri} /> : null}
         {ai.busy ? <AIAnswer text="Reading the numbers…" busy /> : null}

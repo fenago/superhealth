@@ -7,6 +7,7 @@ import { OnCard, ReportCard, ReportHero } from '@/components/report';
 import { Muted, Screen } from '@/components/ui';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { healthAvailable, healthTrends, type HealthTrends } from '@/lib/health';
+import { healthName } from '@/lib/platform-words';
 import { displayName, HEALTH_LINKED_KEY, useMemory } from '@/lib/memory';
 import { chatSystem } from '@/lib/persona';
 import { loadReadings, type Reading } from '@/lib/readings';
@@ -112,7 +113,7 @@ export default function Week() {
         label={`${name ? `${name}’s` : 'Your'} week · the last 7 days`}
         value={steps ? steps.toLocaleString('en-US') : String(weekWins.length + bp.length)}
         unit={steps ? 'steps' : weekWins.length + bp.length === 1 ? 'thing logged' : 'things logged'}
-        caption={steps ? milestone(miles) : 'Turn on step counting (Apple Health or motion) to see your steps here.'}
+        caption={steps ? milestone(miles) : `Turn on step counting (${healthName()} or motion) to see your steps here.`}
         stats={stats}
       />
 

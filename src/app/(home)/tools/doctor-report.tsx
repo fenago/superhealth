@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { COND } from '@/lib/ai';
 import Engine from '@/lib/engine';
 import { healthAvailable, readHealth } from '@/lib/health';
+import { healthName } from '@/lib/platform-words';
 import { escapeHTML as e, PDF_CSS, savePDF } from '@/lib/pdf';
 import { loadForm, toProfile } from '@/lib/profile';
 import { PersonSwitcher } from '@/components/person-switcher';
@@ -20,7 +21,7 @@ const PARTS: [string, string][] = [
   ['meds', 'My medicines'],
   ['labs', 'My lab results'],
   ['home', 'Home blood pressure and sugar (last 30 days)'],
-  ['health', 'Apple Health (steps, sleep, heart rate)'],
+  ['health', `${healthName()} (steps, sleep, heart rate)`],
   ['visits', 'Recent visit summaries'],
   ['asks', 'Tests and items I’d like to discuss'],
 ];
@@ -75,7 +76,7 @@ export default function DoctorReport() {
           hs.sleepHours != null && `Sleep last night: ${hs.sleepHours.toFixed(1)} hours`,
           hs.weight && `Weight: ${Math.round(hs.weight.value)} lb`,
         ].filter(Boolean);
-        if (items.length) sec.push(`<h2>From Apple Health</h2><p>${e(items.join(' · '))}</p>`);
+        if (items.length) sec.push(`<h2>From ${healthName()}</h2><p>${e(items.join(' · '))}</p>`);
       }
       if (on.includes('visits') && visits.length) sec.push(`<h2>Recent visits</h2>${visits.slice(0, 3).map((v) => `<p><b>${new Date(v.date).toLocaleDateString()}:</b> ${e(v.summary.plain ?? '')}</p>`).join('')}`);
       if (on.includes('asks') && o && p) {

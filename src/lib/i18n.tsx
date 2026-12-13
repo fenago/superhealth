@@ -3,6 +3,7 @@ import { createContext, PropsWithChildren, useContext, useEffect, useState } fro
 
 import common from '@/i18n/common';
 import type { Run, Tr } from '@/lib/content';
+import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 
 export type Lang = 'en' | 'es' | 'ht';
 export const LANGS: { id: Lang; label: string }[] = [
@@ -44,5 +45,6 @@ export function pickRuns(runs: Run[] | undefined, tr: Tr | undefined, lang: Lang
  */
 export type UIKey = keyof typeof common.en;
 export function t(key: UIKey, lang: Lang): string {
-  return (lang !== 'en' ? common[lang][key] : undefined) || common.en[key];
+  const s = (lang !== 'en' ? common[lang][key] : undefined) || common.en[key];
+  return isAndroidOS ? forAndroid(s, lang) : s;
 }

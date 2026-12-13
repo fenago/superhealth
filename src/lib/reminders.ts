@@ -1,5 +1,6 @@
 import AsyncStorage from '@/lib/store';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 /** Reminders are local notifications scheduled on this phone. Nothing goes through a server. */
@@ -23,6 +24,11 @@ export function initNotifications() {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
   });
+  // Android 8+ shows notifications only through a channel, and Android 13 asks for permission only
+  // once a channel exists. Reminders, refills and tips use this default one.
+  if (Platform.OS === 'android') {
+    Notifications.setNotificationChannelAsync('default', { name: 'Reminders', importance: AndroidImportance.HIGH }).catch(() => {});
+  }
 }
 
 export async function loadReminders(): Promise<Reminder[]> {

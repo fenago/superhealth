@@ -1,15 +1,121 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
+import type { AccessResult, ExternalSource, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
+import { healthName, isAndroidOS } from '@/lib/platform-words';
 import AsyncStorage from '@/lib/store';
 
+export type { AccessResult, ExternalSource, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
+
 /**
- * One platform-neutral way to read the phone's health store, so features (the weekly review first)
- * never call HealthKit or Health Connect directly.
- * - iOS: Apple Health, through the existing adapter (src/lib/health.ts, @kingstinct/react-native-healthkit).
- * - Android: Health Connect is not wired yet. This stub returns nothing; fill in `android` below.
- * Only reads after the person linked the health store (never triggers a permission prompt).
+ * One platform-neutral way to read the phone's health store, so features never call HealthKit or
+ * Health Connect directly.
+ * - iOS: Apple Health (src/lib/health-ios.ts, @kingstinct/react-native-healthkit).
+ * - Android: Health Connect (src/lib/health-android.ts, react-native-health-connect).
+ * - Web and Expo Go: nothing (isAvailable() is false).
+ *
+ * Main API: isAvailable(), healthStatus(), requestAccess(), readRange(type, from, to), lastSync(),
+ * healthName(). src/lib/health.ts re-exports the older names (healthAvailable, connectHealth,
+ * readHealth, healthTrends…) on top of this, so existing screens work on both platforms.
  */
+
+type Adapter = {
+  healthAvailable: () => boolean;
+  healthStatus: () => Promise<HealthStatus>;
+  requestAccess: () => Promise<AccessResult>;
+  connectHealth: () => Promise<boolean>;
+  readHealth: () => Promise<HealthSummary>;
+  healthTrends: () => Promise<HealthTrends>;
+  readRange: (type: HealthType, from: Date, to: Date) => Promise<HealthSample[]>;
+  saveBloodPressure: (sys: number, dia: number, when?: Date) => Promise<boolean>;
+  saveGlucose: (mgdl: number, when?: Date) => Promise<boolean>;
+  openHealthSettings: () => void;
+};
+
+const empty: Adapter = {
+  healthAvailable: () => false,
+  healthStatus: async () => 'unsupported',
+  requestAccess: async () => ({ ok: false, reason: 'unsupported' }),
+  connectHealth: async () => false,
+  readHealth: async () => ({}),
+  healthTrends: async () => ({ stepsByDay: [] }),
+  readRange: async () => [],
+  saveBloodPressure: async () => false,
+  saveGlucose: async () => false,
+  openHealthSettings: () => {},
+};
+
+/** The adapter for this platform. Required lazily so each platform only loads its own native module. */
+function adapter(): Adapter {
+  try {
+    if (Platform.OS === 'ios') return require('@/lib/health-ios') as Adapter;
+    if (Platform.OS === 'android') return require('@/lib/health-android') as Adapter;
+  } catch {}
+  return empty;
+}
+
+export const isAndroid = isAndroidOS;
+export { healthName };
+/** Saved with imported readings so the same reading is never saved twice. */
+export const externalSource: ExternalSource = isAndroid ? 'health_connect' : 'healthkit';
+
+/** Same flag the Health tool, Today and onboarding use (memory.ts HEALTH_LINKED_KEY). */
+const LINKED_KEY = 'hsl-health-connected';
+const SYNC_KEY = 'hsl-health-last-sync';
+const linked = async () => (await AsyncStorage.getItem(LINKED_KEY).catch(() => null)) === '1';
+
+/** True when this phone can use a health store at all (full app on iPhone or Android). */
+export const isAvailable = (): boolean => adapter().healthAvailable();
+
+/** Android: whether Health Connect is installed and up to date. iPhone: available or unsupported. */
+export const healthStatus = (): Promise<HealthStatus> => adapter().healthStatus();
+
+/**
+ * Ask for read access. On Android, tells apart "Health Connect not installed", "needs an update"
+ * and "denied" so the screen can show the right fix (openHealthStore / healthFixSteps).
+ */
+export async function requestAccess(): Promise<AccessResult> {
+  const r = await adapter()
+    .requestAccess()
+    .catch((): AccessResult => ({ ok: false, reason: 'error' }));
+  if (r.ok) AsyncStorage.setItem(LINKED_KEY, '1').catch(() => {});
+  return r;
+}
+
+/** Raw samples of one type between two dates, newest first. Empty when not allowed or not available. */
+export const readRange = (type: HealthType, from: Date, to: Date): Promise<HealthSample[]> => adapter().readRange(type, from, to).catch(() => []);
+
+/** When numbers last came in from the health store on this phone, or null if never. */
+export async function lastSync(): Promise<Date | null> {
+  const v = await AsyncStorage.getItem(SYNC_KEY).catch(() => null);
+  return v ? new Date(Number(v)) : null;
+}
+export function markSynced(at = Date.now()) {
+  AsyncStorage.setItem(SYNC_KEY, String(at)).catch(() => {});
+}
+
+/** The latest numbers (steps today, heart, blood pressure, weight, sugar, oxygen, sleep). */
+export async function readSummary(): Promise<HealthSummary> {
+  const h = await adapter().readHealth();
+  if (Object.keys(h).length) markSynced();
+  return h;
+}
+
+export const connectHealth = (): Promise<boolean> => adapter().connectHealth();
+export const healthTrends = (): Promise<HealthTrends> => adapter().healthTrends();
+export const saveBloodPressure = (sys: number, dia: number, when?: Date) => adapter().saveBloodPressure(sys, dia, when);
+export const saveGlucose = (mgdl: number, when?: Date) => adapter().saveGlucose(mgdl, when);
+
+/** Android: open Health Connect's settings. iPhone: open the Health app. */
+export const openHealthSettings = () => adapter().openHealthSettings();
+
+/** Android only: open Health Connect in the Play Store to install or update it. */
+export function openHealthStore() {
+  if (isAndroid) (require('@/lib/health-android') as typeof import('@/lib/health-android')).openHealthStore();
+}
+
+// ---------------------------------------------------------------- weekly review (kept API)
+
 export type DaySteps = { day: string; steps: number }; // day = YYYY-MM-DD, local
 export type BpSample = { t: number; sys: number; dia: number };
 
@@ -23,33 +129,38 @@ export type HealthSource = {
   bloodPressure: (sinceMs: number) => Promise<BpSample[]>;
 };
 
-const LINKED_KEY = 'hsl-health-connected';
 const localDay = (t: number) => new Date(t).toLocaleDateString('en-CA');
-const linked = async () => (await AsyncStorage.getItem(LINKED_KEY).catch(() => null)) === '1';
 
 const ios: HealthSource = {
   name: 'Apple Health',
-  available: () => (require('@/lib/health') as typeof import('@/lib/health')).healthAvailable(),
+  available: () => isAvailable(),
   async steps(days) {
     if (!(await linked())) return [];
-    const { healthTrends } = require('@/lib/health') as typeof import('@/lib/health');
     // healthTrends gives the last 7 days, oldest first, ending today.
     const tr = await healthTrends().catch(() => null);
     const xs = tr?.stepsByDay ?? [];
     return xs.map((d, i) => ({ day: localDay(Date.now() - (xs.length - 1 - i) * 86_400_000), steps: d.steps })).slice(-days);
   },
   async bloodPressure() {
-    // The existing adapter only exposes weekly averages, not samples: saved readings cover blood pressure for now.
+    // Unchanged for now: saved readings cover blood pressure on iPhone. readRange('bloodPressure', …) could fill this.
     return [];
   },
 };
 
-/** Android Health Connect: not connected yet (another engineer is adding it). Returns nothing. */
 const android: HealthSource = {
   name: 'Health Connect',
-  available: () => false,
-  steps: async () => [],
-  bloodPressure: async () => [],
+  available: () => isAvailable(),
+  async steps(days) {
+    if (!(await linked())) return [];
+    const { stepsPerDay } = require('@/lib/health-android') as typeof import('@/lib/health-android');
+    const xs = await stepsPerDay(days).catch(() => []);
+    return xs.map((d) => ({ day: localDay(d.start.getTime()), steps: d.steps }));
+  },
+  async bloodPressure(sinceMs) {
+    if (!(await linked())) return [];
+    const xs = await readRange('bloodPressure', new Date(sinceMs), new Date());
+    return xs.filter((s) => s.value2 != null).map((s) => ({ t: s.end.getTime(), sys: s.value, dia: s.value2! }));
+  },
 };
 
 const none: HealthSource = { name: '', available: () => false, steps: async () => [], bloodPressure: async () => [] };

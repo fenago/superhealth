@@ -15,6 +15,7 @@ import { ingest } from '@/lib/graph';
 import { track } from '@/lib/progress';
 import { press } from '@/lib/haptics';
 import { saveBloodPressure, saveGlucose, healthAvailable } from '@/lib/health';
+import { healthName } from '@/lib/platform-words';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
 import { chatSystem } from '@/lib/persona';
 import { addReading, bpBand, sugarBand } from '@/lib/readings';
@@ -145,12 +146,12 @@ async function act(s: Snap): Promise<string[]> {
     if (d.kind === 'bp' && d.sys && d.dia) {
       await addReading({ t: now.getTime(), kind: 'bp', sys: d.sys, dia: d.dia, pulse: d.pulse });
       const h = healthAvailable() && (await saveBloodPressure(d.sys, d.dia, now).catch(() => false));
-      did.push(`Saved blood pressure ${d.sys}/${d.dia}${h ? ' here and to Apple Health' : ''} (${bpBand(d.sys, d.dia).label})`);
+      did.push(`Saved blood pressure ${d.sys}/${d.dia}${h ? ` here and to ${healthName()}` : ''} (${bpBand(d.sys, d.dia).label})`);
       if (bpBand(d.sys, d.dia).level === 0) await addWin(`Blood pressure ${d.sys}/${d.dia} is in the healthy range`, { emoji: '❤️' });
     } else if (d.kind === 'glucose' && d.mgdl) {
       await addReading({ t: now.getTime(), kind: 'glucose', mgdl: d.mgdl });
       const h = healthAvailable() && (await saveGlucose(d.mgdl, now).catch(() => false));
-      did.push(`Saved blood sugar ${Math.round(d.mgdl)} mg/dL${h ? ' here and to Apple Health' : ''} (${sugarBand(d.mgdl, false).label})`);
+      did.push(`Saved blood sugar ${Math.round(d.mgdl)} mg/dL${h ? ` here and to ${healthName()}` : ''} (${sugarBand(d.mgdl, false).label})`);
     }
   }
   return did;
