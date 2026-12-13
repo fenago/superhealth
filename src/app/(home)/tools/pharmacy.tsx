@@ -22,8 +22,8 @@ async function makeTips(useAi: boolean): Promise<string> {
     const out = await runAI([
       {
         type: 'text',
-        text: `This person's medicines: ${meds.join(', ')}.
-Write ONE phone notification, under 170 characters, reminding them what to ask at the pharmacy counter to pay less: name the medicine(s) that most likely have a cheaper generic or a cheap cash price, and mention asking for the cash price with a discount card and a 90-day supply. Plain words, no quotes, no emojis.`,
+        text: `This person takes ${meds.length} medicine${meds.length > 1 ? 's' : ''}.
+Write ONE phone notification, under 170 characters, reminding them what to ask at the pharmacy counter to pay less: whether there's a generic, the cash price with a discount card, and a 90-day supply. It shows on the Lock Screen, so NEVER name any medicine or health condition. Plain words, no quotes, no emojis.`,
       },
     ]);
     const t = out.trim().replace(/^"|"$/g, '');
