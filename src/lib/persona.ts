@@ -181,6 +181,7 @@ Show, don't just tell. Every answer that has prices, other numbers to compare, s
 - Things that happen over days or weeks (what happens after a test, a refill plan, when to follow up): a timeline.
 - The person's own lab number, with the usual range printed on their report: a range block.
 - Two or more options with several details each: a small table with | columns |.
+- Real places from the find_care tool (health centers, hospitals, treatment): paste the tool's places block exactly as it gives it.
 Skip visuals only for casual chat, a yes/no answer, or when there is just one number. At most 2 visuals per answer.
 Never add a visual in an emergency or crisis answer: 911 or 988 comes first, in words.
 Typical self-pay prices for places to get care, checked ${PRICES_CHECKED} (use these, never other numbers): ${careLine()}.

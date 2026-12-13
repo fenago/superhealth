@@ -24,3 +24,14 @@ export function mapsWebLink(q: string, at?: At | null): string {
 export function openMaps(q: string, at?: At | null): Promise<void> {
   return Linking.openURL(mapsLink(q, at)).catch(() => Linking.openURL(mapsWebLink(q, at)).catch(() => {}));
 }
+
+/**
+ * Directions to an address in the phone's maps app (it routes from where the person is, on the phone).
+ * Only the place's own address goes in the link.
+ */
+export function openDirections(address: string): Promise<void> {
+  const e = encodeURIComponent(address);
+  const app = Platform.OS === 'android' ? `google.navigation:q=${e}` : `maps:?daddr=${e}`;
+  const web = Platform.OS === 'android' ? `https://www.google.com/maps/dir/?api=1&destination=${e}` : `https://maps.apple.com/?daddr=${e}`;
+  return Linking.openURL(app).catch(() => Linking.openURL(web).catch(() => {}));
+}

@@ -101,7 +101,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
   {
     name: 'find_care_nearby',
     label: '🏥 Care nearby',
-    description: 'Map searches for low-cost care near the person: community health centers (sliding-scale fees), free clinics, urgent care, pharmacies, or another kind of place.',
+    description: 'A maps-app search link for kinds of places find_care does not list: free clinics, urgent care, pharmacies, dentists or another kind of place. For health centers, hospitals and mental health care, use find_care (real places).',
     parameters: { type: 'object', properties: { kind: { type: 'string', description: 'What to look for, e.g. "free clinic", "community health center", "urgent care", "pharmacy", "dentist sliding scale"' } }, required: ['kind'] },
     run: async (a, ctx) => {
       const f = mayLocate(ctx) ? await locate().catch(() => null) : null;
@@ -113,6 +113,28 @@ export const SENSOR_TOOLS: SensorTool[] = [
         federalFinder: 'https://findahealthcenter.hrsa.gov',
         tip: 'Community health centers charge by income, even with no insurance.',
       };
+    },
+  },
+  {
+    name: 'find_care',
+    label: '🏥 Real places near you',
+    description:
+      'Real places near the person, with source and date: need="doctor" → community health centers (HRSA; fees by income, even with no insurance); "hospital" → hospitals with Medicare star ratings; "mental_health" or "addiction" → treatment from FindTreatment.gov (always say 988 first). Use for "I have no insurance and need a doctor", "where can I go", "is this hospital good", counseling or rehab. Uses a ZIP if given, else the rounded location. Paste the returned "visual" block in your answer.',
+    parameters: {
+      type: 'object',
+      properties: {
+        need: { type: 'string', enum: ['doctor', 'hospital', 'mental_health', 'addiction'], description: 'What kind of care' },
+        zip: { type: 'string', description: 'A 5-digit US ZIP code, if the person gave one' },
+        sliding_only: { type: 'boolean', description: 'mental_health/addiction only: only places with fees based on income' },
+      },
+      required: ['need'],
+    },
+    run: async (a, ctx) => {
+      const { prepareCareData } = require('@/lib/care-refresh');
+      const { findCare } = require('@/lib/find-care');
+      await prepareCareData();
+      const f = !a.zip && mayLocate(ctx) ? await locate().catch(() => null) : null;
+      return findCare(a, f ? { lat: f.lat, lon: f.lon } : null);
     },
   },
   {
