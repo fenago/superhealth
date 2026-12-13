@@ -312,6 +312,25 @@ export function Hub({ id }: { id: HubId }) {
       ) : null}
 
       {id === "medicine" ? (
+        <View key="price">
+          <GlassCard tint={need.tint} gap={10} testID="hub-price">
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {t("medicine.priceTop")}
+            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t("medicine.priceTopSub")}</Text>
+            <GlassButton
+              testID="hub-price-start"
+              title={t("medicine.priceTopBtn")}
+              icon="pills.fill"
+              size="lg"
+              variant="primary"
+              onPress={() => router.push("/tools/cheaper" as never)}
+            />
+          </GlassCard>
+        </View>
+      ) : null}
+
+      {id === "medicine" ? (
         <View key="ranout">
           <RanOutCard />
         </View>
@@ -328,9 +347,12 @@ export function Hub({ id }: { id: HubId }) {
         <HubAgent hub={id} />
       </View>
 
-      <View key="intro">
-        <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
-      </View>
+      {/* Medicine's intro is its top card now, so it isn't repeated here. */}
+      {id !== "medicine" ? (
+        <View key="intro">
+          <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
+        </View>
+      ) : null}
 
       {/* One stable block: "For you" loads later, and Screen's stagger animation needs a fixed list of children. */}
       <View key="sections" style={{ gap: 16 }}>

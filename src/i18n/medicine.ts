@@ -145,6 +145,9 @@ const en = {
   cheaperFor: 'Find a lower price',
 
   // Hub: top explainer and the hub agent
+  priceTop: 'No insurance? Get your medicines for much less. Generics are often under $15.',
+  priceTopSub: 'Use a free discount card, Cost Plus Drugs online, or a big store’s $4 generic list. Type, say or scan a name and we’ll find a lower price.',
+  priceTopBtn: 'Find a lower price',
   hubIntro: 'No insurance? You can still get your medicines for much less. Use a free discount card, Cost Plus Drugs online, or a big store’s $4 generic list. Type, say or scan a name and we’ll find a lower price.',
   agentTitle: 'Ask about paying less for medicine',
   agentHint: 'Ask about lower prices, generics and free-medicine programs.',
@@ -252,6 +255,9 @@ const es: Partial<typeof en> = {
   pillsPerDay: '¿Cuántas pastillas al día, en total?',
   cheaperFor: 'Buscar un precio más bajo',
 
+  priceTop: '¿No tiene seguro? Consiga sus medicinas por mucho menos. Los genéricos suelen costar menos de $15.',
+  priceTopSub: 'Use una tarjeta de descuento gratis, Cost Plus Drugs en internet o la lista de genéricos de $4 de una tienda grande. Escriba, diga o escanee un nombre y le buscamos un precio más bajo.',
+  priceTopBtn: 'Buscar un precio más bajo',
   hubIntro: '¿No tiene seguro? Aun así puede conseguir sus medicinas por mucho menos. Use una tarjeta de descuento gratis, Cost Plus Drugs en internet o la lista de genéricos de $4 de una tienda grande. Escriba, diga o escanee un nombre y le buscamos un precio más bajo.',
   agentTitle: 'Pregunte cómo pagar menos por sus medicinas',
   agentHint: 'Pregunte sobre precios más bajos, genéricos y programas de medicina gratis.',
@@ -395,6 +401,9 @@ const ht: Partial<typeof en> = {
   pillsPerDay: 'Konbyen grenn pa jou, an tou?',
   cheaperFor: 'Chèche yon pi bon pri',
 
+  priceTop: 'Ou pa gen asirans? Jwenn medikaman ou yo pou pi bon mache anpil. Jenerik yo souvan mwens pase $15.',
+  priceTopSub: 'Sèvi ak yon kat rabè gratis, Cost Plus Drugs sou entènèt, oswa lis jenerik $4 yon gwo magazen. Tape, di oswa eskane yon non epi n ap chèche yon pi bon pri.',
+  priceTopBtn: 'Chèche yon pi bon pri',
   hubIntro: 'Ou pa gen asirans? Ou ka toujou jwenn medikaman ou yo pou pi bon mache anpil. Sèvi ak yon kat rabè gratis, Cost Plus Drugs sou entènèt, oswa lis jenerik $4 yon gwo magazen. Tape, di oswa eskane yon non epi n ap chèche yon pi bon pri.',
   agentTitle: 'Poze kesyon sou kijan pou peye mwens pou medikaman',
   agentHint: 'Mande sou pi bon pri, jenerik ak pwogram medikaman gratis.',
