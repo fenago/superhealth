@@ -1,8 +1,8 @@
 import AsyncStorage from '@/lib/store';
 import { getLocales } from 'expo-localization';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
+import { AccessibilityInfo, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconBadge } from '@/components/feature-ui';
@@ -14,17 +14,42 @@ import { ACK, useAck } from '@/lib/consent';
 import { aiSupported, MODEL, startAI, useAI } from '@/lib/ai';
 import { connectHealth, healthAvailable } from '@/lib/health';
 import { HEALTH_LINKED_KEY } from '@/lib/memory';
-import { LANGS, useLang, type Lang } from '@/lib/i18n';
+import { LANGS, t, useLang, type Lang } from '@/lib/i18n';
 
-const SAFETY: [string, string, string][] = [
+/** 911 and 988 in the person's language (from the shared i18n strings). */
+const safetyLine = (lang: Lang) => `${t('emergency', lang)}: ${t('call911', lang)}. ${t('crisis', lang)}: ${t('call988', lang)}.`;
+
+const safety = (lang: Lang): [string, string, string][] => [
   ['stethoscope', '🩺', 'We teach, we don’t diagnose. Ask a doctor or pharmacist before you start, stop or change anything.'],
-  ['phone.fill', '📞', 'Emergency: call 911. Mental health crisis: call or text 988.'],
+  ['phone.fill', '📞', safetyLine(lang)],
   ['lock.fill', '🔒', 'Your info stays on your phone. No account needed, no tracking.'],
 ];
 
 /**
+ * How the welcome screens sit on top of the app.
+ * First launch: a plain full-screen view inside the app, NOT a native modal. Presenting a native
+ * full-screen modal while the tab bar is still mounting (and while the app lock's own modal is
+ * presenting/dismissing) left iOS in a half-presented state: the welcome never showed, but an
+ * invisible layer swallowed every tap ("Unbalanced calls to begin/end appearance transitions").
+ * From More (`forceOpen`) the app is already settled, so a native modal is fine there.
+ */
+function Shell({ asModal, onRequestClose, children }: PropsWithChildren<{ asModal: boolean; onRequestClose: () => void }>) {
+  if (asModal)
+    return (
+      <Modal animationType="fade" presentationStyle="fullScreen" visible onRequestClose={onRequestClose}>
+        {children}
+      </Modal>
+    );
+  return (
+    <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]} accessibilityViewIsModal>
+      {children}
+    </View>
+  );
+}
+
+/**
  * First launch: language, safety (required), turn on the AI helper, Apple Health, then the get-to-know-you interview.
- * Re-run from More with `?onboarding`; the safety step writes ACK.firstRun as before.
+ * Re-run from More with `?onboarding`; finishing (or "Skip for now") writes ACK.firstRun so it never blocks the app again.
  */
 export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: boolean; startStep?: number; onClose?: () => void } = {}) {
   const c = useTheme();
@@ -36,6 +61,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
   const [rawStep, setStep] = useState(forceOpen ? startStep : 0);
   // Always land on a real step, even if an older value slipped in.
   const step = typeof rawStep === 'number' && rawStep >= 0 && rawStep <= 4 ? rawStep : 0;
+  const header = useRef<ComponentRef<typeof Text>>(null);
 
   // Pre-select the phone's language once, if we support it.
   useEffect(() => {
@@ -46,6 +72,19 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
   }, [done]);
 
   const open = forceOpen || done === false;
+
+  // VoiceOver: start each step on its title, not wherever focus was left.
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => {
+      if (Platform.OS === 'web' || !header.current) return;
+      try {
+        AccessibilityInfo.sendAccessibilityEvent(header.current, 'focus');
+      } catch {}
+    }, 350);
+    return () => clearTimeout(id);
+  }, [open, step]);
+
   if (!open) return null;
 
   const finish = () => {
@@ -61,9 +100,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
   );
 
   return (
-    <Modal animationType="fade" presentationStyle="fullScreen" visible onRequestClose={() => {
-        if (forceOpen) onClose?.();
-      }}>
+    <Shell asModal={!!forceOpen} onRequestClose={() => onClose?.()}>
       <View style={{ flex: 1, backgroundColor: c.meshBase }}>
         <FreeScene />
         <ScrollView
@@ -74,23 +111,23 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
             paddingBottom: insets.bottom + Spacing.four,
             gap: Spacing.three,
           }}>
-          {forceOpen ? (
-            <PressableScale
-              testID="ob-close"
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              haptic="selection"
-              hitSlop={12}
-              onPress={() => onClose?.()}
-              style={{ position: 'absolute', top: insets.top + 8, right: Spacing.three, zIndex: 2, paddingVertical: 6, paddingHorizontal: 12 }}>
-              <Text style={[Type.headline, { color: c.link }]}>Close</Text>
-            </PressableScale>
-          ) : null}
+          {/* Always a way out: Close when re-run from More, "Skip for now" on first launch. */}
+          <PressableScale
+            testID={forceOpen ? 'ob-close' : 'ob-skip'}
+            accessibilityRole="button"
+            accessibilityLabel={forceOpen ? 'Close' : 'Skip for now'}
+            accessibilityHint={forceOpen ? undefined : 'Goes to the app. You can see these screens again in More.'}
+            haptic="selection"
+            hitSlop={12}
+            onPress={() => (forceOpen ? onClose?.() : finish())}
+            style={{ alignSelf: 'flex-end', marginBottom: -Spacing.two, paddingVertical: 6, paddingHorizontal: 12 }}>
+            <Text style={[Type.headline, { color: c.link }]}>{forceOpen ? 'Close' : 'Skip for now'}</Text>
+          </PressableScale>
           {dots}
 
           {step === 0 ? (
             <FadeIn key="s0" style={{ gap: Spacing.three }}>
-              <Text accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
+              <Text ref={header} accessibilityRole="header" style={[Type.largeTitle, { color: c.text }]}>
                 Welcome to Super Health
               </Text>
               <Text style={[Type.body, { color: c.textSecondary }]}>Health care help, in your pocket. First, pick your language.</Text>
@@ -110,6 +147,9 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
                 ))}
               </GlassCard>
               <Text style={[Type.footnote, { color: c.textSecondary }]}>More languages are coming. You can change this any time in More.</Text>
+              <Text testID="ob-safety-line" style={[Type.footnote, { color: c.text }]}>
+                {safetyLine(lang)}
+              </Text>
               <View style={{ flex: 1 }} />
               <GlassButton testID="ob-next" title="Continue" size="lg" onPress={() => setStep(1)} />
             </FadeIn>
@@ -117,10 +157,10 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
 
           {step === 1 ? (
             <FadeIn key="s1" style={{ gap: Spacing.three }}>
-              <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
                 Before you start
               </Text>
-              {SAFETY.map(([sf, emoji, text]) => (
+              {safety(lang).map(([sf, emoji, text]) => (
                 <GlassCard key={sf} padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                   <IconBadge sf={sf} emoji={emoji} tint={sf === 'phone.fill' ? 'danger' : 'primary'} size={42} />
                   <Text style={[Type.callout, { color: c.text, flex: 1 }]}>{text}</Text>
@@ -136,7 +176,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
 
           {step === 2 ? (
             <FadeIn key="s2" style={{ gap: Spacing.three }}>
-              <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
                 Meet your AI helper
               </Text>
               <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -181,7 +221,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
 
           {step === 3 ? (
             <FadeIn key="s3" style={{ gap: Spacing.three }}>
-              <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
                 Connect Apple Health?
               </Text>
               <GlassCard padding={16} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -212,7 +252,7 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
 
           {step === 4 ? (
             <FadeIn key="s4" style={{ gap: Spacing.three }}>
-              <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+              <Text ref={header} accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
                 Let’s get to know you
               </Text>
               <Text style={[Type.body, { color: c.textSecondary }]}>
@@ -234,6 +274,6 @@ export function FirstRun({ forceOpen, startStep = 0, onClose }: { forceOpen?: bo
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
+    </Shell>
   );
 }

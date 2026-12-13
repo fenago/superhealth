@@ -52,6 +52,7 @@ const UI = {
   language: { en: 'Language', es: 'Idioma', ht: 'Lang' },
   emergency: { en: 'Emergency', es: 'Emergencia', ht: 'Ijans' },
   call911: { en: 'Call 911', es: 'Llamar al 911', ht: 'Rele 911' },
+  crisis: { en: 'Mental health crisis', es: 'Crisis de salud mental', ht: 'Kriz sante mantal' },
   call988: { en: 'Call or text 988', es: 'Llamar o textear al 988', ht: 'Rele oswa tekste 988' },
   browse: { en: 'Browse the guide', es: 'Explorar la guía', ht: 'Gade gid la' },
   notTranslated: {

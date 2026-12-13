@@ -99,7 +99,10 @@ export function LockProvider({ children }: PropsWithChildren) {
     <LockCtx.Provider value={{ enabled, supported, method, setEnabled }}>
       {children}
       {cover && !hidden ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.background }} /> : null}
-      <Modal visible={hidden} animationType="none" presentationStyle="fullScreen" onRequestClose={() => {}}>
+      {/* While we check whether the lock is on: a plain cover, not a native modal. A modal that presents
+          and dismisses at every launch, racing the tab bar and the welcome screens, is what froze new installs. */}
+      {locked === null ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, elevation: 1000, backgroundColor: c.background }} /> : null}
+      <Modal visible={locked === true} animationType="none" presentationStyle="fullScreen" onRequestClose={() => {}}>
         <View style={{ flex: 1, backgroundColor: c.background, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 }}>
           {locked ? (
             <>
