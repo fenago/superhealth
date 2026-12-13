@@ -520,79 +520,81 @@ function matchMeds(text){
 
 var LAB_IDS=["a1c","glu","ldl","hdl","tg","apob","lpa","sbp","dbp","cac","crp","tt","psa","vitd","egfr"];
 function fmt(x){return (Math.round(x*10)/10).toString();}
+// B-079: plain "usual range" labels, no diagnoses and no treatment orders. Results describe where a number sits and what to ask a clinician.
+// Wording and every threshold still need clinician sign-off (backlog "Needs a person").
 function interpLabs(L,p,tag,flags,tags){
   var R=[],male=p.sex==="M",female=p.sex==="F";
-  function add(name,val,st,label,mean){R.push({name:name,val:val,st:st,label:label,mean:mean});}
+  var LBL={ok:"In the usual range",watch:"A little outside the usual range",high:"Outside the usual range"};
+  function add(name,val,st,label,mean){R.push({name:name,val:val,st:st,label:label||LBL[st],mean:mean});}
   function has(k){return typeof L[k]==="number"&&!isNaN(L[k]);}
+  var ASK=" Ask a doctor what it means for you.";
   if(has("a1c")){var v=L.a1c,w="your A1c of "+fmt(v)+"%";
-    if(v>=6.5){add("A1c",fmt(v)+"%","high","Diabetes range","Your 3-month blood sugar average is in the diabetes range. A doctor should confirm it, and yearly eye, kidney and foot checks follow from here.");tag("sugar",w);tag("sugarCond",w);flags.sugar=1;flags.sugarCond=1;}
-    else if(v>=5.7){add("A1c",fmt(v)+"%","watch","Prediabetes","Your 3-month blood sugar average is in the prediabetes range. This is the stage where cutting sugar, losing weight and exercise reverse things most easily.");tag("sugar",w);flags.sugar=1;}
-    else add("A1c",fmt(v)+"%","ok","Normal","Your 3-month blood sugar average is normal.");}
+    if(v>=6.5){add("A1c",fmt(v)+"%","high",0,"Your 3-month blood sugar average is above the usual range. Only a doctor can say what that means, usually after a repeat test. Book a visit soon.");tag("sugar",w);tag("sugarCond",w);flags.sugar=1;flags.sugarCond=1;}
+    else if(v>=5.7){add("A1c",fmt(v)+"%","watch",0,"Your 3-month blood sugar average is a little above the usual range. This is often the easiest point to bring it down."+ASK);tag("sugar",w);flags.sugar=1;}
+    else add("A1c",fmt(v)+"%","ok",0,"Your 3-month blood sugar average is in the usual range.");}
   if(has("glu")){var v=L.glu,w="your fasting glucose of "+fmt(v);
-    if(v>=126){add("Fasting glucose",fmt(v)+" mg/dL","high","Diabetes range","In the diabetes range if a second test agrees.");tag("sugar",w);tag("sugarCond",w);flags.sugar=1;flags.sugarCond=1;}
-    else if(v>=100){add("Fasting glucose",fmt(v)+" mg/dL","watch","Prediabetes","Above normal but below diabetes. The A1c gives a steadier picture.");tag("sugar",w);flags.sugar=1;}
-    else if(v<70)add("Fasting glucose",fmt(v)+" mg/dL","watch","Low","Below normal. If you feel shaky or sweaty, tell a doctor, especially if you take diabetes medication.");
-    else add("Fasting glucose",fmt(v)+" mg/dL","ok","Normal","Normal fasting blood sugar.");}
+    if(v>=126){add("Fasting glucose",fmt(v)+" mg/dL","high",0,"Above the usual fasting range. A doctor usually repeats it or checks an A1c before saying what it means.");tag("sugar",w);tag("sugarCond",w);flags.sugar=1;flags.sugarCond=1;}
+    else if(v>=100){add("Fasting glucose",fmt(v)+" mg/dL","watch",0,"A little above the usual fasting range. An A1c gives a steadier picture."+ASK);tag("sugar",w);flags.sugar=1;}
+    else if(v<70)add("Fasting glucose",fmt(v)+" mg/dL","watch","Below the usual range","Below the usual range. If you feel shaky, sweaty or confused, eat or drink something with sugar and call a doctor today, especially if you take diabetes medicine.");
+    else add("Fasting glucose",fmt(v)+" mg/dL","ok",0,"In the usual fasting range.");}
   var risky=!!(tags.sugar||tags.heart||p.c.heart);
-  if(has("ldl")){var v=L.ldl,w="your LDL of "+fmt(v),on=p.m.statin?" even on your statin":"";
-    if(v>=190){add("LDL",fmt(v)+" mg/dL","high","Very high","Very high"+on+". This level can point to an inherited cholesterol disorder; see a doctor and ask about testing family members.");tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
-    else if(v>=130){add("LDL",fmt(v)+" mg/dL","high","High","High"+on+". This is the number most tied to plaque building up in your arteries.");tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
-    else if(v>=100){add("LDL",fmt(v)+" mg/dL","watch","Above ideal","Above the under-100 goal"+(risky?"; with your blood sugar or heart risk, most guidelines aim under 70":"")+".");tag("chol",w);flags.cholAny=1;}
-    else if(v>=70&&risky)add("LDL",fmt(v)+" mg/dL","watch","Close","Good for most people, but with your blood sugar or heart risk the usual target is under 70.");
-    else add("LDL",fmt(v)+" mg/dL","ok","Good","At goal"+(p.m.statin?"; your statin is doing its job":"")+".");}
+  if(has("ldl")){var v=L.ldl,w="your LDL of "+fmt(v),on=p.m.statin?", even while taking cholesterol medicine":"";
+    if(v>=190){add("LDL",fmt(v)+" mg/dL","high",0,"Well above the usual range"+on+". Levels this high can run in families. See a doctor, and ask whether your family should be tested.");tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
+    else if(v>=130){add("LDL",fmt(v)+" mg/dL","high",0,"Above the usual range"+on+". LDL is the number most tied to plaque in the arteries."+ASK);tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
+    else if(v>=100){add("LDL",fmt(v)+" mg/dL","watch",0,"A little above the under-100 range"+(risky?". With blood sugar or heart risk, doctors often aim lower":"")+"."+ASK);tag("chol",w);flags.cholAny=1;}
+    else if(v>=70&&risky)add("LDL",fmt(v)+" mg/dL","watch",0,"Usual for most people. With blood sugar or heart risk, doctors often aim lower."+ASK);
+    else add("LDL",fmt(v)+" mg/dL","ok",0,"In the usual range.");}
   if(has("hdl")){var v=L.hdl,lim=female?50:40;
-    if(v<lim)add("HDL",fmt(v)+" mg/dL","watch","Low","Low. Exercise, weight loss and cutting sugar and refined carbs raise it. Pills that raise HDL have not prevented heart attacks.");
-    else add("HDL",fmt(v)+" mg/dL","ok","Good","In a healthy range.");}
+    if(v<lim)add("HDL",fmt(v)+" mg/dL","watch","Below the usual range","Below the usual range. Movement, weight loss and less sugar tend to raise it.");
+    else add("HDL",fmt(v)+" mg/dL","ok",0,"In the usual range.");}
   if(has("tg")){var v=L.tg,w="your triglycerides of "+fmt(v);
-    if(v>=500){add("Triglycerides",fmt(v)+" mg/dL","high","Very high","Very high, with a risk of pancreatitis. See a doctor soon.");tag("trig",w);tag("trigRisk",w);}
-    else if(v>=150){add("Triglycerides",fmt(v)+" mg/dL","watch","High","Above normal. This is usually the most diet-responsive number: cutting sugar, refined carbs and alcohol brings it down fast.");tag("trig",w);if(risky)tag("trigRisk",w);}
-    else add("Triglycerides",fmt(v)+" mg/dL","ok","Normal","Normal"+(p.d&&p.d.low?"; low-carb eating usually keeps this low":"")+".");}
+    if(v>=500){add("Triglycerides",fmt(v)+" mg/dL","high",0,"Far above the usual range. Very high levels can inflame the pancreas. See a doctor soon.");tag("trig",w);tag("trigRisk",w);}
+    else if(v>=150){add("Triglycerides",fmt(v)+" mg/dL","watch",0,"Above the usual range. This number often responds quickly to less sugar, refined carbs and alcohol.");tag("trig",w);if(risky)tag("trigRisk",w);}
+    else add("Triglycerides",fmt(v)+" mg/dL","ok",0,"In the usual range.");}
   if(has("apob")){var v=L.apob,w="your ApoB of "+fmt(v);
-    if(v>=130){add("ApoB",fmt(v)+" mg/dL","high","High","You have a high count of the particles that clog arteries. It's a stronger risk signal than LDL.");tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
-    else if(v>=100){add("ApoB",fmt(v)+" mg/dL","high","Elevated","More artery-clogging particles than ideal.");tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
-    else if(v>=80){add("ApoB",fmt(v)+" mg/dL","watch","Borderline","Borderline. With diabetes risk or heart risk, many specialists aim under 80.");tag("chol",w);}
-    else add("ApoB",fmt(v)+" mg/dL","ok","Good","A healthy particle count.");}
+    if(v>=100){add("ApoB",fmt(v)+" mg/dL","high",0,"Above the usual range. ApoB counts the particles that can build up in arteries."+ASK);tag("chol",w);tag("cholCond",w);flags.cholAny=1;}
+    else if(v>=80){add("ApoB",fmt(v)+" mg/dL","watch",0,"Near the top of the usual range. With blood sugar or heart risk, doctors often aim lower."+ASK);tag("chol",w);}
+    else add("ApoB",fmt(v)+" mg/dL","ok",0,"In the usual range.");}
   if(has("lpa")){var v=L.lpa,mg=L.lpaU==="mg",hi=mg?50:125,mid=mg?30:75,u=mg?" mg/dL":" nmol/L";
-    if(v>=hi){add("Lp(a)",fmt(v)+u,"high","Elevated","Elevated. It's inherited and doesn't respond to diet, so it's a reason to be stricter about LDL, blood pressure and blood sugar. No drug lowers it yet. Your parents, siblings and children should get tested once.");tag("heart","your high Lp(a)");}
-    else if(v>=mid)add("Lp(a)",fmt(v)+u,"watch","Borderline","Borderline. Adds a little to heart risk; no need to retest.");
-    else add("Lp(a)",fmt(v)+u,"ok","Normal","Normal. It's inherited and stable, so you never need to test it again.");}
+    if(v>=hi){add("Lp(a)",fmt(v)+u,"high",0,"Above the usual range. Lp(a) is mostly inherited and changes little with diet, so the other heart numbers matter more. Ask a doctor about it, and whether close family should get tested.");tag("heart","your high Lp(a)");}
+    else if(v>=mid)add("Lp(a)",fmt(v)+u,"watch",0,"Near the top of the usual range. It is mostly inherited and stays fairly steady.");
+    else add("Lp(a)",fmt(v)+u,"ok",0,"In the usual range. It is mostly inherited and stays fairly steady.");}
   if(has("sbp")||has("dbp")){var s=has("sbp")?L.sbp:0,d=has("dbp")?L.dbp:0,val=(s||"?")+"/"+(d||"?"),w="your blood pressure of "+val;
-    if(s>=180||d>=120){add("Blood pressure",val,"high","Crisis range","Very high. If you have chest pain, shortness of breath, weakness or vision changes, get emergency care now. Otherwise recheck in 5 minutes and see a doctor within days.");tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
-    else if(s>=140||d>=90){add("Blood pressure",val,"high","Stage 2","Stage 2 high blood pressure. This usually needs medication plus lifestyle changes. Confirm with home readings over a week.");tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
-    else if(s>=130||d>=80){add("Blood pressure",val,"watch","Stage 1","Stage 1 high blood pressure. Salt, weight, exercise and sleep changes come first; medication if your heart risk is high.");tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
-    else if(s>=120){add("Blood pressure",val,"watch","Elevated","Slightly elevated. Lifestyle changes usually bring it back down.");tag("bp",w);}
-    else add("Blood pressure",val,"ok","Normal","Normal.");}
+    if(s>=180||d>=120){add("Blood pressure",val,"high","Very high: check now","Very high. If you have chest pain, trouble breathing, weakness, trouble speaking or vision changes, call 911. Otherwise sit quietly, recheck in 5 minutes, and call a doctor today.");tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
+    else if(s>=140||d>=90){add("Blood pressure",val,"high",0,"Above the usual range. Check it at home for a week and see a doctor about the readings.");tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
+    else if(s>=130||d>=80){add("Blood pressure",val,"watch",0,"A little above the usual range. Salt, weight, movement and sleep all affect it."+ASK);tag("bp",w);tag("bpCond",w);flags.bpCond=1;}
+    else if(s>=120){add("Blood pressure",val,"watch",0,"Slightly above the usual range. Daily habits often bring it back down.");tag("bp",w);}
+    else add("Blood pressure",val,"ok",0,"In the usual range.");}
   if(has("cac")){var v=L.cac,w="your calcium score of "+fmt(v);
-    if(v>=300){add("Calcium score",fmt(v),"high","Heavy plaque","Heavy plaque. Your heart risk is similar to people who have already had a heart attack. Treat cholesterol and blood pressure aggressively with a doctor.");tag("heart",w);tag("plaque",w);tag("cholCond",w);}
-    else if(v>=100){add("Calcium score",fmt(v),"high","Moderate plaque","Moderate plaque. A statin is recommended at this level, and the LDL target gets stricter.");tag("heart",w);tag("plaque",w);}
-    else if(v>=1){add("Calcium score",fmt(v),"watch","Early plaque","Plaque has started. Most guidelines say a statin makes sense from here, especially with diabetes risk.");tag("heart",w);tag("plaque",w);}
-    else add("Calcium score","0","ok","No plaque","No calcified plaque, so near-term heart risk is low. Recheck in about 5 years.");}
+    if(v>=100){add("Calcium score",fmt(v),"high",0,"The scan shows calcium (plaque) in the heart arteries. This is worth a visit to talk about heart risk and your options.");tag("heart",w);tag("plaque",w);if(v>=300)tag("cholCond",w);}
+    else if(v>=1){add("Calcium score",fmt(v),"watch",0,"The scan shows some early calcium in the heart arteries."+ASK);tag("heart",w);tag("plaque",w);}
+    else add("Calcium score","0","ok",0,"No calcium seen in the heart arteries.");}
   if(has("crp")){var v=L.crp;
-    if(v>10)add("hs-CRP",fmt(v)+" mg/L","watch","Very high","Usually means a recent infection or injury, not artery inflammation. Recheck in 2 to 3 weeks.");
-    else if(v>3){add("hs-CRP",fmt(v)+" mg/L","high","High","High inflammation, which adds to heart risk. Recheck when you're not sick; weight loss, exercise and statins lower it.");tag("heart","your high hs-CRP");}
-    else if(v>=1)add("hs-CRP",fmt(v)+" mg/L","watch","Average","Average inflammation.");
-    else add("hs-CRP",fmt(v)+" mg/L","ok","Low","Low inflammation.");}
+    if(v>10)add("hs-CRP",fmt(v)+" mg/L","watch",0,"Well above the usual range. This often comes from a recent infection or injury. Doctors usually recheck it after a few weeks.");
+    else if(v>3){add("hs-CRP",fmt(v)+" mg/L","high",0,"Above the usual range. It measures inflammation and can rise when you are sick."+ASK);tag("heart","your high hs-CRP");}
+    else if(v>=1)add("hs-CRP",fmt(v)+" mg/L","watch",0,"In the middle range.");
+    else add("hs-CRP",fmt(v)+" mg/L","ok",0,"In the usual range.");}
   if(has("tt")){var v=L.tt,w="your testosterone of "+fmt(v);
-    if(!male)add("Total testosterone",fmt(v)+" ng/dL","watch","See a doctor","The ranges in this page are for men. Women's normal levels are far lower.");
-    else if(v>1000)add("Total testosterone",fmt(v)+" ng/dL","watch","High","Above the normal range. Common on testosterone therapy; ask about the dose and check your blood count.");
-    else if(v<300){add("Total testosterone",fmt(v)+" ng/dL","high","Low","Low. It only counts if a second fasting test before 10 a.m. agrees. Weight loss, sleep and strength training often raise it. If it stays low and you have symptoms, therapy is a reasonable conversation with a prescriber.");tag("lowtLab",w);tag("lowt",w);}
-    else if(v<400){add("Total testosterone",fmt(v)+" ng/dL","watch","Low-normal","Low-normal. If you have symptoms, recheck with a fasting test before 10 a.m.");tag("lowt",w);}
-    else add("Total testosterone",fmt(v)+" ng/dL","ok","Normal","Normal.");}
+    if(!male)add("Total testosterone",fmt(v)+" ng/dL","watch","Ask a doctor","The ranges here are for men. Ask a doctor what your number means.");
+    else if(v>1000)add("Total testosterone",fmt(v)+" ng/dL","watch",0,"Above the usual range."+ASK);
+    else if(v<300){add("Total testosterone",fmt(v)+" ng/dL","high",0,"Below the usual range. Doctors usually repeat it with a fasting test before 10 a.m. Sleep, weight and strength training can affect it."+ASK);tag("lowtLab",w);tag("lowt",w);}
+    else if(v<400){add("Total testosterone",fmt(v)+" ng/dL","watch",0,"Near the bottom of the usual range.");tag("lowt",w);}
+    else add("Total testosterone",fmt(v)+" ng/dL","ok",0,"In the usual range.");}
   if(has("psa")){var v=L.psa;
     if(!male){}
-    else if(v>=4)add("PSA",fmt(v)+" ng/mL","high","Above cutoff","Above the usual cutoff. That isn't a diagnosis: infection, an enlarged prostate and recent sex or cycling also raise it. See a doctor or urologist to recheck.");
-    else if(v>=2.5&&p.age&&p.age<60)add("PSA",fmt(v)+" ng/mL","watch","Watch","Under 4 but on the higher side for your age. Recheck in a year.");
-    else add("PSA",fmt(v)+" ng/mL","ok","Normal","In the usual range.");}
+    else if(v>=4)add("PSA",fmt(v)+" ng/mL","high",0,"Above the usual cutoff. Many things raise PSA, like infection, an enlarged prostate, recent sex or cycling. See a doctor to recheck it.");
+    else if(v>=2.5&&p.age&&p.age<60)add("PSA",fmt(v)+" ng/mL","watch",0,"Under the usual cutoff but on the higher side for your age."+ASK);
+    else add("PSA",fmt(v)+" ng/mL","ok",0,"In the usual range.");}
   if(has("vitd")){var v=L.vitd;
-    if(v>100)add("Vitamin D",fmt(v)+" ng/mL","watch","High","Higher than needed. Cut back the dose.");
-    else if(v<20){add("Vitamin D",fmt(v)+" ng/mL","high","Deficient","Deficient. Take D3 daily and recheck in 3 months.");tag("vitd","your vitamin D of "+fmt(v));}
-    else if(v<30){add("Vitamin D",fmt(v)+" ng/mL","watch","Insufficient","A little low. A modest daily D3 dose fixes it.");tag("vitd","your vitamin D of "+fmt(v));}
-    else add("Vitamin D",fmt(v)+" ng/mL","ok","Good","Good. No supplement needed for this.");}
+    if(v>100)add("Vitamin D",fmt(v)+" ng/mL","watch",0,"Above the usual range. If you take vitamin D, ask a doctor or pharmacist about your dose.");
+    else if(v<20){add("Vitamin D",fmt(v)+" ng/mL","high",0,"Below the usual range."+ASK);tag("vitd","your vitamin D of "+fmt(v));}
+    else if(v<30){add("Vitamin D",fmt(v)+" ng/mL","watch",0,"A little below the usual range."+ASK);tag("vitd","your vitamin D of "+fmt(v));}
+    else add("Vitamin D",fmt(v)+" ng/mL","ok",0,"In the usual range.");}
   if(has("egfr")){var v=L.egfr;
-    if(v<30){add("eGFR",fmt(v),"high","Severely reduced","Severely reduced kidney function. See a doctor; many supplements and drugs need dose changes.");flags.kidney=1;}
-    else if(v<60){add("eGFR",fmt(v),"high","Reduced","Reduced kidney function. Avoid regular ibuprofen and naproxen, and check supplements with a pharmacist.");flags.kidney=1;}
-    else if(v<90)add("eGFR",fmt(v),"ok","Normal for age","Normal for many adults, especially over 60, if a urine albumin test is also normal.");
-    else add("eGFR",fmt(v),"ok","Normal","Normal kidney filtering.");}
+    if(v<30){add("eGFR",fmt(v),"high",0,"Far below the usual range for kidney filtering. See a doctor soon, and check every medicine and supplement with a pharmacist.");flags.kidney=1;}
+    else if(v<60){add("eGFR",fmt(v),"high",0,"Below the usual range for kidney filtering. Check pain relievers like ibuprofen and any supplements with a pharmacist."+ASK);flags.kidney=1;}
+    else if(v<90)add("eGFR",fmt(v),"ok",0,"Common for many adults, especially over 60.");
+    else add("eGFR",fmt(v),"ok",0,"In the usual range.");}
   return R;
 }
 
@@ -904,7 +906,7 @@ var SYS=[
 ];
 var IMP={D:["i-decides","Decides treatment"],U:["i-useful","Useful check"],R:["i-rarely","Rarely needed"],S:["i-skip","Skip"],P:["i-decides","Proven"],M:["i-useful","Some evidence"],W:["i-rarely","Weak evidence"]};
 var BY={};D.forEach(function(r){BY[r[1]]=r;});
-function labsText(R){if(!R.length)return "";return "\nMY NUMBERS\n"+R.map(function(x){return x.name+": "+x.val+" ("+x.label+") - "+x.mean;}).join("\n")+"\n";}
+function labsText(R){if(!R.length)return "";return "\nMY NUMBERS (where each sits against the usual range; not a diagnosis)\n"+R.map(function(x){return x.name+": "+x.val+" ("+x.label+") - "+x.mean;}).join("\n")+"\n";}
 var PRI=["A1c or fasting glucose","Blood pressure check","Cholesterol panel","ApoB","Colon cancer screening","Lp(a)","Coronary calcium (CAC) scan","Mammogram","Morning testosterone","Dental cleaning and exam"];
 var SPRI=["Cutting added sugar","Cardio plus strength training","Mediterranean or DASH eating","Psyllium husk","Potassium salt substitute (Lite Salt, Nu-Salt)","Fluoride toothpaste, twice a day","Daily sunscreen, SPF 30 or higher","Regular bedtime, cool dark room, no late caffeine"];
 function top5(o,p){
