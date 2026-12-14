@@ -175,6 +175,8 @@ const SCREEN_OF: Record<string, string> = {
   vitals: 'vitals',
   facts: 'notes',
 };
+/** The You screen that shows a point's record ('medications:7f3a' → '/you/meds'), if there is one. */
+export const routeOf = (ref: string): string | undefined => (SCREEN_OF[ref.split(':')[0]] ? `/you/${SCREEN_OF[ref.split(':')[0]]}` : undefined);
 export type Cite = { n: number; ref: string; label: string; source?: string; route?: string; card?: Card };
 
 /**

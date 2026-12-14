@@ -1,142 +1,210 @@
-import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { BADGE_KEY, GROUP_KEY, HealthMapView, useMapColors, useWhy } from '@/components/health-map';
 import { Field } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { clearGraph, embedSupported, graphContext, loadGraph, neighbors, removeNode, setGraphOn, setVectors, TYPE_EMOJI, useGraph, type NodeType } from '@/lib/graph';
+import { useT } from '@/i18n';
+import { clearGraph, embedSupported, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph } from '@/lib/graph';
+import { buildMap, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
+import { loadGraph as loadDbGraph, type Graph } from '@/lib/graph/store';
+import { unlockPerson } from '@/lib/lock';
+import { onDataChanged } from '@/lib/repo/base';
 import { usePeople } from '@/lib/people';
 import { rtl } from '@/lib/rtl';
-import { useT, type MessageKey } from '@/i18n';
 
-const ORDER: NodeType[] = ['condition', 'medicine', 'lab', 'symptom', 'doctor', 'visit', 'test', 'bill', 'insurance', 'place', 'goal', 'other'];
-const PLURAL: Record<NodeType, MessageKey> = {
-  condition: 'toolsa.graphTypeCondition',
-  medicine: 'toolsa.graphTypeMedicine',
-  lab: 'toolsa.graphTypeLab',
-  symptom: 'toolsa.graphTypeSymptom',
-  doctor: 'toolsa.graphTypeDoctor',
-  visit: 'toolsa.graphTypeVisit',
-  test: 'toolsa.graphTypeTest',
-  bill: 'toolsa.graphTypeBill',
-  insurance: 'toolsa.graphTypeInsurance',
-  place: 'toolsa.graphTypePlace',
-  goal: 'toolsa.graphTypeGoal',
-  other: 'toolsa.graphTypeOther',
-};
-
-/** Deep memory: see the knowledge graph, turn it on or off, and try a search. */
+/**
+ * The health map (version 2, Phase 7): the person's graph as one picture, with what's due, overdue,
+ * outside a range or costing too much. Tap a dot to see everything linked to it and ask about it.
+ * It fills in as they add things. Below it: the search settings (Deep memory, smarter search).
+ */
 export default function GraphScreen() {
   const c = useTheme();
   const g = useGraph();
   const tr = useT();
-  const { active } = usePeople();
-  const [open, setOpen] = useState<string | null>(null);
+  const why = useWhy();
+  const col = useMapColors();
+  const { people, active } = usePeople();
+  const who = people.find((p) => p.id === active);
+  const [data, setData] = useState<Graph | null>(null);
+  const [openRef, setOpen] = useState<string | null>(null);
+  // Private results are shown for one person at a time: switching people hides them again.
+  const [privateFor, setPrivateFor] = useState<string | null>(null);
+  const showPrivate = privateFor === active;
+  const [names, setNames] = useState<boolean | null>(null);
   const [q, setQ] = useState('');
   const [found, setFound] = useState('');
 
-  useEffect(() => {
+  const reload = useCallback(() => {
+    loadDbGraph(active, false)
+      .then((x) => setData(x))
+      .catch(() => setData(null));
     loadGraph(active);
   }, [active]);
 
-  const nodes = g.person === active ? g.graph.nodes : [];
+  useEffect(() => {
+    reload();
+    // The map fills in as they add things (every save calls this, a few seconds later).
+    return onDataChanged(reload);
+  }, [active, reload]);
+
+  const today = new Date().toLocaleDateString('en-CA');
+  const map = useMemo(() => (data && data.personId === active ? buildMap({ person: active, points: [...data.points, ...data.approved], edges: data.edges, today, showPrivate }) : null), [data, active, today, showPrivate]);
+  const sel: MapNode | undefined = map?.nodes.find((n) => n.ref === openRef);
+  // A tapped dot that isn't on this map (another person's, or now hidden) closes the panel.
+  const open = sel ? openRef : null;
+  const near = useMemo(() => (data && open ? linkedTo(open, [...data.points, ...data.approved], data.edges, active, showPrivate) : []), [data, open, active, showPrivate]);
+  const count = (map?.nodes.length ?? 1) - 1;
+  const namesOn = names ?? count <= 14;
+
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
+  const askAbout = (n: MapNode) => router.push({ pathname: '/tools/chat', params: { q: tr('care.mapAskQ', { name: n.short }) } });
+  const togglePrivate = async (on: boolean) => {
+    if (on && !(await unlockPerson(tr('care.mapPrivateAsk')))) return;
+    setPrivateFor(on ? active : null);
+  };
 
   return (
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          {tr('toolsa.graphTitle')}
+          {who && who.id !== 'me' ? tr('care.mapTitleFor', { name: who.name }) : tr('care.mapTitle')}
         </Text>
-        <Muted style={{ fontSize: 15.5 }}>{tr('toolsa.graphIntro')}</Muted>
+        <Muted style={{ fontSize: 15.5 }}>{tr('care.mapIntro')}</Muted>
       </FadeIn>
 
+      {map && count > 0 ? (
+        <>
+          {/* What the map points at, in words first. */}
+          <GlassCard gap={8}>
+            <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapNeeds')}</Text>
+            {map.attention.length ? (
+              map.attention.slice(0, 6).map((n) => (
+                <Pressable key={n.ref} accessibilityRole="button" onPress={() => setOpen(n.ref)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                  <View style={{ marginTop: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: col.badge[n.badge!] }}>
+                    <Text style={[Type.caption2, { color: c.onDanger }]}>{tr(BADGE_KEY[n.badge!])}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{n.short}</Text>
+                    <Muted style={{ fontSize: 13.5 }}>{why(n)}</Muted>
+                  </View>
+                </Pressable>
+              ))
+            ) : (
+              <Muted>{tr('care.mapNothing')}</Muted>
+            )}
+          </GlassCard>
+
+          <GlassCard gap={8}>
+            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
+                <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: col.group[x] }} />
+                  <Text style={[Type.caption1, { color: c.textSecondary }]}>{tr(GROUP_KEY[x])}</Text>
+                </View>
+              ))}
+            </View>
+            <Muted style={{ fontSize: 12.5 }}>{tr('care.mapLegend')}</Muted>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapNames')}</Text>
+              <Switch testID="map-names" value={namesOn} onValueChange={setNames} />
+            </View>
+            {map.hiddenPrivate > 0 || showPrivate ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapPrivate', { n: map.hiddenPrivate ? `(${map.hiddenPrivate})` : '' })}</Text>
+                <Switch testID="map-private" value={showPrivate} onValueChange={togglePrivate} />
+              </View>
+            ) : null}
+          </GlassCard>
+
+          {/* The tapped thing: what it is, why it's marked, everything linked, and ask about it. */}
+          {sel ? (
+            <GlassCard gap={8}>
+              <Text style={[Type.headline, { color: c.text }]}>{sel.label}</Text>
+              {sel.badge ? <Text style={[Type.footnote, { color: col.badge[sel.badge], fontWeight: '700' }]}>{`${tr(BADGE_KEY[sel.badge])}: ${why(sel)}`}</Text> : null}
+              {sel.suggested ? <Muted style={{ fontSize: 13 }}>{tr('care.mapSuggested')}</Muted> : null}
+              <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{tr('care.mapLinked')}</Text>
+              {near.length ? (
+                near.slice(0, 12).map((x) => (
+                  <Pressable key={x.point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === x.point.ref) && setOpen(x.point.ref)}>
+                    <Text style={[Type.footnote, { color: c.text }]}>
+                      {x.out === !rtl() ? '→' : '←'} {x.rel} · {shortOf(x.point)}
+                    </Text>
+                  </Pressable>
+                ))
+              ) : (
+                <Muted style={{ fontSize: 13 }}>{tr('care.mapNoLinks')}</Muted>
+              )}
+              <GlassButton title={tr('care.mapAsk')} onPress={() => askAbout(sel)} />
+              {routeOf(sel.ref) ? <GlassButton title={tr('care.mapOpen')} variant="glass" onPress={() => router.push(routeOf(sel.ref) as never)} /> : null}
+              <Pressable accessibilityRole="button" onPress={() => removeNode(sel.ref).then(reload)} hitSlop={8}>
+                <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
+              </Pressable>
+            </GlassCard>
+          ) : (
+            <Muted style={{ fontSize: 13, textAlign: 'center' }}>{tr('care.mapTap')}</Muted>
+          )}
+
+          {/* The same things in words, by group (for screen readers and a quick read). */}
+          <GlassCard gap={6}>
+            <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapList')}</Text>
+            {map.groups.map((x) => (
+              <Text key={x.group} style={[Type.footnote, { color: c.text }]}>
+                <Text style={{ fontWeight: '700', color: col.group[x.group] }}>{`${tr(GROUP_KEY[x.group])} (${x.count}): `}</Text>
+                {map.nodes
+                  .filter((n) => n.group === x.group)
+                  .map((n) => n.short)
+                  .join(', ')}
+                {x.more ? `, ${tr('care.mapMore', { n: x.more })}` : ''}
+              </Text>
+            ))}
+          </GlassCard>
+        </>
+      ) : (
+        // First run: nothing yet. The map fills in as they answer a few questions or snap a pill bottle.
+        <GlassCard gap={10}>
+          <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapEmptyTitle')}</Text>
+          <Muted>{tr('care.mapEmpty')}</Muted>
+          <GlassButton title={tr('care.mapStart')} onPress={() => router.push('/tools/interview' as never)} />
+          <GlassButton title={tr('care.mapSnap')} variant="glass" onPress={() => router.push('/tools/pill-scan' as never)} />
+        </GlassCard>
+      )}
+
+      {/* Search settings (was Deep memory). */}
       <GlassCard gap={12}>
+        <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapSettings')}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphDeepMemory')}</Text>
+            <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{tr('toolsa.graphDeepMemory')}</Text>
             <Muted style={{ fontSize: 13.5 }}>{tr('toolsa.graphDeepMemoryHint')}</Muted>
           </View>
           <Switch testID="graph-on" value={g.on} onValueChange={setGraphOn} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphSmarterSearch')}</Text>
-            <Muted style={{ fontSize: 13.5 }}>
-              {embedSupported()
-                ? tr('toolsa.graphSmarterHint')
-                : tr('toolsa.graphNeedsFullApp')}
-            </Muted>
+            <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{tr('toolsa.graphSmarterSearch')}</Text>
+            <Muted style={{ fontSize: 13.5 }}>{embedSupported() ? tr('toolsa.graphSmarterHint') : tr('toolsa.graphNeedsFullApp')}</Muted>
             {g.embedStatus === 'downloading' ? <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphDownloading', { pct: Math.round(g.progress * 100) })}</Muted> : null}
             {g.vectors && (g.embedStatus === 'ready' || g.embedStatus === 'off') ? <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphVectorsOn')}</Muted> : null}
             {g.embedStatus === 'error' ? <Muted style={{ fontSize: 13, color: c.danger }}>{tr('toolsa.graphLoadErr')}</Muted> : null}
           </View>
           <Switch testID="graph-vectors" value={g.vectors} onValueChange={setVectors} disabled={!embedSupported() || !g.on} />
         </View>
-        <Muted style={{ fontSize: 13 }}>
-          {tr(g.busy ? 'toolsa.graphCountsBusy' : 'toolsa.graphCounts', { things: nodes.length, links: g.graph.edges.length, notes: g.graph.chunks.length })}
-        </Muted>
+        <Muted style={{ fontSize: 13 }}>{tr(g.busy ? 'toolsa.graphCountsBusy' : 'toolsa.graphCounts', { things: count, links: map?.links.length ?? 0, notes: g.graph.chunks.length })}</Muted>
+        {g.on ? (
+          <>
+            <Field value={q} onChangeText={setQ} placeholder={tr('toolsa.graphSearchPlaceholder')} onSubmitEditing={search} returnKeyType="search" />
+            <GlassButton title={tr('toolsa.graphSearch')} variant="glass" onPress={search} />
+            {found ? <Text style={[Type.footnote, { color: c.text }]}>{found}</Text> : null}
+          </>
+        ) : null}
+        {count ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph().then(reload)} /> : null}
       </GlassCard>
-
-      {g.on ? (
-        <GlassCard gap={8}>
-          <Text style={[Type.headline, { color: c.text }]}>{tr('toolsa.graphTryIt')}</Text>
-          <Field value={q} onChangeText={setQ} placeholder={tr('toolsa.graphSearchPlaceholder')} onSubmitEditing={search} returnKeyType="search" />
-          <GlassButton title={tr('toolsa.graphSearch')} variant="glass" onPress={search} />
-          {found ? <Text style={[Type.footnote, { color: c.text }]}>{found}</Text> : null}
-        </GlassCard>
-      ) : null}
-
-      {ORDER.map((t) => {
-        const list = nodes.filter((n) => n.type === t);
-        if (!list.length) return null;
-        return (
-          <GlassCard key={t} gap={8}>
-            <Text style={[Type.headline, { color: c.text }]}>
-              {TYPE_EMOJI[t]} {tr(PLURAL[t])}
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {list.map((n) => (
-                <Pressable
-                  key={n.id}
-                  accessibilityRole="button"
-                  onPress={() => setOpen(open === n.id ? null : n.id)}
-                  style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: Radius.pill, backgroundColor: open === n.id ? c.accentSoft : c.backgroundElement }}>
-                  <Text style={[Type.footnote, { color: c.text }]}>{n.name}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {list.some((n) => n.id === open)
-              ? (() => {
-                  const links = neighbors(g.graph, open!);
-                  return (
-                    <View style={{ gap: 4 }}>
-                      {links.length ? (
-                        links.map((l, i) => (
-                          <Text key={i} style={[Type.footnote, { color: c.text }]}>
-                            {l.out === !rtl() ? '→' : '←'} {l.rel} {TYPE_EMOJI[l.other!.type]} {l.other!.name}
-                          </Text>
-                        ))
-                      ) : (
-                        <Muted style={{ fontSize: 13 }}>{tr('toolsa.graphNoLinks')}</Muted>
-                      )}
-                      <Pressable accessibilityRole="button" onPress={() => removeNode(open!).then(() => setOpen(null))} hitSlop={8}>
-                        <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })()
-              : null}
-          </GlassCard>
-        );
-      })}
-
-      {!nodes.length && g.on ? (
-        <Muted>{tr('toolsa.graphEmpty')}</Muted>
-      ) : null}
-      {nodes.length ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph()} /> : null}
     </Screen>
   );
 }
