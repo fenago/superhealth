@@ -206,6 +206,8 @@ const en = {
   dComments: 'Comments',
   revMoreNote: 'This file has {count} more report after this one. You can read it after you save this one.',
   revNextReport: 'Read the next report in this file',
+  resEarlier: 'Earlier: {list}',
+  resSpan: '{tests} tests from {dates} dates, {from} to {to}. Earlier values printed on your reports are saved with their own dates, so you can see change over time.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -396,6 +398,8 @@ const es: Partial<typeof en> = {
   dComments: 'Comentarios',
   revMoreNote: 'Este archivo tiene {count} informe más después de este. Puede leerlo después de guardar este.',
   revNextReport: 'Leer el siguiente informe de este archivo',
+  resEarlier: 'Antes: {list}',
+  resSpan: '{tests} pruebas de {dates} fechas, del {from} al {to}. Los valores anteriores impresos en tus informes se guardan con su propia fecha, para ver el cambio con el tiempo.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -586,6 +590,8 @@ const ht: Partial<typeof en> = {
   dComments: 'Kòmantè',
   revMoreNote: 'Fichye sa a gen {count} lòt rapò apre sa a. Ou ka li l apre ou fin sove sa a.',
   revNextReport: 'Li pwochen rapò ki nan fichye sa a',
+  resEarlier: 'Anvan: {list}',
+  resSpan: '{tests} tès sou {dates} dat, depi {from} rive {to}. Ansyen valè ki enprime sou rapò ou yo anrejistre ak pwòp dat yo, pou ou wè chanjman avèk tan.',
 };
 
 export default { en, es, ht };

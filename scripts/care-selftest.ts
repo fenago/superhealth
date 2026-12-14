@@ -9,7 +9,9 @@ import { buildCues, type CueInput } from '@/lib/cues';
 import { draftLabRequest } from '@/lib/lab-request';
 import { labKeyOrSlug, matchLabName } from '@/lib/lab-name';
 import { parseNppes } from '@/lib/npi';
-import { contactsByRules, labsByRules } from '@/lib/said-rules';
+import { contactsByRules, labsByRules, withContext } from '@/lib/said-rules';
+import { bmi, bodyLine, parseHeight, parseWeight, weightChange, withWeight } from '@/lib/body-basics';
+import { recentlyAdded } from '@/lib/graph/recent';
 import { fromAI } from '@/lib/checkin-ai-parse';
 import { buildCandidates, isDue, pickQuestions } from '@/lib/profile-checkin';
 import { exchangeGate } from '@/lib/learn-gate';
@@ -175,6 +177,21 @@ const neg = foundToValue({ key: 'h', type: 'lab', name: 'hep C test', value: 'ne
 check('editor: word result → qual', neg.qual === 'negative' && neg.value === '', neg);
 const cond = valueToFound({ key: 'c', type: 'condition', name: 'asthma', on: true }, { name: 'Asthma', since: '2019', resolved: '1' });
 check('editor: condition resolved', cond.resolved === true && cond.date === '2019' && cond.quote === 'asthma', cond);
+
+// Build 41: facts that make sense alone, body basics, recently added.
+{
+  const w = withContext(['Your new primary care doctor: Dr. Jossie McCloud, DO, family medicine.', 'She was assigned to you on Nov 22.', '• Last visit: Nov 22, 2026 at 1:30 PM EST.', 'Her visit summary is in your Circle portal.', 'Call the front desk with questions.']);
+  check('context: pronoun and bullet lines join the doctor line', w.length === 2 && /McCloud.*assigned.*Last visit.*visit summary/.test(w[0]), w);
+  check('height: 5\'10" and 178 cm', parseHeight(`5'10"`) === 70 && Math.round(parseHeight('178 cm') ?? 0) === 70 && parseHeight('5’9') === 69 && parseHeight('5’10”') === 70, [parseHeight(`5'10"`), parseHeight('178 cm')]);
+  check('weight: lb and kg', parseWeight('180') === 180 && parseWeight('82 kg') === 181, [parseWeight('180'), parseWeight('82 kg')]);
+  let b = withWeight({ heightIn: 70 }, 190, Date.parse('2026-03-01'));
+  b = withWeight(b, 184, Date.parse('2026-12-01'));
+  check('weight history and change', weightChange(b)?.lb === -6 && bmi(b) === 26.4, [weightChange(b), bmi(b)]);
+  check('body line for the AI', /height 5 ft 10 in/.test(bodyLine({ ...b, smoke: 'never' })) && /-6 lb since 2026-03-01/.test(bodyLine(b)) && /never smoked/.test(bodyLine({ ...b, smoke: 'never' })), bodyLine(b));
+  const pt = (ref: string, at: number, sensitive = false) => ({ ref, table: 't', kind: 'condition', person: 'me', label: ref, text: ref, date: null, sensitive, suggested: false, row: { id: ref, created_at: at } }) as never;
+  const r = recentlyAdded([pt('a', 1000), pt('b', 3000), pt('c', 2000, true)], 5);
+  check('recently added: newest first, private hidden', r.map((x) => x.point.ref).join() === 'b,a', r.map((x) => x.point.ref));
+}
 
 if (fails) {
   console.log(`\n${fails} failed`);

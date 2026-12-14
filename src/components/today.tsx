@@ -18,7 +18,7 @@ import { getFeature, type Feature } from '@/lib/features';
 import { healthAvailable, readHealth } from '@/lib/health';
 import { healthName } from '@/lib/platform-words';
 import { completeness, displayName, HEALTH_LINKED_KEY, INTERVIEW_KEY, memoryContext, useMemory } from '@/lib/memory';
-import { chatSystem } from '@/lib/persona';
+import { chatSystem, chatSystemPhone } from '@/lib/persona';
 import { findNudges } from '@/lib/proactive';
 import { usePeople } from '@/lib/people';
 import { loadReadings } from '@/lib/readings';
@@ -87,7 +87,7 @@ export function TodayBrief() {
       const cloud = usingCloud(aiState()) && cloudAllows('background');
       const nudges = !cloud || (cloudAllows('list') && cloudAllows('health')) ? (await findNudges().catch(() => [])).slice(0, 3).map((n) => n.title).join('; ') : '';
       const prompt = `What Super Health knows:\n${await memoryContext()}\n\nFrom the phone today:\n${await sensorContext(cloud)}\n\nThings the app noticed: ${nudges || 'nothing urgent'}.\n\nWrite today's brief for this person. First check the weather and their health trends with your functions. Start with one warm, bold line. Then at most 3 short bullets: something to notice in their numbers or a win to celebrate (if there is data), one small thing to do today, and one way to save money or get care if it fits them. If little is known yet, invite them warmly to tell you more. Under 90 words. No headings, no charts.`;
-      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), { tools: true, background: true });
+      const out = await runAI([{ type: 'text', text: prompt }], (so) => setLive(parseReply(so).text), undefined, chatSystem(), { tools: true, background: true, phoneSystem: chatSystemPhone() });
       const r = parseReply(out);
       setBrief({ text: r.text, actions: r.actions });
       await AsyncStorage.setItem(key, JSON.stringify({ text: r.text, actions: r.actions.map((a) => a.id) }));

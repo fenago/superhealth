@@ -13,6 +13,7 @@ import {
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
 import { LabsAskCard } from "@/components/blood-card";
+import { LatestLabAnalysis } from "@/components/latest-lab-analysis";
 import { HubMedPrices, MedicinePriceTop, RanOutCard } from "@/components/medicine-prices";
 import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
 import { openLink } from "@/components/rich-text";
@@ -337,6 +338,13 @@ export function Hub({ id }: { id: HubId }) {
         <View key="ranout" style={{ gap: 12 }}>
           <RanOutCard />
           <MedicineSnapLinks />
+        </View>
+      ) : null}
+
+      {/* With saved lab results, their reading comes first. */}
+      {id === "labs" ? (
+        <View key="labsAnalysis">
+          <LatestLabAnalysis testID="hub-labs-analysis" />
         </View>
       ) : null}
 

@@ -111,6 +111,8 @@ const en = {
   micStop: 'Stop listening',
   micListening: 'Listening…',
   micHint: 'Go ahead, I’m listening. Your words show up here.',
+  aiSlowCloud: 'Your own AI key can take 10 to 30 seconds to start. Still working…',
+  aiSlowPhone: 'The AI on your phone is reading your records. This can take up to a minute.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -212,6 +214,8 @@ const es: Partial<typeof en> = {
   micStop: 'Dejar de escuchar',
   micListening: 'Escuchando…',
   micHint: 'Adelante, le escucho. Sus palabras aparecen aquí.',
+  aiSlowCloud: 'Tu propia clave de IA puede tardar de 10 a 30 segundos en empezar. Sigo trabajando…',
+  aiSlowPhone: 'La IA de tu teléfono está leyendo tus registros. Puede tardar hasta un minuto.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -297,6 +301,8 @@ const ht: Partial<typeof en> = {
   micStop: 'Sispann koute',
   micListening: 'M ap koute…',
   micHint: 'Ale, m ap koute w. Mo ou yo parèt la a.',
+  aiSlowCloud: 'Pwòp kle IA ou ka pran 10 a 30 segonn pou kòmanse. M ap travay toujou…',
+  aiSlowPhone: 'IA sou telefòn ou ap li dosye ou. Sa ka pran jiska yon minit.',
 };
 
 export default { en, es, ht };

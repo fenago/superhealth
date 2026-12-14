@@ -11,6 +11,7 @@ import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
 import { onModelError, refreshStaleModels } from '@/lib/model-cache';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
+import { fitForPhone, isTooLong, phoneBudget, PHONE_CHARS_PER_TOKEN } from '@/lib/ai-fit';
 import Engine from '@/lib/engine';
 import { inExpoGo } from '@/lib/native';
 import { phoneWords } from '@/lib/platform-words';
@@ -434,6 +435,8 @@ export type RunOpts = {
   device?: boolean;
   /** When this call goes to a cloud model, leave private items (sensitive.ts) out of the profile. The lab analysis sets it. */
   noSensitiveToCloud?: boolean;
+  /** A shorter system prompt for Gemma on the phone (8,192 tokens). The chat passes chatSystemPhone; the full one goes to cloud models. */
+  phoneSystem?: string;
   /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
   onContext?: (c: { base: number; system: number; where: 'phone' | 'google' | 'anthropic' }) => void;
 };
@@ -501,9 +504,12 @@ async function withProfile(system: string, opts: RunOpts): Promise<string> {
   return composeSystem(system, block, withheld);
 }
 
-async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, baseSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
+async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, fullSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   // Translating the app's interface words: nothing about the person is needed, and nothing leaves the phone.
-  if (opts.device) return ask(parts, onToken, baseSystem, opts);
+  if (opts.device) return ask(parts, onToken, fullSystem, opts);
+  // Gemma on the phone gets the shorter instructions when the caller has them (its window is small).
+  const onPhoneNow = !opts.cloudOnce && (!usingCloud(state) || (!!opts.background && !cloudAllows('background')));
+  const baseSystem = onPhoneNow && opts.phoneSystem ? opts.phoneSystem : fullSystem;
   const system = await withProfile(baseSystem, opts);
   opts.onContext?.({ base: baseSystem.length, system: system.length, where: opts.cloudOnce?.provider ?? cloudProvider(state) ?? 'phone' });
   // One call to the person's own Google or Anthropic model, after their consent (the deeper lab analysis).
@@ -579,21 +585,56 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   return ask(parts, onToken, system, opts);
 }
 
+/** Letters the functions (sensor tools) take in Gemma's window; they are sent with every question. */
+const TOOLS_CHARS = JSON.stringify(LITERT_TOOLS).length;
+/** An image costs Gemma about 260 tokens. */
+const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
+
+/** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
+function fitParts(parts: Part[], system: string, shrink: number): { parts: Part[]; system: string } {
+  const budget = phoneBudget(DEVICE_CONTEXT, DEVICE_ANSWER, TOOLS_CHARS, shrink);
+  let longest = -1;
+  let other = 0;
+  parts.forEach((p, i) => {
+    if (p.type === 'image') other += IMAGE_CHARS;
+    else if (longest < 0 || p.text.length > (parts[longest] as { text: string }).text.length) {
+      if (longest >= 0) other += (parts[longest] as { text: string }).text.length;
+      longest = i;
+    } else other += p.text.length;
+  });
+  if (longest < 0) {
+    const f = fitForPhone(system, '', budget - other);
+    return { parts, system: f.system };
+  }
+  const f = fitForPhone(system, (parts[longest] as { text: string }).text, budget - other);
+  return { parts: parts.map((p, i) => (i === longest ? { type: 'text' as const, text: f.text } : p)), system: f.system };
+}
+
 /** Ask Gemma on the phone, streaming tokens to onToken. Gemma 4 may call sensor tools; each is run and answered. */
 export async function ask(parts: Part[], onToken?: (soFar: string) => void, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   if (!llm || state.status !== 'ready') throw new Error('The AI model is not ready yet.');
   const L = lib();
   set({ busy: true });
   try {
-    llm.resetConversation(undefined, system);
     const stream = (base: string) => (tok: string) => {
       base += tok;
       onToken?.(cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(base) : base));
     };
-    let reply: string = await llm.execute(
-      parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),
-      stream(''),
-    );
+    // Fit everything into the phone model's window; if it still says "too long", try again smaller.
+    let reply = '';
+    for (const shrink of [1, 0.65, 0.4]) {
+      const fitted = fitParts(parts, system, shrink);
+      llm.resetConversation(undefined, fitted.system);
+      try {
+        reply = await llm.execute(
+          fitted.parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),
+          stream(''),
+        );
+        break;
+      } catch (e) {
+        if (!isTooLong(e) || shrink === 0.4) throw e;
+      }
+    }
     for (let step = 0; step < 4 && L?.parseToolCalls; step++) {
       const calls: { name: string; arguments: Record<string, unknown> }[] = L.parseToolCalls(reply);
       if (!calls.length) break;

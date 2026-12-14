@@ -65,3 +65,21 @@ export function contactsByRules(text: string): Omit<Found, 'key' | 'on'>[] {
   return [{ type: 'contact', name: name || org!, detail: role || undefined, org: org ?? undefined, phone: `${phone[1]}-${phone[2]}-${phone[3]}`, ext: phone[4], email: email.toLowerCase() }];
 }
 
+/** A line that leans on the one before it ("Her visit summary…", "It starts…", "• Last visit: Nov 22"). */
+const LEANS = /^(?:[•*\-–·]\s*|(?:he|she|her|his|him|they|their|them|it|its|this|that|these|those|él|ella|su|sus|li|yo)\b|[A-Z][a-z]+(?: [a-z]+){0,2}:\s)/i;
+
+/**
+ * Without the AI, sentences are offered one by one, so "Her visit summary is in your portal" lost
+ * who "her" was. Lines that lean on the one before are kept with it, so each fact makes sense alone.
+ */
+export function withContext(sentences: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of sentences) {
+    const s = raw.replace(/^[•*\-–·]\s*/, '').trim();
+    if (!s) continue;
+    const prev = out[out.length - 1];
+    if (prev && LEANS.test(raw.trim()) && prev.length + s.length < 320) out[out.length - 1] = `${prev.replace(/[.:]?$/, '.')} ${s}`;
+    else out.push(s);
+  }
+  return out;
+}

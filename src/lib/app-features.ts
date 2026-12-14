@@ -89,6 +89,7 @@ const WHEN: Record<string, string> = {
   graph: 'wants to see how their health facts connect',
   labday: 'has booked or plans a lab test and wants a fasting reminder, the price, or what to bring',
   prevention: 'asks which screenings, checkups or shots they should get for their age (colon or breast cancer screening, blood pressure, vaccines), or what is recommended at their age',
+  labcorp: 'wants to browse Labcorp OnDemand tests or prices, a full checkup panel (Advanced Health Panel), a genetic risk test (Genetic Health Panel), or a specific test like hormones, allergy, immunity or vitamins they can order themselves',
   hometests: 'wants a test they can buy at a drugstore (CVS, Walgreens, Walmart) and do at home: COVID or flu, pregnancy, ovulation, UTI, HIV self-test, A1C, cholesterol, FIT colon test, blood sugar meter or drug test',
   steady: 'notices hand shaking or trembling, or wonders if a medicine made their hands shaky',
   triggers: 'thinks weather, pressure changes, heat, humidity, pollen or bad air set off headaches, joint pain, asthma, sinus trouble or low mood',
@@ -108,6 +109,8 @@ const CARE_FEATURES: AppFeature[] = [
   { id: 'careteam', route: '/you/care-team', title: 'My care team', what: 'Doctors, pharmacy and other contacts with call, email and directions', when: 'mentions their doctor, a specialist, a pharmacy, or a lab or billing contact', promise: 'doctor' },
   { id: 'adddoctor', route: '/you/doctor-add', title: 'Add my doctor', what: 'Find your doctor in the free NPI Registry and save their details', when: 'names a doctor who isn’t saved yet, or wants a doctor’s phone, fax or address', promise: 'doctor' },
   { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'Every few days, 2 to 6 quick questions about what is new (tap, fill in, or just talk) to keep the profile up to date', when: 'wants answers that fit them better, their profile looks out of date, or they just added labs, a medicine, a condition or a visit', promise: 'foundation' },
+  { id: 'bodybasics', route: '/you', title: 'Body basics', what: 'Height, weight over time, waist, smoking, alcohol and exercise, so lab ranges, screenings and answers fit you', when: 'mentions their weight, height, BMI, smoking, drinking or exercise, or wants to track weight', promise: 'foundation' },
+  { id: 'recentlearned', route: '/map', title: 'Recently added', what: 'What Super Health learned most recently and when, and re-reading everything with a bigger AI', when: 'asks whether something was saved, what the app knows now, or switched to a bigger AI model', promise: 'foundation' },
   { id: 'premiumsearch', route: '/you/premium-search', title: 'Premium search', what: 'Use your own Firecrawl key for doctor reviews, hours and price ranges', when: 'wants doctor reviews, a website or hours, or a specialist nearby', promise: 'foundation' },
 ];
 
@@ -156,6 +159,7 @@ const R = {
   medCost: /\b(expensive|afford|pay less|cheaper|cost|price|coupon|discount|too much)\b|caro|precio|pagar menos|cuesta|ch(è|e)|pri\b|peye mwens/i,
   med: /\b(medicine|medication|meds?|pills?|prescription|rx|insulin|inhaler|ozempic|wegovy|mounjaro|eliquis|jardiance|statin|metformin|lisinopril|atorvastatin|rosuvastatin)\b|medicina|medicamento|pastilla|receta|medikaman|grenn/i,
   labTest: /\b(lab tests?|blood tests?|blood work|cholesterol test|a1c|thyroid test|test without a doctor|get tested)\b|an(á|a)lisis|prueba de sangre|laboratorio|tès san|laboratwa/i,
+  labcorp: /\b(labcorp|advanced health panel|genetic (health )?(panel|test)|full (blood )?panel|all the (lab )?tests)\b|pruebas? gen(é|e)ticas?|tès jenetik/i,
   homeTest: /\b(home tests?|at-home tests?|tests? (at|from) home|test (myself )?at home|(cvs|walgreens|walmart|drugstore|pharmacy) tests?|over the counter tests?|otc tests?|self-tests?)\b|prueba(s)? (casera|en casa)|prueba de (la )?farmacia|hacerme la prueba en casa|tès lakay|fè tès lakay|tès famasi/i,
   prevent: /\b(screenings?|what (tests|shots|vaccines) should i (get|have)|check-?ups? (for|at) my age|colonoscopy|mammogram|which vaccines)\b|pruebas de detecci(ó|o)n|qu(é|e) vacunas|tès depistaj/i,
   labResult: /\b(lab results?|my results|explain my (labs?|results)|test results?)\b|resultados|rezilta/i,
@@ -195,6 +199,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.homeTest.test(t)) add('hometests');
   if (R.prevent.test(t)) add('prevention');
   if (R.labTest.test(t)) add('labtests');
+  if (R.labcorp.test(t)) add('labcorp');
   if (R.visit.test(t)) add('visitprep');
   if (nonEnglish && aboutVisit) add('translate');
   if (R.interpreter.test(t)) add('translate');

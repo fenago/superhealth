@@ -2,6 +2,7 @@
 import AsyncStorage from '@/lib/store';
 import { loadStoredDrugData, refreshDrugData } from '@/lib/drug-refresh';
 import { loadStoredPrices, refreshPrices } from '@/lib/price-file';
+import { loadStoredLabcorp, refreshLabcorp } from '@/lib/labcorp-ondemand';
 import { setRxClassStore } from '@/lib/rxclass';
 import { loadStoredLibrary, rebuildLibrary, refreshLibrary } from '@/lib/library';
 
@@ -25,10 +26,13 @@ export async function drugDataAtStartup(): Promise<void> {
   await loadStoredDrugData(AsyncStorage);
   // The weekly lab, video-visit and care price file (small, one file for everyone).
   await loadStoredPrices(AsyncStorage);
+  // Labcorp OnDemand's full test list with prices (same weekly job, same repository).
+  await loadStoredLabcorp(AsyncStorage);
   // The resource library and approved health links (library.ts), from the same GitHub repository.
   await loadStoredLibrary(AsyncStorage);
   if (await onWifi()) {
     await refreshPrices(AsyncStorage);
+    await refreshLabcorp(AsyncStorage);
     rebuildLibrary();
     await refreshLibrary(AsyncStorage);
     await refreshDrugData(AsyncStorage);

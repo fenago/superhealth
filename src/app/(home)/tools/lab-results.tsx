@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
-import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
+import { PrivateResult, QualBadge, ReportAnalysisCard, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { categoryOf, dateText, MiniRange, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { ShareButton } from '@/components/share-button';
 import { UrgentLabCard } from '@/components/urgent-lab-card';
@@ -63,13 +63,22 @@ export default function LabResults() {
     return [...m.entries()].sort((a, b) => a[1].order - b[1].order).map(([label, g]) => [label, g.list] as const);
   }, [series, t, lang]);
 
+  // "24 tests from 3 dates, Mar 2024 to Dec 2026": every saved date counts, earlier values printed on reports too.
+  const spanLine = useMemo(() => {
+    const dates = [...new Set((series ?? []).flatMap((x) => x.points.map((q) => q.date).filter(Boolean) as string[]))].sort();
+    if (!dates.length) return '';
+    return t('labres.resSpan', { tests: String(series?.length ?? 0), dates: String(dates.length), from: dateText(dates[0], lang, t), to: dateText(dates[dates.length - 1], lang, t) });
+  }, [series, t, lang]);
+
   // Newest results that need a call to the doctor today (critical flag or value), from the last 30 days.
   const urgent = useMemo(() => (series ?? []).filter((s) => recentEnough(s.latest.date) && isUrgentPoint(s, s.latest)).map((s) => seriesName(s, t, lang)), [series, t, lang]);
 
   return (
     <Screen noTopInset>
       <UrgentLabCard personId={active} names={urgent} />
+      {reports[0] ? <ReportAnalysisCard key={reports[0].id} personId={active} reportId={reports[0].id} testID="lab-results-analysis" /> : null}
       <Muted>{t('labres.resIntro')}</Muted>
+      {series?.length ? <Text testID="lab-results-span" style={[Type.subheadline, { color: c.text }]}>{spanLine}</Text> : null}
       <Button testID="lab-results-add" title={t('labres.resAdd')} onPress={() => router.push('/tools/lab-photo' as never)} />
       {series && !series.length ? (
         <Card testID="lab-results-empty">
@@ -106,6 +115,18 @@ export default function LabResults() {
                     {t('labres.resLatest', { value: valueText(p), date: dateText(p.date, lang, t) })}
                   </Text>
                 </Pressable>
+                {s.points.length > 1 ? (
+                  <Text selectable testID={`lab-earlier-${s.key}`} style={[Type.subheadline, { color: c.textSecondary }]}>
+                    {t('labres.resEarlier', {
+                      list: [...s.points]
+                        .filter((x) => x !== p && x.date)
+                        .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+                        .slice(0, 4)
+                        .map((x) => `${valueText(x)} (${dateText(x.date, lang, t)})`)
+                        .join(' · '),
+                    })}
+                  </Text>
+                ) : null}
                 {p.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.resFlagged', { flag: p.flag })}</Text> : null}
                 <MiniRange s={s} />
                 {p.refText ? <Muted style={{ fontSize: 13 }}>{t('labres.resRange', { range: p.refText })}</Muted> : null}

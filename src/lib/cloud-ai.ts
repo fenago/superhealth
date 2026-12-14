@@ -63,7 +63,51 @@ export type CloudPart = { type: 'text'; text: string } | { type: 'image'; base64
 
 export type CloudTools = { run: (name: string, args: Record<string, unknown>) => Promise<unknown>; onCall?: (name: string) => void };
 
+/** Google is busy ("high demand", rate limit, a hiccup): worth waiting a moment and trying again. */
+export const isBusyError = (e: any) => [429, 500, 502, 503, 504].includes(e?.status) || /high demand|overloaded|unavailable|try again later/i.test(String(e?.message ?? ''));
+/** If the chosen model stays busy: up to two other models from this key's own list (fast or balanced Gemini first). */
+async function busyFallback(model: string): Promise<string[]> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getModelList } = require('@/lib/model-cache') as typeof import('@/lib/model-cache');
+    const list = await getModelList('google');
+    const all = list?.curated.all ?? [];
+    return all
+      .filter((m) => m.id !== model && m.stable && (m.tier === 'fast' || m.tier === 'balanced'))
+      .sort((a, b) => (a.tier === b.tier ? 0 : a.tier === 'fast' ? -1 : 1))
+      .slice(0, 2)
+      .map((m) => m.id);
+  } catch {
+    return [];
+  }
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One call, tried up to 3 times when Google is busy, then on a lighter model before giving up. */
 async function post(model: string, key: string, body: any) {
+  let first: any;
+  const tryOnce = async (m: string, delay: number) => {
+    if (delay) await wait(delay);
+    return postOnce(m, key, body);
+  };
+  for (const delay of [0, 1500, 4000]) {
+    try {
+      return await tryOnce(model, delay);
+    } catch (e: any) {
+      first = first ?? e;
+      if (!isBusyError(e)) throw e;
+    }
+  }
+  // Still busy: another model from this key's list, only now (no lookup when the first try works).
+  for (const m of /gemma/i.test(model) ? [] : await busyFallback(model)) {
+    try {
+      return await tryOnce(m, 500);
+    } catch {}
+  }
+  throw Object.assign(new Error('Google’s AI is very busy right now. Please try again in a minute.'), { status: first?.status ?? 503, apiMessage: first?.apiMessage ?? '' });
+}
+
+async function postOnce(model: string, key: string, body: any) {
   const res = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

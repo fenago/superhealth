@@ -111,6 +111,7 @@ export const MATERIAL: Record<string, string> = {
   'sun.max.fill': 'wb_sunny',
   'sun.horizon': 'wb_twilight',
   'testtube.2': 'science',
+  'cross.vial': 'biotech',
   'text.book.closed': 'menu_book',
   theatermasks: 'theater_comedy',
   waveform: 'graphic_eq',

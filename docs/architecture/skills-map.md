@@ -7,12 +7,12 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-70 skills and 14 screens that stay as they are.
+73 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 24 |
-| Answer skills | 18 |
+| Action skills | 26 |
+| Answer skills | 19 |
 | Camera skills | 9 |
 | Measurement skills | 13 |
 | Live sessions | 6 |
@@ -41,6 +41,8 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **memory**: Your health memory | foundation | person, condition, medicine, supplement, allergy, fact | condition, medicine, supplement, allergy, fact | yes | — |
 | **interview**: Get-to-know-you questions | foundation | person | person, condition, medicine, supplement, allergy, coverage, fact | yes | — |
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
+| **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
+| **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |
 | **meter**: Save a blood pressure or sugar reading | extra | series | series, vital | yes | get_saved_readings |
@@ -61,6 +63,7 @@ Read the graph and answer, often with a visual. They write nothing.
 | **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test |
 | **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, approved | — | no | recommended_screenings |
 | **hometests**: Home tests from the drugstore | labs | condition, symptom, approved | — | no | — |
+| **labcorp**: Labcorp OnDemand tests | labs | condition, lab_result, price, approved | — | no | — |
 | **card**: Understand your insurance card | doctor | coverage, document | — | no | check_coverage |
 | **coverage**: See what coverage you can get | doctor | person, coverage | — | no | check_coverage |
 | **triage**: Where to go now | doctor | person, coverage, condition, symptom, clinic, doctor | — | no | get_location, find_care_nearby, find_care |

@@ -3,6 +3,7 @@
  * Pure functions only, so no phone is needed. Run: bun scripts/ai-selftest.ts
  * (B-069: a first slice of the AI test suite.)
  */
+import { fitForPhone, isTooLong, phoneBudget } from '@/lib/ai-fit';
 import { enrichAnswer, looksLikeEmergency, polishAnswer, safetyPostCheck } from '@/lib/ai-format';
 import { buildAnthropicBody, engineKind } from '@/lib/ai-engine';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
@@ -317,6 +318,20 @@ Next: Call your clinic today.`;
   // NOTE 11a: the profile sent to a cloud model drops private conditions and medicines.
   const stripped = formatProfile(withoutSensitive({ conditions: ['HIV', 'high blood pressure'], meds: ['Biktarvy', 'lisinopril 10 mg'], labs: ['saved result: HIV 1/2 Ag/Ab Nonreactive', 'A1C 6.1'] }));
   check('cloud profile drops HIV, Biktarvy and the HIV test', !/HIV|Biktarvy/.test(stripped) && /lisinopril/.test(stripped) && /high blood pressure/.test(stripped) && /A1C/.test(stripped), stripped);
+}
+
+/* ---------------- Build 41: fit into the phone model's window ---------------- */
+{
+  const budget = phoneBudget(8192, 1024, 9000);
+  const sys = `${'base rules '.repeat(400)}\n\n${PROFILE_HEADER}\n${Array.from({ length: 80 }, (_, i) => `- Lab results: test ${i} value ${i}`).join('\n')}\nMake every answer personal.`;
+  const text = `${Array.from({ length: 400 }, (_, i) => `[${i}] saved record number ${i} with some words`).join('\n')}\n\nPerson: Tell me about my ALT 49`;
+  const f = fitForPhone(sys, text, budget);
+  check('fit: total under the budget', f.system.length + f.text.length <= budget + 50, f.system.length + f.text.length);
+  check('fit: question kept', f.text.endsWith('Person: Tell me about my ALT 49'), f.text.slice(-80));
+  check('fit: base rules kept whole', f.system.startsWith('base rules') && f.system.includes('base rules '.repeat(399)), f.system.length);
+  check('fit: profile header kept', f.system.includes(PROFILE_HEADER) && f.system.includes('Make every answer personal'), '');
+  check('fit: small calls untouched', !fitForPhone('a', 'b', budget).trimmed, '');
+  check('fit: too-long error spotted', isTooLong(new Error('Input token ids are too long. Exceeding the maximum number of tokens allowed: 12054 >= 8192')), '');
 }
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);

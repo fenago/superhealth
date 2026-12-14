@@ -1,5 +1,6 @@
 import type React from 'react';
 import { TopActions } from '@/components/snap-button';
+import { CopyTap } from '@/components/copy-tap';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
@@ -206,9 +207,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         {msgs.map((m, i) =>
           m.role === 'me' ? (
             <View key={i} style={{ gap: 10 }}>
-              <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomEndRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
+              <CopyTap text={m.text} testID={`chat-me-${i}`} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomEndRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
                 <Text style={[Type.body, { color: c.onPrimary }]}>{m.text}</Text>
-              </View>
+              </CopyTap>
               {m.flag ? <RedFlagCard flag={m.flag} note={tr('safety.rfAnswerBelow')} /> : null}
             </View>
           ) : (

@@ -17,6 +17,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { clearGraph, embedSupported, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph } from '@/lib/graph';
 import { buildMap, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
+import { recentlyAdded } from '@/lib/graph/recent';
+import { localeOf } from '@/lib/format';
+import { useLang } from '@/lib/i18n';
+import { reanalyze, type ReStep } from '@/lib/graph/reanalyze';
 import { setLastWalk, useLastWalk } from '@/lib/graph/lit';
 import { loadGraph as loadDbGraph, type Graph } from '@/lib/graph/store';
 import { unlockPerson } from '@/lib/lock';
@@ -36,6 +40,7 @@ export default function GraphScreen() {
   const why = useWhy();
   const col = useMapColors();
   const { people, active } = usePeople();
+  const { lang } = useLang();
   const who = people.find((p) => p.id === active);
   const [data, setData] = useState<Graph | null>(null);
   const [openRef, setOpen] = useState<string | null>(null);
@@ -83,6 +88,18 @@ export default function GraphScreen() {
     return read.size || used.size ? { used, read } : null;
   }, [last, active, map]);
   const namesOn = names ?? count <= 14;
+  // What was saved most recently, and when the map last changed.
+  const recent = useMemo(() => (data && data.personId === active ? recentlyAdded(data.points, 8, showPrivate) : []), [data, active, showPrivate]);
+  const [reStep, setReStep] = useState<ReStep | null>(null);
+  const [reDone, setReDone] = useState('');
+  const reRead = async () => {
+    if (reStep && reStep !== 'done') return;
+    setReDone('');
+    const r = await reanalyze(active, lang, setReStep).catch(() => null);
+    setReStep(null);
+    setReDone(r ? tr('care.reDone', { labs: r.labs, same: r.same }) : tr('care.mapAskErr'));
+    reload();
+  };
 
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
   const askAbout = (n: MapNode) => router.push({ pathname: '/tools/chat', params: { q: tr('care.mapAskQ', { name: n.short }) } });
@@ -138,6 +155,21 @@ export default function GraphScreen() {
               <Muted>{tr('care.mapNothing')}</Muted>
             )}
           </GlassCard>
+
+          {recent.length ? (
+            <GlassCard gap={6} testID="map-recent">
+              <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{tr('care.recentTitle')}</Text>
+              <Muted style={{ fontSize: 13.5 }}>{tr('care.recentLast', { when: new Date(recent[0].at).toLocaleString(localeOf(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted>
+              {recent.map(({ point, at }) => (
+                <Pressable key={point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === point.ref) ? setOpen(point.ref) : routeOf(point.ref) && router.push(routeOf(point.ref) as never)} style={{ flexDirection: 'row', gap: 8, minHeight: 32, alignItems: 'center' }}>
+                  <Text style={[Type.subheadline, { color: c.text, flex: 1 }]} numberOfLines={2}>
+                    {shortOf(point)}
+                  </Text>
+                  <Muted style={{ fontSize: 12.5 }}>{new Date(at).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric' })}</Muted>
+                </Pressable>
+              ))}
+            </GlassCard>
+          ) : null}
 
           {lit && last ? (
             <GlassCard gap={6}>
@@ -330,6 +362,13 @@ export default function GraphScreen() {
             <GlassButton title={tr('toolsa.graphSearch')} variant="glass" onPress={search} />
             {found ? <Text style={[Type.footnote, { color: c.text }]}>{found}</Text> : null}
           </>
+        ) : null}
+        {count ? (
+          <View style={{ gap: 6 }}>
+            <Muted style={{ fontSize: 13.5 }}>{tr('care.reHint')}</Muted>
+            <GlassButton testID="map-reread" title={reStep ? tr(`care.re_${reStep}` as never) : tr('care.reButton')} variant="glass" onPress={reRead} />
+            {reDone ? <Text style={[Type.footnote, { color: c.text }]}>{reDone}</Text> : null}
+          </View>
         ) : null}
         {count ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph().then(reload)} /> : null}
       </GlassCard>

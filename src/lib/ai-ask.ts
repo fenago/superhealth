@@ -35,7 +35,7 @@ import { setLastWalk } from '@/lib/graph/lit';
 import { activeId } from '@/lib/people';
 import { pickSkills, skillsPrompt } from '@/lib/skills';
 import type { Lang } from '@/lib/i18n';
-import { chatSystem } from '@/lib/persona';
+import { chatSystem, chatSystemPhone } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
 import AsyncStorage from '@/lib/store';
 import { languageInfo } from '@/lib/languages';
@@ -115,6 +115,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
     tools: input.tools ?? true,
     profile: useProfile,
+    phoneSystem: hubSystem(chatSystemPhone(lang), input.hub),
     onContext: (c) => (sent = c),
     onTool: (tool) => {
       if (!checked.includes(tool.label)) {

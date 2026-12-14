@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { BloodCard } from '@/components/blood-card';
+import { BodyCard } from '@/components/body-card';
 import { ActionPill, CueCard, DoctorCard, SectionHead, Sparkline, telUrl, useFmtDate } from '@/components/care-ui';
 import { GlassCard } from '@/components/glass';
 import { Thumb } from '@/components/you-ui';
@@ -195,6 +196,7 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
         </GlassCard>
       ) : null}
 
+      <BodyCard personId={personId} />
       <BloodCard personId={personId} />
 
       {/* Medicines: cards with dose times and a price button */}

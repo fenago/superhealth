@@ -1,0 +1,3442 @@
+{
+  "version": 1,
+  "checked": "2026-12-14",
+  "tests": [
+    {
+      "slug": "tuberculosis-test",
+      "sku": "182879",
+      "name": "Tuberculosis (TB) Blood Test",
+      "price": 149,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Interferon-Gamma Release Assay (IGRA) Blood Test"
+      ],
+      "checks": "TB blood test (QuantiFERON, an IGRA).",
+      "why": "Often needed for work, school or travel. One visit, no return trip to read a skin test."
+    },
+    {
+      "slug": "advanced-health-panel",
+      "sku": "266872",
+      "name": "Advanced Health Panel",
+      "price": 399,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Hormones",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "7-10 days",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "parts": [
+        "General Health",
+        "Hormone Health",
+        "Vitamin and Nutrition Health",
+        "Heart Health"
+      ],
+      "checks": "65+ markers: blood count, kidney and liver, cholesterol and ApoB, A1C and insulin, thyroid, testosterone, vitamin D, B12, iron stores, inflammation and urine.",
+      "why": "Labcorp’s biggest checkup in one visit, for men and women. It gives you a full starting point for heart, sugar, hormones and vitamins, so you can track changes each year and bring one clear report to your doctor."
+    },
+    {
+      "slug": "expanded-mens-health-test",
+      "sku": "266895",
+      "name": "Expanded Men's Health Test",
+      "price": 319,
+      "categories": [
+        "Annual Wellness",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Cholesterol and Lipid Panel Test",
+        "Complete Blood Count (CBC) Test",
+        "Comprehensive Metabolic Panel (CMP)",
+        "Comprehensive Testosterone Test",
+        "Diabetes Risk (HbA1c) Test",
+        "Free T3 Test",
+        "Inflammation (hs-CRP) Test",
+        "PSA Prostate Cancer Screening Test",
+        "Standard Thyroid Test"
+      ],
+      "checks": "Cholesterol, blood count, kidney and liver, A1C, testosterone, thyroid, PSA, inflammation and more.",
+      "why": "A full yearly checkup for men in one blood draw: heart, sugar, hormones and prostate. Good if you have not had blood work in a while."
+    },
+    {
+      "slug": "expanded-womens-health-test",
+      "sku": "266883",
+      "name": "Expanded Women's Health Test",
+      "price": 319,
+      "categories": [
+        "Annual Wellness",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Cholesterol and Lipid Panel Test",
+        "Complete Blood Count (CBC) Test",
+        "Comprehensive Metabolic Panel (CMP)",
+        "Estradiol (E2) Test",
+        "Diabetes Risk (HbA1c) Test",
+        "Free T3 Test",
+        "Inflammation (hs-CRP) Test",
+        "Standard Thyroid Test",
+        "Vitamin D Test"
+      ],
+      "checks": "Cholesterol, blood count, kidney and liver, A1C, estrogen, thyroid, vitamin D, inflammation and more.",
+      "why": "A full yearly checkup for women in one blood draw: heart, sugar, thyroid, hormones and vitamins. Good if you have not had blood work in a while."
+    },
+    {
+      "slug": "comprehensive-testosterone-test",
+      "sku": "140226",
+      "name": "Comprehensive Testosterone Test",
+      "price": 159,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Men's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Total Testosterone",
+        "Albumin",
+        "Free Testosterone",
+        "Sex Hormone-Binding Globulin (SHBG)"
+      ],
+      "checks": "Total and free testosterone, SHBG and albumin.",
+      "why": "A fuller look than total testosterone alone. It shows how much your body can actually use."
+    },
+    {
+      "slug": "custom-thyroid-test",
+      "sku": "LAB016",
+      "name": "Custom Thyroid Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Women's Health",
+        "Men's Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "upTo": 247,
+      "checks": "You pick from thyroid tests.",
+      "why": "Build your own thyroid check and pay only for the parts you want."
+    },
+    {
+      "slug": "marker-by-labcorp-genetic-health-panel",
+      "sku": "899795",
+      "name": "Marker by Labcorp™ Genetic Health Panel",
+      "price": 499,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "10–21 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Inherited genetic risk markers"
+      ],
+      "checks": "163 genes linked to inherited risk for some cancers (like breast, colon and ovarian), heart conditions and high cholesterol.",
+      "why": "For healthy adults who want to know if their DNA raises their risk, so they can start screenings earlier. You only need it once. A genetic counselor call is included. If cancer or heart disease runs strongly in your family, ask a doctor for a different genetic test."
+    },
+    {
+      "slug": "complete-sti-test",
+      "sku": "144027",
+      "name": "Complete STI Test",
+      "price": 489,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Women's Health",
+        "Men's Health",
+        "Fertility",
+        "Sexual Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Chlamydia",
+        "Gonorrhea",
+        "Hepatitis C",
+        "Hepatitis B",
+        "Syphilis",
+        "Human immunodeficiency virus (HIV)",
+        "Trichomoniasis"
+      ],
+      "checks": "Chlamydia, gonorrhea, trichomoniasis, syphilis, HIV, hepatitis B and C.",
+      "why": "The full set of common STI tests in one private visit. Many STIs have no symptoms but can be treated."
+    },
+    {
+      "slug": "mens-health",
+      "sku": "LAB004",
+      "name": "Men's Health Test",
+      "price": 219,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Men's Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Comprehensive Metabolic Panel (CMP)",
+        "Complete Blood Count (CBC) Test",
+        "Urine Analysis Test",
+        "Cholesterol and Lipid Panel Test",
+        "Diabetes Risk (HbA1c) Test",
+        "Total Testosterone Test"
+      ],
+      "checks": "Kidney and liver, blood count, urine, cholesterol, A1C and testosterone.",
+      "why": "A basic yearly checkup for men. It catches common silent problems like high sugar, high cholesterol or low testosterone."
+    },
+    {
+      "slug": "pregnancy-test-hcg-quantitative",
+      "sku": "004416",
+      "name": "Quantitative hCG Pregnancy Test",
+      "price": 49,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Human Chorionic Gonadotropin (hCG)"
+      ],
+      "checks": "The pregnancy hormone hCG, measured in blood.",
+      "why": "Finds pregnancy earlier than a urine test and shows the exact level."
+    },
+    {
+      "slug": "womens-health",
+      "sku": "LAB003",
+      "name": "Women's Health Test",
+      "price": 219,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Women's Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Comprehensive Metabolic Panel (CMP)",
+        "Complete Blood Count (CBC) Test",
+        "Urine Analysis Test",
+        "Cholesterol and Lipid Panel Test",
+        "Diabetes Risk (HbA1c) Test",
+        "Thyroid Stimulating Hormone (TSH) Test"
+      ],
+      "checks": "Kidney and liver, blood count, urine, cholesterol, A1C and thyroid (TSH).",
+      "why": "A basic yearly checkup for women. It catches common silent problems like high sugar, high cholesterol or a slow thyroid."
+    },
+    {
+      "slug": "custom-micronutrient-panel",
+      "sku": "LAB015",
+      "name": "Custom Micronutrient Test",
+      "price": 59,
+      "categories": [
+        "General Health",
+        "Nutrition & Vitamin Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-10 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "upTo": 485,
+      "checks": "You pick from vitamin and mineral tests.",
+      "why": "Build your own vitamin and mineral check and pay only for what you need."
+    },
+    {
+      "slug": "cholesterol-test-lipid-panel",
+      "sku": "303756",
+      "name": "Cholesterol and Lipid Panel Test",
+      "price": 59,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Total Cholesterol",
+        "Low-Density Lipoprotein (LDL ) Cholesterol",
+        "Very Low-Density Lipoprotein (VLDL) Cholesterol",
+        "High-Density Lipoprotein (HDL) Cholesterol",
+        "Triglycerides"
+      ],
+      "checks": "Total, LDL (bad), HDL (good) cholesterol and triglycerides.",
+      "why": "High cholesterol has no symptoms but raises heart attack and stroke risk. Adults should check it every few years, more often with diabetes or high blood pressure."
+    },
+    {
+      "slug": "comprehensive-metabolic-panel",
+      "sku": "322000",
+      "name": "Comprehensive Metabolic Panel (CMP)",
+      "price": 49,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Chloride",
+        "Globulin, Total",
+        "Calcium",
+        "Alkaline Phosphatase",
+        "Bilirubin",
+        "Blood Urea Nitrogen (BUN)",
+        "Sodium",
+        "Potassium",
+        "Glucose",
+        "Total Protein",
+        "Albumin",
+        "Carbon Dioxide (CO2)",
+        "Alanine Aminotransferase (ALT)",
+        "Aspartate Aminotransferase (AST)",
+        "Creatinine",
+        "BUN/Creatinine Ratio",
+        "Estimated Glomerular Filtration Rate (eGFR)"
+      ],
+      "checks": "Blood sugar, kidney and liver, salts (electrolytes), calcium and protein.",
+      "why": "A basic look at how your kidneys and liver are working and whether your body’s salts are balanced."
+    },
+    {
+      "slug": "custom-sti-test",
+      "sku": "LAB019",
+      "name": "Custom STI Test",
+      "price": 149,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Women's Health",
+        "Men's Health",
+        "Sexual Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 638,
+      "checks": "You pick which STIs to test for.",
+      "why": "Test only for the STIs you want, privately. The full set costs more."
+    },
+    {
+      "slug": "thrive-five-health-test",
+      "sku": "LAB033",
+      "name": "Thrive 5 Health Test",
+      "price": 159,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hemoglobin A1c",
+        "Apolipoprotein B (ApoB)",
+        "hs-CRP",
+        "Body mass index",
+        "Blood pressure"
+      ],
+      "checks": "A1C, ApoB, inflammation (hs-CRP), plus your weight and blood pressure.",
+      "why": "Five key numbers for heart and sugar health in one visit. Good for a quick yearly check on your heart risk."
+    },
+    {
+      "slug": "comprehensive-health-screening",
+      "sku": "LAB002",
+      "name": "Comprehensive Health Test",
+      "price": 189,
+      "categories": [
+        "General Health",
+        "Annual Wellness"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Comprehensive Metabolic Panel (CMP)",
+        "Complete Blood Count (CBC) Test",
+        "Urine Analysis Test",
+        "Cholesterol and Lipid Panel Test",
+        "Diabetes Risk (HbA1c) Test"
+      ],
+      "checks": "Kidney and liver, blood count, urine, cholesterol and A1C.",
+      "why": "A full yearly checkup for anyone. Many problems, like diabetes or kidney trouble, have no signs at first. This finds them early."
+    },
+    {
+      "slug": "psa-prostate-cancer-screening-test",
+      "sku": "010322",
+      "name": "PSA Prostate Cancer Screening Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Prostate Specific Antigen (PSA)"
+      ],
+      "checks": "Prostate-specific antigen (PSA).",
+      "why": "Screens for prostate cancer. Men 55 to 69 should talk with a doctor about whether it’s right for them, earlier for Black men or with family history."
+    },
+    {
+      "slug": "complete-blood-count",
+      "sku": "005009",
+      "name": "Complete Blood Count (CBC) Test",
+      "price": 29,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Red Blood Count",
+        "White Blood Count",
+        "Hemoglobin",
+        "Hematocrit",
+        "Platelet Count",
+        "Immature Granulocytes",
+        "Monocytes",
+        "Lymphs",
+        "Neutrophils",
+        "Immature Cells",
+        "Eosinophils",
+        "Basophils",
+        "Mean Corpuscular Volume",
+        "Mean Corpuscular Hemoglobin",
+        "Mean Corpuscular Hemoglobin Concentration",
+        "Red Cell Distribution Width",
+        "Immature Granulocytes (Absolute)"
+      ],
+      "checks": "Red cells, white cells, hemoglobin and platelets.",
+      "why": "One of the most common tests. It can show anemia, infection and some blood problems, and it is the cheapest test here."
+    },
+    {
+      "slug": "comprehensive-heart-health-test",
+      "sku": "263444",
+      "name": "Comprehensive Heart Health Test",
+      "price": 329,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-6 days",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "parts": [
+        "NMR LipoProfile",
+        "Lp(a)",
+        "Apolipoprotein B (ApoB)",
+        "Lp-PLA2",
+        "GlycA",
+        "Diabetes Risk Index (DRI)",
+        "hs-CRP"
+      ],
+      "checks": "Advanced cholesterol (NMR), Lp(a), ApoB, Lp-PLA2, GlycA, hs-CRP and a diabetes risk score.",
+      "why": "Labcorp’s most detailed heart test. For people with heart disease in the family, or whose regular cholesterol looks fine but still worry."
+    },
+    {
+      "slug": "diabetes-risk-hbA1c-test",
+      "sku": "001453",
+      "name": "Diabetes Risk (HbA1c) Test",
+      "price": 39,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hemoglobin A1c"
+      ],
+      "checks": "Hemoglobin A1c: your average blood sugar over about 3 months.",
+      "why": "The main test for prediabetes and diabetes. No fasting needed. Adults 35 and up, or anyone overweight, should check it."
+    },
+    {
+      "slug": "insulin-resistance-test",
+      "sku": "884095",
+      "name": "Insulin Resistance Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "8",
+      "hsa": true,
+      "parts": [
+        "Lipoprotein Insulin Resistance (LP-IR) Score"
+      ],
+      "checks": "A score for insulin resistance (LP-IR).",
+      "why": "Insulin resistance can start years before diabetes. Finding it early gives you time to change habits."
+    },
+    {
+      "slug": "custom-male-hormone-test",
+      "sku": "LAB018",
+      "name": "Custom Male Hormone Test",
+      "price": 49,
+      "categories": [
+        "Hormones",
+        "Men's Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 583,
+      "checks": "You pick from men’s hormone tests.",
+      "why": "Build your own hormone check and pay only for what you pick."
+    },
+    {
+      "slug": "custom-female-hormone-test",
+      "sku": "LAB017",
+      "name": "Custom Female Hormone Test",
+      "price": 49,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-10 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 503,
+      "checks": "You pick from women’s hormone tests.",
+      "why": "Build your own hormone check and pay only for what you pick."
+    },
+    {
+      "slug": "custom-fitness-test",
+      "sku": "LAB025",
+      "name": "Custom Fitness Test",
+      "price": 49,
+      "categories": [
+        "Women's Health",
+        "Men's Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "upTo": 554,
+      "checks": "You pick from tests for people who train.",
+      "why": "See how exercise and training affect your body, with only the tests you want."
+    },
+    {
+      "slug": "cortisol-test",
+      "sku": "004051",
+      "name": "Cortisol Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Cortisol"
+      ],
+      "checks": "Cortisol, the stress hormone.",
+      "why": "Very high or very low cortisol can point to adrenal problems. Best done in the morning."
+    },
+    {
+      "slug": "thyroid-test",
+      "sku": "224576",
+      "name": "Standard Thyroid Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Hormones",
+        "Women's Health",
+        "Men's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Free T4 (Thyroxine)",
+        "Thyroid Stimulating Hormone (TSH)"
+      ],
+      "checks": "TSH and free T4.",
+      "why": "A fuller thyroid check than TSH alone. Good if you have thyroid symptoms or take thyroid medicine."
+    },
+    {
+      "slug": "micronutrient-test",
+      "sku": "258472",
+      "name": "Micronutrient Test",
+      "price": 239,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin D",
+        "Vitamin B12",
+        "Folate",
+        "Magnesium",
+        "Iodine",
+        "Zinc"
+      ],
+      "checks": "Vitamin D, B12, folate, magnesium, iodine and zinc.",
+      "why": "A wide check of key vitamins and minerals. Useful with a limited diet, gut problems or weight-loss surgery."
+    },
+    {
+      "slug": "custom-digestive-health-test",
+      "sku": "LAB035",
+      "name": "Custom Digestive Health Test",
+      "price": 119,
+      "categories": [
+        "Custom Tests"
+      ],
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-5 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 467,
+      "checks": "You pick from stomach and gut tests.",
+      "why": "Pick tests for stomach and gut problems. Blood in your stool needs a doctor soon."
+    },
+    {
+      "slug": "h-pylori-urea-breath-test",
+      "sku": "180836",
+      "name": "H. pylori Urea Breath Test",
+      "price": 209,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Breath",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Helicobacter pylori"
+      ],
+      "checks": "H. pylori bacteria in the stomach, by a breath test.",
+      "why": "This germ causes many stomach ulcers. It can be cured with medicine once found."
+    },
+    {
+      "slug": "diabetes-autoimmune-test",
+      "sku": "504050",
+      "name": "Type 1 Diabetes Autoantibody Test",
+      "price": 159,
+      "categories": [
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "8-15 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Diabetes-Related Autoantibodies"
+      ],
+      "checks": "Antibodies linked to type 1 diabetes.",
+      "why": "Helps tell type 1 from type 2 diabetes, or checks risk if a close family member has type 1. Talk with a doctor about the results."
+    },
+    {
+      "slug": "rheumatoid-arthritis-test",
+      "sku": "520298",
+      "name": "Rheumatoid Arthritis (RA) Test",
+      "price": 119,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "8 - 17 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Rheumatoid Factor (RF)",
+        "Anti‑CCP Antibodies",
+        "Reflex Testing (if RF and Anti‑CCP are negative)"
+      ],
+      "checks": "Rheumatoid factor and anti-CCP antibodies.",
+      "why": "For joint pain and stiffness, mostly in hands and feet. It helps find rheumatoid arthritis early, when treatment works best."
+    },
+    {
+      "slug": "fecal-calprotectin-test",
+      "sku": "123255",
+      "name": "Fecal Calprotectin Test",
+      "price": 139,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Stool",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Calprotectin (Fecal)"
+      ],
+      "checks": "Calprotectin in stool, a sign of gut inflammation.",
+      "why": "Helps tell irritable bowel (IBS) from inflammatory bowel disease like Crohn’s. Blood in stool needs a doctor soon."
+    },
+    {
+      "slug": "sti-test-chlamydia-gonorrhea-trichomoniasis",
+      "sku": "183160",
+      "name": "Chlamydia, Gonorrhea, Trichomoniasis Test",
+      "price": 189,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Women's Health",
+        "Men's Health",
+        "Fertility",
+        "Sexual Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3 - 4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Chlamydia",
+        "Gonorrhea",
+        "Trichomonas"
+      ],
+      "checks": "Chlamydia, gonorrhea and trichomoniasis, from urine.",
+      "why": "The most common STIs, often with no symptoms. Sexually active women under 25 should test every year."
+    },
+    {
+      "slug": "herpes-antibody-test",
+      "sku": "164099",
+      "name": "Herpes (HSV 1&2) Antibody Test",
+      "price": 149,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Men's Health",
+        "Fertility",
+        "Sexual Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Herpes (HSV 1 & 2)"
+      ],
+      "checks": "Herpes (HSV-1 and HSV-2) antibodies.",
+      "why": "Shows past herpes infection. Many people have it without knowing."
+    },
+    {
+      "slug": "male-mycoplasma-genitalium-mgen-test",
+      "sku": "180025",
+      "name": "Male Mycoplasma Genitalium (Mgen) Test",
+      "price": 89,
+      "categories": [
+        "Men's Health",
+        "Sexual Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Mycoplasma genitalium"
+      ],
+      "checks": "Mycoplasma genitalium, from urine.",
+      "why": "An STI that can cause burning or discharge when other tests come back clear."
+    },
+    {
+      "slug": "female-mycoplasma-genitalium-mgen-test",
+      "sku": "180105",
+      "name": "Female Mycoplasma Genitalium (Mgen) Test",
+      "price": 89,
+      "categories": [
+        "Women's Health",
+        "Sexual Health"
+      ],
+      "sample": "Vaginal Swab",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Mycoplasma genitalium"
+      ],
+      "checks": "Mycoplasma genitalium, from a vaginal swab.",
+      "why": "An STI that can cause discharge or pelvic pain when other tests come back clear."
+    },
+    {
+      "slug": "liver-health-test",
+      "sku": "257803",
+      "name": "Liver Health Test",
+      "price": 79,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Bilirubin",
+        "Total Protein",
+        "Albumin",
+        "Alanine Aminotransferase (ALT)",
+        "Aspartate Aminotransferase (AST)",
+        "Alkaline Phosphatase",
+        "Platelets",
+        "FIB-4"
+      ],
+      "checks": "Liver enzymes, bilirubin, protein, platelets and a liver scarring score (FIB-4).",
+      "why": "Fatty liver is common and silent. This checks how your liver is doing and estimates scarring risk."
+    },
+    {
+      "slug": "nashnext-advanced-liver-risk-test",
+      "sku": "504960",
+      "name": "NASHnext® Advanced Liver Risk Test",
+      "price": 279,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "7-17 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "NASHnext"
+      ],
+      "checks": "A blood score for advanced fatty liver disease (NASH).",
+      "why": "For people with fatty liver, diabetes or obesity who want to know if the liver is getting damaged, without a biopsy."
+    },
+    {
+      "slug": "complete-heart-health-apob-test",
+      "sku": "123567",
+      "name": "Complete Heart Health Test (with ApoB)",
+      "price": 169,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "parts": [
+        "Total Cholesterol",
+        "Low-Density Lipoprotein (LDL ) Cholesterol",
+        "High-Density Lipoprotein (HDL) Cholesterol",
+        "Triglycerides",
+        "Non-HDL Cholesterol",
+        "Apolipoprotein B (ApoB)",
+        "GlycA",
+        "Diabetes Risk Index (DRI)"
+      ],
+      "checks": "Cholesterol panel, ApoB, GlycA and a diabetes risk score.",
+      "why": "A deeper heart check. ApoB counts the particles that clog arteries, which can show risk a normal cholesterol test misses."
+    },
+    {
+      "slug": "pcos-test",
+      "sku": "505550",
+      "name": "PCOS (PMOS) Hormone Test",
+      "price": 589,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18+",
+      "results": "7-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Thyroid-Stimulating Hormone (TSH)",
+        "Total Testosterone",
+        "% Free Testosterone (Dialysis)",
+        "Free Testosterone",
+        "Luteinizing Hormone (LH)",
+        "Follicle-Stimulating Hormone (FSH)",
+        "Prolactin",
+        "17-Alpha-Hydroxyprogesterone",
+        "Dehydroepiandrosterone Sulfate (DHEA-S)",
+        "Sex Hormone-Binding Globulin (SHBG)",
+        "Estradiol",
+        "Anti-Müllerian Hormone (AMH)"
+      ],
+      "checks": "Testosterone, LH, FSH, prolactin, thyroid and other hormones linked to PCOS.",
+      "why": "For irregular periods, acne or extra hair. PCOS is common and treatable, and this helps your doctor find it."
+    },
+    {
+      "slug": "total-testosterone-blood-test",
+      "sku": "004226",
+      "name": "Total Testosterone Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Hormones",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Total Testosterone"
+      ],
+      "checks": "Total testosterone.",
+      "why": "Low testosterone can cause low energy, low sex drive and mood changes. Best done in the morning."
+    },
+    {
+      "slug": "estradiol-test",
+      "sku": "004515",
+      "name": "Estradiol (E2) Test",
+      "price": 79,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Estradiol (E2)"
+      ],
+      "checks": "Estradiol (E2), the main estrogen.",
+      "why": "Helps track periods, fertility, menopause or hormone therapy."
+    },
+    {
+      "slug": "custom-metabolism-test",
+      "sku": "LAB020",
+      "name": "Custom Metabolism Test",
+      "price": 39,
+      "categories": [
+        "General Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "upTo": 493,
+      "checks": "You pick from blood sugar and metabolism tests.",
+      "why": "Build your own check of blood sugar and how your body uses energy."
+    },
+    {
+      "slug": "menopause-test",
+      "sku": "501218",
+      "name": "Menopause Test",
+      "price": 139,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "6-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Follicle-Stimulating Hormone (FSH)",
+        "Estradiol (E2)",
+        "Luteinizing Hormone (LH)",
+        "Progesterone"
+      ],
+      "checks": "FSH, estradiol, LH and progesterone.",
+      "why": "Hot flashes or changing periods? This shows where your hormones are, to talk through with your doctor."
+    },
+    {
+      "slug": "custom-inflammation-test",
+      "sku": "LAB036",
+      "name": "Custom Inflammation Health Test",
+      "price": 29,
+      "categories": [
+        "Heart Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 196,
+      "checks": "You pick from inflammation tests.",
+      "why": "Build your own check of inflammation markers, starting at a low price."
+    },
+    {
+      "slug": "inflammation-hs-crp-test",
+      "sku": "120766",
+      "name": "Inflammation (hs-CRP) Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "hs-CRP"
+      ],
+      "checks": "High-sensitivity C-reactive protein (hs-CRP).",
+      "why": "A sign of low, hidden inflammation in the body, which is linked to heart disease. Best read together with a cholesterol test."
+    },
+    {
+      "slug": "esr-test",
+      "sku": "005215",
+      "name": "Erythrocyte Sedimentation Rate (ESR) Test",
+      "price": 39,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Erythrocyte Sedimentation Rate (ESR)"
+      ],
+      "checks": "Erythrocyte sedimentation rate (ESR).",
+      "why": "A general sign of inflammation. It can’t say where it comes from, so a doctor reads it with other tests."
+    },
+    {
+      "slug": "standard-immunity-test",
+      "sku": "LAB013",
+      "name": "Standard Immunity Test",
+      "price": 219,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Varicella-Zoster Virus (VZV or Chickenpox) IgG Antibodies",
+        "Measles (Rubeola) Antibodies, IgG",
+        "Mumps Antibodies, IgG",
+        "Rubella Antibodies, IgG",
+        "Hepatitis B Surface Antibody (Anti-HBs)"
+      ],
+      "checks": "Immunity to chickenpox, measles, mumps, rubella and hepatitis B.",
+      "why": "Shows if your past shots or illness still protect you. Often needed for school, nursing or health care jobs."
+    },
+    {
+      "slug": "custom-immunity-and-tb-test",
+      "sku": "LAB021",
+      "name": "Custom Immunity and TB Screening Test",
+      "price": 99,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-6 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 606,
+      "checks": "You pick from immunity and TB tests.",
+      "why": "Get just the immunity and TB tests your school or job asks for."
+    },
+    {
+      "slug": "anemia-test",
+      "sku": "042077",
+      "name": "Anemia Test",
+      "price": 189,
+      "categories": [
+        "General Health",
+        "Nutrition & Vitamin Health",
+        "Heart Health",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Ferritin",
+        "Vitamin B12",
+        "Folate (Folic Acid)",
+        "Red Blood Count",
+        "White Blood Count",
+        "Hemoglobin",
+        "Hematocrit",
+        "Platelet Count",
+        "Iron",
+        "Total Iron Binding Capacity",
+        "Reticulocyte Count",
+        "Immature Granulocytes",
+        "Monocytes",
+        "Lymphs",
+        "Neutrophils",
+        "Immature Cells",
+        "Eosinophils",
+        "Basophils",
+        "Mean Corpuscular Volume",
+        "Mean Corpuscular Hemoglobin"
+      ],
+      "checks": "Blood count, iron, ferritin, B12, folate and more.",
+      "why": "Pale, tired or short of breath? This looks for anemia and its most common causes in one test."
+    },
+    {
+      "slug": "ferritin-test",
+      "sku": "004598",
+      "name": "Ferritin Test",
+      "price": 59,
+      "categories": [
+        "General Health",
+        "Nutrition & Vitamin Health",
+        "Heart Health",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Ferritin"
+      ],
+      "checks": "Ferritin, your iron stores.",
+      "why": "Low iron stores cause tiredness, even before anemia shows. Common with heavy periods."
+    },
+    {
+      "slug": "diabetes-risk-hba1c-cholesterol-test",
+      "sku": "LAB012",
+      "name": "Diabetes Risk (HbA1c) & Cholesterol Test",
+      "price": 99,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Heart Health",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Diabetes Risk (HbA1c) Test",
+        "Cholesterol and Lipid Panel Test"
+      ],
+      "checks": "A1C plus the cholesterol panel.",
+      "why": "Checks your two biggest silent heart risks, sugar and cholesterol, in one visit for less."
+    },
+    {
+      "slug": "vitamin-d-test",
+      "sku": "081950",
+      "name": "Vitamin D Test",
+      "price": 99,
+      "categories": [
+        "General Health",
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin D"
+      ],
+      "checks": "Vitamin D (25-hydroxy).",
+      "why": "Low vitamin D is common and affects bones and mood. Check if you get little sun, have darker skin or take vitamin D pills."
+    },
+    {
+      "slug": "blood-type-test",
+      "sku": "006049",
+      "name": "Blood Type Test",
+      "price": 39,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 - 2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Blood Type",
+        "Rhesus Factor"
+      ],
+      "checks": "Your blood type (A, B, AB or O) and Rh factor.",
+      "why": "Good to know for pregnancy, giving blood, or just to have on file."
+    },
+    {
+      "slug": "complete-drug-test",
+      "sku": "729193",
+      "name": "Complete Drug Test",
+      "price": 169,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "Up to 7 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Amphetamines",
+        "Cannabinoids (Marijuana)",
+        "Barbiturates",
+        "Benzodiazepines",
+        "Cocaine",
+        "Fentanyl",
+        "MDMA",
+        "Methadone",
+        "Opiates/Opioids",
+        "Oxycodone",
+        "Phencyclidine (PCP)"
+      ],
+      "checks": "Urine test for 11 drug groups, including fentanyl.",
+      "why": "A wider drug test that includes fentanyl. Results are private."
+    },
+    {
+      "slug": "standard-drug-test",
+      "sku": "729192",
+      "name": "Standard Drug Test",
+      "price": 109,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "Up to 7 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Amphetamines",
+        "Cannabinoids (Marijuana)",
+        "Cocaine",
+        "Opiates/Opioids",
+        "Oxycodone",
+        "Phencyclidine (PCP)"
+      ],
+      "checks": "Urine test for 6 drug groups, like marijuana, cocaine and opioids.",
+      "why": "For a job, school or your own peace of mind. Results are private."
+    },
+    {
+      "slug": "alcohol-peth-blood-test",
+      "sku": "791584",
+      "name": "Alcohol (PEth) Blood Test",
+      "price": 149,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "5-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Phosphatidylethanol (PEth)"
+      ],
+      "checks": "Phosphatidylethanol (PEth).",
+      "why": "Shows alcohol use over the past few weeks, not just one day."
+    },
+    {
+      "slug": "nicotine-cotinine-drug-test",
+      "sku": "737919",
+      "name": "Nicotine & Cotinine Drug Test",
+      "price": 149,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Cotinine"
+      ],
+      "checks": "Cotinine, which the body makes from nicotine.",
+      "why": "Shows recent nicotine use, often for insurance or a job."
+    },
+    {
+      "slug": "custom-preconception-test",
+      "sku": "LAB026",
+      "name": "Custom Preconception Test",
+      "price": 29,
+      "categories": [
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "upTo": 355,
+      "checks": "You pick from tests to take before pregnancy.",
+      "why": "Planning a pregnancy? Pick the tests you want to get ready, then talk them over with your doctor."
+    },
+    {
+      "slug": "custom-prenatal-test",
+      "sku": "LAB027",
+      "name": "Custom Prenatal Test",
+      "price": 29,
+      "categories": [
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-4 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 444,
+      "checks": "You pick from tests used in pregnancy.",
+      "why": "Pick common pregnancy tests. Keep seeing your prenatal care team."
+    },
+    {
+      "slug": "custom-postpartum-test",
+      "sku": "LAB028",
+      "name": "Custom Postpartum Test",
+      "price": 29,
+      "categories": [
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "upTo": 583,
+      "checks": "You pick from tests for after birth.",
+      "why": "After having a baby, pick the tests you want to see how your body is recovering."
+    },
+    {
+      "slug": "progesterone-test",
+      "sku": "004317",
+      "name": "Progesterone Test",
+      "price": 89,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Progesterone"
+      ],
+      "checks": "Progesterone.",
+      "why": "Can show if you ovulated, which helps when trying to get pregnant."
+    },
+    {
+      "slug": "hpv-cervical-cancer-screening-test",
+      "sku": "507401",
+      "name": "HPV Cervical Cancer Screening Test",
+      "price": 179,
+      "categories": [
+        "Women's Health"
+      ],
+      "sample": "Vaginal Swab",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "High-Risk Human Papilloma Virus (HPV) Types"
+      ],
+      "checks": "High-risk HPV types, from a vaginal swab.",
+      "why": "HPV causes most cervical cancer. Women 30 to 65 should screen every 5 years."
+    },
+    {
+      "slug": "healthy-aging-panel",
+      "sku": "263433",
+      "name": "Healthy Aging Test",
+      "price": 389,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-6 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "General Health",
+        "Thyroid Hormone Health",
+        "Vitamin and Nutrition Health",
+        "Heart Health"
+      ],
+      "checks": "Blood count, kidney and liver, thyroid, vitamins and heart markers.",
+      "why": "For adults who want to stay ahead of changes that come with age. It checks heart, thyroid and vitamin levels in one visit."
+    },
+    {
+      "slug": "covid-19-antibody-test",
+      "sku": "164090",
+      "name": "COVID-19 Antibody Test",
+      "price": 79,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "COVID-19"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "SARS-CoV-2 Semi-Quantitative Total Antibody"
+      ],
+      "checks": "COVID-19 antibodies.",
+      "why": "Shows a past infection or a vaccine response. It can’t tell if you are sick now."
+    },
+    {
+      "slug": "hiv-test",
+      "sku": "083935",
+      "name": "HIV Test",
+      "price": 99,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Men's Health",
+        "Fertility",
+        "Sexual Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "HIV"
+      ],
+      "checks": "HIV antibodies and antigen.",
+      "why": "Everyone 13 to 64 should be tested at least once. HIV treatment today works very well."
+    },
+    {
+      "slug": "vitamin-deficiency-test",
+      "sku": "LAB011",
+      "name": "Vitamin Deficiency Test",
+      "price": 169,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin B12 and Folate Test",
+        "Vitamin D Test"
+      ],
+      "checks": "Vitamin B12, folate and vitamin D.",
+      "why": "Checks the three vitamins people run low on most often, in one visit."
+    },
+    {
+      "slug": "measles-mumps-rubella-mmr-immunity-test",
+      "sku": "058495",
+      "name": "MMR Immunity Test",
+      "price": 139,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Measles (Rubeola) Antibodies, IgG",
+        "Mumps Antibodies, IgG",
+        "Rubella Antibodies, IgG"
+      ],
+      "checks": "Immunity to measles, mumps and rubella.",
+      "why": "Shows if you are protected, for school, work, travel or before pregnancy."
+    },
+    {
+      "slug": "nmr-lipoprofile-test",
+      "sku": "123810",
+      "name": "NMR LipoProfile® Test",
+      "price": 119,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-3 days",
+      "fasting": true,
+      "fastHours": "8",
+      "hsa": true,
+      "parts": [
+        "NMR LipoProfile"
+      ],
+      "checks": "The number and size of cholesterol particles (NMR).",
+      "why": "Shows how many LDL particles you have, not just how much cholesterol. Useful when regular numbers and your risk don’t match."
+    },
+    {
+      "slug": "lipoprotein-a-test",
+      "sku": "120188",
+      "name": "Lipoprotein(a) Test",
+      "price": 49,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Lp(a)"
+      ],
+      "checks": "Lipoprotein(a), or Lp(a).",
+      "why": "Lp(a) is set by your genes and raises heart risk. Most people need it checked only once, and it is low cost."
+    },
+    {
+      "slug": "apob-test",
+      "sku": "167015",
+      "name": "Apolipoprotein B (ApoB) Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Apolipoprotein B (ApoB)"
+      ],
+      "checks": "Apolipoprotein B (ApoB).",
+      "why": "ApoB counts the particles that build up in arteries. Many heart doctors find it a sharper sign of risk than LDL alone."
+    },
+    {
+      "slug": "comprehensive-food-allergy-test",
+      "sku": "608005",
+      "name": "Comprehensive Food Allergy Test",
+      "price": 209,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-6 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Foods included in this test"
+      ],
+      "checks": "IgE allergy antibodies to common foods.",
+      "why": "Helps sort out which foods may cause reactions. A positive result needs a doctor to read it. Swelling or trouble breathing after eating needs 911."
+    },
+    {
+      "slug": "kidney-health-test",
+      "sku": "140301",
+      "name": "Kidney Health Test",
+      "price": 109,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Men's Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Creatinine",
+        "Albumin (Urine)",
+        "Albumin-Creatinine Ratio",
+        "Estimated Glomerular Filtration Rate (eGFR)"
+      ],
+      "checks": "Creatinine, eGFR and protein in the urine (ACR).",
+      "why": "Kidney disease is silent until late. Check yearly if you have diabetes, high blood pressure or are over 60."
+    },
+    {
+      "slug": "celiac-disease-antibody-test",
+      "sku": "164047",
+      "name": "Celiac Disease Antibody Test",
+      "price": 119,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Total IgA",
+        "tTG-IgA",
+        "tTG-IgG",
+        "DGP-IgG"
+      ],
+      "checks": "Celiac antibodies (tTG and DGP) and total IgA.",
+      "why": "For belly pain, bloating or low iron that won’t go away. Keep eating gluten before the test or it may miss celiac."
+    },
+    {
+      "slug": "celiac-hla-genetic-test",
+      "sku": "167652",
+      "name": "Celiac HLA Genetic Test",
+      "price": 299,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-7 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "HLA-DQ2 and HLA-DQ8 Gene Variants"
+      ],
+      "checks": "The genes linked to celiac disease (HLA-DQ2, DQ8).",
+      "why": "If you don’t have these genes, celiac is very unlikely. Useful if you already stopped eating gluten."
+    },
+    {
+      "slug": "lyme-disease-antibody-test",
+      "sku": "164226",
+      "name": "Lyme Disease Antibody Test",
+      "price": 99,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Lyme Disease Antibodies"
+      ],
+      "checks": "Lyme disease antibodies.",
+      "why": "For fever, aches or a rash after a tick bite. It can take a few weeks after the bite to show."
+    },
+    {
+      "slug": "alpha-gal-allergy-test",
+      "sku": "650003",
+      "name": "Alpha-Gal and Meat Allergy Test",
+      "price": 149,
+      "categories": [
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Total Immunoglobulin E (IgE)",
+        "Alpha-gal",
+        "Beef IgE",
+        "Pork IgE",
+        "Lamb IgE"
+      ],
+      "checks": "Alpha-gal and beef, pork and lamb allergy antibodies.",
+      "why": "A tick bite can cause a red meat allergy that shows up hours after eating. This finds it."
+    },
+    {
+      "slug": "tree-nut-and-peanut-allergy-test",
+      "sku": "604764",
+      "name": "Tree Nut and Peanut Allergy Test",
+      "price": 139,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Nuts included in this test"
+      ],
+      "checks": "IgE allergy antibodies to peanuts and tree nuts.",
+      "why": "Checks for the nut allergies that can cause serious reactions. Share results with a doctor or allergist."
+    },
+    {
+      "slug": "seafood-and-shellfish-allergy-test",
+      "sku": "062695",
+      "name": "Seafood and Shellfish Allergy Test",
+      "price": 139,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Seafood and shellfish included in this test"
+      ],
+      "checks": "IgE allergy antibodies to fish and shellfish.",
+      "why": "Checks for seafood allergies, which often start in adults."
+    },
+    {
+      "slug": "urine-analysis",
+      "sku": "003038",
+      "name": "Urine Analysis Test",
+      "price": 49,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Women's Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Nitrite (Urine)",
+        "Occult Blood",
+        "Ketones",
+        "Protein (Urine)",
+        "pH",
+        "Specific Gravity",
+        "Urobilinogen",
+        "Urine Appearance",
+        "Urine Color",
+        "WBC (white blood cell) Esterase",
+        "Red Blood Count",
+        "White Blood Count",
+        "Epithelial Cells (Non Renal)",
+        "Epithelial Cells (Renal)",
+        "Bilirubin",
+        "Glucose"
+      ],
+      "checks": "Protein, sugar, blood and signs of infection in urine.",
+      "why": "Can show kidney problems, diabetes or a bladder infection early."
+    },
+    {
+      "slug": "custom-vital-organ-function-test",
+      "sku": "LAB030",
+      "name": "Custom Vital Organ Function Test",
+      "price": 79,
+      "categories": [
+        "Heart Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": true,
+      "fastHours": "12-14",
+      "hsa": true,
+      "upTo": 357,
+      "checks": "You pick from tests of your main organs.",
+      "why": "Build your own check of organs like your kidneys and liver."
+    },
+    {
+      "slug": "thyroid-stimulating-hormone-tsh-test",
+      "sku": "004259",
+      "name": "Thyroid Stimulating Hormone (TSH) Test",
+      "price": 49,
+      "categories": [
+        "General Health",
+        "Hormones",
+        "Women's Health",
+        "Men's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Thyroid Stimulating Hormone (TSH)"
+      ],
+      "checks": "Thyroid-stimulating hormone (TSH).",
+      "why": "The first test for a slow or fast thyroid, which can cause tiredness, weight changes or feeling cold or hot."
+    },
+    {
+      "slug": "chickenpox-immunity-test",
+      "sku": "096206",
+      "name": "Chickenpox Immunity Test",
+      "price": 69,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Varicella-Zoster Virus (VZV or Chickenpox) IgG Antibodies"
+      ],
+      "checks": "Immunity to chickenpox.",
+      "why": "Shows if you had chickenpox or the shot, for work, school or before pregnancy."
+    },
+    {
+      "slug": "hepatitis-b-immunity-test",
+      "sku": "006530",
+      "name": "Hepatitis B Immunity Test",
+      "price": 89,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hepatitis B Surface Antibody (Anti-HBs)"
+      ],
+      "checks": "Hepatitis B surface antibody.",
+      "why": "Shows if your hepatitis B shots worked. Often needed for health care jobs."
+    },
+    {
+      "slug": "sickle-cell-trait-screening-test",
+      "sku": "005330",
+      "name": "Sickle Cell Trait Screening Test",
+      "price": 69,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hemoglobin Solubility Screen with Reflex"
+      ],
+      "checks": "Whether you carry the sickle cell gene.",
+      "why": "Useful before having children, or for athletes. Carriers are usually healthy but can pass it on."
+    },
+    {
+      "slug": "total-testosterone-test-for-women",
+      "sku": "070001",
+      "name": "Total Testosterone Test for Women",
+      "price": 79,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "7-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Total Testosterone"
+      ],
+      "checks": "Total testosterone, with a test made for women’s lower levels.",
+      "why": "High testosterone in women can cause acne, extra hair or missed periods, and is common with PCOS."
+    },
+    {
+      "slug": "womens-fertility-amh-test",
+      "sku": "505408",
+      "name": "Women's Fertility Ovarian Reserve Test",
+      "price": 219,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "7-14 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Anti-Müllerian Hormone (AMH)",
+        "Follicle-Stimulating Hormone (FSH)",
+        "Estradiol (E2)"
+      ],
+      "checks": "AMH, FSH and estradiol.",
+      "why": "A fuller look at egg supply than AMH alone, for family planning."
+    },
+    {
+      "slug": "homocysteine-test",
+      "sku": "706994",
+      "name": "Homocysteine Test",
+      "price": 79,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Homocysteine"
+      ],
+      "checks": "Homocysteine.",
+      "why": "High levels can come from low B12 or folate and are linked to heart and blood vessel problems."
+    },
+    {
+      "slug": "basic-wellness",
+      "sku": "LAB001",
+      "name": "Standard Health Test",
+      "price": 99,
+      "categories": [
+        "General Health",
+        "Annual Wellness"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Comprehensive Metabolic Panel (CMP)",
+        "Complete Blood Count (CBC) Test",
+        "Urine Analysis Test"
+      ],
+      "checks": "Kidney and liver, blood sugar, salts, blood count and urine.",
+      "why": "A low-cost starter checkup. It shows how your kidneys, liver and blood are doing."
+    },
+    {
+      "slug": "prothrombin-time-inr-pt-inr-test",
+      "sku": "005199",
+      "name": "Prothrombin Time INR (PT/INR) Test",
+      "price": 39,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Prothrombin time with INR"
+      ],
+      "checks": "How fast your blood clots (PT/INR).",
+      "why": "Mostly for people on warfarin, who need this checked often to keep the dose safe."
+    },
+    {
+      "slug": "prolactin-blood-test",
+      "sku": "004465",
+      "name": "Prolactin Test",
+      "price": 79,
+      "categories": [
+        "Hormones",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Prolactin"
+      ],
+      "checks": "Prolactin.",
+      "why": "High prolactin can cause missed periods, breast milk when not nursing, or low sex drive."
+    },
+    {
+      "slug": "amh-blood-test",
+      "sku": "500183",
+      "name": "Women's Fertility AMH Test",
+      "price": 139,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Anti-Müllerian Hormone (AMH)"
+      ],
+      "checks": "Anti-Müllerian hormone (AMH).",
+      "why": "Gives a rough idea of your egg supply. Helpful when planning when to have children."
+    },
+    {
+      "slug": "mono-epstein-barr-virus-antibody-test",
+      "sku": "240610",
+      "name": "Mono (Epstein-Barr Virus) Antibody Test",
+      "price": 189,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Epstein-Barr Virus Antibodies"
+      ],
+      "checks": "Epstein-Barr virus antibodies (mono).",
+      "why": "Sore throat, fever and deep tiredness that won’t go away? This checks for mono."
+    },
+    {
+      "slug": "fatigue-test",
+      "sku": "LAB014",
+      "name": "Fatigue Test",
+      "price": 169,
+      "categories": [
+        "General Health",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Thyroid Stimulating Hormone (TSH) Test",
+        "Complete Blood Count (CBC) Test",
+        "Diabetes Risk (HbA1c) Test",
+        "Comprehensive Metabolic Panel (CMP)",
+        "Ferritin Test"
+      ],
+      "checks": "Thyroid, blood count, A1C, kidney and liver, and iron stores.",
+      "why": "Tired all the time? This looks for common causes you can fix, like low iron, a slow thyroid or high sugar."
+    },
+    {
+      "slug": "dheas-blood-test",
+      "sku": "004020",
+      "name": "DHEA-S Test",
+      "price": 69,
+      "categories": [
+        "Hormones",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Dehydroepiandrosterone sulfate (DHEA-S)"
+      ],
+      "checks": "DHEA-S, a hormone from the adrenal glands.",
+      "why": "Helps look into extra hair, acne or irregular periods, often with other hormone tests."
+    },
+    {
+      "slug": "vitamin-b7-biotin-test",
+      "sku": "070097",
+      "name": "Biotin (Vitamin B7) Test",
+      "price": 79,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-7 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin B7 (Biotin)"
+      ],
+      "checks": "Biotin (vitamin B7).",
+      "why": "Rarely low. Mostly useful if you take high-dose biotin, which can throw off other lab tests."
+    },
+    {
+      "slug": "ggt-test",
+      "sku": "001958",
+      "name": "GGT Test",
+      "price": 59,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "8",
+      "hsa": true,
+      "parts": [
+        "Gamma-Glutamyl Transferase"
+      ],
+      "checks": "Gamma-glutamyl transferase (GGT), a liver enzyme.",
+      "why": "Can rise with liver or bile duct problems, or heavy drinking."
+    },
+    {
+      "slug": "free-t3-test",
+      "sku": "010389",
+      "name": "Free T3 Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Hormones",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "Within 1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Free T3"
+      ],
+      "checks": "Free T3, the active thyroid hormone.",
+      "why": "Adds detail when TSH or T4 is off, mostly for an overactive thyroid."
+    },
+    {
+      "slug": "thyroid-peroxidase-tpo-antibody-test",
+      "sku": "006676",
+      "name": "Thyroid Peroxidase (TPO) Antibody Test",
+      "price": 69,
+      "categories": [
+        "General Health",
+        "Hormones",
+        "Women's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "Within 1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Thyroid peroxidase (TPO) antibody"
+      ],
+      "checks": "TPO antibodies.",
+      "why": "Shows if your immune system is attacking your thyroid (Hashimoto’s), a common cause of a slow thyroid."
+    },
+    {
+      "slug": "fasting-glucose-test",
+      "sku": "001032",
+      "name": "Fasting Glucose Test",
+      "price": 39,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "8",
+      "hsa": true,
+      "parts": [
+        "Glucose"
+      ],
+      "checks": "Blood sugar after fasting.",
+      "why": "A simple check for high blood sugar. An A1C test shows a longer average."
+    },
+    {
+      "slug": "metabolic-vulnerability-index-mvx-test",
+      "sku": "123601",
+      "name": "Metabolic Vulnerability Index (MVX) Test",
+      "price": 69,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-3 days",
+      "fasting": true,
+      "fastHours": "10-12",
+      "hsa": true,
+      "parts": [
+        "Metabolic Vulnerability Index (MVX)",
+        "Inflammation Vulnerability Index (IVX)",
+        "Metabolic Malnutrition Index (MMX)"
+      ],
+      "checks": "Scores for metabolic health, inflammation and nutrition (MVX).",
+      "why": "A newer score that looks at overall body stress and nutrition. Best used with your doctor, alongside standard tests."
+    },
+    {
+      "slug": "custom-pancreatic-function-test",
+      "sku": "LAB024",
+      "name": "Custom Pancreatic Function Test",
+      "price": 39,
+      "categories": [
+        "General Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 78,
+      "checks": "You pick from pancreas tests.",
+      "why": "Build your own pancreas check. Severe belly pain needs urgent care, not a test."
+    },
+    {
+      "slug": "syphilis-rpr-test",
+      "sku": "012005",
+      "name": "Syphilis Test",
+      "price": 59,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Men's Health",
+        "Fertility",
+        "Sexual Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Syphilis"
+      ],
+      "checks": "Syphilis.",
+      "why": "Syphilis is rising and easy to cure when found. Important in pregnancy too."
+    },
+    {
+      "slug": "vitamin-b12-and-folate-test",
+      "sku": "000810",
+      "name": "Vitamin B12 and Folate Test",
+      "price": 89,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin B12",
+        "Folate"
+      ],
+      "checks": "Vitamin B12 and folate.",
+      "why": "Both are needed to make healthy blood cells. Folate matters a lot before and during pregnancy."
+    },
+    {
+      "slug": "indoor-outdoor-allergy-test",
+      "sku": "606432",
+      "name": "Indoor & Outdoor Allergy Test",
+      "price": 199,
+      "categories": [
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Allergens included in this test"
+      ],
+      "checks": "IgE allergy antibodies to pollen, dust mites, pets and mold.",
+      "why": "Sneezing, itchy eyes or asthma? This shows what you react to, so you know what to avoid."
+    },
+    {
+      "slug": "comprehensive-mold-allergy-test",
+      "sku": "062448",
+      "name": "Comprehensive Mold Allergy Test",
+      "price": 249,
+      "categories": [
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Molds included in this test"
+      ],
+      "checks": "IgE allergy antibodies to common molds.",
+      "why": "For allergy or asthma symptoms that get worse in damp places."
+    },
+    {
+      "slug": "standard-heavy-metals-test",
+      "sku": "007055",
+      "name": "Standard Heavy Metals Test",
+      "price": 269,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3–9 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Arsenic",
+        "Cadmium",
+        "Lead",
+        "Mercury"
+      ],
+      "checks": "Arsenic, cadmium, lead and mercury in urine.",
+      "why": "For people exposed at work, in old homes, or through some foods or remedies."
+    },
+    {
+      "slug": "lead-test",
+      "sku": "007625",
+      "name": "Lead Test",
+      "price": 59,
+      "categories": [],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Lead"
+      ],
+      "checks": "Lead in the blood.",
+      "why": "Lead harms the brain and kidneys. Check if you live in an older home, work with lead, or use some imported products."
+    },
+    {
+      "slug": "aldosterone-renin-ratio-test",
+      "sku": "004354",
+      "name": "Aldosterone-Renin Ratio Test",
+      "price": 139,
+      "categories": [
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-7 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Aldosterone",
+        "Renin Activity, Plasma",
+        "Aldosterone: Renin Ratio (ARR)"
+      ],
+      "checks": "Aldosterone and renin.",
+      "why": "A hidden cause of high blood pressure that is hard to control. Ask your doctor if you take 3 or more blood pressure pills."
+    },
+    {
+      "slug": "vitamin-b12-test",
+      "sku": "001503",
+      "name": "Vitamin B12 Test",
+      "price": 49,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin B12"
+      ],
+      "checks": "Vitamin B12.",
+      "why": "Low B12 can cause tiredness, numb hands or feet and memory trouble. Common with metformin, acid pills, older age or a vegan diet."
+    },
+    {
+      "slug": "custom-bone-health-test",
+      "sku": "LAB037",
+      "name": "Custom Bone Health Biomarker Test",
+      "price": 79,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Hormones",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 257,
+      "checks": "You pick from bone health tests.",
+      "why": "Build your own check of the things that keep bones strong."
+    },
+    {
+      "slug": "magnesium-test",
+      "sku": "001537",
+      "name": "Magnesium Test",
+      "price": 39,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Magnesium"
+      ],
+      "checks": "Magnesium.",
+      "why": "Low magnesium can cause cramps or an uneven heartbeat. More common with water pills or acid pills."
+    },
+    {
+      "slug": "follicle-stimulating-hormone-test",
+      "sku": "004309",
+      "name": "Follicle-Stimulating Hormone (FSH) Test",
+      "price": 59,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Follicle-Stimulating Hormone (FSH)"
+      ],
+      "checks": "Follicle-stimulating hormone (FSH).",
+      "why": "Helps check fertility and whether menopause is near."
+    },
+    {
+      "slug": "hepatitis-c-test",
+      "sku": "144050",
+      "name": "Hepatitis C Test",
+      "price": 69,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Sexual Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hepatitis C"
+      ],
+      "checks": "Hepatitis C antibodies.",
+      "why": "Every adult should be tested for hepatitis C at least once. It can be cured with pills."
+    },
+    {
+      "slug": "weight-management-baseline-test",
+      "sku": "321052",
+      "name": "Weight Management Baseline Test",
+      "price": 149,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Chloride",
+        "Calcium",
+        "Sodium",
+        "Potassium",
+        "Glucose",
+        "Total Cholesterol",
+        "Low-Density Lipoprotein (LDL ) Cholesterol",
+        "Very Low-Density Lipoprotein (VLDL) Cholesterol",
+        "High-Density Lipoprotein (HDL) Cholesterol",
+        "Triglycerides",
+        "Total Protein",
+        "Albumin",
+        "Carbon Dioxide (CO2)",
+        "Alanine Aminotransferase (ALT)",
+        "Aspartate Aminotransferase (AST)",
+        "Bilirubin",
+        "Creatinine",
+        "BUN/Creatinine Ratio",
+        "Globulin, Total",
+        "Hemoglobin A1c"
+      ],
+      "checks": "Blood sugar, salts, cholesterol, kidney and liver, and more.",
+      "why": "Starting a weight plan or a weight-loss medicine? This gives you numbers to compare against later."
+    },
+    {
+      "slug": "luteinizing-hormone-lh-test",
+      "sku": "004283",
+      "name": "Luteinizing Hormone (LH) Test",
+      "price": 49,
+      "categories": [
+        "Hormones",
+        "Women's Health",
+        "Fertility"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Luteinizing Hormone (LH)"
+      ],
+      "checks": "Luteinizing hormone (LH).",
+      "why": "Helps check ovulation, fertility and hormone balance in women and men."
+    },
+    {
+      "slug": "electrolyte-test",
+      "sku": "303754",
+      "name": "Electrolytes Test",
+      "price": 49,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Chloride",
+        "Potassium",
+        "Carbon Dioxide (CO2)",
+        "Sodium"
+      ],
+      "checks": "Sodium, potassium, chloride and CO2.",
+      "why": "Checks your body’s salt and water balance. Useful if you take water pills or have been sick with vomiting or diarrhea."
+    },
+    {
+      "slug": "uric-acid-test",
+      "sku": "001057",
+      "name": "Uric Acid Test",
+      "price": 49,
+      "categories": [
+        "General Health",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "within 1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Uric Acid"
+      ],
+      "checks": "Uric acid.",
+      "why": "High uric acid can cause gout, a painful joint swelling, and kidney stones."
+    },
+    {
+      "slug": "amylase-test",
+      "sku": "001396",
+      "name": "Amylase Test",
+      "price": 39,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Amylase"
+      ],
+      "checks": "Amylase, an enzyme from the pancreas.",
+      "why": "Can be high when the pancreas is swollen. Severe belly pain needs urgent care, not a mail-order test."
+    },
+    {
+      "slug": "lipase-test",
+      "sku": "001404",
+      "name": "Lipase Test",
+      "price": 39,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Lipase"
+      ],
+      "checks": "Lipase, an enzyme from the pancreas.",
+      "why": "A key check for pancreas problems. Severe belly pain needs urgent care, not a mail-order test."
+    },
+    {
+      "slug": "albumin-creatinine-ratio-acr-test",
+      "sku": "140285",
+      "name": "Albumin to Creatinine Ratio (ACR) Test",
+      "price": 79,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Albumin-Creatinine Ratio (ACR)"
+      ],
+      "checks": "Protein (albumin) in the urine.",
+      "why": "The earliest sign of kidney damage from diabetes or high blood pressure. People with diabetes should check it every year."
+    },
+    {
+      "slug": "tetanus-and-diphtheria-antibody-test",
+      "sku": "163253",
+      "name": "Tetanus and Diphtheria Antibody Test",
+      "price": 139,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-6 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Tetanus Antibodies",
+        "Diphtheria Antibodies"
+      ],
+      "checks": "Tetanus and diphtheria antibodies.",
+      "why": "Shows if your shots still protect you. Not sure when your last tetanus shot was? Ask about a booster too."
+    },
+    {
+      "slug": "calcium-test",
+      "sku": "001016",
+      "name": "Calcium Test",
+      "price": 79,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Calcium"
+      ],
+      "checks": "Calcium.",
+      "why": "Calcium keeps bones, nerves and the heart working. Odd levels can point to gland or kidney problems."
+    },
+    {
+      "slug": "parathyroid-hormone-pth-intact-test",
+      "sku": "015610",
+      "name": "Parathyroid Hormone (PTH) Test",
+      "price": 79,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Parathyroid hormone"
+      ],
+      "checks": "Parathyroid hormone (PTH).",
+      "why": "Controls calcium in your blood and bones. Checked when calcium is high or low."
+    },
+    {
+      "slug": "zinc-test",
+      "sku": "001800",
+      "name": "Zinc Test",
+      "price": 69,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Zinc"
+      ],
+      "checks": "Zinc.",
+      "why": "Zinc helps you heal and fight germs. Low levels are more common with gut problems."
+    },
+    {
+      "slug": "copper-test",
+      "sku": "001586",
+      "name": "Copper Test",
+      "price": 59,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Copper"
+      ],
+      "checks": "Copper.",
+      "why": "Copper helps make blood and nerves. Low levels can follow weight-loss surgery or too much zinc."
+    },
+    {
+      "slug": "iodine-test",
+      "sku": "070034",
+      "name": "Iodine Test",
+      "price": 69,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Iodine"
+      ],
+      "checks": "Iodine.",
+      "why": "Your thyroid needs iodine. Low levels are rare in the US but possible without iodized salt."
+    },
+    {
+      "slug": "selenium-test",
+      "sku": "716910",
+      "name": "Selenium Test",
+      "price": 109,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Selenium"
+      ],
+      "checks": "Selenium.",
+      "why": "Selenium helps your thyroid and immune system. Too little or too much can both cause problems."
+    },
+    {
+      "slug": "dog-and-cat-allergy-test",
+      "sku": "607021",
+      "name": "Dog and Cat Allergy Test",
+      "price": 99,
+      "categories": [
+        "Allergy"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "IgE Level to Dog Dander",
+        "IgE Level to Cat Dander"
+      ],
+      "checks": "IgE allergy antibodies to dog and cat dander.",
+      "why": "Helpful before getting a pet, or if pets make you sneeze or wheeze."
+    },
+    {
+      "slug": "leptin-test",
+      "sku": "146712",
+      "name": "Leptin Test",
+      "price": 79,
+      "categories": [
+        "General Health",
+        "Heart Health",
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Leptin"
+      ],
+      "checks": "Leptin, a hormone that controls hunger.",
+      "why": "Leptin tells your brain you are full. Odd levels can make weight loss harder. Mostly useful for weight specialists."
+    },
+    {
+      "slug": "hepatitis-a-antibody-test",
+      "sku": "006726",
+      "name": "Hepatitis A Antibody Test",
+      "price": 69,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Hepatitis A Virus Antibody"
+      ],
+      "checks": "Hepatitis A antibodies.",
+      "why": "Shows if you are already protected from hepatitis A, for example before travel."
+    },
+    {
+      "slug": "pertussis-antibody-test",
+      "sku": "161745",
+      "name": "Pertussis Antibody Test",
+      "price": 99,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Bordetella pertussis Antibodies"
+      ],
+      "checks": "Whooping cough (pertussis) antibodies.",
+      "why": "Can help explain a long, hard cough. A doctor reads it with your symptoms."
+    },
+    {
+      "slug": "covid-19-pcr-test-labcorp-visit",
+      "sku": "101026",
+      "name": "COVID-19 In-Person PCR Test",
+      "price": 79,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "COVID-19"
+      ],
+      "sample": "Nasal Swab",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "checks": "COVID-19 PCR nose swab.",
+      "why": "Shows if you have COVID now. Useful for travel or when a home test isn’t enough."
+    },
+    {
+      "slug": "heart-health-test",
+      "sku": "LAB005",
+      "name": "Standard Heart Health Test",
+      "price": 109,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Cholesterol and Lipid Panel Test",
+        "Inflammation (hs-CRP) Test"
+      ],
+      "checks": "Cholesterol panel plus inflammation (hs-CRP).",
+      "why": "Adds an inflammation marker to the usual cholesterol test for a better look at heart risk."
+    },
+    {
+      "slug": "weight-management-tracking-test",
+      "sku": "311959",
+      "name": "Weight Management Tracking Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Total Cholesterol",
+        "Low-Density Lipoprotein (LDL ) Cholesterol",
+        "Very Low-Density Lipoprotein (VLDL) Cholesterol",
+        "High-Density Lipoprotein (HDL) Cholesterol",
+        "Triglycerides",
+        "Hemoglobin A1c",
+        "LDL/HDL Ratio"
+      ],
+      "checks": "Cholesterol and A1C.",
+      "why": "A cheaper follow-up during a weight plan. See if your cholesterol and sugar are getting better."
+    },
+    {
+      "slug": "diabetes-management-blood-test",
+      "sku": "LAB006",
+      "name": "Diabetes Management Test",
+      "price": 189,
+      "categories": [
+        "General Health",
+        "Heart Health"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Diabetes Risk (HbA1c) Test",
+        "Comprehensive Metabolic Panel (CMP)",
+        "Cholesterol and Lipid Panel Test",
+        "Albumin to Creatinine Ratio (ACR) Test"
+      ],
+      "checks": "A1C, kidney and liver, cholesterol, and protein in the urine.",
+      "why": "For people living with diabetes. These are the tests doctors check a few times a year to protect your kidneys and heart."
+    },
+    {
+      "slug": "measles-immunity-test",
+      "sku": "096560",
+      "name": "Measles Immunity Test",
+      "price": 69,
+      "categories": [
+        "Immunity & Infectious Disease"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Measles (Rubeola) Antibodies, IgG"
+      ],
+      "checks": "Immunity to measles.",
+      "why": "Measles is spreading again. This shows if you are protected or need a shot."
+    },
+    {
+      "slug": "dht-test",
+      "sku": "500142",
+      "name": "Dihydrotestosterone (DHT) Test",
+      "price": 119,
+      "categories": [
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "5-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Dihydrotestosterone (DHT)"
+      ],
+      "checks": "Dihydrotestosterone (DHT).",
+      "why": "A strong form of testosterone tied to hair loss and prostate growth. Mostly for specialists."
+    },
+    {
+      "slug": "igf-test",
+      "sku": "010363",
+      "name": "Insulin‑Like Growth Factor 1 (IGF‑1) Test",
+      "price": 139,
+      "categories": [
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Insulin‑Like Growth Factor 1 (IGF‑1)"
+      ],
+      "checks": "Insulin-like growth factor 1 (IGF-1).",
+      "why": "Shows growth hormone levels. Mostly used by specialists."
+    },
+    {
+      "slug": "custom-adrenal-function-test",
+      "sku": "LAB034",
+      "name": "Custom Adrenal Function Test",
+      "price": 69,
+      "categories": [
+        "Hormones",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-7 days",
+      "hsa": true,
+      "upTo": 416,
+      "checks": "You pick from adrenal hormone tests.",
+      "why": "Build your own adrenal hormone check, best with a doctor’s advice."
+    },
+    {
+      "slug": "acth-test",
+      "sku": "004440",
+      "name": "Adrenocorticotropic Hormone (ACTH) Test",
+      "price": 119,
+      "categories": [
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Adrenocorticotropic Hormone (ACTH)"
+      ],
+      "checks": "ACTH, the hormone that tells your adrenals to make cortisol.",
+      "why": "Read with a cortisol test to find where an adrenal problem starts. Mostly for specialists."
+    },
+    {
+      "slug": "adiponectin-test",
+      "sku": "004650",
+      "name": "Adiponectin Test",
+      "price": 149,
+      "categories": [
+        "Heart Health",
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "7-8 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Adiponectin"
+      ],
+      "checks": "Adiponectin, a hormone made by fat tissue.",
+      "why": "Low levels are linked to insulin resistance and heart risk. A specialty test, best read with your doctor."
+    },
+    {
+      "slug": "thyrotropin-receptor-antibody-test",
+      "sku": "010314",
+      "name": "Thyrotropin Receptor Antibody (TRAb) Test",
+      "price": 139,
+      "categories": [
+        "Hormones"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-3 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Thyrotropin Receptor Antibody (TRAb)"
+      ],
+      "checks": "TSH receptor antibodies (TRAb).",
+      "why": "Helps find Graves’ disease, a common cause of an overactive thyroid."
+    },
+    {
+      "slug": "vitamin-a-test",
+      "sku": "017509",
+      "name": "Vitamin A Test",
+      "price": 59,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "5-10 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "parts": [
+        "Vitamin A"
+      ],
+      "checks": "Vitamin A.",
+      "why": "Helps with eyesight and skin. Low levels are rare but possible with gut problems."
+    },
+    {
+      "slug": "vitamin-e-test",
+      "sku": "070140",
+      "name": "Vitamin E Test",
+      "price": 69,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "5-10 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin E"
+      ],
+      "checks": "Vitamin E.",
+      "why": "Protects nerves and cells. Low levels are rare but can happen when the body can’t absorb fat."
+    },
+    {
+      "slug": "vitamin-c-test",
+      "sku": "001805",
+      "name": "Vitamin C Test",
+      "price": 59,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "3-5 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Vitamin C"
+      ],
+      "checks": "Vitamin C.",
+      "why": "Helps heal wounds and gums. Very low levels (scurvy) can happen with a very limited diet."
+    },
+    {
+      "slug": "custom-high-fat-keto-diet-health-test",
+      "sku": "LAB031",
+      "name": "Custom High Fat (Keto) Diet Health Test",
+      "price": 69,
+      "categories": [
+        "Custom Tests"
+      ],
+      "sample": "Blood & Urine",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1-2 days",
+      "fasting": true,
+      "fastHours": "12",
+      "hsa": true,
+      "upTo": 416,
+      "checks": "You pick from tests for people on keto.",
+      "why": "On a keto diet? Pick tests to see how it affects you."
+    },
+    {
+      "slug": "custom-vegetarian-vegan-nutrient-test",
+      "sku": "LAB032",
+      "name": "Custom Vegetarian & Vegan Nutrient Test",
+      "price": 69,
+      "categories": [
+        "Nutrition & Vitamin Health",
+        "Custom Tests"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "2-4 days",
+      "fasting": false,
+      "hsa": true,
+      "upTo": 426,
+      "checks": "You pick from nutrients plant-based eaters can run low on.",
+      "why": "Vegan or vegetarian? Check the nutrients plant diets can lack."
+    },
+    {
+      "slug": "d-dimer-test",
+      "sku": "115188",
+      "name": "D-Dimer Test",
+      "price": 119,
+      "categories": [
+        "General Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "1 day",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "D-dimer"
+      ],
+      "checks": "D-dimer, a sign of blood clotting.",
+      "why": "Doctors use it to help rule out blood clots. Leg swelling with chest pain or trouble breathing needs 911, not a test."
+    },
+    {
+      "slug": "coenzyme-q10-test",
+      "sku": "120251",
+      "name": "Coenzyme Q10 (CoQ10) Test",
+      "price": 69,
+      "categories": [
+        "Nutrition & Vitamin Health"
+      ],
+      "sample": "Blood",
+      "collection": "In person at a Labcorp location",
+      "age": "18-100",
+      "results": "4-6 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Coenzyme Q10 (CoQ10)"
+      ],
+      "checks": "Coenzyme Q10 (CoQ10).",
+      "why": "Helps cells make energy. Some people check it while on statins. A specialty test."
+    }
+  ]
+}

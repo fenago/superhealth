@@ -32,6 +32,7 @@ import {
   type YouRow,
 } from "@/lib/you";
 import { localeOf } from "@/lib/format";
+import { CopyTap } from "@/components/copy-tap";
 import type { Suggestion, SuggestKind } from "@/lib/lab-words-core";
 
 /** A fact's display name: document kinds and contact types are translated, everything else is the person's own words. */
@@ -325,9 +326,9 @@ export function FactRow({
             <Thumb uri={row.thumb} />
           </Pressable>
         ) : null}
-        <Text style={[Type.headline, { color: c.text, flex: 1 }]}>
-          {title}
-        </Text>
+        <CopyTap text={title} style={{ flex: 1 }}>
+          <Text style={[Type.headline, { color: c.text }]}>{title}</Text>
+        </CopyTap>
       </View>
       {big && row.thumb ? (
         <Image

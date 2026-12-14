@@ -1,7 +1,10 @@
+import * as Clipboard from 'expo-clipboard';
 import { Markdown } from '@/components/markdown';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { CopyTap } from '@/components/copy-tap';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { Button, Card, H, Muted } from '@/components/ui';
@@ -148,6 +151,17 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
   const c = useTheme();
   const t = useT();
   const who = cloudProvider(useAI());
+  // After a few seconds with nothing yet, say that's normal (cloud models can take a while to start).
+  const [slow, setSlow] = useState(false);
+  const waiting = !!busy && !text;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setTimeout(() => setSlow(true), 6000);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [waiting]);
   const shown = useMemo(
     () =>
       busy || !text
@@ -165,11 +179,17 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
   return (
     <Card testID="ai-reply" style={{ borderColor: c.accent }}>
       {title ? <H level={3}>{title}</H> : null}
-      {shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{t('screens.aiThinking')}</Text>}
+      {shown && !busy ? (
+        <CopyTap text={shown} longOnly testID="ai-reply-copy">
+          <Markdown text={shown} busy={busy} />
+        </CopyTap>
+      ) : shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{t('screens.aiThinking')}</Text>}
+      {!shown && busy && slow ? <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t(who ? 'ai.aiSlowCloud' : 'ai.aiSlowPhone')}</Text> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>
           ✨ {by} · {t('ai.aiNotAdvice')}
         </Text>
+        {!busy && shown ? <CopyLink text={shown} /> : null}
         {!busy ? (
           <Pressable
             accessibilityRole="button"
@@ -180,6 +200,26 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
         ) : null}
       </View>
     </Card>
+  );
+}
+
+/** A small "Copy" word under an answer (the answer itself copies with a long press). */
+function CopyLink({ text }: { text: string }) {
+  const c = useTheme();
+  const t = useT();
+  const [done, setDone] = useState(false);
+  return (
+    <Pressable
+      testID="ai-copy"
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={async () => {
+        await Clipboard.setStringAsync(text).catch(() => {});
+        setDone(true);
+        setTimeout(() => setDone(false), 2000);
+      }}>
+      <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{done ? t('care.copied') : t('care.copy')}</Text>
+    </Pressable>
   );
 }
 

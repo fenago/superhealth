@@ -1,5 +1,5 @@
 import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
-import { contactsByRules, labsByRules, SIGNATURE_ROLE } from '@/lib/said-rules';
+import { contactsByRules, labsByRules, SIGNATURE_ROLE, withContext } from '@/lib/said-rules';
 import { parseBloodType } from '@/lib/blood-type';
 import { doctorsByRules, isLooseCategory } from '@/lib/care-parse';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
@@ -146,7 +146,7 @@ Reply with JSON only, in this shape (leave out types you do not find):
 {"t":"allergy","name":"","reaction":""},
 {"t":"no_allergies"},{"t":"no_medications"},{"t":"no_conditions"},
 {"t":"procedure","name":"surgery or procedure","date":""},
-{"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":""},
+{"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":"","last_visit":"","note":"other details about them, like where visit notes are or when they started seeing them"},
 {"t":"contact","name":"a person who is not a doctor (lab patient services, billing, front desk, insurance agent)","role":"their job","org":"company like Labcorp","dept":"","phone":"","ext":"","email":""},
 {"t":"lab","name":"test name as written","value":"the number, or a word like negative or low","unit":"","date":""},
 {"t":"insurance","name":"plan name, or none"},
@@ -158,6 +158,7 @@ Reply with JSON only, in this shape (leave out types you do not find):
 ]}
 Facts include personal things that change how to help them: fears (like needles), preferences (a woman doctor, language, video or in person, mornings), lifestyle (works nights, diet, smoking), caring for family, access (no car, money is tight, no internet, disability) and goals.
 Use no_allergies, no_medications or no_conditions only when the text says they have none.
+Every item must make sense on its own months from now. Name who and what: never "he", "she", "her", "they", "it" or "this" (write "Dr. Ana Ruiz's visit summary is in the Circle portal", not "Her visit summary is in your portal"). Put details about the same doctor or thing in ONE item (name, specialty, visit date and portal go in one provider item), not one item per line.
 Text:
 """
 ${chunk}
@@ -196,7 +197,9 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
       return name ? { type: 'procedure', name, date: cleanDate(x.date) } : null;
     case 'provider':
     case 'doctor':
-      return name ? { type: 'provider', name, detail: clip(x.role, 80) || undefined, phone: clip(x.phone, 30) || undefined } : null;
+      return name
+        ? { type: 'provider', name, detail: clip(x.role, 80) || undefined, phone: clip(x.phone, 30) || undefined, date: cleanDate(x.last_visit), how: clip(x.note, 160) || undefined }
+        : null;
     case 'insurance':
       return name ? { type: 'insurance', name } : null;
     case 'contact': {
@@ -274,7 +277,7 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
     .split(/\n+/)
     .map((s) => clip(restore(s), 240))
     .filter((s) => s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s));
-  for (const s of sentences.slice(0, 40)) {
+  for (const s of withContext(sentences).slice(0, 40)) {
     // Already caught above as a "none", an allergy or a reading: don't offer it twice.
     if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
     if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}/i.test(s) || labsByRules(s).length) continue;

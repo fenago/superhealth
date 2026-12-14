@@ -1,5 +1,5 @@
-# Every Monday: read the sellers' pages and update public-data/prices.json, which phones download
-# (src/lib/price-file.ts). Prices change without a new app build. Run it by hand from the Actions tab too.
+# Every Monday: read the sellers' pages and update public-data/prices.json and
+# public-data/labcorp-ondemand.json, which phones download (src/lib/price-file.ts, src/lib/labcorp-ondemand.ts). Prices change without a new app build. Run it by hand from the Actions tab too.
 name: Weekly prices
 on:
   schedule:
@@ -17,15 +17,23 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Check prices
         run: bun scripts/update-prices.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      # Labcorp OnDemand's whole catalog: public pages, plain fetch, no key. If the site changed and the
+      # file fails its check, last week's file is kept and the other prices still save.
+      - name: Check Labcorp OnDemand tests and prices
+        run: |
+          set -o pipefail
+          if bun scripts/update-labcorp.ts | tee -a "$GITHUB_STEP_SUMMARY" && bun scripts/labcorp-selftest.ts; then exit 0; fi
+          echo "Labcorp check failed: keeping last week's file" | tee -a "$GITHUB_STEP_SUMMARY"
+          git checkout -- public-data/labcorp-ondemand.json
       - name: Rebuild the resource library (uses the new prices; never touches approved-links.json)
         run: bun scripts/build-library.ts | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the library
         run: bun scripts/library-selftest.ts
       - name: Save the new files
         run: |
-          if git diff --quiet -- public-data/prices.json public-data/library.json; then echo "No change"; exit 0; fi
+          if git diff --quiet -- public-data/prices.json public-data/library.json public-data/labcorp-ondemand.json; then echo "No change"; exit 0; fi
           git config user.name "Super Health prices"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public-data/prices.json public-data/library.json
+          git add public-data/prices.json public-data/library.json public-data/labcorp-ondemand.json
           git commit -m "Weekly prices $(date -u +%F)"
           git push
