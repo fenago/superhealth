@@ -360,3 +360,10 @@ Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up tes
 - **Half-covered questions.** "What did the surgeon say about my knee surgery?" has knee pain in the records but no surgery. The walk lists the question's health words that nothing of theirs mentions ("surgeon, surgery"), and the AI says that part plainly.
 - **Approved knowledge** is background (at most 3, after the person's facts), not a fact slot.
 - Every save re-indexes within seconds (repo/base.ts `onDataChanged`), when EmbeddingGemma 2 is on the phone.
+
+### Phase 4: the resource library (2026-12-13)
+
+- `src/lib/library.ts` builds the library only from data already checked by hand in the app: makers' self-pay prices (Ozempic, Wegovy, Zepbound), each lab test's cheapest cash offer, video-visit prices, the HRSA health-center finder, the CDC testing finder. 15 items; never invented.
+- Files in the GitHub repository: `public-data/library.json` (rebuilt by the weekly job after the price check) and `public-data/approved-links.json` (changed only by a reviewed pull request; `public-data-check.yml` runs `scripts/library-selftest.ts` on it). Phones download both weekly on Wi-Fi and keep the last good copy; a bad file is ignored.
+- In the graph: items are approved points (`price:` and `place:`), linked by what they are about (the A1c offer → the A1c test), the brand medicines they price, and who they are for (no insurance → health centers and video-visit prices). The walk adds up to 3 library items after the person's facts; health centers come first on a tie.
+- Not yet in the library (no checked data to build from): hospital financial-assistance programs, free clinics by area, drug-maker patient-assistance programs beyond the three brands.

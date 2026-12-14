@@ -58,7 +58,7 @@ export const VEC_NEAR = 0.05;
 // ---------- words ----------
 
 const STOP = new Set(
-  'the a an and or of to in on for at by with from my me i am is are was were be been do does did done have has had what which who whom whose when where why how this that these those it its they them their he his she her him you your we our can could should would will shall may might must not no yes any all some much many more most last next about into over under than then there here so if as also just get got take taking took tell say said give show know need want like lately still ever before after since year years month months week weeks day days time times name names thing things one two dr doctor’s s t'.split(
+  'the a an and or of to in on for at by with from my me i am is are was were be been do does did done have has had what which who whom whose when where why how this that these those it its they them their he his she her him you your we our can could should would will shall may might must not no yes any all some much many more most last next about into over under than then there here so if as also just get got take taking took tell say said give show know need want like lately still ever before after since year years month months week weeks day days time times name names thing things one two dr doctor’s s t cost costs price prices cheap cheaply cheaper cheapest free low help find near pay paying'.split(
     ' ',
   ),
 );
@@ -121,6 +121,7 @@ const REL_WEIGHT: Record<string, number> = {
   mentions: 0.6,
   'same as': 1,
   'follow up for': 0.9,
+  'can use': 0.8,
 };
 /** Each step between the person's own points loses this much. Steps through approved points lose less. */
 const STEP = 0.6;
@@ -271,9 +272,10 @@ export function walk(input: WalkInput): WalkResult {
     return { n: i + 1, ref, kind: p.kind, label: p.label, text: describe(p, input, byRef, adj), source: sourceOf(p, byRef, adj), suggested: p.suggested, score: s, card: cardOf(p, byRef, adj) };
   });
   // Background from the approved layer (what a test measures, its usual range): at most 3, strongly reached.
-  const background: Fact[] = ranked
-    .filter(([r, v]) => !byRef.get(r)!.person && v >= 0.5)
-    .slice(0, 3)
+  // Plus up to 3 library resources (a lab's cash price, a health center finder), health centers first on a tie.
+  const isLib = (r: string) => /^(price|place):/.test(r);
+  const lib = ranked.filter(([r, v]) => isLib(r) && v >= 0.45).sort((a, b) => b[1] - a[1] || Number(b[0].startsWith('place:')) - Number(a[0].startsWith('place:')));
+  const background: Fact[] = [...ranked.filter(([r, v]) => !byRef.get(r)!.person && !isLib(r) && v >= 0.5).slice(0, 3), ...lib.slice(0, 3)]
     .map(([ref, s], i) => {
       const p = byRef.get(ref)!;
       return { n: facts.length + i + 1, ref, kind: p.kind, label: p.label, text: p.text.slice(0, 300), source: 'the app’s health library', suggested: false, score: s };

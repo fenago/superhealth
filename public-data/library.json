@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "updated": "2026-12-14",
+  "items": [
+    {
+      "id": "maker-ozempic",
+      "kind": "maker_price",
+      "name": "Ozempic from Novo Nordisk, self-pay",
+      "what": "Ozempic costs $149–$499 a month when paying cash through NovoCare Pharmacy (mailed) or a local pharmacy with the savings offer. Pen, new self-pay patients: $199 a month for the first 2 fills of 0.25 mg or 0.5 mg (offer through Dec 31, 2026).",
+      "url": "https://www.novocare.com/delivery/ozempic.html",
+      "checked": "2026-12-13",
+      "about": [],
+      "names": [
+        "ozempic",
+        "ozempic"
+      ],
+      "price": {
+        "low": 149,
+        "high": 499,
+        "per": "month"
+      }
+    },
+    {
+      "id": "maker-wegovy",
+      "kind": "maker_price",
+      "name": "Wegovy from Novo Nordisk, self-pay",
+      "what": "Wegovy costs $149–$399 a month when paying cash through NovoCare Pharmacy (mailed) or a local pharmacy with the savings offer. Pen, new self-pay patients: $199 a month for the first 2 fills (offer through Dec 31, 2026).",
+      "url": "https://www.novocare.com/delivery/wegovy.html",
+      "checked": "2026-12-13",
+      "about": [],
+      "names": [
+        "wegovy",
+        "wegovy"
+      ],
+      "price": {
+        "low": 149,
+        "high": 399,
+        "per": "month"
+      }
+    },
+    {
+      "id": "maker-zepbound",
+      "kind": "maker_price",
+      "name": "Zepbound from Eli Lilly, self-pay",
+      "what": "Zepbound costs $299–$449 a month when paying cash through LillyDirect (mailed), Self Pay Journey Program. $299 a month for 2.5 mg, $399 for 5 mg, $449 for 7.5 to 15 mg, when refilled on time (within 45 days).",
+      "url": "https://www.lilly.com/lillydirect/zepbound",
+      "checked": "2026-12-13",
+      "about": [],
+      "names": [
+        "zepbound",
+        "zepbound"
+      ],
+      "price": {
+        "low": 299,
+        "high": 449,
+        "per": "month"
+      }
+    },
+    {
+      "id": "lab-a1c",
+      "kind": "lab_offer",
+      "name": "Hemoglobin A1c at Jason Health",
+      "what": "Hemoglobin A1c: $33 cash at Jason Health, no doctor’s order needed. Other labs: Quest $39, Labcorp $39.",
+      "url": "https://www.jasonhealth.com/test/496-hemoglobin-a1c",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:hemoglobin-a1c"
+      ],
+      "price": {
+        "low": 33,
+        "high": 39,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-lipid",
+      "kind": "lab_offer",
+      "name": "Lipid Panel, Standard at Jason Health",
+      "what": "Lipid Panel, Standard: $28 cash at Jason Health, no doctor’s order needed. Other labs: Quest $59, Labcorp $59.",
+      "url": "https://www.jasonhealth.com/test/7600-lipid-panel-standard",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:total-cholesterol",
+        "lab:triglycerides",
+        "lab:hdl-cholesterol",
+        "lab:ldl-cholesterol"
+      ],
+      "price": {
+        "low": 28,
+        "high": 59,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-cmp",
+      "kind": "lab_offer",
+      "name": "Comprehensive Metabolic Panel at Jason Health",
+      "what": "Comprehensive Metabolic Panel: $26 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
+      "url": "https://www.jasonhealth.com/test/10231-comprehensive-metabolic-panel",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:glucose",
+        "lab:egfr",
+        "lab:sodium",
+        "lab:potassium"
+      ],
+      "price": {
+        "low": 26,
+        "high": 49,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-cbc",
+      "kind": "lab_offer",
+      "name": "CBC (includes Differential and Platelets) at Jason Health",
+      "what": "CBC (includes Differential and Platelets): $23 cash at Jason Health, no doctor’s order needed. Other labs: Quest $29, Labcorp $29.",
+      "url": "https://www.jasonhealth.com/test/6399-cbc-includes-differential-and-platelets",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:hemoglobin"
+      ],
+      "price": {
+        "low": 23,
+        "high": 29,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-tsh",
+      "kind": "lab_offer",
+      "name": "TSH at Jason Health",
+      "what": "TSH: $28 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
+      "url": "https://www.jasonhealth.com/test/899-tsh",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:tsh"
+      ],
+      "price": {
+        "low": 28,
+        "high": 49,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-vitd",
+      "kind": "lab_offer",
+      "name": "Vitamin D, 25-Hydroxy, Total at Jason Health",
+      "what": "Vitamin D, 25-Hydroxy, Total: $63 cash at Jason Health, no doctor’s order needed. Other labs: Quest $75, Labcorp $99.",
+      "url": "https://www.jasonhealth.com/test/17306-vitamin-d-25-hydroxy-total-immunoassay",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:vitamin-d-25-hydroxy"
+      ],
+      "price": {
+        "low": 63,
+        "high": 99,
+        "per": "test"
+      }
+    },
+    {
+      "id": "lab-b12",
+      "kind": "lab_offer",
+      "name": "Vitamin B12 (Cobalamin) at Jason Health",
+      "what": "Vitamin B12 (Cobalamin): $33 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
+      "url": "https://www.jasonhealth.com/test/927-vitamin-b12-cobalamin",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:vitamin-b12"
+      ],
+      "price": {
+        "low": 33,
+        "high": 49,
+        "per": "test"
+      }
+    },
+    {
+      "id": "tele-circle",
+      "kind": "telehealth",
+      "name": "Circle Medical video visit",
+      "what": "Circle Medical video visit: about $120 without insurance.",
+      "url": "https://www.circlemedical.com/",
+      "checked": "2026-12-13",
+      "about": [],
+      "for": "uninsured",
+      "price": {
+        "low": 120,
+        "per": "visit"
+      }
+    },
+    {
+      "id": "tele-sesame",
+      "kind": "telehealth",
+      "name": "Sesame video visit",
+      "what": "Sesame video visit: about $39 without insurance.",
+      "url": "https://sesamecare.com/complaint/online-urgent-care",
+      "checked": "2026-12-13",
+      "about": [],
+      "for": "uninsured",
+      "price": {
+        "low": 39,
+        "per": "visit"
+      }
+    },
+    {
+      "id": "tele-mdlive",
+      "kind": "telehealth",
+      "name": "MDLIVE urgent care video visit",
+      "what": "MDLIVE urgent care video visit: about $89 without insurance.",
+      "url": "https://www.mdlive.com/urgent-care",
+      "checked": "2026-12-13",
+      "about": [],
+      "for": "uninsured",
+      "price": {
+        "low": 89,
+        "per": "visit"
+      }
+    },
+    {
+      "id": "chc-finder",
+      "kind": "clinic_finder",
+      "name": "Community health centers (HRSA finder)",
+      "what": "Health centers charge by income on a sliding fee, with or without insurance. Visits often cost $20–$50.",
+      "url": "https://findahealthcenter.hrsa.gov",
+      "checked": "2026-12-13",
+      "about": [],
+      "for": "uninsured"
+    },
+    {
+      "id": "cdc-testing",
+      "kind": "free_program",
+      "name": "Free and low-cost testing (CDC finder)",
+      "what": "Find free or low-cost HIV and STI testing near you.",
+      "url": "https://gettested.cdc.gov",
+      "checked": "2026-12-13",
+      "about": [
+        "lab:hiv-1-2-antigen-antibody",
+        "lab:syphilis",
+        "lab:hepatitis-b-surface-antigen",
+        "lab:hepatitis-c-antibody",
+        "lab:u-chlamydia-gonorrhea"
+      ]
+    }
+  ]
+}

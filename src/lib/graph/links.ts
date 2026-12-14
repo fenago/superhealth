@@ -10,6 +10,7 @@
  */
 import { APPROVED_LINKS, DRUG_GROUPS, SUPPLEMENTS, TOPICS, type ApprovedThing } from '@/data/approved-links';
 import { LAB_TESTS, matchTest, testById } from '@/data/lab-catalog';
+import { LIBRARY, type LibraryItem } from '@/lib/library';
 import { makeLookup, type Point, type Row, type Snapshot } from '@/lib/graph/points';
 
 /** Refs of the approved layer (graph-core.md §5). */
@@ -86,6 +87,9 @@ export function resolveContact(name: string, contacts: Row[]): Row | null {
 const words = (s: string) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ')} `;
 const mentions = (text: string, t: ApprovedThing) => t.words.some((w) => words(text).includes(` ${w} `));
 
+/** A library item's ref: prices are 'price:', programs and finders are 'place:'. */
+export const libraryRef = (it: LibraryItem) => `${it.kind === 'free_program' || it.kind === 'clinic_finder' ? 'place' : 'price'}:${it.id}`;
+
 /** Approved points (graph-core.md §5): the lab catalog, topics, supplements, drug groups. */
 export function approvedPoints(): Point[] {
   const mk = (ref: string, label: string, text: string, sensitive = false): Point => ({ ref, table: 'approved', kind: 'approved', person: null, label, text, date: null, sensitive, suggested: false });
@@ -94,6 +98,7 @@ export function approvedPoints(): Point[] {
     ...TOPICS.map((t) => mk(`topic:${t.id}`, t.name, `${t.name}. ${t.words.join(', ')}`)),
     ...SUPPLEMENTS.map((t) => mk(`supp:${t.id}`, `${t.name} (supplement)`, `${t.name}, a vitamin or supplement. ${t.words.join(', ')}`)),
     ...DRUG_GROUPS.map((t) => mk(`drug:${t.id}`, t.name, `${t.name}. ${t.words.join(', ')}`)),
+    ...LIBRARY.map((it) => mk(libraryRef(it), it.name, `${it.name}. ${it.what} Checked ${it.checked}. ${it.url}`, it.about.length > 0 && it.about.every((r) => !!testById(r.slice(4))?.sensitive))),
   ];
 }
 
@@ -170,5 +175,17 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
 
   // 5. Approved links.
   for (const l of APPROVED_LINKS) out.push({ a: l.a, rel: l.rel, b: l.b, by: 'approved', note: l.note, source: l.source });
+
+  // 6. The resource library (library.ts): what each item is about, the brand medicines it prices, and
+  //    who it is for (no insurance → health centers and video-visit cash prices).
+  const meds = live('medications').filter((m) => !m.stopped_on);
+  const uninsured = live('people').filter((p) => p.insurance === 'none');
+  for (const it of LIBRARY) {
+    const ref = libraryRef(it);
+    for (const b of it.about) out.push({ a: ref, rel: 'about', b, by: 'approved' });
+    if (it.names?.length)
+      for (const m of meds) if (it.names.some((n) => words(`${m.display ?? ''} ${m.raw_text ?? ''}`).includes(` ${n} `))) add({ a: `medications:${m.id}`, rel: 'about', b: ref, by: 'rule' });
+    if (it.for === 'uninsured') for (const p of uninsured) add({ a: `people:${p.id}`, rel: 'can use', b: ref, by: 'rule' });
+  }
   return out;
 }

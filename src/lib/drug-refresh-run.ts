@@ -3,6 +3,7 @@ import AsyncStorage from '@/lib/store';
 import { loadStoredDrugData, refreshDrugData } from '@/lib/drug-refresh';
 import { loadStoredPrices, refreshPrices } from '@/lib/price-file';
 import { setRxClassStore } from '@/lib/rxclass';
+import { loadStoredLibrary, rebuildLibrary, refreshLibrary } from '@/lib/library';
 
 /**
  * At startup, well after the first screen (src/app/_layout.tsx): use the newest medicine lists saved on
@@ -24,8 +25,12 @@ export async function drugDataAtStartup(): Promise<void> {
   await loadStoredDrugData(AsyncStorage);
   // The weekly lab, video-visit and care price file (small, one file for everyone).
   await loadStoredPrices(AsyncStorage);
+  // The resource library and approved health links (library.ts), from the same GitHub repository.
+  await loadStoredLibrary(AsyncStorage);
   if (await onWifi()) {
     await refreshPrices(AsyncStorage);
+    rebuildLibrary();
+    await refreshLibrary(AsyncStorage);
     await refreshDrugData(AsyncStorage);
   }
 }

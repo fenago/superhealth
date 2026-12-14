@@ -1,0 +1,21 @@
+# Every pull request that changes what phones download (public-data/) or the data it is built from.
+# Health links (approved-links.json) change only this way, after a clinician reviews the pull request.
+name: Public data check
+on:
+  pull_request:
+    paths:
+      - 'public-data/**'
+      - 'src/data/approved-links.ts'
+      - 'src/lib/library.ts'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Library and approved links follow the rules
+        run: bun scripts/library-selftest.ts
