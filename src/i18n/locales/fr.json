@@ -2326,6 +2326,6 @@
   "voice.chatPlaceholder": "Écrivez une question",
   "voice.chatSetting": "Bouton de discussion sur chaque écran",
   "voice.chatSettingSub": "Un bouton flotte sur chaque écran. Il ouvre une discussion par-dessus la page, sans perdre votre place.",
-  "tools.tabMap": "Carte",
-  "tools.tabMapTitle": "Carte santé"
+  "tools.tabMap": "Mes soins",
+  "tools.tabMapTitle": "Mes soins"
 }

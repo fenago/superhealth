@@ -270,8 +270,8 @@ const en = {
   labsTopJason: "Order at Jason Health",
   jasonLabel: "Jason Health: all tests and prices",
   jasonSub: "Pick a test, pay online, walk in at a nearby lab. Not in NY, NJ or RI.",
-  tabMap: 'Map',
-  tabMapTitle: 'Health map',
+  tabMap: 'My Care',
+  tabMapTitle: 'My Care',
 };
 
 // NEEDS NATIVE REVIEW
@@ -538,8 +538,8 @@ const es: Partial<typeof en> = {
   labsTopJason: "Pedir en Jason Health",
   jasonLabel: "Jason Health: todos los análisis y precios",
   jasonSub: "Elija un análisis, pague en línea y vaya sin cita a un laboratorio cercano. No en NY, NJ ni RI.",
-  tabMap: 'Mapa',
-  tabMapTitle: 'Mapa de salud',
+  tabMap: 'Mi cuidado',
+  tabMapTitle: 'Mi cuidado',
 };
 
 // NEEDS NATIVE REVIEW
@@ -803,8 +803,8 @@ const ht: Partial<typeof en> = {
   labsTopJason: "Kòmande nan Jason Health",
   jasonLabel: "Jason Health: tout tès ak pri",
   jasonSub: "Chwazi yon tès, peye sou entènèt, ale san randevou nan yon laboratwa toupre w. Pa nan NY, NJ oswa RI.",
-  tabMap: 'Kat',
-  tabMapTitle: 'Kat sante',
+  tabMap: 'Swen mwen',
+  tabMapTitle: 'Swen mwen',
 };
 
 export default { en, es, ht };

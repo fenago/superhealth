@@ -2326,6 +2326,6 @@
   "voice.chatPlaceholder": "输入问题",
   "voice.chatSetting": "每个页面都显示聊天按钮",
   "voice.chatSettingSub": "每个页面都有浮动的聊天按钮。聊天会在当前页面上打开，不会让您离开。",
-  "tools.tabMap": "地图",
-  "tools.tabMapTitle": "健康地图"
+  "tools.tabMap": "我的照护",
+  "tools.tabMapTitle": "我的照护"
 }

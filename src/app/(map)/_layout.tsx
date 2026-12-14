@@ -5,7 +5,7 @@ import { useT } from "@/i18n";
 
 export const unstable_settings = { anchor: "map" };
 
-/** The Map tab: the health map (the person's graph, what needs them, and search settings). */
+/** The My Care tab: the health map (the person's graph, what needs them, and search settings). */
 export default function MapLayout() {
   const t = useT();
   const opts = useStackOptions();

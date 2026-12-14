@@ -2326,6 +2326,6 @@
   "voice.chatPlaceholder": "Напишите вопрос",
   "voice.chatSetting": "Кнопка чата на каждом экране",
   "voice.chatSettingSub": "Кнопка чата есть на каждом экране. Чат открывается поверх страницы, и вы не теряете место.",
-  "tools.tabMap": "Карта",
-  "tools.tabMapTitle": "Карта здоровья"
+  "tools.tabMap": "Мой уход",
+  "tools.tabMapTitle": "Мой уход"
 }
