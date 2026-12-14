@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import { DEVICE_ANSWER, DEVICE_CONTEXT } from '@/lib/ai-context';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -358,7 +359,7 @@ export async function startAI() {
     llm = llm ?? L.createLLM();
     await llm.loadModel(
       MODEL.url,
-      { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: 8192, maxOutputTokens: 1024, temperature: 0.4, tools: LITERT_TOOLS },
+      { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: DEVICE_CONTEXT, maxOutputTokens: DEVICE_ANSWER, temperature: 0.4, tools: LITERT_TOOLS },
       {
         sha256: MODEL.sha256,
         onProgress: (p: number) => {
@@ -433,6 +434,8 @@ export type RunOpts = {
   device?: boolean;
   /** When this call goes to a cloud model, leave private items (sensitive.ts) out of the profile. The lab analysis sets it. */
   noSensitiveToCloud?: boolean;
+  /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
+  onContext?: (c: { base: number; system: number; where: 'phone' | 'google' | 'anthropic' }) => void;
 };
 
 /** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
@@ -502,6 +505,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   // Translating the app's interface words: nothing about the person is needed, and nothing leaves the phone.
   if (opts.device) return ask(parts, onToken, baseSystem, opts);
   const system = await withProfile(baseSystem, opts);
+  opts.onContext?.({ base: baseSystem.length, system: system.length, where: opts.cloudOnce?.provider ?? cloudProvider(state) ?? 'phone' });
   // One call to the person's own Google or Anthropic model, after their consent (the deeper lab analysis).
   if (opts.cloudOnce) {
     const { provider, model } = opts.cloudOnce;

@@ -15,8 +15,9 @@ import AsyncStorage from '@/lib/store';
  */
 
 const KEY = 'hsl-voice-mode';
-type Prefs = { on: boolean; slow: boolean };
-let prefs: Prefs = { on: false, slow: false };
+/** muted: the app shows its answers as text and does not talk out loud (the default; the sheet's Sound button). */
+type Prefs = { on: boolean; slow: boolean; muted: boolean };
+let prefs: Prefs = { on: false, slow: false, muted: true };
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((s) => s());
 const subscribe = (cb: () => void) => {
@@ -30,7 +31,7 @@ AsyncStorage.getItem(KEY)
   .then((v) => {
     if (!v) return;
     const p = JSON.parse(v);
-    prefs = { on: !!p.on, slow: !!p.slow };
+    prefs = { on: !!p.on, slow: !!p.slow, muted: p.muted !== false };
     emit();
   })
   .catch(() => {});

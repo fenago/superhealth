@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,8 +9,10 @@ import { RedFlagCard } from '@/components/red-flag-card';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { aiReady, useAI } from '@/lib/ai';
-import { askAI } from '@/lib/ai-ask';
+import { aiReady, cloudProvider, useAI } from '@/lib/ai';
+import { askAI, compactConversation } from '@/lib/ai-ask';
+import { tokens, type ContextUse } from '@/lib/ai-context';
+import { ContextMeter } from '@/components/context-meter';
 import { myMeds } from '@/lib/doses';
 import { getFeature } from '@/lib/features';
 import { press, success } from '@/lib/haptics';
@@ -20,7 +22,7 @@ import type { RedFlag } from '@/lib/red-flags';
 import { askSpeechPermission, speechPermission, useDictation, type SpeechPerm } from '@/lib/voice';
 import { bloodWords, doctorToCall, priceWords, resultsWords, tookWords, videoWords } from '@/lib/voice-actions';
 import { sayPhone, speakable, voiceIntent, type VoiceIntent } from '@/lib/voice-intent';
-import { closeVoiceMode, openVoiceMode, sayOut, setVoicePrefs, stopSaying, useVoiceOpen, useVoicePrefs } from '@/lib/voice-mode';
+import { closeVoiceMode, openVoiceMode, sayOut, setVoicePrefs, stopSaying, useVoiceOpen, useVoicePrefs, voicePrefs } from '@/lib/voice-mode';
 
 type Turn = { who: 'me' | 'app'; text: string };
 type Pending = { kind: 'call'; name: string; tel: string } | { kind: 'open'; href: string; name: string };
@@ -91,7 +93,7 @@ function VoiceSheet() {
   const { lang } = useLang();
   const { active } = usePeople();
   const ai = useAI();
-  const { slow } = useVoicePrefs();
+  const { slow, muted } = useVoicePrefs();
   const reduce = useReducedMotion();
   const insets = useSafeAreaInsets();
 
@@ -101,6 +103,12 @@ function VoiceSheet() {
   const [flag, setFlag] = useState<RedFlag | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [meds, setMeds] = useState<string[]>([]);
+  const [typed, setTyped] = useState('');
+  // The context meter (ai-context.ts): what the last question used; earlier turns compacted into a summary.
+  const [ctx, setCtx] = useState<ContextUse | null>(null);
+  const [summary, setSummary] = useState('');
+  const [from, setFrom] = useState(0);
+  const [compacting, setCompacting] = useState(false);
   const lastSaid = useRef('');
   const expectMed = useRef(false);
   const alive = useRef(true);
@@ -123,12 +131,23 @@ function VoiceSheet() {
     dRef.current.start();
   }, []);
 
-  /** Say something, show it as a caption, then listen again (or not). */
+  /**
+   * Say something, show it as a caption, then listen again (or not). With the sound off (the default) it is
+   * shown only, and the mic waits for a tap instead of listening again by itself.
+   */
   const say = useCallback(
     (text: string, then: 'listen' | 'idle' | 'close' | (() => void) = 'listen') => {
       if (!alive.current) return;
       lastSaid.current = text;
       setTurns((x) => [...x, { who: 'app', text }]);
+      if (voicePrefs().muted) {
+        if (then === 'close') closeVoiceMode();
+        else if (typeof then === 'function') {
+          setPhase('idle');
+          then();
+        } else setPhase('idle');
+        return;
+      }
       setPhase('speaking');
       sayOut(text, lang, () => {
         if (!alive.current) return;
@@ -240,9 +259,10 @@ function VoiceSheet() {
         if (!aiReady(ai)) return say(t('voice.aiOff'));
         setPhase('thinking');
         try {
-          const history = turns.slice(-6).map((x) => ({ role: x.who === 'me' ? ('me' as const) : ('ai' as const), text: x.text }));
+          const history = turns.slice(from).slice(-6).map((x) => ({ role: x.who === 'me' ? ('me' as const) : ('ai' as const), text: x.text }));
           // askAI: Gemma on the phone, then their own Google key, then their own Anthropic key; profile on.
-          const out = await askAI({ text, lang, history, useProfile: true });
+          const out = await askAI({ text, lang, history, summary, useProfile: true });
+          if (out.context) setCtx(out.context);
           if (out.flag.level) setFlag(out.flag);
           let words = speakable(out.text);
           const next = out.actions[0];
@@ -282,7 +302,7 @@ function VoiceSheet() {
       if (!alive.current) return;
       setPerm(p);
       if (p === 'granted') say(t('voice.hello'));
-      else if (p === 'unavailable') say(t('voice.notAvailable'), 'idle');
+      else say(t(p === 'unavailable' ? 'voice.notAvailable' : 'voice.hello'), 'idle');
     });
     return () => {
       alive.current = false;
@@ -308,6 +328,35 @@ function VoiceSheet() {
     if (p === 'granted') say(t('voice.hello'));
   };
 
+  const sendTyped = () => {
+    const s = typed.trim();
+    if (!s) return;
+    setTyped('');
+    stopSaying();
+    if (phase === 'listening') d.stop();
+    handle(s);
+  };
+  const clear = () => {
+    stopSaying();
+    setTurns([]);
+    setSummary('');
+    setFrom(0);
+    setCtx(null);
+    setPending(null);
+    setPhase('idle');
+  };
+  const compact = async () => {
+    setCompacting(true);
+    try {
+      const sum = await compactConversation(turns.slice(from).map((x) => ({ role: x.who === 'me' ? ('me' as const) : ('ai' as const), text: x.text })), summary);
+      setSummary(sum);
+      setFrom(turns.length);
+      setCtx((x) => (x ? { ...x, parts: { ...x.parts, conversation: tokens(sum) }, used: x.used - x.parts.conversation + tokens(sum) } : x));
+    } finally {
+      setCompacting(false);
+    }
+  };
+
   const close = () => {
     dRef.current.stop();
     closeVoiceMode();
@@ -331,12 +380,13 @@ function VoiceSheet() {
 
   return (
     <Modal visible transparent animationType={reduce ? 'none' : 'slide'} onRequestClose={close} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onPress={close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' }} />
       <View
         testID="voice-sheet"
         accessibilityViewIsModal
         style={{
-          maxHeight: '78%',
+          maxHeight: '92%',
           backgroundColor: c.background,
           borderTopLeftRadius: 28,
           borderTopRightRadius: 28,
@@ -351,10 +401,37 @@ function VoiceSheet() {
           <Text accessibilityRole="header" style={[Type.title2, { color: c.text, flex: 1 }]}>
             {t('voice.title')}
           </Text>
+          <Pressable
+            testID="voice-sound"
+            accessibilityRole="switch"
+            accessibilityLabel={muted ? t('voice.soundOff') : t('voice.soundOn')}
+            accessibilityHint={t('voice.soundHint')}
+            accessibilityState={{ checked: !muted }}
+            onPress={() => {
+              if (!muted) stopSaying();
+              setVoicePrefs({ muted: !muted });
+            }}
+            hitSlop={6}
+            style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: c.line, backgroundColor: muted ? c.glassFill : c.primarySoft }}>
+            <Text accessible={false} style={{ fontSize: 18 }}>
+              {muted ? '🔇' : '🔊'}
+            </Text>
+            <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{muted ? t('voice.soundOff') : t('voice.soundOn')}</Text>
+          </Pressable>
           <Pressable testID="voice-close" accessibilityRole="button" accessibilityLabel={t('voice.close')} onPress={close} hitSlop={10} style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={[Type.headline, { color: c.link }]}>{t('voice.close')}</Text>
           </Pressable>
         </View>
+
+        <ContextMeter
+          use={ctx}
+          where={cloudProvider(ai) ?? 'phone'}
+          canCompact={turns.length - from >= 3 && phase !== 'thinking'}
+          compacting={compacting}
+          summary={summary}
+          onCompact={compact}
+          onClear={clear}
+        />
 
         {flag ? <RedFlagCard flag={flag} /> : null}
 
@@ -421,6 +498,32 @@ function VoiceSheet() {
           </View>
         ) : null}
 
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+          <TextInput
+            testID="voice-type"
+            value={typed}
+            onChangeText={setTyped}
+            placeholder={t('voice.typePlaceholder')}
+            placeholderTextColor={c.textSecondary}
+            accessibilityLabel={t('voice.typePlaceholder')}
+            multiline
+            returnKeyType="send"
+            submitBehavior="submit"
+            onSubmitEditing={sendTyped}
+            style={{ flex: 1, minWidth: 0, minHeight: 48, maxHeight: 120, borderWidth: 1, borderColor: c.line, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12, color: c.text, backgroundColor: c.glassFill, fontSize: 18 }}
+          />
+          <Pressable
+            testID="voice-send"
+            accessibilityRole="button"
+            accessibilityLabel={t('voice.sendBtn')}
+            accessibilityState={{ disabled: !typed.trim() }}
+            disabled={!typed.trim()}
+            onPress={sendTyped}
+            style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 18, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, opacity: !typed.trim() ? 0.45 : pressed ? 0.8 : 1 })}>
+            <Text style={{ color: c.onPrimary, fontSize: 17, fontWeight: '700' }}>{t('voice.sendBtn')}</Text>
+          </Pressable>
+        </View>
+
         <Text accessibilityElementsHidden importantForAccessibility="no" style={[Type.headline, { color: c.textSecondary, textAlign: 'center' }]}>
           {status}
         </Text>
@@ -452,6 +555,7 @@ function VoiceSheet() {
           </View>
         ) : null}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

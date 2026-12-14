@@ -23,10 +23,11 @@
  * agent.ts), the safety rules, and the profile block (ai-profile.ts, added in runAI, consent-aware).
  * Safety: the question is checked by code for emergency/crisis words before the AI answers.
  */
+import { contextUse, type ContextUse } from '@/lib/ai-context';
 import { mergeActions, suggestFeatures } from '@/lib/app-features';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
-import { runAI, aiState, usingCloud } from '@/lib/ai';
+import { aiReady, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
 import { graphAsk, graphOn, type Cite } from '@/lib/graph';
@@ -49,8 +50,10 @@ export type AskAIInput = {
   tools?: boolean;
   onToken?: (soFar: string) => void;
   onTool?: (label: string) => void;
+  /** A short summary of the earlier conversation ("Compact"), sent instead of those messages. */
+  summary?: string;
 };
-export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[] };
+export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse };
 
 /** Specialist focus and hub facts added to the system prompt for a hub. */
 export const HUB_FOCUS: Record<Hub, string> = {
@@ -98,15 +101,19 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
   const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills }));
+  const summary = input.summary?.trim() ? `Summary of the earlier conversation:\n${input.summary.trim()}\n\n` : '';
+  const convo = summary + (history ? `Conversation so far:\n${history}\n\n` : '');
   const prompt =
     (graph ? `${graph}\n\n` : '') +
-    (history ? `Conversation so far:\n${history}\n\nPerson: ${text}` : text) +
+    (convo ? `${convo}Person: ${text}` : text) +
     (skills ? `\n\n${skills}` : '') +
     (note ? `\n\n${note}` : '');
   const checked: string[] = [];
+  let sent: { base: number; system: number; where: ContextUse['where'] } | null = null;
   const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
     tools: input.tools ?? true,
     profile: useProfile,
+    onContext: (c) => (sent = c),
     onTool: (tool) => {
       if (!checked.includes(tool.label)) {
         checked.push(tool.label);
@@ -126,7 +133,42 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   // Chips for the facts the answer cited ([2] → "from your pill bottle photo").
   const used = new Set([...r.text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
   const cites = (walked?.cites ?? []).filter((c) => used.has(c.n));
-  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites };
+  const s = sent as { base: number; system: number; where: ContextUse['where'] } | null;
+  const context = s
+    ? contextUse(
+        { instructions: s.base, profile: s.system - s.base, records: graph.length, conversation: convo.length, question: prompt.length - graph.length - convo.length, answer: out.length },
+        s.where,
+      )
+    : undefined;
+  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context };
 }
 
 export { describeSuggestion };
+
+/**
+ * "Compact": turn the conversation so far into a short summary the AI reads instead of the messages
+ * (ai-context.ts). Same engine as the chat, no profile, no tools. Without the AI, keeps the questions.
+ */
+export async function compactConversation(msgs: { role: 'me' | 'ai'; text: string }[], earlier = ''): Promise<string> {
+  const said = msgs.map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.text.slice(0, 1200)}`).join('\n');
+  const fallback = [earlier, ...msgs.filter((m) => m.role === 'me').map((m) => `- They asked: ${m.text.slice(0, 160)}`)].filter(Boolean).join('\n').slice(-1500);
+  if (!aiReady(aiState())) return fallback;
+  try {
+    const out = await runAI(
+      [
+        {
+          type: 'text',
+          text: `${earlier ? `Earlier summary:\n${earlier}\n\n` : ''}Conversation:\n${said}\n\nWrite a summary of this conversation for yourself, in at most 8 short lines: what the person asked, facts they told you (keep numbers, names, medicines and dates), what you suggested, and anything still open. Plain words. No greeting.`,
+        },
+      ],
+      undefined,
+      undefined,
+      'You write short, exact notes. Never add facts that are not in the conversation.',
+      { profile: false, tools: false },
+    );
+    return cleanSummary(out) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+const cleanSummary = (s: string) => s.replace(/<[^>]+>/g, '').trim().slice(0, 1500);

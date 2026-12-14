@@ -15,7 +15,9 @@ import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiReady, cloudProvider, DEVICE_MODELS, useAI, usingCloud } from '@/lib/ai';
-import { askAI } from '@/lib/ai-ask';
+import { askAI, compactConversation } from '@/lib/ai-ask';
+import { tokens, type ContextUse } from '@/lib/ai-context';
+import { ContextMeter } from '@/components/context-meter';
 import { CiteChips } from '@/components/cite-chips';
 import type { Cite } from '@/lib/graph';
 import { forgetProfileBlock } from '@/lib/ai-profile';
@@ -58,6 +60,12 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   /** What was asked when the AI failed (no internet?), so keyword routes can still help. */
   const [failedQ, setFailedQ] = useState('');
   const [checking, setChecking] = useState<string[]>([]);
+  // Context engineering (ai-context.ts): what the last question used, and the compacted summary.
+  const [ctx, setCtx] = useState<ContextUse | null>(null);
+  const [summary, setSummary] = useState('');
+  /** Messages before this index are in the summary, not sent again. */
+  const [from, setFrom] = useState(0);
+  const [compacting, setCompacting] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const starters = useStarters();
   const provider = cloudProvider(ai);
@@ -84,13 +92,14 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setHeardFlag(null);
     // askAI checks emergency/crisis words by code first, so the 911/988 card shows whatever the AI says.
     const flag = detectRedFlags(t);
-    const history = msgs.slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    const history = msgs.slice(from).slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setMsgs((m) => [...m, { role: 'me', text: t, flag: flag.level ? flag : undefined }]);
     track('chat');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     try {
-      const r = await askAI({ text: t, history, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
+      const r = await askAI({ text: t, history, summary, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
       const at = Date.now();
+      if (r.context) setCtx(r.context);
       setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked, cites: r.cites, at }]);
       // Learn from the exchange: profile facts go to the "I noticed" inbox (never saved silently). Not in a private chat.
       if (useProfile && !flag.level)
@@ -107,6 +116,26 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       setLive('');
       setChecking([]);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    }
+  };
+
+  const clearChat = () => {
+    endChat();
+    setMsgs([]);
+    setSummary('');
+    setFrom(0);
+    setCtx(null);
+  };
+  const compact = async () => {
+    setCompacting(true);
+    try {
+      const sum = await compactConversation(msgs.slice(from).map((m) => ({ role: m.role, text: m.text })), summary);
+      setSummary(sum);
+      setFrom(msgs.length);
+      // The next question sends the summary instead of the messages.
+      setCtx((x) => (x ? { ...x, parts: { ...x.parts, conversation: tokens(sum) }, used: x.used - x.parts.conversation + tokens(sum) } : x));
+    } finally {
+      setCompacting(false);
     }
   };
 
@@ -158,6 +187,15 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           </View>
           <Switch testID="chat-profile" value={useProfile} onValueChange={setUseProfile} trackColor={{ true: c.primary }} />
         </View>
+        <ContextMeter
+          use={ctx}
+          where={provider ?? 'phone'}
+          canCompact={msgs.length - from >= 2 && !ai.busy}
+          compacting={compacting}
+          summary={summary}
+          onCompact={compact}
+          onClear={clearChat}
+        />
         {msgs.map((m, i) =>
           m.role === 'me' ? (
             <View key={i} style={{ gap: 10 }}>
@@ -242,10 +280,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           {msgs.length ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => {
-                endChat();
-                setMsgs([]);
-              }}
+              onPress={clearChat}
               hitSlop={8}>
               <Text style={{ color: c.link, fontWeight: '700' }}>{tr('toolsa.chatNew')}</Text>
             </Pressable>
