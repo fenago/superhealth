@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDecay, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -9,6 +9,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import type { HealthMap as HMap, MapNode } from '@/lib/graph/map';
+import { placeLabels } from '@/lib/graph/label-place';
 import { web3dLayout, type XYZ } from '@/lib/graph/map-layout';
 import { useMotion } from '@/lib/motion-pref';
 
@@ -42,16 +43,16 @@ const clamp = (v: number, lo: number, hi: number) => {
 
 /** A faint outline of the ball, so it reads as something you can turn. */
 function Rim({ v, color }: { v: View3; color: string }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: v.cx }, { translateY: v.cy }, { scale: v.zoom.value }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: v.cx }, { translateY: v.cy }, { scale: v.zoom.get() }] }));
   const d = v.R * 2.1;
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -d / 2, top: -d / 2, width: d, height: d, borderRadius: d / 2, borderWidth: 1, borderColor: color, opacity: 0.22 }, style]} />;
 }
 
 function Line3({ a, b, v, color, on, dimmed }: { a: XYZ; b: XYZ; v: View3; color: string; on: boolean; dimmed: boolean }) {
   const style = useAnimatedStyle(() => {
-    const p = project(a, v.yaw.value, v.pitch.value);
-    const q = project(b, v.yaw.value, v.pitch.value);
-    const s = v.R * v.zoom.value;
+    const p = project(a, v.yaw.get(), v.pitch.get());
+    const q = project(b, v.yaw.get(), v.pitch.get());
+    const s = v.R * v.zoom.get();
     const x1 = v.cx + p.x * s;
     const y1 = v.cy + p.y * s;
     const x2 = v.cx + q.x * s;
@@ -69,12 +70,12 @@ function Line3({ a, b, v, color, on, dimmed }: { a: XYZ; b: XYZ; v: View3; color
 
 function Dot3({ n, p, v, size, children, onPress, label, selected, dim }: { n: MapNode; p: XYZ; v: View3; size: number; children: React.ReactNode; onPress: () => void; label: string; selected: boolean; dim: boolean }) {
   const style = useAnimatedStyle(() => {
-    const q = project(p, v.yaw.value, v.pitch.value);
-    const s = v.R * v.zoom.value;
+    const q = project(p, v.yaw.get(), v.pitch.get());
+    const s = v.R * v.zoom.get();
     return {
       opacity: (dim ? 0.25 : 1) * clamp(0.55 + q.z * 0.45, 0.25, 1),
       zIndex: Math.round((q.z + 1) * 1000) + 1,
-      transform: [{ translateX: v.cx + q.x * s }, { translateY: v.cy + q.y * s }, { scale: clamp(q.k * (0.7 + 0.3 * v.zoom.value), 0.5, 2) }],
+      transform: [{ translateX: v.cx + q.x * s }, { translateY: v.cy + q.y * s }, { scale: clamp(q.k * (0.7 + 0.3 * v.zoom.get()), 0.5, 2) }],
     };
   });
   return (
@@ -86,20 +87,21 @@ function Dot3({ n, p, v, size, children, onPress, label, selected, dim }: { n: M
   );
 }
 
-function Label3({ p, v, text, always, bold, color, bg }: { p: XYZ; v: View3; text: string; always: boolean; bold: boolean; color: string; bg: string }) {
+/** A name, at the spot label-place.ts chose for it (dx, dy from its dot) when the ball last stood still. */
+function Label3({ p, v, text, always, bold, color, bg, box }: { p: XYZ; v: View3; text: string; always: boolean; bold: boolean; color: string; bg: string; box: { dx: number; dy: number; w: number; h: number } }) {
   const style = useAnimatedStyle(() => {
-    const q = project(p, v.yaw.value, v.pitch.value);
-    const s = v.R * v.zoom.value;
+    const q = project(p, v.yaw.get(), v.pitch.get());
+    const s = v.R * v.zoom.get();
     // Names only on the front half, unless this one matters (tapped, lit, marked).
     return {
       opacity: always ? clamp(0.5 + q.z * 0.5, 0.35, 1) : clamp(q.z * 2.5, 0, 1),
       zIndex: Math.round((q.z + 1) * 1000) + 2,
-      transform: [{ translateX: v.cx + q.x * s - 45 }, { translateY: v.cy + q.y * s + 9 * q.k + 2 }],
+      transform: [{ translateX: v.cx + q.x * s + box.dx }, { translateY: v.cy + q.y * s + box.dy }],
     };
   });
   return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: 90, alignItems: 'center' }, style]}>
-      <Text numberOfLines={2} style={{ fontSize: 10.5, lineHeight: 12.5, fontWeight: bold ? '700' : '500', color, textAlign: 'center', backgroundColor: bg, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2 }}>
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: box.w, alignItems: 'center' }, style]}>
+      <Text numberOfLines={box.h > 14 ? 2 : 1} style={{ fontSize: 10.5, lineHeight: 12.5, fontWeight: bold ? '700' : '500', color, textAlign: 'center', backgroundColor: bg, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2 }}>
         {text}
       </Text>
     </Animated.View>
@@ -140,6 +142,49 @@ export function HealthMap3D({
   const v: View3 = { yaw, pitch, zoom, R: w * 0.38, cx: w / 2, cy: h / 2 };
   const linked = new Set(selected ? map.links.filter((l) => l.a === selected || l.b === selected).flatMap((l) => [l.a, l.b]) : []);
 
+  // Names are placed (no two on top of each other) whenever the ball stands still: on opening, when
+  // what's tapped or lit changes, and when a spin, pinch or reset ends. While it turns they ride along.
+  const [boxes, setBoxes] = useState<Map<string, { dx: number; dy: number; w: number; h: number }>>(new Map());
+  const relabel = () => {
+    if (!w) return;
+    const s = v.R * zoom.get();
+    const at = new Map(
+      map.nodes.flatMap((n) => {
+        const p = pos.get(n.ref);
+        if (!p) return [];
+        const q = project(p, yaw.get(), pitch.get());
+        return [[n.ref, { x: v.cx + q.x * s, y: v.cy + q.y * s, z: q.z, k: q.k }] as const];
+      }),
+    );
+    const sizeOf = (n: MapNode) => (n === center ? 34 : n.badge ? 20 : 15);
+    const items = map.nodes.slice(1).flatMap((n) => {
+      const a = at.get(n.ref);
+      const prio = selected === n.ref ? 0 : lit?.used.has(n.ref) ? 1 : n.badge || linked.has(n.ref) ? 2 : names && a && a.z > 0 ? 3 : -1;
+      if (!a || prio < 0 || a.x < 0 || a.y < 0 || a.x > w || a.y > h) return [];
+      const ring = lit?.read.has(n.ref) || lit?.used.has(n.ref) ? 6 : 0;
+      return [{ ref: n.ref, x: a.x, y: a.y, r: (sizeOf(n) * Math.min(2, a.k)) / 2 + ring, text: n.short, prio }];
+    });
+    // Only dots on the front half block a name; the ones behind are faint anyway.
+    const dots = map.nodes.flatMap((n) => {
+      const a = at.get(n.ref);
+      return a && a.z > -0.2 ? [{ ref: n.ref, x: a.x, y: a.y, r: (sizeOf(n) * a.k) / 2 }] : [];
+    });
+    const out = new Map<string, { dx: number; dy: number; w: number; h: number }>();
+    for (const [ref, b] of placeLabels(items, { w, h }, dots)) {
+      const a = at.get(ref)!;
+      out.set(ref, { dx: b.x - a.x, dy: b.y - a.y, w: b.w, h: b.h });
+    }
+    setBoxes(out);
+  };
+  const relabelRef = useRef(relabel);
+  useLayoutEffect(() => {
+    relabelRef.current = relabel;
+  });
+  const relabelNow = useCallback(() => relabelRef.current(), []);
+  useEffect(() => {
+    relabelRef.current();
+  }, [w, map, selected, lit, names]);
+
   const touching = (on: boolean) => onTouching?.(on);
   const pan = usePanGesture({
     minDistance: 4,
@@ -151,37 +196,46 @@ export function HealthMap3D({
     },
     onUpdate: (e) => {
       'worklet';
-      yaw.value += e.changeX * 0.012;
-      pitch.value = clamp(pitch.value - e.changeY * 0.012, -PITCH_MAX, PITCH_MAX);
+      yaw.set(yaw.get() + e.changeX * 0.012);
+      pitch.set(clamp(pitch.get() - e.changeY * 0.012, -PITCH_MAX, PITCH_MAX));
     },
     onDeactivate: (e) => {
       'worklet';
       // Let it keep turning a little after the finger lifts (not with Reduce Motion).
       if (still) return;
-      yaw.value = withDecay({ velocity: e.velocityX * 0.012, deceleration: 0.995 });
-      pitch.value = withDecay({ velocity: -e.velocityY * 0.012, deceleration: 0.995, clamp: [-PITCH_MAX, PITCH_MAX] });
+      yaw.set(withDecay({ velocity: e.velocityX * 0.012, deceleration: 0.995 }, (done) => {
+        if (done) scheduleOnRN(relabelNow);
+      }));
+      pitch.set(withDecay({ velocity: -e.velocityY * 0.012, deceleration: 0.995, clamp: [-PITCH_MAX, PITCH_MAX] }));
     },
     onFinalize: () => {
       'worklet';
       if (onTouching) scheduleOnRN(touching, false);
+      if (still) scheduleOnRN(relabelNow);
     },
   });
   const pinch = usePinchGesture({
     onBegin: () => {
       'worklet';
-      zoomAtStart.value = zoom.value;
+      zoomAtStart.set(zoom.get());
     },
     onUpdate: (e) => {
       'worklet';
-      zoom.value = clamp(zoomAtStart.value * e.scale, 0.6, 3);
+      zoom.set(clamp(zoomAtStart.get() * e.scale, 0.6, 3));
+    },
+    onFinalize: () => {
+      'worklet';
+      scheduleOnRN(relabelNow);
     },
   });
   const gesture = useSimultaneousGestures(pan, pinch);
   const reset = () => {
     const d = still ? 0 : 400;
-    yaw.value = withTiming(0.5, { duration: d });
-    pitch.value = withTiming(-0.25, { duration: d });
-    zoom.value = withTiming(1, { duration: d });
+    yaw.set(withTiming(0.5, { duration: d }));
+    pitch.set(withTiming(-0.25, { duration: d }));
+    zoom.set(withTiming(1, { duration: d }, (done) => {
+      if (done) scheduleOnRN(relabelNow);
+    }));
   };
 
   return (
@@ -238,10 +292,11 @@ export function HealthMap3D({
                 })}
                 {map.nodes.slice(1).map((n) => {
                   const p = pos.get(n.ref);
+                  const box = boxes.get(n.ref);
+                  if (!p || !box) return null;
                   const on = selected === n.ref;
                   const always = on || !!n.badge || linked.has(n.ref) || !!lit?.used.has(n.ref);
-                  if (!p || !(names || always)) return null;
-                  return <Label3 key={`t-${n.ref}`} p={p} v={v} text={n.short} always={always} bold={on} color={c.text} bg={c.background} />;
+                  return <Label3 key={`t-${n.ref}`} p={p} v={v} text={n.short} always={always} bold={on} color={c.text} bg={c.background} box={box} />;
                 })}
               </>
             ) : null}

@@ -4,6 +4,7 @@ import { approvedPoints, buildEdges } from '../src/lib/graph/links';
 import { buildMap } from '../src/lib/graph/map';
 import { layeredLayout, web3dLayout, webLayout } from '../src/lib/graph/map-layout';
 import { buildPoints } from '../src/lib/graph/points';
+import { placeLabels } from '../src/lib/graph/label-place';
 import { FIXTURE, TODAY } from './graph-testset/fixture';
 
 declare const process: { exit(code: number): never };
@@ -62,6 +63,21 @@ const out3 = mean(A.flatMap((p) => B.map((q) => d3(g.get(p)!, g.get(q)!))));
 ok(in3 < out3 * 0.7, `3d: linked dots cluster (within ${in3.toFixed(2)} vs across ${out3.toFixed(2)})`);
 const g2 = web3dLayout([...refs].reverse(), [...links].reverse(), { pinned: 'me' });
 ok([...g].every(([k, v]) => d3(v, g2.get(k)!) < 1e-9), '3d: same graph, same shape');
+
+// Names: never on top of each other; the most important always shown; crowded ones left off.
+const crowd = Array.from({ length: 12 }, (_, i) => ({ ref: `c${i}`, x: 100 + (i % 3) * 6, y: 100 + Math.floor(i / 3) * 6, r: 8, text: `Record number ${i}`, prio: i === 5 ? 0 : 3 }));
+const pl = placeLabels(crowd, { w: 360, h: 380 }, crowd);
+const boxes = [...pl.values()];
+ok(boxes.every((a, i) => boxes.every((b, j) => i === j || a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h)), `names: none overlap (${pl.size} of 12 shown)`);
+ok(pl.has('c5') && pl.size < 12, 'names: the tapped one always shows; the crowd is thinned');
+ok(boxes.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= 360 && b.y + b.h <= 380), 'names: inside the map');
+const spaced = placeLabels([{ ref: 'a', x: 50, y: 50, r: 8, text: 'Metformin', prio: 3 }, { ref: 'b', x: 250, y: 250, r: 8, text: 'Lisinopril', prio: 3 }], { w: 360, h: 380 });
+ok(spaced.get('a')!.y > 50 && spaced.size === 2, 'names: below the dot when there is room');
+// A tight column (the layered view): names the answer used go beside the column, not over its dots.
+const col = Array.from({ length: 6 }, (_, i) => ({ ref: `k${i}`, x: 40, y: 40 + i * 34, r: 13, text: `Record ${i}`, prio: 1 }));
+const colOut = placeLabels(col, { w: 360, h: 380 }, col.map((d) => ({ ...d, r: 8 })));
+const coversDot = (b: { x: number; y: number; w: number; h: number }, me: string) => col.some((d) => d.ref !== me && b.x < d.x + 8 && d.x - 8 < b.x + b.w && b.y < d.y + 8 && d.y - 8 < b.y + b.h);
+ok(colOut.size === 6 && [...colOut].every(([r, b]) => !coversDot(b, r)), 'names: in a tight column they go beside it, not over other dots');
 
 // Speed: a few hundred dots.
 const big = Array.from({ length: 300 }, (_, i) => `n${String(i).padStart(3, '0')}`);

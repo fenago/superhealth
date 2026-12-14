@@ -227,7 +227,7 @@ export default function GraphScreen() {
             {view === 'globe' ? (
               <HealthMap3D map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} />
             ) : (
-              <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} />
+              <HealthMapView key={view} map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} onTouching={setSpinning} />
             )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
