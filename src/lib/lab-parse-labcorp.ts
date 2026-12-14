@@ -23,6 +23,7 @@
  */
 import { norm } from '@/lib/repo/schema';
 import { rowId, toISODate, type PatientDetails, type PerformingLab, type ReportDetails, type ReportProvider, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
+import { sellerOf } from '@/lib/lab-parse-common';
 
 export type ParsedReport = {
   meta: ReviewMeta;
@@ -40,12 +41,14 @@ const TEST_HEADER = /^Test\s+Current Result and Flag/i;
 const PAGE_FOOT = /\bPage\s+\d+\s+of\s+\d+\s*$/i;
 const PAGE_HEAD = /\bDOB:\s*\d{1,2}\/\d{1,2}\/\d{4}.*Patient Report\s*$/i;
 const RUN_HEAD = [/^Patient ID:.*\b(Age|Account Number):/i, /^Specimen ID:.*\b(Sex|Ordering Physician):/i, /^Date Collected:\s*\d/i];
-const NOTE_END = /^(Disclaimer\b|The Previous Result is|Icon Legend|Out of Reference Range)/i;
+const NOTE_END = /^(Disclaimer\b|The Previous Result is|Previous Result$|Icon Legend|Out of Reference Range)/i;
 const DATE = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
 const FLAG_WORD = /^(Critical High|Critical Low|High|Low|Abnormal|Critical|Alert)\b/i;
 const QUAL =
   /^(Not Detected|None Seen|Non[- ]?Reactive|Negative|Positive|Detected|Reactive|Equivocal|Indeterminate|Clear|Cloudy|Hazy|Turbid|Yellow|Amber|Straw|Colorless|Trace|Few|Moderate|Many|Normal|Abnormal|Pending|See (?:below|note)|AB|A|B|O)\b/i;
-const RANGE_END = /(?:^|\s)(Not Estab\.?|Negative|Not Detected|[<>]=?\s?-?\d[\d.,]*|-?\d[\d.,]*\s?-\s?-?\d[\d.,]*)$/i;
+// Word ranges too: "Negative/Trace", "None seen/Few", "Yellow", "Clear" (urinalysis).
+const WORD_RANGE = 'Not Estab\\.?|Negative|Not Detected|None seen|Yellow|Clear|Normal|Non[- ]?Reactive|Absent';
+const RANGE_END = new RegExp(`(?:^|\\s)((?:${WORD_RANGE})(?:\\/(?:Trace|Few|Rare|Small|Negative))?|[<>]=?\\s?-?\\d[\\d.,]*|-?\\d[\\d.,]*\\s?-\\s?-?\\d[\\d.,]*)$`, 'i');
 const NUMERIC = /^[<>]=?\s?-?\d[\d.,]*$|^-?\d[\d.,]*$/;
 
 /** True when the text looks like a Labcorp patient report this reader understands. */
@@ -60,7 +63,8 @@ export function parseValueLine(line: string, strict = false): ValueParts | null 
   let rest = line.trim().replace(/\s+/g, ' ');
   if (!rest) return null;
   let value = '';
-  const num = /^([<>]=?\s?-?\d[\d.,]*|-?\d[\d.,]*)(?=\s|$)/.exec(rest);
+  // Also urine counts: "3+", "1+", "3-10".
+  const num = /^([<>]=?\s?-?\d[\d.,]*|\d{1,3}-\d{1,3}|\d\+|-?\d[\d.,]*)(?=\s|$)/.exec(rest);
   if (num) value = num[1];
   else if (!strict) {
     const q = QUAL.exec(rest);
@@ -104,6 +108,30 @@ export function parseValueLine(line: string, strict = false): ValueParts | null 
     if (!/[a-z%µ]/i.test(unit) || !/^[\w%µ/.^*()-]+(?: [\w%µ/.^*()-]+){0,2}$/.test(unit)) return null;
   }
   return { value, flagText, prev, prevStar, prevDate, unit, range };
+}
+
+/** The result part of "Casts 01 Present Abnormal /lpf None seen": a word value, a flag, a unit and a range. */
+function parseCoded(rest: string): ValueParts | null {
+  const m = /^(.+?)\s+(Critical High|Critical Low|High|Low|Abnormal|Critical|Alert)\b\s*(.*)$/i.exec(rest.trim());
+  if (!m) {
+    const v = parseValueLine(rest);
+    if (v) return v;
+    // "Triple Phosphate N/A": a word value with no flag.
+    const w = /^([A-Za-z][A-Za-z ]{1,30}?)\s+(N\/A|Not Estab\.?)$/i.exec(rest.trim());
+    return w ? { value: w[1], flagText: '', prev: '', prevStar: false, prevDate: '', unit: '', range: w[2] } : null;
+  }
+  const value = m[1].trim();
+  if (value.split(' ').length > 3) return null;
+  let tail = m[3].trim();
+  let range = '';
+  const na = /(?:^|\s)(N\/A)$/i.exec(tail);
+  const r = na ?? RANGE_END.exec(tail);
+  if (r) {
+    range = r[1].trim();
+    tail = tail.slice(0, r.index).trim();
+  }
+  if (tail && (tail.split(' ').length > 2 || !/[a-z%/]/i.test(tail))) return null;
+  return { value, flagText: m[2], prev: '', prevStar: false, prevDate: '', unit: tail, range };
 }
 
 /** "LDL Chol Calc (NIH) 124 High 120 10/16/2020 mg/dL 0-99" (no lab code: a calculated row). */
@@ -157,7 +185,9 @@ export function parseLabcorp(text: string): ParsedReport | null {
   const all = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
   /* ------------------------------ header (page 1) ------------------------------ */
-  const details: ReportDetails = { labCompany: 'Labcorp' };
+  const details: ReportDetails = { labCompany: 'Labcorp', format: 'labcorp' };
+  const seller = sellerOf(text);
+  if (seller) details.seller = seller;
   const patient: PatientDetails = {};
   const head = all.slice(0, 12);
   const h1 = head.find((l) => PAGE_HEAD.test(l));
@@ -180,7 +210,7 @@ export function parseLabcorp(text: string): ParsedReport | null {
   const oi = all.findIndex((l) => /^Ordered Items:/i.test(l));
   if (oi >= 0) {
     let s = all[oi].replace(/^Ordered Items:\s*/i, '');
-    for (let k = oi + 1; k < all.length && !/^Date Collected:/i.test(all[k]) && !TEST_HEADER.test(all[k + 1] ?? '') && k < oi + 6; k++) s += ` ${all[k]}`;
+    for (let k = oi + 1; k < all.length && !/^(Date Collected:|General Comments|Clinical Info)/i.test(all[k]) && !TEST_HEADER.test(all[k + 1] ?? '') && k < oi + 6; k++) s += ` ${all[k]}`;
     details.orderedItems = s
       .split(';')
       .map((x) => x.trim())
@@ -208,7 +238,8 @@ export function parseLabcorp(text: string): ParsedReport | null {
       continue;
     }
     if (inFooter || RUN_HEAD.some((re) => re.test(l))) continue;
-    area.push(l);
+    // "• Protein": Labcorp marks out-of-range rows with a bullet.
+    area.push(l.replace(/^[•·]\s*/, ''));
   }
 
   const rows: ReviewRow[] = [];
@@ -278,10 +309,29 @@ export function parseLabcorp(text: string): ParsedReport | null {
       }
     }
     // A scanned report read by OCR can miss the small lab code: a name, then a line that is clearly values.
-    if (!/^\d{2}$/.test(area[i + 1] ?? '') && !/[:]$/.test(l) && /^[A-Za-z]/.test(l) && l.split(' ').length <= 6 && !parseInline(l)) {
+    if (!/^\d{2}$/.test(area[i + 1] ?? '') && !/[:]$/.test(l) && !/\s\d{2}$/.test(l) && /^[A-Za-z]/.test(l) && l.split(' ').length <= 6 && !parseInline(l)) {
       const v = parseValueLine(area[i + 1] ?? '', true);
       if (v) {
         add(l, v, '', false);
+        i += 1;
+        continue;
+      }
+    }
+    // Name, lab code and result on one line: "Appearance 01 Hazy Abnormal Clear".
+    const coded = /^([A-Za-z][^:]*?[A-Za-z)])\s+(\d{2})\s+(\S.*)$/.exec(l);
+    if (coded) {
+      const v = parseCoded(coded[3]);
+      if (v) {
+        add(coded[1], v, coded[2]);
+        continue;
+      }
+    }
+    // Name and lab code on one line, result on the next: "RBC 01" / "3-10 Abnormal /hpf 0-2".
+    const named = /^([A-Za-z][^:]*?[A-Za-z)])\s+(\d{2})$/.exec(l);
+    if (named) {
+      const v = parseValueLine(area[i + 1] ?? '');
+      if (v && !TEST_HEADER.test(area[i + 1] ?? '')) {
+        add(named[1], v, named[2]);
         i += 1;
         continue;
       }
@@ -373,7 +423,11 @@ export function parseLabcorp(text: string): ParsedReport | null {
     details.reportedAt = at('Date Reported') ?? details.reportedAt;
   }
 
-  for (const k of Object.keys(details) as (keyof ReportDetails)[]) if (details[k] === undefined) delete details[k];
+  // An empty field reads the next label instead ("Patient ID: Age: 46" on a scan): drop it.
+  for (const k of Object.keys(details) as (keyof ReportDetails)[]) {
+    const v = details[k];
+    if (v === undefined || (typeof v === 'string' && /^[A-Za-z][A-Za-z ]{1,30}:/.test(v))) delete details[k];
+  }
   for (const k of Object.keys(patient) as (keyof PatientDetails)[]) if (!patient[k]) delete patient[k];
   const confidence = rows.length >= MIN_ROWS && collected ? 1 : Math.min(0.99, rows.length / MIN_ROWS);
   return {

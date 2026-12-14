@@ -2026,7 +2026,7 @@
   "labres.youLink": "Seus resultados de exames",
   "labres.youLinkSub": "Cada exame ao longo do tempo, com tendências.",
   "labres.snapLab": "Isto parece um resultado de exame. Vamos salvar cada resultado.",
-  "labres.revReadExact": "Lemos este exame da Labcorp no seu celular, linha por linha. Não precisou de IA.",
+  "labres.revReadExact": "Lemos este exame da {lab} no seu celular, linha por linha. Não precisou de IA.",
   "labres.revDetails": "Detalhes do exame",
   "labres.dSpecimen": "ID da amostra",
   "labres.dControl": "ID de controle",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "Mostra no seu mapa os registros que esta resposta usou.",
   "care.mapLitUsed": "Usado na última resposta",
   "care.mapLitRead": "Lido para a última resposta",
-  "labres.revReadScan": "Lemos este relatório escaneado da Labcorp no seu telefone. Nenhuma IA foi necessária e nada foi enviado.",
+  "labres.revReadScan": "Lemos este relatório escaneado da {lab} no seu telefone. Nenhuma IA foi necessária e nada foi enviado.",
   "labres.revScanCheck": "Isto veio de um escaneamento ou foto: confira cada número com seu relatório. Uma página borrada pode trocar um dígito.",
   "labres.impNeedsAI": "Lemos o texto no seu telefone, mas não conseguimos organizar este relatório sozinhos. Ative a IA (em Ajustes de IA) e toque em Ler de novo.",
   "care.mapViewA11y": "Desenho do mapa",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "A IA não conseguiu responder agora. Tente o chat.",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "Arraste para girar e faça pinça para aproximar. Os pontos da frente ficam maiores e mais brilhantes.",
-  "care.mapGlobeReset": "Redefinir"
+  "care.mapGlobeReset": "Redefinir",
+  "labres.dSoldBy": "Vendido por",
+  "labres.dOrder": "Número do pedido",
+  "labres.dComments": "Comentários",
+  "labres.revMoreNote": "Este arquivo tem mais {count} relatório depois deste. Você pode lê-lo depois de salvar este.",
+  "labres.revNextReport": "Ler o próximo relatório deste arquivo"
 }

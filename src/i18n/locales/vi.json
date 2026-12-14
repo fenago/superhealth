@@ -2026,7 +2026,7 @@
   "labres.youLink": "Kết quả xét nghiệm của bạn",
   "labres.youLinkSub": "Mọi xét nghiệm theo thời gian, kèm xu hướng.",
   "labres.snapLab": "Đây có vẻ là giấy xét nghiệm. Hãy lưu mọi kết quả nhé.",
-  "labres.revReadExact": "Chúng tôi đọc giấy Labcorp này ngay trên điện thoại, từng dòng một. Không cần AI.",
+  "labres.revReadExact": "Chúng tôi đọc giấy {lab} này ngay trên điện thoại, từng dòng một. Không cần AI.",
   "labres.revDetails": "Chi tiết giấy xét nghiệm",
   "labres.dSpecimen": "Mã mẫu (Specimen ID)",
   "labres.dControl": "Mã kiểm soát (Control ID)",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "Hiện trên bản đồ những hồ sơ câu trả lời này đã dùng.",
   "care.mapLitUsed": "Đã dùng trong câu trả lời gần nhất",
   "care.mapLitRead": "Đã đọc cho câu trả lời gần nhất",
-  "labres.revReadScan": "Chúng tôi đã đọc báo cáo Labcorp được quét này trên điện thoại. Không cần AI và không tải lên gì cả.",
+  "labres.revReadScan": "Chúng tôi đã đọc báo cáo {lab} được quét này trên điện thoại. Không cần AI và không tải lên gì cả.",
   "labres.revScanCheck": "Dữ liệu này từ bản quét hoặc ảnh, hãy đối chiếu từng con số với báo cáo. Trang mờ có thể đọc sai một chữ số.",
   "labres.impNeedsAI": "Chúng tôi đã đọc chữ trên điện thoại, nhưng không tự sắp xếp được báo cáo này. Hãy bật AI (trong Cài đặt AI) rồi nhấn Đọc lại.",
   "care.mapViewA11y": "Cách vẽ bản đồ",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "AI chưa trả lời được lúc này. Hãy thử trò chuyện.",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "Kéo để xoay, chụm hai ngón để phóng to. Các chấm phía trước to và sáng hơn.",
-  "care.mapGlobeReset": "Đặt lại"
+  "care.mapGlobeReset": "Đặt lại",
+  "labres.dSoldBy": "Bán bởi",
+  "labres.dOrder": "Số yêu cầu",
+  "labres.dComments": "Ghi chú",
+  "labres.revMoreNote": "Tệp này còn {count} báo cáo nữa sau báo cáo này. Bạn có thể đọc sau khi lưu báo cáo này.",
+  "labres.revNextReport": "Đọc báo cáo tiếp theo trong tệp này"
 }

@@ -2026,7 +2026,7 @@
   "labres.youLink": "你的化验结果",
   "labres.youLinkSub": "每项化验随时间的变化和趋势。",
   "labres.snapLab": "这看起来像化验报告。我们来保存每项结果。",
-  "labres.revReadExact": "我们在你手机上逐行读了这份 Labcorp 报告，没用到 AI。",
+  "labres.revReadExact": "我们在你手机上逐行读了这份 {lab} 报告，没用到 AI。",
   "labres.revDetails": "报告详情",
   "labres.dSpecimen": "样本编号（Specimen ID）",
   "labres.dControl": "控制编号（Control ID）",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "在地图上显示这个回答用到的记录。",
   "care.mapLitUsed": "用于上一个回答",
   "care.mapLitRead": "为上一个回答读取",
-  "labres.revReadScan": "我们在手机上读取了这份扫描的 Labcorp 报告。无需 AI，也没有上传任何内容。",
+  "labres.revReadScan": "我们在手机上读取了这份扫描的 {lab} 报告。无需 AI，也没有上传任何内容。",
   "labres.revScanCheck": "这些内容来自扫描件或照片，请逐个核对数字。页面模糊时可能读错数字。",
   "labres.impNeedsAI": "我们已在手机上读取文字，但无法自行整理这份报告。请在 AI 设置中开启 AI，然后再点一次“读取”。",
   "care.mapViewA11y": "地图画法",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "AI 现在无法回答。请试试聊天。",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "拖动可旋转，双指捏合可缩放。前面的点更大更亮。",
-  "care.mapGlobeReset": "重置"
+  "care.mapGlobeReset": "重置",
+  "labres.dSoldBy": "销售方",
+  "labres.dOrder": "订单号",
+  "labres.dComments": "备注",
+  "labres.revMoreNote": "此文件在这份报告之后还有 {count} 份报告。保存这份后即可读取。",
+  "labres.revNextReport": "读取此文件中的下一份报告"
 }

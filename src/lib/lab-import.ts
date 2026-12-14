@@ -61,6 +61,12 @@ export type ReviewRow = {
   labCode?: string;
   /** The flag word as printed ("High", "Low"). */
   flagText?: string;
+  /** The specimen the report names for this test: blood, serum/plasma, urine… */
+  specimen?: string;
+  /** Drug monitoring: the lab's check against the prescribed list. */
+  consistency?: 'consistent' | 'inconsistent';
+  /** The reader knows this is a sensitive test (drug screen), whatever the catalog says. */
+  sensitive?: boolean;
 };
 
 export type PerformingLab = { code: string; name: string; address: string; director: string; phone: string };
@@ -84,6 +90,13 @@ export type ReportDetails = {
   performingLabs?: PerformingLab[];
   provider?: ReportProvider;
   sourcePages?: number;
+  /** The layout the phone read: labcorp | labcorp_table | quest | sonora | mayo | mychart. */
+  format?: string;
+  /** Who sold the test when another lab ran it (Jason Health, Ulta Lab Tests, Walk-In Lab…). */
+  seller?: string;
+  /** Requisition / order / lab reference number. */
+  orderNumber?: string;
+  comments?: string;
 };
 /** The patient block printed on the report. Never saved on its own: offered as "Add to your profile?". */
 export type PatientDetails = { name?: string; dob?: string; address?: string; phone?: string; sex?: string };
@@ -207,7 +220,13 @@ export function plainNumber(v: string): number | null {
 
 /** Reference range as printed → low/high. "70-99", "3.5 - 5.2", ">39" (low only), "<100" (high only). */
 export function parseRange(r: string): { low: number | null; high: number | null } {
-  const t = r.replace(/,(?=\d{3}\b)/g, '').replace(/[–—]/g, '-');
+  // Quest and Sonora print "< OR = 4.0" and "> or = 20.0"; MyChart prints "135 to 145".
+  const t = r
+    .replace(/,(?=\d{3}\b)/g, '')
+    .replace(/[–—]/g, '-')
+    .replace(/<\s?or\s?=\s?/i, '<=')
+    .replace(/>\s?or\s?=\s?/i, '>=')
+    .replace(/(\d)\s+to\s+(-?\d)/i, '$1-$2');
   let m = /(-?\d*\.?\d+)\s*-\s*(-?\d*\.?\d+)/.exec(t);
   if (m) {
     const lo = parseFloat(m[1]);
@@ -283,6 +302,10 @@ export type CleanRow = {
   performing_lab_code: string | null;
   flag_text: string | null;
   catalog_id: string | null;
+  specimen: string | null;
+  consistency: string | null;
+  /** 1 when the reader marked it sensitive (drug monitoring); the catalog can mark more on save. */
+  reader_sensitive?: number;
 };
 
 export function cleanRow(r: ReviewRow): CleanRow {
@@ -309,6 +332,9 @@ export function cleanRow(r: ReviewRow): CleanRow {
     performing_lab_code: r.labCode?.trim().slice(0, 8) || null,
     flag_text: r.flagText?.trim().slice(0, 30) || null,
     catalog_id: null,
+    specimen: r.specimen?.trim().slice(0, 30) || null,
+    consistency: r.consistency ?? null,
+    ...(r.sensitive ? { reader_sensitive: 1 } : {}),
   };
   // The catalog (data/lab-catalog.ts) knows the test; a urine, stool or swab test never takes a blood test's id.
   const cat = matchTest(name, { panel: r.panel });
@@ -358,8 +384,17 @@ export function possiblyMissed(text: string, rows: ReviewRow[]): string[] {
     if (!/[a-z]{2,}/i.test(l) || !/\d/.test(l)) continue;
     // Dates, phone numbers, page numbers, IDs, addresses.
     if (/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\(\d{3}\)|\d{3}[-.]\d{3}[-.]\d{4}|page \d|\bid\b|account|specimen|dob|npi|suite|street|\bst\b|\bave\b|phone|fax/i.test(l)) continue;
+    // Report header labels (Quest's boxes, Sonora's, MyChart's).
+    if (/\b(gender|sex|age|requisition|lab ref|client|collected|received|reported|fasting|resulted|tests ordered)\b\s*[:#]|\border #/i.test(l)) continue;
+    // Lab addresses and directors, ZIP codes, prescribed-drug lists, "FINAL Report" running heads.
+    if (/laboratory director|\bclia\b|\bdir:|prescribed drug|final report|^route \d|\b\d+ \w+ st|\bM-F\b|\b[A-Z]{2},? \d{5}(-\d{4})?\b|^reference (range|interval)s?:/i.test(l)) continue;
     const nl = norm(l);
     if (names.some((n) => n.length >= 2 && nl.includes(n))) continue;
+    // The values line of a row we read (its name was on the line above), or a line of a lab note we kept.
+    if (rows.some((r) => r.range && l.startsWith(r.range) && (!r.unit || l.includes(r.unit)))) continue;
+    if (rows.some((r) => r.value && l.startsWith(r.value) && ((r.range && l.includes(r.range)) || (r.unit && l.includes(r.unit))))) continue;
+    if (rows.some((r) => r.note?.includes(l))) continue;
+    if (out.includes(l)) continue;
     out.push(l);
     if (out.length >= 20) break;
   }

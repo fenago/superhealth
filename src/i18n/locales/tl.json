@@ -2026,7 +2026,7 @@
   "labres.youLink": "Ang lab results mo",
   "labres.youLinkSub": "Bawat test sa paglipas ng panahon, may trend.",
   "labres.snapLab": "Mukhang lab report ito. I-save natin ang bawat resulta.",
-  "labres.revReadExact": "Binasa namin ang Labcorp report na ito sa phone mo, linya-linya. Hindi kinailangan ng AI.",
+  "labres.revReadExact": "Binasa namin ang {lab} report na ito sa phone mo, linya-linya. Hindi kinailangan ng AI.",
   "labres.revDetails": "Detalye ng report",
   "labres.dSpecimen": "Specimen ID",
   "labres.dControl": "Control ID",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "Ipinapakita sa mapa ang mga rekord na ginamit ng sagot na ito.",
   "care.mapLitUsed": "Ginamit sa huling sagot",
   "care.mapLitRead": "Binasa para sa huling sagot",
-  "labres.revReadScan": "Binasa namin ang na-scan na ulat ng Labcorp sa iyong telepono. Hindi kailangan ng AI, at walang na-upload.",
+  "labres.revReadScan": "Binasa namin ang na-scan na ulat ng {lab} sa iyong telepono. Hindi kailangan ng AI, at walang na-upload.",
   "labres.revScanCheck": "Galing ito sa scan o larawan, kaya ihambing ang bawat numero sa iyong ulat. Maaaring mamali ang basa sa malabong pahina.",
   "labres.impNeedsAI": "Nabasa namin ang teksto sa iyong telepono, pero hindi namin maaayos ang ulat na ito nang mag-isa. I-on ang AI (sa AI settings) at i-tap muli ang Basahin.",
   "care.mapViewA11y": "Guhit ng mapa",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "Hindi makasagot ang AI ngayon. Subukan ang chat.",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "I-drag para paikutin, i-pinch para mag-zoom. Mas malaki at mas maliwanag ang mga tuldok sa harap.",
-  "care.mapGlobeReset": "I-reset"
+  "care.mapGlobeReset": "I-reset",
+  "labres.dSoldBy": "Ibinenta ng",
+  "labres.dOrder": "Numero ng order",
+  "labres.dComments": "Mga komento",
+  "labres.revMoreNote": "May {count} pang ulat ang file na ito pagkatapos nito. Mababasa mo ito pagkatapos mong i-save ang isang ito.",
+  "labres.revNextReport": "Basahin ang susunod na ulat sa file na ito"
 }

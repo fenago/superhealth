@@ -2026,7 +2026,7 @@
   "labres.youLink": "Vos résultats d’analyses",
   "labres.youLinkSub": "Chaque analyse dans le temps, avec l’évolution.",
   "labres.snapLab": "On dirait un compte rendu d’analyses. Enregistrons chaque résultat.",
-  "labres.revReadExact": "Nous avons lu ce compte rendu Labcorp sur votre téléphone, ligne par ligne. Sans IA.",
+  "labres.revReadExact": "Nous avons lu ce compte rendu {lab} sur votre téléphone, ligne par ligne. Sans IA.",
   "labres.revDetails": "Détails du compte rendu",
   "labres.dSpecimen": "N° d’échantillon",
   "labres.dControl": "N° de contrôle",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "Montre sur votre carte les dossiers utilisés par cette réponse.",
   "care.mapLitUsed": "Utilisé dans la dernière réponse",
   "care.mapLitRead": "Lu pour la dernière réponse",
-  "labres.revReadScan": "Nous avons lu ce rapport Labcorp scanné sur votre téléphone. Aucune IA n’a été nécessaire et rien n’a été envoyé.",
+  "labres.revReadScan": "Nous avons lu ce rapport {lab} scanné sur votre téléphone. Aucune IA n’a été nécessaire et rien n’a été envoyé.",
   "labres.revScanCheck": "Ceci vient d’un scan ou d’une photo : vérifiez chaque nombre avec votre rapport. Une page floue peut fausser un chiffre.",
   "labres.impNeedsAI": "Nous avons lu le texte sur votre téléphone, mais nous ne pouvons pas trier ce rapport seuls. Activez l’IA (dans Réglages IA) et touchez Lire à nouveau.",
   "care.mapViewA11y": "Dessin de la carte",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "L’IA n’a pas pu répondre pour le moment. Essayez le chat.",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "Faites glisser pour la faire tourner, pincez pour zoomer. Les points devant sont plus grands et plus vifs.",
-  "care.mapGlobeReset": "Réinitialiser"
+  "care.mapGlobeReset": "Réinitialiser",
+  "labres.dSoldBy": "Vendu par",
+  "labres.dOrder": "Numéro de demande",
+  "labres.dComments": "Commentaires",
+  "labres.revMoreNote": "Ce fichier contient {count} autre rapport après celui-ci. Vous pourrez le lire après avoir enregistré celui-ci.",
+  "labres.revNextReport": "Lire le rapport suivant de ce fichier"
 }

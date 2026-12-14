@@ -2026,7 +2026,7 @@
   "labres.youLink": "내 검사 결과",
   "labres.youLinkSub": "모든 검사의 변화를 한눈에.",
   "labres.snapLab": "검사 결과지 같아요. 모든 결과를 저장해요.",
-  "labres.revReadExact": "이 Labcorp 결과지는 휴대폰에서 한 줄씩 읽었어요. AI는 필요 없었어요.",
+  "labres.revReadExact": "이 {lab} 결과지는 휴대폰에서 한 줄씩 읽었어요. AI는 필요 없었어요.",
   "labres.revDetails": "결과지 정보",
   "labres.dSpecimen": "검체 ID",
   "labres.dControl": "관리 ID",
@@ -2335,7 +2335,7 @@
   "care.mapLitHint": "이 답변이 사용한 기록을 지도에 표시해요.",
   "care.mapLitUsed": "마지막 답변에 사용됨",
   "care.mapLitRead": "마지막 답변을 위해 읽음",
-  "labres.revReadScan": "스캔한 Labcorp 보고서를 휴대폰에서 읽었어요. AI가 필요 없었고, 아무것도 업로드되지 않았어요.",
+  "labres.revReadScan": "스캔한 {lab} 보고서를 휴대폰에서 읽었어요. AI가 필요 없었고, 아무것도 업로드되지 않았어요.",
   "labres.revScanCheck": "스캔이나 사진에서 읽었으니 숫자마다 보고서와 비교해 주세요. 흐린 페이지는 숫자를 잘못 읽을 수 있어요.",
   "labres.impNeedsAI": "휴대폰에서 글자를 읽었지만, 이 보고서는 AI 없이 정리할 수 없어요. AI 설정에서 AI를 켜고 다시 읽기를 누르세요.",
   "care.mapViewA11y": "지도 그리기",
@@ -2354,5 +2354,10 @@
   "care.mapAskErr": "지금은 AI가 답할 수 없습니다. 채팅을 사용해 보세요.",
   "care.mapViewGlobe": "3D",
   "care.mapViewGlobeHint": "끌어서 돌리고, 두 손가락으로 확대하세요. 앞쪽 점이 더 크고 밝습니다.",
-  "care.mapGlobeReset": "처음대로"
+  "care.mapGlobeReset": "처음대로",
+  "labres.dSoldBy": "판매처",
+  "labres.dOrder": "주문 번호",
+  "labres.dComments": "참고 사항",
+  "labres.revMoreNote": "이 파일에는 이 보고서 다음에 보고서가 {count}개 더 있습니다. 이 보고서를 저장한 뒤 읽을 수 있습니다.",
+  "labres.revNextReport": "이 파일의 다음 보고서 읽기"
 }

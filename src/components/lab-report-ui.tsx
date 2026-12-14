@@ -62,6 +62,10 @@ export function detailsOf(r: LabReportRow): ReportDetails {
           }
         : undefined,
     sourcePages: r.source_pages ?? undefined,
+    format: r.report_format ?? undefined,
+    seller: r.seller ?? undefined,
+    orderNumber: r.order_number ?? undefined,
+    comments: r.comments ?? undefined,
   };
 }
 
@@ -91,12 +95,15 @@ export function ReportDetailsCard({ d, title, testID }: { d: ReportDetails; titl
         {title ?? t('labres.revDetails')}
       </Text>
       <Line label={t('labres.revLab')} value={d.labCompany} />
+      <Line label={t('labres.dSoldBy')} value={d.seller} />
+      <Line label={t('labres.dOrder')} value={d.orderNumber} />
       <Line label={t('labres.dCollected')} value={d.collectedAt} />
       <Line label={t('labres.dReceived')} value={d.receivedAt} />
       <Line label={t('labres.dEntered')} value={d.enteredAt} />
       <Line label={t('labres.dReported')} value={d.reportedAt} />
       <Line label={t('labres.dStatus')} value={status} />
       <Line label={t('labres.dFasting')} value={d.fasting} />
+      <Line label={t('labres.dComments')} value={d.comments} />
       {p?.name ? (
         <Line
           label={t('labres.dDoctor')}

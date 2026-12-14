@@ -41,14 +41,25 @@ export function ocrClean(s: string): string {
     .join(' ')
     .replace(/\bu[lI1]U\/mL\b/g, 'uIU/mL')
     .replace(/\bm[lI1]U\/mL\b/g, 'mIU/mL')
-    .replace(/\bx\s?10E(\d)/g, 'x10E$1');
+    .replace(/\bx\s?10E(\d)/g, 'x10E$1')
+    // Labcorp's small raised lab code "01" often reads as "°1" or "º1", glued to the name.
+    .replace(/\s?[°º]\s?1\b/g, ' 01')
+    .replace(/^pHa$/, 'pH 01')
+    .replace(/(^|\s)\/[Il]?pf\b/, '$1/lpf')
+    // A bullet then a name with its lab code run into it: "• RBCO1" → "• RBC 01".
+    .replace(/^(•\s*[A-Za-z][\w ,()-]*?[A-Za-z)])\s?[O0]1$/, '$1 01');
 }
 
 const VALUE_START = /^[<>]?\s*-?\d|^(negative|positive|not detected|detected|none seen|see below|reactive|non[- ]?reactive|nonreactive|clear|yellow|amber)\b/i;
 
-/** The page as text, one line per row; a table row's test name goes on its own line (as in a PDF). */
+/**
+ * The page as text, one line per row; a table row's test name goes on its own line (as in a PDF).
+ * Each line starts with spaces for its left edge (one per 2% of the page width): readers that care
+ * (Quest panels) use it, and the others trim it.
+ */
 export function ocrText(pages: OcrBox[][]): string {
   const out: string[] = [];
+  const ind = (b: OcrBox | undefined) => ' '.repeat(Math.max(0, Math.round((b?.x ?? 0) * 50)));
   for (const page of pages) {
     for (const row of ocrRows(page)) {
       const texts = row.map((b) => ocrClean(b.text.replace(/\s+/g, ' ').trim()));
@@ -56,18 +67,18 @@ export function ocrText(pages: OcrBox[][]): string {
       // The name and its lab code read as one piece ("WBC 01"): split them the same way.
       const m = row.length > 1 && first.x + first.w < 0.45 ? texts[0].match(/^(.*\S)\s+(\d{2})$/) : null;
       if (m && VALUE_START.test(texts[1])) {
-        out.push(m[1], m[2], texts.slice(1).join(' '));
+        out.push(ind(first) + m[1], ind(first) + m[2], ind(row[1]) + texts.slice(1).join(' '));
         continue;
       }
       // A name in the Test column (left third) followed by a lab code or a result: split like the PDF.
       if (row.length > 1 && first.x + first.w < 0.4 && !/:\s*$/.test(texts[0]) && (/^\d{2}$/.test(texts[1]) || VALUE_START.test(texts[1]))) {
-        out.push(texts[0]);
+        out.push(ind(first) + texts[0]);
         let i = 1;
-        if (/^\d{2}$/.test(texts[1]) && row.length > 2) out.push(texts[i++]);
-        out.push(texts.slice(i).join(' '));
+        if (/^\d{2}$/.test(texts[1]) && row.length > 2) out.push(ind(row[i]) + texts[i++]);
+        out.push(ind(row[i]) + texts.slice(i).join(' '));
         continue;
       }
-      out.push(texts.join(' '));
+      out.push(ind(first) + texts.join(' '));
     }
   }
   return out.join('\n');

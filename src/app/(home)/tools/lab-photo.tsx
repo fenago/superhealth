@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, Switch, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
@@ -18,7 +18,7 @@ import { aiReady, aiState, parseJSON, runAI, usingCloud, type Part } from '@/lib
 import { chunkText, docKind, DocTextError, docxText, pdfText } from '@/lib/doc-text';
 import { announce, press, success } from '@/lib/haptics';
 import { cleanRow, extractPrompt, mergeParsed, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
-import { parseLabcorp, type ParsedReport } from '@/lib/lab-parse-labcorp';
+import { parseLabReports, type ParsedReport } from '@/lib/lab-parse';
 import { saveLabReport, zipState, type SaveChoices, type SaveResult, type Source } from '@/lib/lab-store';
 import { ocrAvailable, ocrImages, ocrPdf } from '@/lib/ocr';
 import { activeId } from '@/lib/people';
@@ -52,8 +52,12 @@ export default function LabImport() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<(SaveResult & { date: string; urgent: { key: RangeKey; level: 'now' | 'today'; msg: string }[] }) | null>(null);
   const [fromSnap, setFromSnap] = useState(false);
-  // A Labcorp PDF read on the phone without AI (lab-parse-labcorp.ts). Partial reads are topped up by the AI.
+  // A report in a layout we know (Labcorp, Quest and its sellers such as Jason Health, Sonora Quest, Mayo,
+  // MyChart), read on the phone without AI (lab-parse.ts). Partial reads are topped up by the AI.
   const [parsed, setParsed] = useState<ParsedReport | null>(null);
+  // More reports in the same file, read one after another.
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [more, setMore] = useState<{ report: ParsedReport; text: string }[]>([]);
   const [exact, setExact] = useState(false);
   // Read from a scan or photo by the phone's OCR (Apple Vision / Google ML Kit): worth a closer check.
   const [scanned, setScanned] = useState(false);
@@ -88,6 +92,21 @@ export default function LabImport() {
     setExact(false);
     setScanned(false);
     setChoices({ addDoctor: true });
+    setMore([]);
+  };
+
+  // The next report in the same file: the same reading, so the same notes (exact, scanned) apply.
+  const nextReport = () => {
+    const [n, ...rest] = more;
+    if (!n) return;
+    press();
+    setMore(rest);
+    setResult(null);
+    setDateErr('');
+    setChoices({ addDoctor: true });
+    setParsed(n.report);
+    toReview(n.report.meta, n.report.rows, possiblyMissed(n.text, n.report.rows));
+    scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
   const toReview = (m: ReviewMeta, rs: ReviewRow[], missedLines: string[]) => {
@@ -145,7 +164,7 @@ export default function LabImport() {
     await openDoc(r.assets[0]);
   };
 
-  /** Read a picked or shared PDF or Word file on the phone (a Labcorp report needs no AI). */
+  /** Read a picked or shared PDF or Word file on the phone (a report in a known layout needs no AI). */
   const openDoc = async (a: { uri: string; name: string; mimeType?: string | null }) => {
     let kind = docKind(a.name, a.mimeType);
     setPages([]);
@@ -172,12 +191,14 @@ export default function LabImport() {
         setScanned(true);
       }
       setFile({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, kind, text });
-      // Labcorp reports are read line by line on the phone: exact, and no AI needed.
-      const p = parseLabcorp(text);
+      // Known layouts (Labcorp, Quest, Sonora Quest, Mayo, MyChart) are read line by line on the phone: exact, no AI.
+      const [first, ...rest] = parseLabReports(text);
+      const p = first?.report ?? null;
       setParsed(p);
       if (p && p.confidence >= 1) {
         setExact(true);
-        toReview(p.meta, p.rows, possiblyMissed(text, p.rows));
+        setMore(rest.filter((x) => x.report.confidence >= 1));
+        toReview(p.meta, p.rows, possiblyMissed(first.text, p.rows));
         return;
       }
       announce(t('labres.impFileReady', { name: a.name }));
@@ -209,15 +230,18 @@ export default function LabImport() {
     setErr('');
     setStage('reading');
     const answers: (RawReport | null)[] = [];
-    // Photos and screenshots: read them on the phone first (OCR). A Labcorp report needs no AI after that.
+    // Photos and screenshots: read them on the phone first (OCR). A report in a known layout needs no AI after that.
     if (!file && pages.length && ocrOk) {
       try {
         const text = await ocrImages(pages.map((p) => p.uri));
-        const p = text ? parseLabcorp(text) : null;
-        if (text && p && p.confidence >= 1 && p.rows.length) {
+        const [first, ...rest] = text ? parseLabReports(text) : [];
+        const p = first?.report;
+        if (p && p.confidence >= 1 && p.rows.length) {
+          setParsed(p);
           setExact(true);
           setScanned(true);
-          toReview(p.meta, p.rows, possiblyMissed(text, p.rows));
+          setMore(rest.filter((x) => x.report.confidence >= 1));
+          toReview(p.meta, p.rows, possiblyMissed(first.text, p.rows));
           return;
         }
       } catch (e) {
@@ -250,7 +274,7 @@ export default function LabImport() {
         answers.push(parseJSON<RawReport>(out));
       }
       const fromAI = mergeReports(answers);
-      // A partial Labcorp read keeps its exact rows; the AI adds only what it missed.
+      // A partial read keeps its exact rows; the AI adds only what it missed.
       const merged = parsed && file ? mergeParsed(parsed, fromAI) : fromAI;
       if (!merged.rows.length) {
         setErr(t('labres.impNoneFound'));
@@ -327,7 +351,7 @@ export default function LabImport() {
   ];
 
   return (
-    <Screen noTopInset>
+    <Screen noTopInset scrollRef={scroll}>
       <>
         {stage === 'pick' || stage === 'reading' ? (
           <View style={{ gap: 12 }}>
@@ -399,7 +423,7 @@ export default function LabImport() {
               // The phone reads the photos first (OCR); the AI is asked only if that isn't enough.
               <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
             ) : pages.length || file ? (
-              // Photos and non-Labcorp files need the AI; a Labcorp PDF was already read above.
+              // Photos and files in other layouts need the AI; a known layout was already read above.
               <AIGate>
                 <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
               </AIGate>
@@ -414,7 +438,8 @@ export default function LabImport() {
               {t('labres.revTitle')}
             </Text>
             <Muted>{t('labres.revIntro', { count: rows.length })}</Muted>
-            {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t(scanned ? 'labres.revReadScan' : 'labres.revReadExact')}</Text> : null}
+            {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t(scanned ? 'labres.revReadScan' : 'labres.revReadExact', { lab: parsed?.meta.lab || (parsed?.meta.details?.format === 'mychart' ? 'MyChart' : 'lab') })}</Text> : null}
+            {more.length ? <Muted>{t('labres.revMoreNote', { count: more.length })}</Muted> : null}
             {scanned ? <Text style={{ color: c.modest, fontSize: 15, fontWeight: '600' }}>{t('labres.revScanCheck')}</Text> : null}
             <Card>
               <Label>{t('labres.revDate')}</Label>
@@ -513,7 +538,8 @@ export default function LabImport() {
               ) : null}
               {result.bloodType ? <Muted>{t('labres.revBlood', { type: result.bloodType })}</Muted> : null}
               <Muted>{t('labres.revKept')}</Muted>
-              <Button testID="lab-import-see" title={t('labres.revSee')} onPress={() => router.push('/tools/lab-results' as never)} />
+              {more.length ? <Button testID="lab-import-next" title={t('labres.revNextReport')} onPress={nextReport} /> : null}
+              <Button testID="lab-import-see" variant={more.length ? 'ghost' : undefined} title={t('labres.revSee')} onPress={() => router.push('/tools/lab-results' as never)} />
               <Button title={t('labres.revAnother')} variant="ghost" onPress={reset} />
             </Card>
             {urgent ? (

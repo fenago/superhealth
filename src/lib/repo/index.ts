@@ -386,6 +386,8 @@ export type LabResultRow = RowBase &
     ref_source?: 'report' | 'catalog' | null;
     result_status?: 'final' | 'preliminary' | 'corrected' | 'amended' | 'pending' | 'cancelled' | null;
     supersedes_id?: string | null;
+    specimen?: string | null; // blood | serum/plasma | urine | stool | swab…
+    consistency?: string | null; // consistent | inconsistent (drug monitoring)
     sensitive?: number;
   };
 const labBase = makeRepo<LabResultRow>({
@@ -418,6 +420,8 @@ const labBase = makeRepo<LabResultRow>({
     'ref_source',
     'result_status',
     'supersedes_id',
+    'specimen',
+    'consistency',
     'sensitive',
     'status',
     'source',
@@ -471,6 +475,10 @@ export type LabReportRow = RowBase & {
   source_pages?: number | null;
   analysis?: string | null; // JSON: saved AI read of the report (lab-analysis.ts)
   supersedes_report_id?: string | null;
+  report_format?: string | null;
+  seller?: string | null; // Jason Health, Ulta Lab Tests…: sold the test; lab_company ran it
+  order_number?: string | null;
+  comments?: string | null;
   sensitive?: number;
 };
 export const labReports = makeRepo<LabReportRow>({
@@ -504,6 +512,10 @@ export const labReports = makeRepo<LabReportRow>({
     'source_pages',
     'analysis',
     'supersedes_report_id',
+    'report_format',
+    'seller',
+    'order_number',
+    'comments',
     'sensitive',
     'source',
     'source_detail',

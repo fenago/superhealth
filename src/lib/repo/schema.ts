@@ -705,6 +705,8 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['ref_source', 'TEXT'], // report | catalog: where the usual range came from
     ['result_status', 'TEXT'], // final | preliminary | corrected | amended | pending | cancelled
     ['supersedes_id', 'TEXT'], // the lab_results row this one corrects (that row stays, hidden from trends)
+    ['specimen', 'TEXT'], // blood | serum/plasma | urine | stool | swab | saliva | csf, when the report says
+    ['consistency', 'TEXT'], // consistent | inconsistent: a drug-monitoring result checked against the prescribed list
     SENSITIVE, // HIV, hepatitis, STI, pregnancy, drug screen, genetic (from the catalog on import)
     SOURCE_DETAIL,
   ],
@@ -731,6 +733,10 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['source_pages', 'INTEGER'],
     ['analysis', 'TEXT'], // JSON {basic?: {text, engine, at}, deep?: {text, model, at}}: the saved AI read of the report
     ['supersedes_report_id', 'TEXT'], // a corrected report points at the one it replaces
+    ['report_format', 'TEXT'], // labcorp | labcorp_table | quest | sonora | mayo | mychart: the layout the phone read
+    ['seller', 'TEXT'], // who sold the test when the lab ran it for them (Jason Health, Ulta Lab Tests, Walk-In Lab…)
+    ['order_number', 'TEXT'], // requisition / order / lab reference number as printed
+    ['comments', 'TEXT'], // the report's general comments line
     SENSITIVE,
     SOURCE_DETAIL,
   ],

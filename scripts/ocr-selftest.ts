@@ -31,17 +31,21 @@ check('rows group by height', rows.length === 2 && rows[0].map((b) => b.text).jo
 check('empty input', ocrRows([]).length === 0 && ocrText([]) === '');
 
 // A table row is written like the PDF reader writes it: name, lab code, values.
-const t1 = ocrText([[box('Glucose', 0.05, 0.3), box('01', 0.28, 0.3, 0.02), box('112 High 101* 10/16/2020', 0.31, 0.3, 0.3), box('mg/dL', 0.68, 0.3), box('70-99', 0.8, 0.3)]]);
+const trimmed = (t: string) => t.split('\n').map((l) => l.trim()).join('\n');
+const t1 = trimmed(ocrText([[box('Glucose', 0.05, 0.3), box('01', 0.28, 0.3, 0.02), box('112 High 101* 10/16/2020', 0.31, 0.3, 0.3), box('mg/dL', 0.68, 0.3), box('70-99', 0.8, 0.3)]]));
 check('row with code', t1 === 'Glucose\n01\n112 High 101* 10/16/2020 mg/dL 70-99', t1);
-const t2 = ocrText([[box('Glucose 01', 0.05, 0.3, 0.25), box('112', 0.33, 0.3)]]);
+const t2 = trimmed(ocrText([[box('Glucose 01', 0.05, 0.3, 0.25), box('112', 0.33, 0.3)]]));
 check('name and code read as one piece', t2 === 'Glucose\n01\n112', t2);
-const t3 = ocrText([[box('Date Collected:', 0.05, 0.1, 0.15), box('03/04/2024', 0.21, 0.1)]]);
+const t3 = trimmed(ocrText([[box('Date Collected:', 0.05, 0.1, 0.15), box('03/04/2024', 0.21, 0.1)]]));
+const t3i = ocrText([[box('Date Collected:', 0.1, 0.1, 0.15), box('03/04/2024', 0.3, 0.1)]]);
+check('a line keeps its left edge as spaces (one per 2% of the page)', t3i.startsWith('     Date'), t3i);
 check('a label line stays one line', t3 === 'Date Collected: 03/04/2024', t3);
 const t4 = ocrText([[box('Please Note:', 0.05, 0.1, 0.15), box('Prediabetes: 5.7 - 6.4', 0.5, 0.1, 0.3)]]);
 check('a note stays one line', !t4.includes('\n'), t4);
 
 // Look-alike letters and unit misreads.
 check('cyrillic E in a unit', ocrClean('x10Е3/uL') === 'x10E3/uL', ocrClean('x10Е3/uL'));
+check('raised Labcorp code read as °1', ocrClean('Specific Gravity °1') === 'Specific Gravity 01', ocrClean('Specific Gravity °1'));
 check('times sign', ocrClean('×10E3/uL') === 'x10E3/uL', ocrClean('×10E3/uL'));
 check('ulU/mL', ocrClean('2.100 ulU/mL') === '2.100 uIU/mL', ocrClean('2.100 ulU/mL'));
 check('Russian words untouched', ocrClean('Тест') === 'Тест', ocrClean('Тест'));

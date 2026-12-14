@@ -48,7 +48,7 @@ class LabOcrModule : Module() {
               val bmp = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
               bmp.eraseColor(Color.WHITE)
               page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-              pages.add(read(InputImage.fromBitmap(bmp, 0), bmp.width, bmp.height))
+              pages.add(readBanded(bmp))
               bmp.recycle()
             }
           }
@@ -68,6 +68,46 @@ class LabOcrModule : Module() {
       val upright = img.rotationDegrees % 180 == 0
       read(img, if (upright) img.width else img.height, if (upright) img.height else img.width)
     }
+  }
+
+  /**
+   * Reading a whole page can drop a short number standing alone in a column ("190"). So the page is
+   * read whole and again in overlapping bands (each a fifth of the page), and the pieces are merged:
+   * a piece mostly covering one already kept is the same text read twice.
+   */
+  private fun readBanded(bmp: Bitmap): List<Map<String, Any>> {
+    data class Item(val text: String, val x: Double, val y: Double, val w: Double, val h: Double)
+    fun items(list: List<Map<String, Any>>) = list.map { Item(it["text"] as String, it["x"] as Double, it["y"] as Double, it["w"] as Double, it["h"] as Double) }
+    val all = items(read(InputImage.fromBitmap(bmp, 0), bmp.width, bmp.height)).toMutableList()
+    val bh = 0.2
+    val step = 0.13
+    var top = 0.0
+    while (top < 1) {
+      val h = minOf(bh, 1 - top)
+      val y0 = (top * bmp.height).toInt()
+      val ph = minOf((h * bmp.height).toInt(), bmp.height - y0)
+      if (ph > 8) {
+        val band = Bitmap.createBitmap(bmp, 0, y0, bmp.width, ph)
+        for (it in items(read(InputImage.fromBitmap(band, 0), band.width, band.height))) {
+          // A piece cut by the band's edge: the next band has it whole.
+          if (it.y < 0.02 && top > 0) continue
+          if (it.y + it.h > 0.98 && top + h < 1) continue
+          all.add(Item(it.text, it.x, top + it.y * h, it.w, it.h * h))
+        }
+        band.recycle()
+      }
+      top += step
+    }
+    val kept = mutableListOf<Item>()
+    for (it in all.sortedByDescending { it.text.length }) {
+      val dup = kept.any { k ->
+        val ix = maxOf(0.0, minOf(it.x + it.w, k.x + k.w) - maxOf(it.x, k.x))
+        val iy = maxOf(0.0, minOf(it.y + it.h, k.y + k.h) - maxOf(it.y, k.y))
+        ix * iy > 0.5 * minOf(it.w * it.h, k.w * k.h)
+      }
+      if (!dup) kept.add(it)
+    }
+    return kept.map { mapOf("text" to it.text, "x" to it.x, "y" to it.y, "w" to it.w, "h" to it.h) }
   }
 
   private fun read(img: InputImage, w: Int, h: Int): List<Map<String, Any>> {

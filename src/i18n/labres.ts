@@ -105,7 +105,7 @@ const en = {
   youLinkSub: 'Every test over time, with trends.',
   snapLab: 'This looks like a lab report. Let’s save every result.',
   // Full report: details, previous results, notes (lab-photo review, lab-report, lab-history)
-  revReadExact: 'We read this Labcorp report on your phone, line by line. No AI was needed.',
+  revReadExact: 'We read this {lab} report on your phone, line by line. No AI was needed.',
   revDetails: 'Report details',
   dSpecimen: 'Specimen ID',
   dControl: 'Control ID',
@@ -198,9 +198,14 @@ const en = {
   urgentFindDoc: "Find my doctor's number",
   privShow: 'Show this private result',
   privSub: 'Only you see this. It is never shown on Home, in notifications, or sent to a cloud AI.',
-  revReadScan: 'We read this scanned Labcorp report on your phone. No AI was needed, and nothing was uploaded.',
+  revReadScan: 'We read this scanned {lab} report on your phone. No AI was needed, and nothing was uploaded.',
   revScanCheck: 'This came from a scan or photo, so check each number against your report. A blurry page can misread a digit.',
   impNeedsAI: 'We read the text on your phone, but this report isn’t one we can sort out on our own. Turn on the AI (in AI settings) and tap Read again.',
+  dSoldBy: 'Sold by',
+  dOrder: 'Order number',
+  dComments: 'Comments',
+  revMoreNote: 'This file has {count} more report after this one. You can read it after you save this one.',
+  revNextReport: 'Read the next report in this file',
 };
 
 // NEEDS NATIVE REVIEW
@@ -292,7 +297,7 @@ const es: Partial<typeof en> = {
   youLink: 'Mis resultados de laboratorio',
   youLinkSub: 'Cada prueba con el tiempo, con tendencias.',
   snapLab: 'Parece un informe de laboratorio. Guardemos cada resultado.',
-  revReadExact: 'Leímos este informe de Labcorp en su teléfono, línea por línea. No hizo falta la IA.',
+  revReadExact: 'Leímos este informe de {lab} en su teléfono, línea por línea. No hizo falta la IA.',
   revDetails: 'Detalles del informe',
   dSpecimen: 'ID de la muestra',
   dControl: 'ID de control',
@@ -383,9 +388,14 @@ const es: Partial<typeof en> = {
   urgentFindDoc: 'Buscar el número de mi médico',
   privShow: 'Mostrar este resultado privado',
   privSub: 'Solo usted lo ve. Nunca aparece en Inicio, en notificaciones ni se envía a una IA en la nube.',
-  revReadScan: 'Leímos este informe escaneado de Labcorp en su teléfono. No se necesitó IA y no se subió nada.',
+  revReadScan: 'Leímos este informe escaneado de {lab} en su teléfono. No se necesitó IA y no se subió nada.',
   revScanCheck: 'Esto vino de un escaneo o foto: compare cada número con su informe. Una página borrosa puede confundir un dígito.',
   impNeedsAI: 'Leímos el texto en su teléfono, pero no podemos ordenar este informe solos. Active la IA (en Ajustes de IA) y toque Leer otra vez.',
+  dSoldBy: 'Vendido por',
+  dOrder: 'Número de orden',
+  dComments: 'Comentarios',
+  revMoreNote: 'Este archivo tiene {count} informe más después de este. Puede leerlo después de guardar este.',
+  revNextReport: 'Leer el siguiente informe de este archivo',
 };
 
 // NEEDS NATIVE REVIEW
@@ -477,7 +487,7 @@ const ht: Partial<typeof en> = {
   youLink: 'Rezilta laboratwa mwen',
   youLinkSub: 'Chak tès ak tan, ak tandans yo.',
   snapLab: 'Sa sanble yon rapò laboratwa. Ann anrejistre chak rezilta.',
-  revReadExact: 'Nou li rapò Labcorp sa a sou telefòn ou, liy pa liy. Nou pa t bezwen IA.',
+  revReadExact: 'Nou li rapò {lab} sa a sou telefòn ou, liy pa liy. Nou pa t bezwen IA.',
   revDetails: 'Detay rapò a',
   dSpecimen: 'ID echantiyon',
   dControl: 'ID kontwòl',
@@ -568,9 +578,14 @@ const ht: Partial<typeof en> = {
   urgentFindDoc: 'Chèche nimewo doktè m',
   privShow: 'Montre rezilta prive sa a',
   privSub: 'Se ou sèl ki wè l. Li pa janm parèt sou Akèy, nan notifikasyon, ni voye bay yon IA nan nwaj la.',
-  revReadScan: 'Nou li rapò Labcorp eskane sa a sou telefòn ou. Pa t bezwen IA, e anyen pa t voye.',
+  revReadScan: 'Nou li rapò {lab} eskane sa a sou telefòn ou. Pa t bezwen IA, e anyen pa t voye.',
   revScanCheck: 'Sa a soti nan yon eskanè oswa foto: konpare chak chif ak rapò ou. Yon paj flou ka li yon chif mal.',
   impNeedsAI: 'Nou li tèks la sou telefòn ou, men nou pa ka òganize rapò sa a poukont nou. Aktive IA (nan Paramèt IA) epi peze Li ankò.',
+  dSoldBy: 'Vann pa',
+  dOrder: 'Nimewo kòmand',
+  dComments: 'Kòmantè',
+  revMoreNote: 'Fichye sa a gen {count} lòt rapò apre sa a. Ou ka li l apre ou fin sove sa a.',
+  revNextReport: 'Li pwochen rapò ki nan fichye sa a',
 };
 
 export default { en, es, ht };

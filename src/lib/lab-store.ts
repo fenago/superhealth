@@ -222,6 +222,10 @@ export async function saveLabReport(
       ordered_items: d.orderedItems?.length ? JSON.stringify(d.orderedItems.slice(0, 60)) : null,
       report_status: d.status ?? null,
       performing_labs: d.performingLabs?.length ? JSON.stringify(d.performingLabs.slice(0, 10)) : null,
+      report_format: t(d.format, 20),
+      seller: t(d.seller, 60),
+      order_number: t(d.orderNumber, 60),
+      comments: t(d.comments, 300),
       ordering_provider_name: t(prov?.name, 120) ?? (meta.doctor.trim() || null),
       ordering_provider_practice: t(prov?.practice, 160),
       ordering_provider_address: t(prov?.address, 240),
@@ -247,8 +251,9 @@ export async function saveLabReport(
     const corrected = reportStatus === 'corrected' || (reportStatus as string | null) === 'amended';
     for (const r of clean) {
       const m = resultMeta(r, testById(r.catalog_id), reportStatus);
+      const { reader_sensitive, ...rest } = r;
       const row = {
-        ...r,
+        ...rest,
         value: r.value ?? m.comparedValue,
         observed_on: meta.collected,
         report_id: rep.id,
@@ -257,7 +262,7 @@ export async function saveLabReport(
         comparator: m.comparator,
         ref_source: m.ref_source,
         result_status: m.result_status,
-        sensitive: m.sensitive,
+        sensitive: reader_sensitive ? 1 : m.sensitive,
         status: 'confirmed' as const,
         source,
         ...(home ? { source_detail: 'home_test' } : {}),
@@ -279,13 +284,13 @@ export async function saveLabReport(
         added++;
       }
     }
-    if (!reused && clean.some((r) => testById(r.catalog_id)?.sensitive || isSensitiveName(r.name))) await labReports.update(rep.id, { sensitive: 1 }, 'import');
+    if (!reused && clean.some((r) => r.reader_sensitive || testById(r.catalog_id)?.sensitive || isSensitiveName(r.name))) await labReports.update(rep.id, { sensitive: 1 }, 'import');
     for (const r of ready) {
       const p = previousRow(r);
       if (!p || p.date >= meta.collected) continue;
-      const c = cleanRow(p.row);
+      const { reader_sensitive, ...c } = cleanRow(p.row);
       if (!c.value_text || (await existing(c.test_key, p.date))) continue;
-      await labResults.add(personId, { ...c, observed_on: p.date, report_id: rep.id, status: 'confirmed', source: 'other', source_ref: `${PREV_REF}${rep.id}` });
+      await labResults.add(personId, { ...c, ...(reader_sensitive ? { sensitive: 1 } : {}), observed_on: p.date, report_id: rep.id, status: 'confirmed', source: 'other', source_ref: `${PREV_REF}${rep.id}` });
       previous++;
     }
   });

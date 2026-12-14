@@ -22,7 +22,7 @@ public class LabOcrModule: Module {
         let size = CGSize(width: box.width * scale, height: box.height * scale)
         let img = page.thumbnail(of: size, for: .mediaBox)
         guard let cg = img.cgImage else { continue }
-        pages.append(try Self.read(cg, orientation: .up))
+        pages.append(try Self.readBanded(cg))
       }
       return pages
     }
@@ -31,7 +31,13 @@ public class LabOcrModule: Module {
       guard let url = Self.fileURL(uri), let data = try? Data(contentsOf: url), let img = UIImage(data: data), let cg = img.cgImage else {
         throw OcrError("unreadable")
       }
-      return try Self.read(cg, orientation: Self.orientation(img.imageOrientation))
+      // Turn the photo upright first, so the page can be read in bands like a PDF page.
+      if img.imageOrientation == .up { return try Self.readBanded(cg) }
+      let fmt = UIGraphicsImageRendererFormat.default()
+      fmt.scale = 1
+      let upright = UIGraphicsImageRenderer(size: img.size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: img.size)) }
+      guard let ucg = upright.cgImage else { return try Self.read(cg, orientation: Self.orientation(img.imageOrientation)) }
+      return try Self.readBanded(ucg)
     }
   }
 
@@ -49,8 +55,50 @@ public class LabOcrModule: Module {
     return (req.results ?? []).compactMap { obs in
       guard let top = obs.topCandidates(1).first else { return nil }
       let b = obs.boundingBox  // 0–1, origin at the bottom left
-      return ["text": top.string, "x": b.minX, "y": 1 - b.maxY, "w": b.width, "h": b.height]
+      // Plain Doubles (not CGFloat), so readBanded can read them back.
+      return ["text": top.string, "x": Double(b.minX), "y": Double(1 - b.maxY), "w": Double(b.width), "h": Double(b.height)]
     }
+  }
+
+  static func num(_ v: Any?) -> Double {
+    if let d = v as? Double { return d }
+    if let c = v as? CGFloat { return Double(c) }
+    return 0
+  }
+
+  /// Vision reading a whole page can drop a short number standing alone in a column ("190").
+  /// So the page is read whole and again in overlapping bands (each a fifth of the page), and the
+  /// pieces are merged: a piece mostly covering one already kept is the same text read twice.
+  static func readBanded(_ image: CGImage) throws -> [[String: Any]] {
+    var items: [(text: String, x: Double, y: Double, w: Double, h: Double)] = try read(image, orientation: .up).map {
+      ($0["text"] as? String ?? "", num($0["x"]), num($0["y"]), num($0["w"]), num($0["h"]))
+    }
+    let H = Double(image.height), W = Double(image.width)
+    let bh = 0.2, step = 0.13
+    var top = 0.0
+    while top < 1 {
+      let h = min(bh, 1 - top)
+      if let crop = image.cropping(to: CGRect(x: 0, y: top * H, width: W, height: h * H)) {
+        for it in try read(crop, orientation: .up) {
+          let y = num(it["y"]), ih = num(it["h"])
+          // A piece cut by the band's edge: the next band has it whole.
+          if y < 0.02 && top > 0 { continue }
+          if y + ih > 0.98 && top + h < 1 { continue }
+          items.append((it["text"] as? String ?? "", num(it["x"]), top + y * h, num(it["w"]), ih * h))
+        }
+      }
+      top += step
+    }
+    var kept: [(text: String, x: Double, y: Double, w: Double, h: Double)] = []
+    for it in items.sorted(by: { $0.text.count > $1.text.count }) {
+      let dup = kept.contains { k in
+        let ix = max(0, min(it.x + it.w, k.x + k.w) - max(it.x, k.x))
+        let iy = max(0, min(it.y + it.h, k.y + k.h) - max(it.y, k.y))
+        return ix * iy > 0.5 * min(it.w * it.h, k.w * k.h)
+      }
+      if !dup { kept.append(it) }
+    }
+    return kept.map { ["text": $0.text, "x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h] }
   }
 
   static func orientation(_ o: UIImage.Orientation) -> CGImagePropertyOrientation {
@@ -69,6 +117,6 @@ public class LabOcrModule: Module {
 }
 
 /// Errors with a short code the app maps to its own words ("unreadable", "encrypted").
-internal final class OcrError: GenericException<String> {
+internal final class OcrError: GenericException<String>, @unchecked Sendable {
   override var reason: String { param }
 }
