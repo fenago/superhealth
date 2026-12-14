@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, Switch, Text, View } from 'react-native';
 
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
@@ -38,7 +38,7 @@ const SYSTEM = 'You copy data from medical lab reports into JSON, exactly as pri
 export default function LabImport() {
   const c = useTheme();
   const t = useT();
-  const params = useLocalSearchParams<{ photo?: string }>();
+  const params = useLocalSearchParams<{ photo?: string; open?: string }>();
   const [stage, setStage] = useState<Stage>('pick');
   const [pages, setPages] = useState<Photo[]>([]);
   const [file, setFile] = useState<FileSrc | null>(null);
@@ -64,6 +64,10 @@ export default function LabImport() {
     setFile(null);
     setFromSnap(true);
   }
+
+  // From the Share / Open with menu: a PDF or Word file another app handed over (+native-intent.tsx).
+  const [opened, setOpened] = useState<string | undefined>(undefined);
+  if (params.open && params.open !== opened) setOpened(String(params.open));
 
   const reset = () => {
     setStage('pick');
@@ -133,18 +137,25 @@ export default function LabImport() {
       multiple: false,
     });
     if (r.canceled || !r.assets?.[0]) return;
-    const a = r.assets[0];
-    const kind = docKind(a.name, a.mimeType);
+    await openDoc(r.assets[0]);
+  };
+
+  /** Read a picked or shared PDF or Word file on the phone (a Labcorp report needs no AI). */
+  const openDoc = async (a: { uri: string; name: string; mimeType?: string | null }) => {
+    let kind = docKind(a.name, a.mimeType);
     setPages([]);
     setFile(null);
     setErr('');
     if (kind === 'doc') return setErr(t('labres.impOldDoc'));
-    if (kind === 'other') return setErr(t('labres.impUnsupported'));
     setProgress(null);
     setStage('reading');
     try {
       const { File } = require('expo-file-system') as typeof import('expo-file-system');
       const bytes = await new File(a.uri).bytes();
+      // A shared file may come without a name (Android): tell PDF and Word apart by their first bytes.
+      if (kind === 'other' && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) kind = 'pdf';
+      else if (kind === 'other' && bytes[0] === 0x50 && bytes[1] === 0x4b) kind = 'docx';
+      if (kind !== 'pdf' && kind !== 'docx') throw new DocTextError('unsupported');
       const text = kind === 'pdf' ? pdfText(bytes) : docxText(bytes);
       setFile({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, kind, text });
       // Labcorp reports are read line by line on the phone: exact, and no AI needed.
@@ -165,6 +176,17 @@ export default function LabImport() {
       setStage((st) => (st === 'reading' ? 'pick' : st));
     }
   };
+
+  useEffect(() => {
+    if (!opened) return;
+    const uri = opened;
+    let name = uri.split('/').pop()?.split('?')[0] ?? '';
+    try {
+      name = decodeURIComponent(name);
+    } catch {}
+    openDoc({ uri, name, mimeType: null }).catch(() => setErr(t('labres.impUnreadable')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
 
   /* ------------------------------ reading ------------------------------ */
 

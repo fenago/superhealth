@@ -15,7 +15,19 @@
         "NSMicrophoneUsageDescription": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
         "NSPhotoLibraryUsageDescription": "Super Health lets you pick a photo of a lab report, medicine label, bill, meal or meter reading so the AI helper can read it. Photos are not saved by Super Health. They are read on your phone, or sent to Google only if you add your own Google AI key.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
-        "NSLocationAlwaysUsageDescription": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us."
+        "NSLocationAlwaysUsageDescription": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Lab report",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "com.adobe.pdf",
+              "org.openxmlformats.wordprocessingml.document"
+            ]
+          }
+        ],
+        "LSSupportsOpeningDocumentsInPlace": false
       },
       "deploymentTarget": "16.4",
       "usesAppleSignIn": true,
@@ -97,6 +109,22 @@
         "android.permission.health.READ_SLEEP",
         "android.permission.health.WRITE_BLOOD_PRESSURE",
         "android.permission.health.WRITE_BLOOD_GLUCOSE"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "application/pdf"
+            },
+            {
+              "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            }
+          ]
+        }
       ]
     },
     "web": {
