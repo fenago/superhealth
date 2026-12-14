@@ -1,3 +1,4 @@
+import { openDocument } from '@/lib/open-document';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
@@ -112,6 +113,9 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
           </View>
           <Pressable testID="add-doctor" accessibilityRole="button" onPress={() => router.push('/you/doctor-add' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={{ color: c.link, fontWeight: '700' }}>{t('care.noDocHave')} ›</Text>
+          </Pressable>
+          <Pressable testID="find-specialist" accessibilityRole="link" onPress={() => router.push('/you/find-specialist' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: c.link, fontWeight: '700' }}>{t('care.fsLink')} ›</Text>
           </Pressable>
         </GlassCard>
       )}
@@ -283,7 +287,7 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
           <SectionHead title={t('care.documents')} count={data.documents.length} action={t('care.seeAll')} onAction={() => router.push('/you/documents' as never)} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {docs.slice(0, 10).map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" accessibilityLabel={t(`you.k_documents` as MessageKey)} onPress={() => router.push('/you/documents' as never)}>
+              <Pressable key={d.id} accessibilityRole="button" accessibilityLabel={t(`you.k_documents` as MessageKey)} onPress={() => openDocument(d.id)}>
                 <Thumb uri={d.thumb!} size={72} />
               </Pressable>
             ))}

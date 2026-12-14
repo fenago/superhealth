@@ -8,6 +8,7 @@ import { docIdOf } from '@/components/you-ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { docShape, openDocument } from '@/lib/open-document';
 import { usePeople } from '@/lib/people';
 import { useYou, type YouKind } from '@/lib/you';
 
@@ -48,6 +49,17 @@ export default function SourceScreen() {
           {[meta.sentOn, doc ? t('care.sourceSaved', { date: fmt(new Date(doc.createdAt).toISOString().slice(0, 10)) }) : ''].filter(Boolean).join(' · ')}
         </Text>
       </GlassCard>
+      {doc && docShape(doc.values.mime, null) && docShape(doc.values.mime, null) !== 'text' ? (
+        <Pressable
+          key="open"
+          testID="source-open-document"
+          accessibilityRole="button"
+          accessibilityHint={t('share.docOpenHint')}
+          onPress={() => openDocument(doc.id)}
+          style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
+          <Text style={[Type.headline, { color: c.link }]}>{t('share.docOpen')} ›</Text>
+        </Pressable>
+      ) : null}
       {from.length ? (
         <GlassCard key="from" gap={4}>
           {from.map(({ k, r }) => (

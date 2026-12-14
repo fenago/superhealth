@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { AddRecordSheet } from '@/components/add-record';
 import { Icon } from '@/components/calm';
 import { EmergencyLink } from '@/components/safety-bar';
 import { Radius } from '@/constants/theme';
@@ -63,10 +65,23 @@ export function SearchButton(p: CornerProps) {
   return <CornerButton {...p} sf="magnifyingglass" testID="search-button" label={t('tools.searchChip')} hint={t('tools.searchChipHint')} onPress={() => router.push({ pathname: '/tools', params: { search: '1' } } as never)} />;
 }
 
+/** Add a record from every screen: a photo, a file (PDF, Word, a hospital or VA download), talking or typing. */
+export function AddRecordButton(p: CornerProps) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <CornerButton {...p} sf="plus" testID="add-record-button" label={t('care.addTitle')} hint={t('care.addSub')} onPress={() => setOpen(true)} />
+      <AddRecordSheet visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** The top-right corner of a screen without a header: search every tool, talk, Magic Snap, then "Emergency?". */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, style]}>
+      <AddRecordButton />
       <SearchButton />
       <TalkButton />
       <SnapButton />
@@ -79,6 +94,7 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
 export function HeaderActions() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+      <AddRecordButton compact />
       <SearchButton compact />
       <TalkButton compact />
       <SnapButton compact />

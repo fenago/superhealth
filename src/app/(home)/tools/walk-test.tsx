@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Field } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tick } from '@/lib/haptics';
-import { addFacts } from '@/lib/memory';
+import { activeId } from '@/lib/people';
+import { saveReading, type RecordState } from '@/lib/readings';
 import { startSession, stopSession } from '@/lib/session-store';
 import { track } from '@/lib/progress';
 import { addWin } from '@/lib/wins';
@@ -39,6 +41,7 @@ export default function WalkTest() {
   const [steps, setSteps] = useState(0);
   const [height, setHeight] = useState('66');
   const [avail, setAvail] = useState<boolean | null>(null);
+  const [rec, setRec] = useState<RecordState>(null);
   const sub = useRef<{ remove: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -67,12 +70,15 @@ export default function WalkTest() {
     track('walktest');
     const ft = Math.round(n * strideFt);
     if (n > 0) {
-      await addFacts([{ kind: 'other', text: `6-minute walk test: about ${ft.toLocaleString('en-US')} feet (${Math.round(ft * 0.3048)} m), ${n} steps` }], 'you');
+      // Saved as a reading in the person's health record (My Care, Readings).
+      const row = await saveReading(activeId(), { name: '6-minute walk distance', value: String(ft), unit: 'ft', context: `about ${Math.round(ft * 0.3048)} m, ${n} steps, phone step count`, tool: 'walk-test' }).catch(() => undefined);
+      setRec(row === undefined ? 'failed' : row ? 'saved' : null);
       await addWin(`Finished a 6-minute walk: ${ft.toLocaleString('en-US')} feet`, { emoji: '🚶' });
     }
   };
 
   const start = () => {
+    setRec(null);
     setSteps(0);
     setLeft(SECONDS);
     setState('walking');
@@ -166,9 +172,16 @@ export default function WalkTest() {
             </Text>
             <Muted>{t('toolsc.walkSteps', { count: steps, n: fmtNumber(steps) })}</Muted>
           </View>
-          <Muted>
-            {t('toolsc.walkDoneBody')}
-          </Muted>
+          {steps > 0 ? (
+            <Muted>
+              {t('toolsc.walkDoneBody')}
+            </Muted>
+          ) : (
+            <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15, lineHeight: 21 }}>
+              {t('toolsb.walkNoSteps')}
+            </Text>
+          )}
+          <SavedToRecord state={rec} testID="walk-saved" />
           <GlassButton title={t('toolsc.walkAgain')} variant="glass" onPress={() => setState('ready')} />
         </GlassCard>
       ) : null}

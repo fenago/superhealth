@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { engineKind } from '@/lib/ai-engine';
 import { getAnthropicKey, listAnthropicModels } from '@/lib/anthropic-ai';
 import { getEngine, getKey, listModels, setEngine } from '@/lib/cloud-ai';
+import { getOllamaKey, listOllamaModels } from '@/lib/ollama-ai';
 import { bestQuality, curateModels, isModelNotFound, replacementFor, type Curated, type Provider, type RawModel } from '@/lib/model-pick';
 import AsyncStorage from '@/lib/store';
 
@@ -46,6 +47,10 @@ async function fetchRaw(p: Provider): Promise<RawModel[] | null> {
   if (p === 'google') {
     const k = await getKey();
     return k ? listModels(k) : null;
+  }
+  if (p === 'ollama') {
+    const k = await getOllamaKey();
+    return k ? listOllamaModels(k) : null;
   }
   const k = await getAnthropicKey();
   return k ? listAnthropicModels(k) : null;
@@ -124,7 +129,7 @@ export async function reconcileSaved(p: Provider, curated: Curated): Promise<str
 /** Background check at startup: refresh a list older than 7 days and fix a vanished model. Returns true if the engine changed. */
 export async function refreshStaleModels(): Promise<boolean> {
   let changed = false;
-  for (const p of ['google', 'anthropic'] as Provider[]) {
+  for (const p of ['google', 'anthropic', 'ollama'] as Provider[]) {
     try {
       const l = await getModelList(p);
       // Only a list fresh from the API can say a model is gone; a saved list may just be old.

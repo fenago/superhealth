@@ -13,6 +13,7 @@ import { aiLanguageName, languageInfo } from '@/lib/languages';
  * loadProfileSnapshot reads the phone's stores and is loaded lazily.
  */
 import { isSensitiveName } from '@/lib/sensitive';
+import { VA_INSURANCE_LABEL, vaAiRule } from '@/lib/va';
 
 export type ProfileSnapshot = {
   name?: string;
@@ -80,6 +81,8 @@ export function formatProfile(p: ProfileSnapshot): string {
   row('Goals', p.goals);
   row('Possible (not confirmed, don’t treat as fact)', p.possible);
   for (const a of list(p.adapt)) lines.push(`- Adapt: ${a}`);
+  const va = vaAiRule(p.insurance);
+  if (va) lines.push(`- ${va}`);
   lines.push(
     'Make every answer personal: name their own medicines, conditions and situation ("Your rosuvastatin…", "Since you don’t have insurance…"), use their area for places and prices, and never repeat the whole list back.',
   );
@@ -161,6 +164,11 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
     snap.allergies = [...new Set([...(snap.allergies ?? []), ...by('allergy')])];
     const INS: Record<string, string> = { none: 'none (uninsured)', medicaid: 'Medicaid', medicare: 'Medicare', employer: 'through work', marketplace: 'Marketplace plan', other: 'other plan' };
     snap.insurance = [...(row?.insurance && INS[row.insurance] ? [INS[row.insurance]] : []), ...by('insurance')];
+    // VA coverage (the For veterans screen's switch, or a VA coverage row) so the AI offers VA options first.
+    {
+      const { loadIsVeteran } = require('@/lib/va-coverage') as typeof import('@/lib/va-coverage');
+      if (await loadIsVeteran(p.id).catch(() => false)) snap.insurance = [VA_INSURANCE_LABEL, ...snap.insurance];
+    }
     snap.careTeam = by('care');
     // The care team, pharmacy, last visit, blood type and personal facts from the record (You tab).
     try {

@@ -3,9 +3,10 @@
  * Pure functions only, so no phone is needed. Run: bun scripts/ai-selftest.ts
  * (B-069: a first slice of the AI test suite.)
  */
-import { fitForPhone, isTooLong, phoneBudget } from '@/lib/ai-fit';
+import { defaultDeviceModel, fitForPhone, isTooLong, phoneBudget } from '@/lib/ai-fit';
 import { enrichAnswer, looksLikeEmergency, polishAnswer, safetyPostCheck } from '@/lib/ai-format';
-import { buildAnthropicBody, engineKind } from '@/lib/ai-engine';
+import { buildAnthropicBody, buildOllamaBody, engineKind, ollamaEngineId, ollamaModelName, ollamaProblem } from '@/lib/ai-engine';
+import { curateModels, type RawModel } from '@/lib/model-pick';
 import { factsFromMemoryBlock, parseSummary, summaryPrompt } from '@/lib/ai-summary';
 import { CARE_COSTS } from '@/lib/care-costs';
 import { APP_FEATURES, catalogPrompt, suggestFeatures } from '@/lib/app-features';
@@ -332,6 +333,58 @@ Next: Call your clinic today.`;
   check('fit: profile header kept', f.system.includes(PROFILE_HEADER) && f.system.includes('Make every answer personal'), '');
   check('fit: small calls untouched', !fitForPhone('a', 'b', budget).trimmed, '');
   check('fit: too-long error spotted', isTooLong(new Error('Input token ids are too long. Exceeding the maximum number of tokens allowed: 12054 >= 8192')), '');
+}
+
+// Build 42: which on-phone size a first run starts with.
+{
+  check('a 12 GB phone starts with the bigger size', defaultDeviceModel(12, false) === 'e4b');
+  check('an 8 GB phone starts with the bigger size', defaultDeviceModel(8, false) === 'e4b');
+  check('a 6 GB phone starts with the smaller size', defaultDeviceModel(6, false) === 'e2b');
+  check('unknown memory: the smaller size', defaultDeviceModel(null, false) === 'e2b');
+  check('someone who already has the smaller size keeps it', defaultDeviceModel(12, true) === 'e2b');
+}
+
+// Own Ollama key (Ollama's cloud): engine ids, the default-model rule and the request shape.
+{
+  const GB = 1e9;
+  const row = (name: string, size: number, caps: string[], at = '2026-10-01T00:00:00Z'): RawModel => ({ id: ollamaEngineId(name), name, sizeBytes: size, caps, createdAt: at });
+  check('ollama id → Ollama key, even for a Gemma build', engineKind(ollamaEngineId('gemma4:31b')) === 'ollama');
+  check('ollama id → model name for the API', ollamaModelName(ollamaEngineId('gpt-oss:20b')) === 'gpt-oss:20b');
+  const list = [
+    row('huge-model', 1500 * GB, ['completion', 'tools', 'vision']),
+    row('mid-model', 120 * GB, ['completion', 'tools']),
+    row('small-model', 13 * GB, ['completion', 'tools']),
+    row('gemma4:31b', 62 * GB, ['completion', 'tools', 'vision']),
+    row('ranker', 50 * GB, ['decision', 'vision']),
+    row('mystery', 0, ['completion']),
+  ];
+  const c = curateModels('ollama', list);
+  check('ollama default: a Gemma model when the list has one', c.recommended === ollamaEngineId('gemma4:31b'), c.recommended);
+  check('ollama: models that can’t chat are left out', !c.all.some((m) => m.id.endsWith('ranker')));
+  check('ollama: unknown size is listed, not guessed', c.all.find((m) => m.id.endsWith('mystery'))?.tier === 'other');
+  check('ollama tiers by size', ['best', 'balanced', 'fast', 'gemma'].every((t) => c.choices.some((m) => m.tier === t)), c.choices);
+  const noGemma = curateModels('ollama', list.filter((m) => !/gemma/.test(m.id)));
+  check('ollama default without Gemma: the mid-size model', noGemma.recommended === ollamaEngineId('mid-model'), noGemma.recommended);
+  const mids = curateModels('ollama', [row('mid-old', 100 * GB, ['completion', 'tools'], '2026-01-01T00:00:00Z'), row('mid-notools', 100 * GB, ['completion'], '2026-12-01T00:00:00Z'), row('mid-new', 100 * GB, ['completion', 'tools'], '2026-11-01T00:00:00Z')]);
+  check('ollama default prefers tools, then newest', mids.recommended === ollamaEngineId('mid-new'), mids.recommended);
+  check('ollama: empty list → no default', curateModels('ollama', []).recommended === null);
+
+  const tools = [{ name: 'get_steps', description: 'Steps today', input_schema: { type: 'object', properties: {} } }];
+  const b = buildOllamaBody(ollamaEngineId('gemma4:31b'), 'Be kind.', [{ type: 'text', text: 'Hi' }, { type: 'image', base64: 'AAAA' }], tools) as any;
+  check('ollama body: model name without the prefix', b.model === 'gemma4:31b', b.model);
+  check('ollama body: Anthropic-style system and messages', b.system === 'Be kind.' && b.messages?.[0]?.role === 'user');
+  check('ollama body: photo sent as base64', b.messages[0].content.some((p: any) => p.type === 'image' && p.source?.type === 'base64'));
+  check('ollama body: tools offered', Array.isArray(b.tools) && b.tools.length === 1);
+  check('ollama body: no fields Ollama’s cloud doesn’t take', !('tool_choice' in b) && !('output_config' in b) && !('fallbacks' in b));
+  check('ollama body: no key or ids in it', !JSON.stringify(b).match(/key|authorization/i));
+
+  check('ollama 401 → bad key', ollamaProblem(401, 'Unauthorized') === 'key');
+  check('ollama 402 → plan', ollamaProblem(402) === 'plan');
+  check('ollama 403 subscription → plan', ollamaProblem(403, 'this model requires a subscription') === 'plan');
+  check('ollama 404 → model', ollamaProblem(404, 'model "x" not found') === 'model');
+  check('ollama 429 usage limit → limit', ollamaProblem(429, 'you have reached your weekly usage limit') === 'limit');
+  check('ollama 429 rate → busy (retried)', ollamaProblem(429, 'too many requests') === 'busy');
+  check('ollama 503 → busy (retried)', ollamaProblem(503) === 'busy');
 }
 
 console.log(`${failed ? '✗' : '✓'} AI self-test: ${passed} passed, ${failed} failed`);

@@ -175,6 +175,8 @@ export const SERIES_NAMES: Record<string, string> = {
   journal: 'Skin and healing photos',
   win: 'Wins and money saved',
   steps: 'Steps',
+  symptoms: 'Daily symptom check-ins',
+  refill: 'Medicine refills',
 };
 
 /**
@@ -192,6 +194,18 @@ function vitalRows(rows: Row[]): Row[] {
 }
 
 /** One series point per (person, kind) of entries, with its last few values in the text. */
+/** The dose log (doses.ts) is one list for every medicine: split it into one series per medicine, so it sits by that medicine (links.ts). */
+function doseRows(rows: Row[]): Row[] {
+  return rows.map((r) => {
+    if (r.kind !== 'dose') return r;
+    let med = '';
+    try {
+      med = String((typeof r.data === 'string' ? JSON.parse(r.data) : r.data)?.med ?? '').trim();
+    } catch {}
+    return med ? { ...r, kind: `dose.${slug(med)}`, med, name: `${med} doses` } : r;
+  });
+}
+
 function seriesPoints(rows: Row[]): Point[] {
   const by = new Map<string, Row[]>();
   for (const r of rows) {
@@ -202,7 +216,7 @@ function seriesPoints(rows: Row[]): Point[] {
     const [person, kind] = k.split('|');
     rs.sort((a, b) => String(a.day).localeCompare(String(b.day)));
     const last = rs[rs.length - 1];
-    const name = SERIES_NAMES[kind] ?? (kind.startsWith('vital.') ? `${last.name} from their watch, cuff, scale or meter` : kind);
+    const name = SERIES_NAMES[kind] ?? (kind.startsWith('vital.') ? `${last.name} from their watch, cuff, scale or meter` : kind.startsWith('dose.') ? `Doses taken: ${last.med}` : kind);
     const recent = rs
       .slice(-5)
       .map((r) => `${r.day}: ${showEntry(kind, r)}`)
@@ -218,6 +232,18 @@ export function showEntry(kind: string, r: Row): string {
   } catch {}
   if (kind === 'reading' && d.sys) return `${d.sys}/${d.dia ?? '?'}`;
   if (kind === 'reading' && d.mgdl) return `sugar ${d.mgdl}`;
+  // Self-check lists kept as entries: say what was found, not just that one was saved.
+  const heard = (xs: unknown) => (Array.isArray(xs) ? `${xs.filter((x) => x != null).length} of ${xs.length} pitches heard` : '?');
+  if (kind === 'hearing' && (d.right || d.left)) return `right ear ${heard(d.right)}, left ear ${heard(d.left)}`;
+  if (kind === 'vision' && (d.right || d.left)) return `grid marks right ${d.right?.length ?? 0}, left ${d.left?.length ?? 0}; smallest line read ${d.smallest ? `${d.smallest} pt` : 'none'}`;
+  if (kind === 'mood' && d.mood) return `mood ${d.mood}/5, energy ${d.energy ?? '?'}/5`;
+  if ((kind === 'dose' || kind.startsWith('dose.')) && d.med) return `${kind === 'dose' ? `${d.med} ` : ''}taken${d.how === 'photo' ? ' (photo of the pill)' : ''}`;
+  if (kind === 'checkin' && (d.mood || d.summary))
+    return [d.mood ? `mood ${d.mood}/5, energy ${d.energy || '?'}/5, pain ${d.pain || '?'}/5` : '', d.summary && !/^nothing/i.test(d.summary) ? d.summary : ''].filter(Boolean).join('; ');
+  if (kind === 'symptoms' && Array.isArray(d.symptoms)) return d.symptoms.length ? `had ${d.symptoms.map((x: string) => (x === 'joint' ? 'joint pain' : x === 'mood' ? 'low mood' : x)).join(', ')}` : 'none of the listed symptoms';
+  if (kind === 'journal' && d.uri) return d.note ? `photo: ${d.note}` : 'photo saved';
+  if (kind === 'refill' && d.name) return `${d.name}: ${d.count} filled, ${d.perDay} a day${d.filled && d.perDay ? `, runs out about ${iso(d.filled + Math.floor(d.count / d.perDay) * 86_400_000)}` : ''}`;
+  if (kind === 'night' && d.coughs != null) return `${d.coughs} coughs, ${Math.round((d.snoreSec ?? 0) / 60)} min snoring, ${d.pauses ?? 0} possible breathing pauses`;
   if (r.value_text != null) return `${r.value_text}${r.unit ? `${r.unit === '%' ? '' : ' '}${r.unit}` : ''}`;
   return r.value != null ? String(r.value) : '';
 }
@@ -257,6 +283,6 @@ export function buildPoints(snap: Snapshot): Point[] {
       });
     }
   }
-  out.push(...seriesPoints([...(snap.entries ?? []).filter((r) => !r.deleted_at), ...vitalRows(snap.vitals ?? [])]));
+  out.push(...seriesPoints([...doseRows((snap.entries ?? []).filter((r) => !r.deleted_at)), ...vitalRows(snap.vitals ?? [])]));
   return out;
 }

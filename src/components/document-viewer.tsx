@@ -1,0 +1,164 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import { Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PdfView, pdfSupported } from '@/components/pdf-view';
+import { ZoomImage } from '@/components/zoom-image';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { loadViewDoc, type ViewDoc } from '@/lib/open-document';
+
+type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; why: 'gone' | 'broken' | 'update' };
+
+/**
+ * Full-screen, in-app view of a saved document: every page of a PDF (scroll, pinch, double-tap), a
+ * photo (pinch, drag, double-tap), or the saved words (TXT, JSON, DOCX text, email). It reads only
+ * from the phone. The share button in the header is optional (send or print a copy), never the way
+ * to look at it. Always says what's happening: opening (with %), the page count, or why it failed.
+ */
+export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: string; mime?: string; title?: string }) {
+  const c = useTheme();
+  const t = useT();
+  const insets = useSafeAreaInsets();
+  const [doc, setDoc] = useState<ViewDoc | null>(null);
+  const [phase, setPhase] = useState<Phase>({ k: 'loading' });
+  const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    loadViewDoc(id, { uri, mime, title }).then((d) => {
+      if (!live) return;
+      setDoc(d);
+      if (d.shape === 'pdf' && d.uri && !pdfSupported()) setPhase({ k: 'failed', why: 'update' });
+      else if (d.shape === 'pdf' && d.uri) setPhase({ k: 'loading' });
+      else if (d.shape === 'image' && d.uri) setPhase({ k: 'loading' });
+      else if (d.text) setPhase({ k: 'ready' });
+      else setPhase({ k: 'failed', why: d.missing || !d.uri ? 'gone' : 'broken' });
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, uri, mime, title]);
+
+  // Say the result out loud for screen readers.
+  useEffect(() => {
+    if (phase.k === 'failed') AccessibilityInfo.announceForAccessibility(t(phase.why === 'gone' ? 'share.docGone' : phase.why === 'update' ? 'share.docNeedsUpdate' : 'share.docBroken'));
+  }, [phase, t]);
+
+  const name = doc?.title || title || t('share.docTitle');
+  const canShare = !!doc && (!!doc.uri || !!doc.text);
+  const share = async () => {
+    if (!doc) return;
+    try {
+      if (doc.uri) {
+        const Sharing = require('expo-sharing') as typeof import('expo-sharing');
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(doc.uri, { mimeType: doc.mime ?? undefined, dialogTitle: name });
+          return;
+        }
+      }
+      if (doc.text) await Share.share({ message: doc.text, title: name });
+    } catch (e) {
+      console.warn('share document', e);
+    }
+  };
+
+  const failed = (why: 'gone' | 'broken' | 'update') => setPhase({ k: 'failed', why });
+  const showFile = !!doc?.uri && phase.k !== 'failed' && (doc.shape === 'pdf' || doc.shape === 'image');
+  const showText = !!doc && !showFile && !!doc.text;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }} testID="document-viewer">
+      <Stack.Screen
+        options={{
+          title: name,
+          headerRight: canShare
+            ? () => (
+                <Pressable
+                  testID="document-share"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('share.share')}
+                  accessibilityHint={t('share.docShareHint')}
+                  onPress={share}
+                  hitSlop={8}
+                  style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={[Type.headline, { color: c.link }]}>{t('share.share')}</Text>
+                </Pressable>
+              )
+            : () => null,
+        }}
+      />
+
+      {showFile && doc?.uri ? (
+        <View style={{ flex: 1 }}>
+          {doc.shape === 'pdf' ? (
+            <PdfView
+              testID="document-pdf"
+              uri={doc.uri}
+              background={c.background}
+              onProgress={(pct) => setPhase((p) => (p.k === 'loading' ? { k: 'loading', pct } : p))}
+              onReady={(n) => {
+                setPhase({ k: 'ready' });
+                if (n > 0) setPages({ page: 1, total: n });
+              }}
+              onPage={(page, total) => setPages({ page, total })}
+              onError={() => failed('broken')}
+            />
+          ) : (
+            <ZoomImage testID="document-image" uri={doc.uri} label={name} onLoad={() => setPhase({ k: 'ready' })} onError={() => failed('broken')} />
+          )}
+        </View>
+      ) : null}
+
+      {showText ? (
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
+          {doc?.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc?.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
+          <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
+            {doc?.text}
+          </Text>
+        </ScrollView>
+      ) : null}
+
+      {phase.k === 'loading' ? (
+        <View
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          <ActivityIndicator color={c.text} />
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+            {phase.pct != null && phase.pct > 0 && phase.pct < 100 ? t('share.docLoadingPct', { pct: phase.pct }) : t('share.docLoading')}
+          </Text>
+        </View>
+      ) : null}
+
+      {phase.k === 'failed' && !showText ? (
+        <View testID="document-failed" accessibilityLiveRegion="polite" style={{ flex: 1, padding: 24, justifyContent: 'center', gap: 12 }}>
+          <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+            {name}
+          </Text>
+          <Text style={[Type.body, { color: c.text }]}>
+            {t(phase.why === 'gone' ? 'share.docGone' : phase.why === 'update' ? 'share.docNeedsUpdate' : 'share.docBroken')}
+          </Text>
+          {canShare && phase.why !== 'gone' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('share.docShareHint')}</Text> : null}
+        </View>
+      ) : null}
+
+      {/* Footer: where you are in the PDF, how to zoom, and that it stays on the phone. */}
+      {showFile && phase.k === 'ready' ? (
+        <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + 8, gap: 2, borderTopWidth: 0.5, borderTopColor: c.line, backgroundColor: c.background }}>
+          {pages ? (
+            <Text accessibilityLiveRegion="polite" style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>
+              {t('share.docPages', { page: pages.page, total: pages.total })}
+            </Text>
+          ) : null}
+          <Text style={[Type.footnote, { color: c.textSecondary }]}>
+            {t('share.docZoom')} {t('share.docOnPhone')}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}

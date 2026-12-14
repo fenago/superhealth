@@ -5,7 +5,7 @@
  * on their own and old ones drop out. Pure (no native imports), so scripts/model-pick-selftest.ts
  * checks it with bun.
  */
-export type Provider = 'google' | 'anthropic';
+export type Provider = 'google' | 'anthropic' | 'ollama';
 export type Tier = 'best' | 'balanced' | 'fast' | 'gemma' | 'other';
 
 /** One model as the provider's API describes it. */
@@ -17,6 +17,9 @@ export type RawModel = {
   createdAt?: string | number;
   /** Google: supportedGenerationMethods. Missing means "unknown", not "none". */
   methods?: string[];
+  /** Ollama: size in bytes (0 when Ollama doesn't say) and capabilities ("completion", "tools", "vision"…). */
+  sizeBytes?: number;
+  caps?: string[];
 };
 
 export type ModelChoice = { id: string; name: string; tier: Tier; stable: boolean };
@@ -101,6 +104,8 @@ export function gemmaSize(id: string): number {
 /** Tier by family word. Unknown families are 'other': still listed under "Show all", never guessed. */
 export function tierOf(provider: Provider, id: string): Tier {
   const b = baseId(id);
+  // Ollama names say little about size; its tiers come from the size Ollama reports (ollamaTier).
+  if (provider === 'ollama') return /gemma/.test(b) ? 'gemma' : 'other';
   if (provider === 'google' && /gemma/.test(b)) return 'gemma';
   if (/(^|-)(flash-lite|lite|haiku|nano|mini|flash-8b)(-|$)/.test(b)) return 'fast';
   if (/(^|-)(pro|opus|ultra)(-|$)/.test(b)) return 'best';
@@ -112,7 +117,10 @@ export function tierOf(provider: Provider, id: string): Tier {
 export function usable(provider: Provider, m: RawModel): boolean {
   const id = String(m.id ?? '').replace(/^models\//, '');
   if (!id) return false;
-  if (provider === 'google') {
+  if (provider === 'ollama') {
+    if (!/^ollama:/.test(id)) return false;
+    if (m.caps && !m.caps.includes('completion')) return false;
+  } else if (provider === 'google') {
     if (m.methods && !m.methods.includes('generateContent')) return false;
     if (!/gemini|gemma/i.test(id)) return false;
   } else if (!/^claude-/i.test(id)) return false;
@@ -153,6 +161,7 @@ const toChoice = (provider: Provider, m: RawModel): ModelChoice => ({
 
 /** Turn the API's raw list into a few clear choices plus the full filtered list. */
 export function curateModels(provider: Provider, raw: RawModel[]): Curated {
+  if (provider === 'ollama') return curateOllama(raw);
   const seen = new Set<string>();
   const list: RawModel[] = [];
   for (const r of raw ?? []) {
@@ -205,3 +214,49 @@ export function replacementFor(provider: Provider, saved: string, c: Curated): s
 /** True when an API error means the model doesn't exist (any more) for this key. */
 export const isModelNotFound = (status: number | undefined, message: string | undefined) =>
   status === 404 || /not[ _-]?found|does not exist|is not supported for generatecontent|unknown model|no such model/i.test(message ?? '');
+
+// ---- Ollama's cloud (the person's own Ollama key) ----
+
+const GB = 1e9;
+/**
+ * Ollama's tier by the size it reports: under 30 GB fast, under 300 GB balanced, bigger is best.
+ * Gemma models get their own tier. Size 0 means Ollama didn't say: 'other' (listed, never guessed).
+ */
+export function ollamaTier(m: RawModel): Tier {
+  if (/gemma/i.test(m.id)) return 'gemma';
+  const s = m.sizeBytes ?? 0;
+  if (s <= 0) return 'other';
+  if (s < 30 * GB) return 'fast';
+  if (s < 300 * GB) return 'balanced';
+  return 'best';
+}
+
+/** Within a tier: can use the phone's tools first, then newest, then bigger. */
+function ollamaRank(a: RawModel, b: RawModel): number {
+  const tools = (m: RawModel) => (m.caps?.includes('tools') ? 1 : 0);
+  return tools(b) - tools(a) || created(b) - created(a) || (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0) || a.id.localeCompare(b.id);
+}
+
+/**
+ * Ollama's list made into choices. The default (recommended) follows one simple rule: a Gemma model if
+ * the key's list has one (the app's own family), else a mid-size model, else a small one, else the biggest,
+ * always preferring one that can use the phone's tools.
+ */
+export function curateOllama(raw: RawModel[]): Curated {
+  const seen = new Set<string>();
+  const list: RawModel[] = [];
+  for (const r of raw ?? []) {
+    if (!r || typeof r.id !== 'string' || seen.has(r.id) || !usable('ollama', r)) continue;
+    seen.add(r.id);
+    list.push(r);
+  }
+  const choice = (m: RawModel): ModelChoice => ({ id: m.id, name: m.name?.trim() || m.id.replace(/^ollama:/, ''), tier: ollamaTier(m), stable: !UNSTABLE.test(m.id) });
+  const head = (t: Tier) => list.filter((m) => ollamaTier(m) === t).sort(ollamaRank)[0];
+  const choices = (['best', 'balanced', 'fast', 'gemma'] as Tier[]).map(head).filter((m): m is RawModel => !!m).map(choice);
+  const all = [...list]
+    .sort((a, b) => TIER_ORDER.indexOf(ollamaTier(a)) - TIER_ORDER.indexOf(ollamaTier(b)) || ollamaRank(a, b))
+    .map(choice);
+  const by = (t: Tier) => choices.find((c) => c.tier === t)?.id;
+  const recommended = by('gemma') ?? by('balanced') ?? by('fast') ?? by('best') ?? all[0]?.id ?? null;
+  return { choices, all, recommended };
+}

@@ -130,6 +130,7 @@ const en = {
   sheet988Sub: 'Crisis, suicide or emotional distress. Free, any time.',
   sheetPoisonSub: 'Swallowed something, or took too much medicine',
   sheetClose: 'Close',
+  sosShort: 'SOS',
 };
 
 // NEEDS NATIVE REVIEW: Spanish safety strings need a bilingual clinician check before release.
@@ -249,6 +250,7 @@ const es: Partial<typeof en> = {
   sheet988Sub: 'Crisis, suicidio o angustia emocional. Gratis, a cualquier hora.',
   sheetPoisonSub: 'Tragó algo, o tomó demasiada medicina',
   sheetClose: 'Cerrar',
+  sosShort: 'SOS',
 };
 
 // NEEDS NATIVE REVIEW: Haitian Creole drafts. A native speaker and a clinician must check every string.
@@ -368,6 +370,7 @@ const ht: Partial<typeof en> = {
   sheet988Sub: 'Kriz, swisid oswa gwo doulè nan kè. Gratis, nenpòt lè.',
   sheetPoisonSub: 'Ou vale yon bagay, oswa ou pran twòp medikaman',
   sheetClose: 'Fèmen',
+  sosShort: 'SOS',
 };
 
 export default { en, es, ht };

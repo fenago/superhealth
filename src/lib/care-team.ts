@@ -1,4 +1,4 @@
-import { cleanDoctorName, doctorLinks, roleFromText, ROLES, type DoctorLink, type Role } from '@/lib/care-parse';
+import { cleanDoctorName, doctorLinks, parseProfile, roleFromText, ROLES, type DoctorLink, type DoctorProfile, type Role } from '@/lib/care-parse';
 import { dbAvailable } from '@/lib/db';
 import * as repo from '@/lib/repo';
 import { addRow, editRow, loadYou, type ContactKind, type YouData, type YouRow } from '@/lib/you';
@@ -43,6 +43,8 @@ export type CareMember = {
   department: string;
   phoneExt: string;
   relatedRef: string;
+  /** Premium lookup: every office, hospitals (VA…), board certification, training, languages, insurance. */
+  profile: DoctorProfile | null;
   sourceRef: string;
   status: YouRow['status'];
   createdAt: number;
@@ -83,6 +85,7 @@ export function fromRow(r: YouRow): CareMember {
     department: v.department ?? '',
     phoneExt: v.phone_ext ?? '',
     relatedRef: v.related_ref ?? '',
+    profile: parseProfile(v.profile_json),
     sourceRef: r.sourceRef ?? '',
     status: r.status,
     createdAt: r.createdAt,
@@ -168,6 +171,7 @@ function columns(i: Partial<DoctorInput>): { values: Record<string, string>; ext
   if (i.hours !== undefined) extra.hours = i.hours || null;
   if (i.reviewsSummary !== undefined) extra.reviews_summary = i.reviewsSummary || null;
   if (i.reviewsUrl !== undefined) extra.reviews_url = i.reviewsUrl || null;
+  if (i.profile !== undefined) extra.profile_json = i.profile ? JSON.stringify(i.profile) : null;
   if (i.isPrimary !== undefined) extra.is_primary = i.isPrimary ? 1 : 0;
   if (i.lookedUp) extra.looked_up_at = Date.now();
   return { values, extra };

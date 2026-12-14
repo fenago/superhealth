@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
 
 import { ChoiceChip } from '@/components/care-ui';
 import { DoctorLookup } from '@/components/doctor-lookup';
@@ -119,6 +119,11 @@ export default function DoctorAdd() {
         ) : null}
         <GlassButton testID="doctor-save-typed" title={t('care.saveTyped')} variant="glass" loading={busy} disabled={!typed.trim()} onPress={() => save()} />
       </GlassCard>
+      {!pharmacy ? (
+        <Pressable key="specialist" testID="doctor-add-find-specialist" accessibilityRole="link" onPress={() => router.push('/you/find-specialist' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ color: c.link, fontWeight: '600' }}>{t('care.fsFromDoctorAdd')} ›</Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }

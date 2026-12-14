@@ -4,10 +4,13 @@ import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native'
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
+import type { RecordState } from '@/lib/readings';
 import { activeId } from '@/lib/people';
 import { useT, type MessageKey } from '@/i18n';
 
@@ -31,6 +34,7 @@ export default function VisionScreen() {
   const [smallest, setSmallest] = useState<number | null>(null);
   const [past, setPast] = useState<Result[]>([]);
   const [text, setText] = useState('');
+  const [rec, setRec] = useState<RecordState>(null);
 
   useEffect(() => {
     AsyncStorage.getItem(key()).then((s) => s && setPast(JSON.parse(s)));
@@ -41,7 +45,11 @@ export default function VisionScreen() {
     const r: Result = { t: Date.now(), ...marks, smallest: size };
     const list = [...past, r].slice(-20);
     setPast(list);
-    AsyncStorage.setItem(key(), JSON.stringify(list));
+    // The list is kept in the health record (the entries table: My Care, Readings, "Vision checks").
+    setRec(null);
+    AsyncStorage.setItem(key(), JSON.stringify(list))
+      .then(() => setRec(dbAvailable ? 'saved' : null))
+      .catch(() => setRec('failed'));
     setStep('done');
     success();
   };
@@ -78,6 +86,7 @@ In 4 to 6 plain sentences, explain what this means and when to see someone. Rule
           </Muted>
           <Muted>{t('toolsc.visSmallest', { size: smallest ? t('toolsc.visPt', { n: smallest }) : t('toolsc.visNone') })}</Muted>
           {flagged ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{t('toolsc.visWarn')}</Text> : null}
+          <SavedToRecord state={rec} testID="vision-saved" />
           <AIGate>
             <Button title={t('toolsc.visExplain')} variant="ghost" onPress={explain} testID="vision-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />

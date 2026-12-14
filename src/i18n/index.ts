@@ -48,6 +48,8 @@ import wxalerts from './wxalerts';
 import rxprices from './rxprices';
 import labwords from './labwords';
 import labcorp from './labcorp';
+import va from './va';
+import webres from './webres';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -64,7 +66,7 @@ import labcorp from './labcorp';
  *   4. English.
  * - Coverage: `node scripts/i18n-coverage.mjs` (every locale). Top-ups: `bun scripts/i18n-export.ts`.
  */
-export const CATALOGS = { about, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp } as const;
+export const CATALOGS = { about, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, va, webres } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

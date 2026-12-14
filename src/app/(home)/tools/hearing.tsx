@@ -4,12 +4,15 @@ import { Pressable, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
+import type { RecordState } from '@/lib/readings';
 import { activeId } from '@/lib/people';
 import { useT } from '@/i18n';
 import { clearTones, playTone, prepareTones } from '@/lib/tones';
@@ -31,6 +34,7 @@ export default function HearingScreen() {
   const [result, setResult] = useState<Result | null>(null);
   const [past, setPast] = useState<Result[]>([]);
   const [text, setText] = useState('');
+  const [rec, setRec] = useState<RecordState>(null);
   const heard = useRef(false);
   const stop = useRef(false);
 
@@ -46,6 +50,7 @@ export default function HearingScreen() {
     stop.current = false;
     setPhase('test');
     setText('');
+    setRec(null);
     await prepareTones();
     const r: Result = { t: Date.now(), left: [], right: [] };
     for (const ear of ['right', 'left'] as Ear[]) {
@@ -69,7 +74,10 @@ export default function HearingScreen() {
     success();
     const list = [...past, r].slice(-10);
     setPast(list);
-    AsyncStorage.setItem(key(), JSON.stringify(list));
+    // The list is kept in the health record (the entries table: My Care, Readings, "Hearing screens").
+    await AsyncStorage.setItem(key(), JSON.stringify(list))
+      .then(() => setRec(dbAvailable ? 'saved' : null))
+      .catch(() => setRec('failed'));
   };
 
   const explain = async (r: Result) => {
@@ -155,6 +163,7 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
             <Button title={t('toolsb.hearExplain')} variant="ghost" onPress={() => explain(result)} testID="hearing-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />
           </AIGate>
+          <SavedToRecord state={rec} testID="hearing-saved" />
           <Button title={t('toolsb.hearAgain')} variant="ghost" onPress={run} />
         </Card>
       ) : null}

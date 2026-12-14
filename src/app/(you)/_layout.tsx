@@ -24,6 +24,8 @@ export default function YouLayout() {
       <Stack.Screen name="you/request-labs" options={{ title: t("care.reqTitle") }} />
       <Stack.Screen name="you/checkin" options={{ title: t("care.ciTitle") }} />
       <Stack.Screen name="you/premium-search" options={{ title: t("care.premium") }} />
+      <Stack.Screen name="you/web-research" options={{ title: t("webres.title") }} />
+      <Stack.Screen name="you/find-specialist" options={{ title: t("care.fsTitle") }} />
       <Stack.Screen name="you/source/[id]" options={{ title: t("care.sourceTitle") }} />
       <Stack.Screen name="build" options={{ title: t("you.list") }} />
     </Stack>

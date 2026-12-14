@@ -8,6 +8,7 @@ import { Platform, Text, View } from 'react-native';
 import { CostBars } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
@@ -15,6 +16,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { activeId } from '@/lib/people';
+import { saveReading, type RecordState } from '@/lib/readings';
 import { addSteadyCheck, listSteadyChecks } from '@/lib/sensor-store';
 import { analyzeTremor, changeAfterMed, weeklyTrend, type MedChange, type Mode, type Sample, type SteadyCheck, type TremorResult } from '@/lib/tremor';
 
@@ -51,6 +53,7 @@ export default function Steady() {
   const [problem, setProblem] = useState<'' | 'slow' | 'short'>('');
   const [history, setHistory] = useState<SteadyCheck[]>([]);
   const [change, setChange] = useState<MedChange | null>(null);
+  const [rec, setRec] = useState<RecordState>(null);
   const stopRef = useRef<(() => void) | null>(null);
 
   const refresh = useCallback(() => {
@@ -117,6 +120,15 @@ export default function Steady() {
       tick();
       Speech.speak(t('steady.saved'), { language: ttsLocale(lang) });
       await addSteadyCheck(activeId(), { at: Date.now(), mode, rmsMg: r.rmsMg, freqHz: r.freqHz, rateHz: r.rateHz, gyroDps: r.gyroDps }).catch(() => {});
+      // Also a reading in the health record (My Care, Readings), so the AI and the doctor report see it.
+      const row = await saveReading(activeId(), {
+        name: mode === 'rest' ? 'Hand shake at rest' : 'Hand shake, arm held out',
+        value: r.rmsMg.toFixed(1),
+        unit: 'mg',
+        context: `15-second phone motion check${r.freqHz ? `, about ${r.freqHz.toFixed(1)} shakes a second` : ''}`,
+        tool: 'steady',
+      }).catch(() => undefined);
+      setRec(row === undefined ? 'failed' : row ? 'saved' : null);
       announce(t('steady.levelA11y', { mode: t(mode === 'rest' ? 'steady.rest' : 'steady.arm'), mg: r.rmsMg.toFixed(1) }));
       if (mode === 'arm') success();
       refresh();
@@ -200,6 +212,7 @@ export default function Steady() {
           {resultCard('rest')}
           {resultCard('arm')}
           <Muted>{t('steady.levelHelp')}</Muted>
+          <SavedToRecord state={rec} testID="steady-saved" />
         </GlassCard>
       ) : null}
 

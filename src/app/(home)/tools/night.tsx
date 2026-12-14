@@ -3,14 +3,17 @@ import { Modal, Pressable, Share, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { runAI, useAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { success } from '@/lib/haptics';
 import { startNight, stopNight, useNightLive } from '@/lib/night-run';
 import { hoursOf, loadNights, streamSupported, type Night } from '@/lib/night-sound';
+import type { RecordState } from '@/lib/readings';
 
 const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 const mins = (s: number) => Math.round(s / 60);
@@ -42,6 +45,7 @@ function NightCheck() {
   const [nights, setNights] = useState<Night[]>([]);
   const [err, setErr] = useState('');
   const [report, setReport] = useState('');
+  const [rec, setRec] = useState<RecordState>(null);
   const [now0] = useState(() => Date.now());
 
   useEffect(() => {
@@ -50,6 +54,7 @@ function NightCheck() {
 
   const start = async () => {
     setErr('');
+    setRec(null);
     const problem = await startNight();
     if (problem) return setErr(problem);
     setDark(true);
@@ -57,9 +62,17 @@ function NightCheck() {
 
   const stop = async () => {
     setDark(false);
-    const saved = await stopNight();
+    // A night of 10 minutes or more is kept in the health record (the entries table: My Care, Readings).
+    let saved: Night[] | null = null;
+    try {
+      saved = await stopNight();
+    } catch {
+      setRec('failed');
+      return;
+    }
     if (saved) {
       setNights(saved);
+      setRec(dbAvailable ? 'saved' : null);
       success();
     } else setErr(t('toolsb.nightTooShort'));
   };
@@ -110,6 +123,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
         </SetupSheet>
       )}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+      {!running ? <SavedToRecord state={rec} testID="night-saved" /> : null}
 
       {nights.length ? (
         <Card>

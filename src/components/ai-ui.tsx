@@ -11,7 +11,7 @@ import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { aiDownloaded, aiReady, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
+import { aiDownloaded, aiReady, clearSwitchNote, deviceRamGB, modelOnPhone, needRamGB, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
 import { PLACE_NAME } from '@/lib/care-costs';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
@@ -23,7 +23,7 @@ import { useLang } from '@/lib/i18n';
 /**
  * Until an AI can answer, shows "Turn on your AI helper" (docs/ai-v2.md). The main choice is Gemma 4
  * on the phone: a one-time Wi-Fi download, private, free. The second choice, smaller, is the person's
- * own Google key for bigger Gemma models (set up in AI settings). If Gemma was downloaded before, it
+ * own AI key (Google, Anthropic or Ollama, set up in AI settings). If Gemma was downloaded before, it
  * loads straight away.
  */
 export function AIGate({ children }: { children: ReactNode }) {
@@ -31,6 +31,7 @@ export function AIGate({ children }: { children: ReactNode }) {
   const t = useT();
   const ai = useAI();
   const supported = aiSupported();
+  const onPhone = supported && modelOnPhone(MODEL.id);
 
   useEffect(() => {
     // If the model was downloaded before, load it straight away (no big download).
@@ -39,13 +40,31 @@ export function AIGate({ children }: { children: ReactNode }) {
     });
   }, [supported, ai.status]);
 
-  if (aiReady(ai)) return <>{children}</>;
+  // Ready, but the app had to change something (a smaller model on this phone): say so once, until dismissed.
+  if (aiReady(ai))
+    return (
+      <>
+        {ai.switchNote ? (
+          <Pressable testID="ai-note" accessibilityRole="button" accessibilityHint={t('ai.noteDismiss')} onPress={clearSwitchNote} style={{ padding: 12, borderRadius: Radius.control, backgroundColor: c.backgroundSelected, gap: 4 }}>
+            <Muted style={{ fontSize: 14 }}>
+              {ai.switchNote === 'memory'
+                ? ai.ramGB > 0
+                  ? t('ai.tooBigForPhone', { ram: String(Math.round(ai.ramGB)), need: String(ai.needRamGB) })
+                  : t('ai.switchBackMemory')
+                : t('ai.switchBackFailed')}
+            </Muted>
+            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{t('ai.noteDismiss')}</Text>
+          </Pressable>
+        ) : null}
+        {children}
+      </>
+    );
   const pct = Math.round(ai.progress * 100);
   const size = MODEL.sizeGB;
   return (
     <Card testID="ai-setup">
-      <H level={3}>{t('ai.setupTitle')}</H>
-      <Muted>{t('ai.setupBody')}</Muted>
+      <H level={3}>{ai.hold === 'memory' ? t('ai.setupMemoryTitle') : ai.status === 'downloading' || ai.status === 'loading' ? t('ai.setupGetting') : ai.status === 'error' ? t('ai.setupErrorTitle') : t('ai.setupTitle')}</H>
+      {ai.status === 'downloading' || ai.status === 'loading' ? null : <Muted>{t('ai.setupBody')}</Muted>}
       <View style={{ gap: 6 }}>
         <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('ai.usePrivate')}</Text>
         {supported ? (
@@ -71,7 +90,10 @@ export function AIGate({ children }: { children: ReactNode }) {
             ) : (
               <>
                 {ai.status === 'error' ? <Muted style={{ color: c.danger }}>{ai.error}</Muted> : null}
-                <Button testID="ai-download" title={ai.status === 'error' ? t('ai.tryAgain') : t('ai.privateDownload', { size })} onPress={startAI} />
+                <Button testID="ai-download" title={ai.status === 'error' ? t('ai.tryAgain') : onPhone ? t('ai.startHelper') : t('ai.privateDownload', { size })} onPress={startAI} />
+                {ai.status === 'error' && MODEL.id === 'e4b' ? (
+                  <Button testID="ai-use-smaller-err" variant="ghost" title={t('ai.dlUseSmaller')} onPress={() => chooseDeviceModel('e2b').then(startAI)} />
+                ) : null}
                 <Muted style={{ fontSize: 13 }}>{t('ai.dlPlugIn')}</Muted>
               </>
             )}
@@ -103,12 +125,19 @@ export function DownloadPrecautions() {
   if (ai.status === 'downloading') return ai.offWifi ? <Muted style={{ fontSize: 14 }}>{t('ai.dlOffWifi')}</Muted> : null;
   if (ai.hold === 'memory') {
     // Too little RAM for this size (mostly older Android phones): offer the smaller size if it fits,
-    // and the person's own Google key, which runs on Google's computers instead of the phone.
+    // and the person's own AI key (Google, Anthropic or Ollama), which runs in that company's cloud instead of the phone.
     const known = ai.ramGB > 0 && ai.ramGB < ai.needRamGB;
     const smaller = MODEL.id === 'e4b' && deviceFits('e2b');
     return (
       <View style={{ gap: 6 }} accessibilityLiveRegion="polite" testID="ai-no-memory">
-        <Muted style={{ fontSize: 14 }}>{known ? t('ai.dlNoMemory', { ram: ai.ramGB, need: ai.needRamGB }) : t('ai.dlNoMemoryUnknown')}</Muted>
+        <Muted style={{ fontSize: 14 }}>
+          {/* The bigger size doesn't fit but the smaller one does: say exactly that, not "Gemma can't run here". */}
+          {smaller
+            ? t('ai.tooBigUseSmaller', { ram: String(Math.round(ai.ramGB || deviceRamGB() || 0)), need: String(needRamGB('e4b')) })
+            : known
+              ? t('ai.dlNoMemory', { ram: ai.ramGB, need: ai.needRamGB })
+              : t('ai.dlNoMemoryUnknown')}
+        </Muted>
         {smaller ? <Button testID="ai-use-smaller" title={t('ai.dlUseSmaller')} onPress={() => chooseDeviceModel('e2b').then(startAI)} /> : null}
         <Button testID="ai-open-settings" title={t('ai.dlOpenSettings')} variant="ghost" onPress={() => router.push('/tools/ai-settings')} />
       </View>
@@ -175,7 +204,7 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
     [text, busy, emergency, t],
   );
   if (!text && !busy) return null;
-  const by = who === 'anthropic' ? t('ai.aiByAnthropic') : who === 'google' ? t('ai.aiByGoogle') : t('ai.aiByPhone');
+  const by = who === 'anthropic' ? t('ai.aiByAnthropic') : who === 'ollama' ? t('ai.aiByOllama') : who === 'google' ? t('ai.aiByGoogle') : t('ai.aiByPhone');
   return (
     <Card testID="ai-reply" style={{ borderColor: c.accent }}>
       {title ? <H level={3}>{title}</H> : null}
@@ -230,7 +259,7 @@ export async function pickPhoto(from: 'camera' | 'library'): Promise<Photo | nul
     const p = await ImagePicker.requestCameraPermissionsAsync();
     if (!p.granted) return null;
   }
-  // base64 is only used with the person's own Google or Anthropic key; Gemma on the phone reads the file directly.
+  // base64 is only used with the person's own Google, Anthropic or Ollama key; Gemma on the phone reads the file directly.
   // quality 0.5 keeps a typical photo small; exif stays off (the default), so no location is sent.
   const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5, allowsEditing: false, base64: true, exif: false };
   const r = from === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);

@@ -94,6 +94,10 @@ const ANSWER: Record<string, Def> = {
   alerts: { reads: ['person', 'condition'], tools: ['get_location', 'get_weather'] },
   triggers: { reads: ['series', 'symptom'], tools: ['get_weather', 'get_health_trends'] },
   careteam: { reads: ['doctor', 'pharmacy', 'lab', 'clinic', 'visit'] },
+  // Web search with their own Firecrawl key: only the specialty and city leave the phone. Saving one goes through Add my doctor.
+  findspecialist: { reads: ['person', 'doctor'] },
+  // Web research with their own Firecrawl key: only the words they type are sent, nothing from the record; results are shown, never saved.
+  webresearch: { reads: ['person'] },
 };
 
 const ACTION: Record<string, Def> = {
@@ -115,6 +119,8 @@ const ACTION: Record<string, Def> = {
   interview: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'coverage', 'fact'] },
   profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
   bodybasics: { reads: ['person'], writes: ['person', 'vital'] },
+  va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
+  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact'] },
   recentlearned: { reads: ['person', 'lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact'], writes: ['lab_report'] },
   family: { reads: ['person'], writes: ['person'] },
   took: { reads: ['medicine'], writes: ['series'] },

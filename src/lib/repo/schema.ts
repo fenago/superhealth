@@ -749,6 +749,7 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['portal_url', 'TEXT'], // the patient portal, separate from the website (url)
     ['merged_into', 'TEXT'],
     SOURCE_DETAIL,
+    ['profile_json', 'TEXT'], // JSON DoctorProfile from premium lookup (care-parse.ts): every office, hospitals (VA…), boards, training, languages, insurance
   ],
   loose_facts: [
     ['category', 'TEXT'], // fear | preference | lifestyle | caregiving | access | goal | other (care-parse.ts LOOSE_CATEGORIES)

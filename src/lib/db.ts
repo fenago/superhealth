@@ -192,13 +192,15 @@ export function logInfo(key: string): { kind: string; person: string } | null {
   if (key === 'hsl-checkins') return { kind: 'checkin', person: 'me' };
   if (key === 'hsl-readings') return { kind: 'reading', person: 'me' };
   if (key === 'hsl-wins') return { kind: 'win', person: 'me' };
+  // Refill countdowns (Refills tool, pill scan): one row each, so My Care shows them as "Medicine refills".
+  if (key === 'hsl-refills') return { kind: 'refill', person: 'me' };
   return null;
 }
 
 const localDay = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 export function rowFor(kind: string, item: any): { at: number; day: string; value: number | null } {
-  const at = Number(item?.t ?? item?.end ?? item?.start ?? (item?.day ? new Date(`${item.day}T20:00:00`).getTime() : Date.now()));
+  const at = Number(item?.t ?? item?.end ?? item?.start ?? item?.filled ?? (item?.day ? new Date(`${item.day}T20:00:00`).getTime() : Date.now()));
   const day = typeof item?.day === 'string' ? item.day : localDay(at);
   const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : null);
   const value =

@@ -26,8 +26,8 @@ for (const id of FEATURES.map((f) => f.id)) ok(skillIds.includes(id) !== not.has
 for (const id of not) ok(allIds.has(id), `NOT_SKILLS ${id} is a real feature`);
 
 const count = (k: string) => SKILLS.filter((s) => s.kind === k).length;
-ok(count('answer') === 19, `19 answer skills (Labcorp OnDemand added) (got ${count('answer')})`);
-ok(count('action') === 26, `26 action skills (health joined in Phase 6; body basics and recently added in build 41) (got ${count('action')})`);
+ok(count('answer') === 21, `21 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42) (got ${count('answer')})`);
+ok(count('action') === 28, `28 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42) (got ${count('action')})`);
 ok(count('camera') === 9, `9 camera skills (got ${count('camera')})`);
 ok(count('measure') === 13, `13 measurement skills (got ${count('measure')})`);
 ok(count('session') === 6, `6 live sessions (got ${count('session')})`);

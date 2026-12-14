@@ -305,6 +305,13 @@ const en = {
   remOneTime: 'One time',
   remTime: 'Time',
   remSave: 'Save reminder',
+  pulseHold: 'Hold still · {n} seconds left',
+  pulseFailFinger: 'The camera never saw your fingertip. Cover both the back camera and the flashlight completely, then try again.',
+  pulseSee: 'See it in My Care',
+  recSaved: 'Saved to your health record. Find it in My Care, under Readings.',
+  recFailed: 'This reading could not be saved to your health record. It is still shown here. Please try again.',
+  mtrNeedNumbers: 'Type the numbers first, or take a photo of the screen.',
+  walkNoSteps: 'No steps were counted, so nothing was saved. In your phone’s Settings, let Super Health count your steps (motion or physical activity), then try again.',
 };
 
 const es: { [K in keyof typeof en]?: string } = {};

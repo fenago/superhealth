@@ -70,3 +70,12 @@ export function fitForPhone(system: string, text: string, budget: number): { sys
 
 /** The phone model said the input was too long (LiteRT-LM wording). */
 export const isTooLong = (e: unknown) => /too long|exceed|maximum number of tokens|context/i.test(String((e as any)?.message ?? e));
+
+/**
+ * First run with no size chosen: a phone with plenty of memory (about 8 GB or more, like recent Pro
+ * iPhones) starts with the bigger, smarter size. Others, and anyone who already has a size, keep theirs.
+ */
+export function defaultDeviceModel(ramGB: number | null, e2bOnPhone: boolean): 'e2b' | 'e4b' {
+  if (e2bOnPhone) return 'e2b';
+  return ramGB !== null && ramGB >= 7.5 ? 'e4b' : 'e2b';
+}

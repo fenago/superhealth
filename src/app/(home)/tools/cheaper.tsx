@@ -10,6 +10,8 @@ import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
+import { VaMedNote } from '@/components/va-note';
+import { WebPrice } from '@/components/web-price';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
@@ -249,6 +251,8 @@ function MedResult({ raw }: { raw: string }) {
           ) : !card.generic ? (
             <Muted>{t('medicine.noPrice')}</Muted>
           ) : null}
+          {/* No price in our lists: a web range with their own Firecrawl key (only the medicine name is searched). */}
+          {!card.generic && cpTotal == null && storePrice == null ? <WebPrice medicine={ing} /> : null}
           {card.genericFair ? <Muted style={{ fontSize: 13 }}>{t('medicine.rule')}</Muted> : null}
           {card.asOf && (card.generic || card.brand) ? <Muted style={{ fontSize: 13 }}>{t('medicine.source', { date: card.asOf })}</Muted> : null}
 
@@ -347,6 +351,7 @@ export default function Cheaper() {
   return (
     <Screen noTopInset>
       <Muted>{t('medicine.intro')}</Muted>
+      <VaMedNote />
       <Card>
         <Label>{t('medicine.yourMeds')}</Label>
         <Field value={text} onChangeText={(v) => (setText(v), setPrefilled(false))} multiline placeholder={t('medicine.placeholder')} autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('medicine.yourMeds')} />

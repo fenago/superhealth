@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 
@@ -98,6 +99,9 @@ export default function PremiumSearch() {
         <Text style={[Type.subheadline, { color: c.text }]}>{t('care.premiumPrivacy')}</Text>
         {!on ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.premiumOff')}</Text> : null}
       </GlassCard>
+      {on ? (
+        <GlassButton key="research" testID="premium-open-research" size="lg" icon="globe" title={t('webres.open')} onPress={() => router.push('/you/web-research' as never)} />
+      ) : null}
     </Screen>
   );
 }

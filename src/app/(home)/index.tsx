@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { AddRecordSheet } from '@/components/add-record';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -56,6 +57,7 @@ let startOpened = false;
  * (Entrance always lands visible; none with Reduce Motion).
  */
 export default function Home() {
+  const [addOpen, setAddOpen] = useState(false);
   const mem = useMemory();
   const insets = useSafeAreaInsets();
   const simple = useSimple();
@@ -100,6 +102,9 @@ export default function Home() {
             )}
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
               {/* Talk and Magic Snap, in the same top-right spot as on every other screen. */}
+              <PressableScale testID="home-add" accessibilityRole="button" accessibilityLabel={t('care.addTitle')} accessibilityHint={t('care.addSub')} hitSlop={4} haptic="selection" onPress={() => setAddOpen(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+                <Icon sf="plus" size={18} color={OnScene.text} />
+              </PressableScale>
               <PressableScale testID="home-talk" accessibilityRole="button" accessibilityLabel={t('voice.fab')} accessibilityHint={t('voice.fabHint')} hitSlop={4} haptic="selection" onPress={() => openVoiceMode(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="mic.fill" size={17} color={OnScene.text} />
               </PressableScale>
@@ -113,6 +118,7 @@ export default function Home() {
                 <Icon sf="square.grid.2x2" size={17} color={OnScene.text} />
               </PressableScale>
             </Frost>
+            <AddRecordSheet visible={addOpen} onClose={() => setAddOpen(false)} />
             <PressableScale accessibilityRole="button" accessibilityLabel={t('home.settings')} hitSlop={6} haptic="selection" onPress={() => router.push('/more' as never)}>
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>

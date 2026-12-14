@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Switch, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Crisis988Buttons } from '@/components/red-flag-card';
 import { GlassCard } from '@/components/glass';
 import { OfficialAlerts } from '@/components/official-alerts';
@@ -17,6 +18,8 @@ import { announce, tick } from '@/lib/haptics';
 import { useMemory } from '@/lib/memory';
 import { pickNotify, tuneAll, type OfficialAlert } from '@/lib/official-weather';
 import { activeId } from '@/lib/people';
+import { dbAvailable } from '@/lib/db';
+import type { RecordState } from '@/lib/readings';
 import { loadDayLogs, saveWeatherDays, setSymptomDay } from '@/lib/sensor-store';
 import AsyncStorage from '@/lib/store';
 import { daysToGo, findLinks, forecastWarnings, lowMoodDays, riskAlerts, riskGroups, SYMPTOMS, type DayLog, type Link, type RiskGroup, type Symptom } from '@/lib/triggers';
@@ -45,6 +48,7 @@ export default function Triggers() {
   const [warn, setWarn] = useState(false);
   const [official, setOfficial] = useState<{ alerts: OfficialAlert[]; at: Date } | null>(null);
   const [officialFailed, setOfficialFailed] = useState(false);
+  const [rec, setRec] = useState<RecordState>(null);
 
   const day = today();
   const todayLog = logs.find((l) => l.date === day);
@@ -148,7 +152,13 @@ export default function Triggers() {
     tick();
     const cur = todayLog?.symptoms ?? [];
     const next = s === 'none' ? [] : cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
-    await setSymptomDay(activeId(), day, next);
+    // Kept in the health record (symptom_days, shown in My Care as "Daily symptom check-ins").
+    const ok = await setSymptomDay(activeId(), day, next).then(
+      () => true,
+      () => false,
+    );
+    setRec(ok ? (dbAvailable ? 'saved' : null) : 'failed');
+    if (!ok) return;
     await reload();
     announce(next.length ? t('triggers.loggedToday', { list: next.map((x) => t(`triggers.s_${x}` as MessageKey)).join(', ') }) : t('triggers.loggedNone'));
   };
@@ -193,6 +203,7 @@ export default function Triggers() {
             {todayLog.symptoms.length ? t('triggers.loggedToday', { list: todayLog.symptoms.map((x) => t(`triggers.s_${x}` as MessageKey)).join(', ') }) : t('triggers.loggedNone')}
           </Text>
         ) : null}
+        <SavedToRecord state={rec} testID="triggers-saved" />
       </GlassCard>
 
       {lowMoodDays(logs, day) >= 5 ? (

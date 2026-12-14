@@ -8,6 +8,7 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
 import { Field } from '@/components/tool-ui';
 import { Chip, Muted, Screen } from '@/components/ui';
+import { VaLabNote } from '@/components/va-note';
 import { Type } from '@/constants/theme';
 import { LAB_MAP_QUERY, LAB_NAMES, LAB_TESTS, CDC_GET_TESTED, HRSA_FINDER, getLabTest, priceRange, type LabId, type LabTest } from '@/data/lab-tests';
 import {
@@ -187,6 +188,7 @@ export default function LabTests() {
 
       {/* ------------------------------ 1. Which test? ------------------------------ */}
       <Text style={[Type.body, { color: c.text }]}>{t('labs.pickIntro')}</Text>
+      <VaLabNote />
       <GlassButton title={t('labs.notSure')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights')} testID="labs-not-sure" />
       <GlassButton title={t('tools.n_hometests')} variant="glass" icon="storefront" onPress={() => router.push('/tools/home-tests' as never)} testID="labs-home-tests" />
       <GlassButton title={t('tools.n_labcorp')} variant="glass" icon="cross.vial" onPress={() => router.push('/tools/labcorp' as never)} testID="labs-labcorp" />

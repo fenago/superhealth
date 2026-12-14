@@ -142,3 +142,11 @@ These are the spirit of the app. No agent may remove, replace or "simplify" them
 - **Emergency help** is always reachable but calm: a two-tap "Emergency?" sheet, plus the full 911/988 bar on symptom screens and when a red flag is detected.
 - **Profile first:** setting up the profile is the first experience and stays prominent on Home until done.
 - **Four tabs:** Home, You, Ask, More. Super Health Plus stays hidden until it unlocks something real.
+
+## Always say what's happening (owner's rule, Dec 2026)
+
+Every action the person starts has four visible states, and a feature is not done until all four exist:
+1. **Running**: progress, and what to do meanwhile ("Hold still · 12 seconds left", "Downloading: 40%").
+2. **Done**: the result, in plain words.
+3. **Saved where**: every reading or fact the person gives about themselves goes into their health graph, and the screen says so with a way to see it ("Saved to your health record · See it in My Care").
+4. **Failed why**: the real reason and the next step. Never a silent restart, a silent fallback or a generic setup screen. Device limits are named and checked *before* a download: "This phone has 6 GB of memory. The bigger model needs about 8 GB, so we use the smaller one."

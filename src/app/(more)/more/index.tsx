@@ -263,6 +263,13 @@ export default function More() {
           sub={tr("care.premiumOff")}
           onPress={() => router.push("/you/premium-search" as never)}
         />
+        {sep}
+        <Row
+          testID="more-web-research"
+          title={tr("webres.title")}
+          sub={tr("webres.openSub")}
+          onPress={() => router.push("/you/web-research" as never)}
+        />
       </View>
       <View style={{ alignItems: 'flex-start' }}>
         <ShareButton kind="invite" variant="link" testID="more-invite" />

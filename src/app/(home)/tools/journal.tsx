@@ -6,14 +6,17 @@ import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { AIGate, pickPhoto } from '@/components/ai-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Markdown } from '@/components/markdown';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Field } from '@/components/tool-ui';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { runAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { activeId } from '@/lib/people';
 import { track } from '@/lib/progress';
+import type { RecordState } from '@/lib/readings';
 import { celebrate } from '@/lib/wins';
 
 type Entry = { t: number; uri: string; note: string };
@@ -47,6 +50,7 @@ export default function Journal() {
   const [b, setB] = useState<number | null>(null);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rec, setRec] = useState<RecordState>(null);
 
   useEffect(() => {
     load().then((l) => {
@@ -64,7 +68,13 @@ export default function Journal() {
     const uri = await keep(p.uri).catch(() => p.uri);
     const next = [...list, { t: Date.now(), uri, note: note.trim() }];
     setList(next);
-    await store(next);
+    // The list is kept in the health record (the entries table: My Care, "Skin and healing photos").
+    const ok = await store(next).then(
+      () => true,
+      () => false,
+    );
+    setRec(ok ? (dbAvailable ? 'saved' : null) : 'failed');
+    if (!ok) return;
     setNote('');
     if (next.length >= 2) {
       setA(next[next.length - 2].t);
@@ -141,6 +151,7 @@ Then list the warning signs that mean see a doctor soon (spreading redness, warm
         <Field testID="journal-note" value={note} onChangeText={setNote} placeholder={tr('toolsb.jrnNotePh')} />
         <GlassButton testID="journal-camera" title={tr('toolsb.jrnTake')} icon="camera.fill" onPress={() => add('camera')} />
         <GlassButton title={tr('toolsb.jrnChoose')} variant="glass" onPress={() => add('library')} />
+        <SavedToRecord state={rec} testID="journal-saved" />
         <Muted style={{ fontSize: 12.5 }}>{tr('toolsb.jrnTip')}</Muted>
       </GlassCard>
 

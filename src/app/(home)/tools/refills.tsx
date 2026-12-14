@@ -5,12 +5,15 @@ import { Text, View } from 'react-native';
 
 import { AddToCalendar } from '@/components/add-to-calendar';
 import { NextSteps } from '@/components/feature-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Field, Label } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { morningOf } from '@/lib/calendar';
+import { dbAvailable } from '@/lib/db';
 import { success } from '@/lib/haptics';
+import type { RecordState } from '@/lib/readings';
 import { addReminder, askPermission, removeReminder, supported } from '@/lib/reminders';
 
 const KEY = 'hsl-refills';
@@ -34,9 +37,14 @@ export default function Refills() {
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((s) => setList(s ? JSON.parse(s) : []));
   }, []);
+  const [rec, setRec] = useState<RecordState>(null);
+  // The list is kept in the health record (the entries table: My Care, "Medicine refills").
   const save = (l: Refill[]) => {
     setList(l);
-    AsyncStorage.setItem(KEY, JSON.stringify(l));
+    return AsyncStorage.setItem(KEY, JSON.stringify(l)).then(
+      () => true,
+      () => false,
+    );
   };
 
   const add = async () => {
@@ -50,7 +58,8 @@ export default function Refills() {
       const rems = await addReminder({ title: `Refill ${r.name}: about ${warn} days left`, repeat: 'once', hour: 10, minute: 0, date: d.getTime() });
       r.reminderId = rems[rems.length - 1]?.id;
     }
-    save([...list, r].sort((a, b) => runOut(a) - runOut(b)));
+    const ok = await save([...list, r].sort((a, b) => runOut(a) - runOut(b)));
+    setRec(ok ? (dbAvailable ? 'saved' : null) : 'failed');
     setName('');
     success();
   };
@@ -117,6 +126,7 @@ export default function Refills() {
           ))}
         </View>
         <Button title={t('toolsb.refAdd')} onPress={add} testID="refill-add" />
+        <SavedToRecord state={rec} testID="refill-saved" />
         <Muted>{t('toolsb.refTip')}</Muted>
       </Card>
       <NextSteps id="refills" />

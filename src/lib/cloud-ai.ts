@@ -2,6 +2,7 @@ import AsyncStorage from '@/lib/store';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { engineKind } from '@/lib/ai-engine';
 import type { RawModel } from '@/lib/model-pick';
 import { geminiTools, textToolCalls, textToolPrompt } from '@/lib/sensor-tools';
 
@@ -23,12 +24,12 @@ export async function setKey(k: string) {
 }
 export async function clearKey() {
   if (secure) await SecureStore.deleteItemAsync(KEY);
-  // Back to Gemma on the phone, unless an Anthropic model (own key) is the one in use.
+  // Back to Gemma on the phone, unless another own-key model (Anthropic, Ollama) is the one in use.
   const e = await AsyncStorage.getItem(ENGINE);
-  if (e && !/^claude-/i.test(e)) await AsyncStorage.removeItem(ENGINE);
+  if (e && engineKind(e) === 'google') await AsyncStorage.removeItem(ENGINE);
 }
 
-/** 'device' (Gemma on the phone), a Google model id ("gemma-…", "gemini-…") or an Anthropic id ("claude-…"), see ai-engine.ts. */
+/** 'device' (Gemma on the phone), a Google model id ("gemma-…", "gemini-…"), an Anthropic id ("claude-…") or "ollama:<model>", see ai-engine.ts. */
 export async function getEngine(): Promise<string> {
   return (await AsyncStorage.getItem(ENGINE)) ?? 'device';
 }

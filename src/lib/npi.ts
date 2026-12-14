@@ -1,4 +1,4 @@
-import { cleanDoctorName, roleFromText, type Role } from '@/lib/care-parse';
+import { cleanDoctorName, roleFromText, sameOffice, type Office, type Role } from '@/lib/care-parse';
 
 /**
  * Free doctor lookup in the national NPI Registry (NPPES, run by CMS):
@@ -25,6 +25,8 @@ export type NpiMatch = {
   phone: string;
   fax: string;
   license: string;
+  /** Every place they see patients: the primary practice address plus the registry's other practice locations. */
+  offices?: Office[];
 };
 
 type Addr = {
@@ -47,6 +49,10 @@ type Raw = {
 };
 
 const title = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+const fmtTel = (t?: string) => {
+  const d = (t ?? '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : (t ?? '');
+};
 const zip = (z?: string) => (z && z.length === 9 ? `${z.slice(0, 5)}-${z.slice(5)}` : (z ?? ''));
 
 export function parseNppes(json: unknown): { matches: NpiMatch[]; error: string | null } {
@@ -58,6 +64,16 @@ export function parseNppes(json: unknown): { matches: NpiMatch[]; error: string 
     const name = org ? title(b.organization_name ?? '') : cleanDoctorName(title([b.first_name, b.middle_name ? b.middle_name[0] : '', b.last_name].filter(Boolean).join(' ')));
     const loc = (r.addresses ?? []).find((a) => a.address_purpose === 'LOCATION') ?? r.practiceLocations?.[0] ?? r.addresses?.[0] ?? {};
     const tax = (r.taxonomies ?? []).find((t) => t.primary) ?? r.taxonomies?.[0] ?? {};
+    // All offices: LOCATION addresses and the secondary practiceLocations. A MAILING address is often a
+    // billing office or PO box, so it counts only when there is no practice address at all.
+    const practice = [...(r.addresses ?? []).filter((a) => a.address_purpose !== 'MAILING'), ...(r.practiceLocations ?? [])];
+    const offices: Office[] = [];
+    for (const a of practice.length ? practice : (r.addresses ?? [])) {
+      const street = title([a.address_1, a.address_2].filter(Boolean).join(' '));
+      if (!street) continue;
+      const o: Office = { name: '', address: street, city: title(a.city ?? ''), state: a.state ?? '', zip: (a.postal_code ?? '').slice(0, 5), phone: fmtTel(a.telephone_number), source: 'npiregistry.cms.hhs.gov' };
+      if (!offices.some((x) => sameOffice(x, o))) offices.push(o);
+    }
     const city = title(loc.city ?? '');
     const street = title([loc.address_1, loc.address_2].filter(Boolean).join(' '));
     return {
@@ -74,6 +90,7 @@ export function parseNppes(json: unknown): { matches: NpiMatch[]; error: string 
       phone: loc.telephone_number ?? '',
       fax: loc.fax_number ?? '',
       license: tax.license ?? '',
+      offices,
     };
   });
   return { matches, error: null };

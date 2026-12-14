@@ -4,7 +4,7 @@
  */
 import { ALL_TYPES, donatesTo, explainBlood, pairNote, receivesFrom, redCellsOk } from '@/data/blood-types';
 import { parseBloodType } from '@/lib/blood-type';
-import { classifyLooseFact, doctorLinks, doctorsByRules, enrichFromResults, priceRange, roleFromText, splitAddress } from '@/lib/care-parse';
+import { affiliationsFromText, classifyLooseFact, isVaAffiliation, mergeProfiles, otherOffices, profileFromJson, sameOffice, streetKey, doctorLinks, doctorsByRules, enrichFromResults, priceRange, roleFromText, splitAddress } from '@/lib/care-parse';
 import { buildCues, type CueInput } from '@/lib/cues';
 import { draftLabRequest } from '@/lib/lab-request';
 import { labKeyOrSlug, matchLabName } from '@/lib/lab-name';
@@ -19,6 +19,7 @@ import { DEFAULT_LEARN, learningAllowed, learnSourceOf, setLearnCache } from '@/
 import { foundKind, foundToValue, valueToFound } from '@/lib/fact-edit';
 
 let fails = 0;
+const emptyOffice = () => ({ name: '', address: '', city: '', state: '', zip: '', phone: '', source: '' });
 const check = (name: string, ok: boolean, got?: unknown) => {
   if (!ok) fails++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` → ${JSON.stringify(got)}`}`);
@@ -191,6 +192,64 @@ check('editor: condition resolved', cond.resolved === true && cond.date === '201
   const pt = (ref: string, at: number, sensitive = false) => ({ ref, table: 't', kind: 'condition', person: 'me', label: ref, text: ref, date: null, sensitive, suggested: false, row: { id: ref, created_at: at } }) as never;
   const r = recentlyAdded([pt('a', 1000), pt('b', 3000), pt('c', 2000, true)], 5);
   check('recently added: newest first, private hidden', r.map((x) => x.point.ref).join() === 'b,a', r.map((x) => x.point.ref));
+}
+
+// Full doctor profile: offices and affiliations merged across sources (synthetic doctor, synthetic places).
+{
+  const site = profileFromJson(
+    {
+      locations: [
+        { name: 'Harbor Family Care', address: '1200 West Palm Way, Suite 210', city: 'Lakeview', state: 'FL', zip: '33001', phone: '(555) 010-2000' },
+        { address: '88 Orchid Boulevard, Bayside, FL 33002' },
+      ],
+      affiliations: ['Lakeview Regional Hospital', 'Bayside VA Medical Center'],
+      boardCertifications: ['Board Certified in Internal Medicine'],
+      languages: ['english', 'Spanish'],
+      acceptingNewPatients: true,
+      email: 'not an email',
+      website: 'https://harbor.example.org',
+    },
+    'https://harbor.example.org/dr-sample',
+  );
+  const dir = profileFromJson(
+    {
+      locations: [
+        { address: '1200 W. Palm Way #210', city: 'Lakeview', state: 'fl', zip: '33001-1234', phone: '' },
+        { address: '88 Orchid Blvd', city: 'Bayside', state: 'FL', zip: '33002', phone: '555.010.3000' },
+      ],
+      affiliations: ['Lakeview Regional Hospital', 'U.S. Department of Veterans Affairs Bayside Medical Ctr'],
+      boardCertifications: ['American Board of Internal Medicine'],
+      languages: ['Spanish', 'Haitian Creole'],
+      insurances: ['Medicare', 'medicare'],
+    },
+    'https://directory.example.com/dr-sample',
+  );
+  const npiOffice = { ...emptyOffice(), address: '1200 West Palm Way Ste 210', city: 'Lakeview', state: 'FL', zip: '33001', phone: '555-010-2000', source: 'npi' };
+  const merged = mergeProfiles([site, dir, { ...site, locations: [npiOffice], affiliations: [], sources: [] }]);
+  check('profile: one-line address split into city', site.locations[1].city === 'Bayside' && site.locations[1].zip === '33002', site.locations[1]);
+  check('profile: bad email dropped', site.email === '', site.email);
+  check('streetKey: suite and abbreviations', streetKey('1200 West Palm Way, Suite 210') === streetKey('1200 W. Palm Way #210'), [streetKey('1200 West Palm Way, Suite 210'), streetKey('1200 W. Palm Way #210')]);
+  check('streetKey: "Fl" street name kept', streetKey('5 Flamingo Rd') === '5 flamingo rd', streetKey('5 Flamingo Rd'));
+  check('sameOffice: different cities differ', !sameOffice(site.locations[0], { address: '1200 West Palm Way', city: 'Bayside', zip: '33002' }));
+  check('merge: two offices in two cities', merged.locations.length === 2 && merged.locations.map((o) => o.city).sort().join() === 'Bayside,Lakeview', merged.locations);
+  check('merge: phone filled from the second source', merged.locations.find((o) => o.city === 'Bayside')?.phone === '555-010-3000', merged.locations);
+  check('merge: VA affiliation kept once, listed first', merged.affiliations.length === 2 && isVaAffiliation(merged.affiliations[0]), merged.affiliations);
+  check('merge: board certification once', merged.boardCertifications.length === 1, merged.boardCertifications);
+  check('merge: languages deduped', merged.languages.join() === 'English,Spanish,Haitian Creole', merged.languages);
+  check('merge: insurance deduped', merged.insurances.length === 1, merged.insurances);
+  check('merge: new patients', merged.acceptingNewPatients === true);
+  const others = otherOffices(merged, '1200 W Palm Way Ste 210, Lakeview, FL 33001');
+  check('other offices: saved one left out', others.length === 1 && others[0].city === 'Bayside', others);
+  check('other offices: saved address in a city with none found', otherOffices(merged, '9 Elm St, Northtown, FL 33003').length === 2);
+  const snip = affiliationsFromText(
+    [
+      { url: 'https://www.va.gov/bayside-health-care/staff-profiles/sample', title: 'Dr. Alex Sample | VA Bayside', description: 'Alex Sample, MD, internal medicine at Bayside VA Medical Center.' },
+      { url: 'https://news.example.com/x', title: 'Another doctor', description: 'Dr. Other Person is affiliated with Lakeview Regional Hospital.' },
+      { url: 'https://hosp.example.com/x', title: 'Alex Sample, MD', description: 'Dr. Sample is affiliated with Lakeview Regional Hospital and teaches.' },
+    ],
+    'Dr. Alex Sample',
+  );
+  check('snippets: VA and hospital for this doctor only', snip.length === 2 && snip.some(isVaAffiliation) && snip.some((x) => /Lakeview Regional Hospital/.test(x)), snip);
 }
 
 if (fails) {

@@ -133,7 +133,7 @@ export function doctorsByRules(text: string): { type: 'provider'; name: string; 
 
 /* ---------------- web search results (search.ts) ---------------- */
 
-export type SearchResult = { url: string; title: string; description: string; markdown?: string };
+export type SearchResult = { url: string; title: string; description: string; markdown?: string; /** Firecrawl JSON extraction of the page, when asked for. */ json?: unknown };
 
 export type DoctorExtra = {
   email?: string;
@@ -144,7 +144,43 @@ export type DoctorExtra = {
   reviewsSummary?: string;
   reviewsUrl?: string;
   sources: string[];
+  /** Web pages that mention lawsuits, board or licence actions, arrests or bad news. To check, not proof. */
+  concerns?: Concern[];
+  /** Other pages about them (news, profiles, articles). */
+  more?: { title: string; url: string; text: string }[];
+  /** Offices, hospitals (VA…), board certification, training, languages, insurance: merged across sources. */
+  profile?: DoctorProfile;
+  /** Sources that didn't answer in time or failed (the rest still show). */
+  failed?: number;
+  /** How many sources were asked. */
+  asked?: number;
 };
+
+export type Concern = { kind: 'board' | 'legal' | 'news' | 'reviews'; title: string; url: string; text: string };
+
+const CONCERN_WORDS: [Concern['kind'], RegExp][] = [
+  ['board', /\b(disciplin\w*|probation|license (?:was )?(?:suspended|revoked|restricted|surrendered)|licen[cs]e suspension|revocation|consent order|board order|reprimand\w*|emergency (?:suspension|restriction)|medical board (?:action|complaint|charges?))\b/i],
+  ['legal', /\b(malpractice|lawsuits?|sued|suing|settle(?:d|ment)|wrongful death|negligen\w*|verdict|indict\w*|arrest\w*|charged with|convicted|pleaded guilty|fraud|kickbacks?|excluded from medicare|opioid (?:case|charges?))\b/i],
+  ['reviews', /\b(1(?:\.0)? (?:out of 5|star)|one[- ]star|worst doctor|terrible (?:doctor|experience)|rude|dismissive|misdiagnos\w*)\b/i],
+];
+
+/** Results that name this doctor and mention a lawsuit, board action, arrest or bad reviews. Pure. */
+export function concernsFromResults(results: SearchResult[], name: string): Concern[] {
+  const last = cleanDoctorName(name).split(' ').pop()?.toLowerCase() ?? '';
+  const seen = new Set<string>();
+  const out: Concern[] = [];
+  for (const r of results) {
+    const text = `${r.title} ${r.description}`;
+    if (!r.url || seen.has(r.url)) continue;
+    if (last && !text.toLowerCase().includes(last) && !r.url.toLowerCase().includes(last)) continue;
+    const hit = CONCERN_WORDS.find(([, re]) => re.test(text));
+    if (!hit) continue;
+    seen.add(r.url);
+    out.push({ kind: hit[0], title: r.title.trim().slice(0, 140), url: r.url, text: r.description.replace(/\s+/g, ' ').trim().slice(0, 260) });
+  }
+  const order = { board: 0, legal: 1, news: 2, reviews: 3 } as const;
+  return out.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, 8);
+}
 
 const DIRECTORY = /(healthgrades|vitals|zocdoc|webmd|npiregistry|npino|npidb|hipaaspace|doximity|yelp|facebook|linkedin|usnews|sharecare|caredash|google|bing|mapquest|yellowpages|ratemds|wellness\.com|castleconnolly|medicare\.gov)\./i;
 const REVIEW_SITES = /(healthgrades|vitals|zocdoc|ratemds|yelp|webmd|caredash)\./i;
@@ -248,4 +284,262 @@ export function normOrg(org: string): string {
   if (/^labcorp|^laboratory corporation of america/i.test(t)) return 'Labcorp';
   if (/^quest( diagnostics)?$/i.test(t)) return 'Quest Diagnostics';
   return t === t.toUpperCase() && /[A-Z]{4}/.test(t) ? t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : t;
+}
+
+/* ---------------- full doctor profile: offices, affiliations, training (premium lookup) ---------------- */
+
+export type Office = { name: string; address: string; city: string; state: string; zip: string; phone: string; source: string };
+/** Everything public a good web search finds about a doctor, merged across sources. Pure data. */
+export type DoctorProfile = {
+  locations: Office[];
+  /** Hospitals and health systems they work with ("Memorial Hospital West", "VA Medical Center"). */
+  affiliations: string[];
+  boardCertifications: string[];
+  education: string[];
+  languages: string[];
+  acceptingNewPatients: boolean | null;
+  insurances: string[];
+  website: string;
+  email: string;
+  hours: string;
+  sources: string[];
+  /** When it was looked up (ms). */
+  at: number;
+};
+
+export const emptyProfile = (): DoctorProfile => ({
+  locations: [],
+  affiliations: [],
+  boardCertifications: [],
+  education: [],
+  languages: [],
+  acceptingNewPatients: null,
+  insurances: [],
+  website: '',
+  email: '',
+  hours: '',
+  sources: [],
+  at: 0,
+});
+
+/** The JSON schema Firecrawl fills from each profile page (scrapeOptions formats: [{ type: 'json', schema, prompt }]). */
+export const PROFILE_SCHEMA = {
+  type: 'object',
+  properties: {
+    locations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, address: { type: 'string' }, city: { type: 'string' }, state: { type: 'string' }, zip: { type: 'string' }, phone: { type: 'string' } },
+      },
+    },
+    affiliations: { type: 'array', items: { type: 'string' } },
+    boardCertifications: { type: 'array', items: { type: 'string' } },
+    education: { type: 'array', items: { type: 'string' } },
+    languages: { type: 'array', items: { type: 'string' } },
+    acceptingNewPatients: { type: 'boolean' },
+    insurances: { type: 'array', items: { type: 'string' } },
+    website: { type: 'string' },
+    email: { type: 'string' },
+    hours: { type: 'string' },
+  },
+} as const;
+
+export const profilePrompt = (name: string) =>
+  `Extract public facts about the doctor named ${name} only (ignore other doctors on the page). ` +
+  'locations: every office or clinic where they see patients, with street address, city, state, ZIP and that office phone. ' +
+  'affiliations: hospitals, health systems and VA (Veterans Affairs) medical centers they work at or have privileges with. ' +
+  'boardCertifications, education (medical school, residency, fellowship), languages spoken, acceptingNewPatients, insurances accepted, website, email, office hours. ' +
+  'Leave a field empty when the page does not say it. Do not guess.';
+
+const s = (v: unknown, max = 200) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const list = (v: unknown, max = 20) => (Array.isArray(v) ? v.map((x) => s(x, 160)).filter(Boolean).slice(0, max) : []);
+const fmtPhone = (p: string) => {
+  const d = p.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : p.trim();
+};
+
+/** One page's extracted JSON → a profile (bad or missing fields dropped). Pure. */
+export function profileFromJson(json: unknown, source = ''): DoctorProfile {
+  const j = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+  const p = emptyProfile();
+  const locs = Array.isArray(j.locations) ? j.locations : [];
+  for (const raw of locs.slice(0, 15)) {
+    const l = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    let address = s(l.address);
+    let city = s(l.city, 60);
+    let state = s(l.state, 20).toUpperCase().slice(0, 2);
+    let zip = s(l.zip, 10).slice(0, 5);
+    // "123 Main St, Pembroke Pines, FL 33028" in one field: split it.
+    if (address && (!city || !state)) {
+      const sp = splitAddress(address);
+      city = city || sp.city;
+      state = state || sp.state;
+      zip = zip || sp.zip;
+    }
+    if (!address && !city) continue;
+    p.locations.push({ name: s(l.name, 120), address, city, state, zip, phone: fmtPhone(s(l.phone, 30)), source });
+  }
+  p.affiliations = list(j.affiliations);
+  p.boardCertifications = list(j.boardCertifications);
+  p.education = list(j.education);
+  p.languages = list(j.languages);
+  p.insurances = list(j.insurances, 40);
+  p.acceptingNewPatients = typeof j.acceptingNewPatients === 'boolean' ? j.acceptingNewPatients : null;
+  p.website = /^https?:\/\//i.test(s(j.website)) ? s(j.website) : '';
+  const em = s(j.email, 120);
+  p.email = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em) && !/(example|noreply|no-reply)/i.test(em) ? em.toLowerCase() : '';
+  p.hours = s(j.hours, 200);
+  if (source) p.sources = [source];
+  return p;
+}
+
+const ABBR: [RegExp, string][] = [
+  [/\bstreet\b/g, 'st'],
+  [/\bavenue\b/g, 'ave'],
+  [/\bboulevard\b/g, 'blvd'],
+  [/\broad\b/g, 'rd'],
+  [/\bdrive\b/g, 'dr'],
+  [/\blane\b/g, 'ln'],
+  [/\bparkway\b/g, 'pkwy'],
+  [/\bhighway\b/g, 'hwy'],
+  [/\bcourt\b/g, 'ct'],
+  [/\bplace\b/g, 'pl'],
+  [/\bnorth\b/g, 'n'],
+  [/\bsouth\b/g, 's'],
+  [/\beast\b/g, 'e'],
+  [/\bwest\b/g, 'w'],
+];
+/** "1234 West Pines Boulevard, Suite 200" and "1234 W. Pines Blvd #200" → the same key ("1234 w pines blvd"). */
+export function streetKey(address: string): string {
+  let a = String(address ?? '').toLowerCase().split(',')[0];
+  a = a.replace(/(?:\s+(?:suite|ste|unit|bldg|building|floor|fl|room|rm)\b\.?|\s*#)\s*[\w-]+.*$/i, '');
+  a = a.replace(/[.]/g, '').replace(/[^a-z0-9 ]+/g, ' ');
+  for (const [re, to] of ABBR) a = a.replace(re, to);
+  return a.replace(/\s+/g, ' ').trim();
+}
+/** Two addresses are the same office: same street line, and the same ZIP or city when both have one. */
+export function sameOffice(a: Pick<Office, 'address' | 'city' | 'zip'>, b: Pick<Office, 'address' | 'city' | 'zip'>): boolean {
+  const ka = streetKey(a.address);
+  const kb = streetKey(b.address);
+  if (!ka || !kb || ka !== kb) return false;
+  if (a.zip && b.zip) return a.zip.slice(0, 5) === b.zip.slice(0, 5);
+  if (a.city && b.city) return a.city.toLowerCase() === b.city.toLowerCase();
+  return true;
+}
+/** A saved one-line address ("12 Main St, Sunrise, FL 33323") → an office. */
+export function officeFromLine(line: string, extra: Partial<Office> = {}): Office {
+  const sp = splitAddress(line);
+  return { name: '', address: line.trim(), city: sp.city, state: sp.state, zip: sp.zip, phone: '', source: '', ...extra };
+}
+/** One line to show and save: "street, city, ST zip" (no repeat when the address already has the city). */
+export function officeLine(o: Office): string {
+  const tail = [o.city, `${o.state} ${o.zip}`.trim()].filter(Boolean).join(', ');
+  if (!tail || (o.city && o.address.toLowerCase().includes(o.city.toLowerCase()))) return o.address || tail;
+  return [o.address, tail].filter(Boolean).join(', ');
+}
+
+const affKey = (a: string) =>
+  a
+    .toLowerCase()
+    .replace(/\b(the|of|and|inc|llc)\b|&/g, ' ')
+    .replace(/\bu\.?s\.?\b/g, '')
+    .replace(/\bveterans? affairs\b/g, 'va')
+    .replace(/\bmed(?:ical)? (?:ctr|center|centre)\b/g, 'medical center')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(' ')
+    // Word order and filler words don't make a different hospital ("Dept. of Veterans Affairs Bayside
+    // Medical Ctr" = "Bayside VA Medical Center").
+    .filter((w) => w && !['department', 'dept', 'us', 'at'].includes(w))
+    .sort()
+    .join(' ');
+/** A VA (Veterans Affairs) hospital, clinic or health system. */
+export const isVaAffiliation = (a: string) => /\bVA\b|veterans?\s+(affairs|administration|health)|\bVAMC\b|\bVHA\b/i.test(a);
+
+function uniq(items: string[], key: (x: string) => string = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), max = 20): string[] {
+  const seen = new Map<string, string>();
+  for (const x of items) {
+    const k = key(x);
+    if (!k) continue;
+    const had = seen.get(k);
+    // Keep the longer spelling ("Memorial Hospital West" over "Memorial Hospital W").
+    if (!had || x.length > had.length) seen.set(k, x);
+  }
+  return [...seen.values()].slice(0, max);
+}
+
+/**
+ * Merge profiles from several pages (and the NPI Registry offices) into one: every office once,
+ * every hospital once, the first website / email / hours found. Pure.
+ */
+export function mergeProfiles(parts: DoctorProfile[]): DoctorProfile {
+  const out = emptyProfile();
+  for (const p of parts) {
+    for (const l of p.locations) {
+      const had = out.locations.find((x) => sameOffice(x, l));
+      if (!had) out.locations.push({ ...l });
+      else {
+        // Fill gaps from the second source (a phone, a ZIP, the clinic's name).
+        if (!had.phone && l.phone) had.phone = l.phone;
+        if (!had.zip && l.zip) had.zip = l.zip;
+        if (!had.city && l.city) had.city = l.city;
+        if (!had.name && l.name) had.name = l.name;
+      }
+    }
+    out.affiliations.push(...p.affiliations);
+    out.boardCertifications.push(...p.boardCertifications);
+    out.education.push(...p.education);
+    out.languages.push(...p.languages);
+    out.insurances.push(...p.insurances);
+    if (out.acceptingNewPatients === null) out.acceptingNewPatients = p.acceptingNewPatients;
+    out.website ||= p.website;
+    out.email ||= p.email;
+    out.hours ||= p.hours;
+    out.sources.push(...p.sources);
+  }
+  out.affiliations = uniq(out.affiliations, affKey);
+  // VA first: veterans need to know it right away.
+  out.affiliations.sort((a, b) => Number(isVaAffiliation(b)) - Number(isVaAffiliation(a)));
+  out.boardCertifications = uniq(out.boardCertifications, (x) => x.toLowerCase().replace(/^(board[- ]certified (in )?|american board of )/, '').replace(/[^a-z]+/g, ' ').trim());
+  out.education = uniq(out.education);
+  out.languages = uniq(out.languages.map((l) => l.charAt(0).toUpperCase() + l.slice(1)));
+  out.insurances = uniq(out.insurances, undefined, 40);
+  out.sources = [...new Set(out.sources.filter(Boolean))].slice(0, 12);
+  out.at = Math.max(0, ...parts.map((p) => p.at));
+  return out;
+}
+
+const VA_SNIPPET = /\b((?:[A-Z][\w.'-]+\s){0,5}(?:VA|Veterans Affairs)\s(?:Medical Center|Healthcare System|Health Care System|Hospital|Clinic|Outpatient Clinic|Community Based Outpatient Clinic)(?:\s(?:of|in|at)\s(?:[A-Z][\w.'-]+\s?){1,4})?)/;
+const HOSPITAL_SNIPPET = /\b(?:affiliated with|privileges at|works at|practices at|on staff at|affiliations?:?)\s+((?:[A-Z][\w.'&-]+\s?){1,7}(?:Hospital|Medical Center|Health System|Healthcare|Health))\b/;
+
+/** Hospital and VA names in plain search snippets that name this doctor (for results without page JSON). Pure. */
+export function affiliationsFromText(results: SearchResult[], name: string): string[] {
+  const last = cleanDoctorName(name).split(' ').pop()?.toLowerCase() ?? '';
+  const out: string[] = [];
+  for (const r of results) {
+    const text = `${r.title}. ${r.description}`;
+    if (last && !text.toLowerCase().includes(last)) continue;
+    const va = VA_SNIPPET.exec(text);
+    if (va) out.push(va[1].trim());
+    else if (/\bva\.gov\b/i.test(r.url)) out.push('VA (Veterans Affairs)');
+    const h = HOSPITAL_SNIPPET.exec(text);
+    if (h) out.push(h[1].trim());
+  }
+  return uniq(out, affKey);
+}
+
+/** Offices found that are not the one already saved (to let the person pick theirs). */
+export const otherOffices = (p: DoctorProfile | null, savedAddress: string): Office[] =>
+  (p?.locations ?? []).filter((o) => !savedAddress.trim() || !sameOffice(o, officeFromLine(savedAddress)));
+
+/** Saved profile JSON (care_contacts.profile_json) → profile, or null. */
+export function parseProfile(raw: string | null | undefined): DoctorProfile | null {
+  if (!raw) return null;
+  try {
+    const j = JSON.parse(raw);
+    if (!j || typeof j !== 'object') return null;
+    return { ...emptyProfile(), ...j, locations: Array.isArray(j.locations) ? j.locations : [] } as DoctorProfile;
+  } catch {
+    return null;
+  }
 }

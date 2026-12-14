@@ -6,14 +6,17 @@ import { NextSteps } from '@/components/feature-ui';
 import { MicButton } from '@/components/mic-button';
 import { Crisis988Buttons, RedFlagCard } from '@/components/red-flag-card';
 import { SafetyBar } from '@/components/safety-bar';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { addFacts } from '@/lib/memory';
+import type { RecordState } from '@/lib/readings';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
 export const CHECKIN_KEY = 'hsl-checkins';
@@ -41,6 +44,13 @@ export default function CheckInScreen() {
   const [flagged, setFlagged] = useState<RedFlag | null>(null);
   // Checked by code as they type or talk, so the card shows right away.
   const liveFlag = useMemo(() => detectRedFlags(note), [note]);
+  const [rec, setRec] = useState<RecordState>(null);
+  // Kept in the health record (the entries table: My Care, "Evening check-ins").
+  const keep = (list: CheckIn[]) =>
+    AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify(list)).then(
+      () => (setRec(dbAvailable ? 'saved' : null), true),
+      () => (setRec('failed'), false),
+    );
 
   useEffect(() => {
     AsyncStorage.getItem(CHECKIN_KEY).then((s) => {
@@ -58,7 +68,7 @@ export default function CheckInScreen() {
     if (flag.level) {
       // Keep the taps and the note on this phone. No AI summary, no saved "fact", no celebration.
       const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-120);
-      await AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify(list));
+      await keep(list);
       setHistory(list);
       setFlagged(flag);
       setSaved(entry);
@@ -70,7 +80,7 @@ export default function CheckInScreen() {
       ).trim();
     }
     const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-120);
-    await AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify(list));
+    if (!(await keep(list))) return;
     const fact = entry.summary && !/^nothing/i.test(entry.summary) ? entry.summary : entry.pain >= 4 ? `Pain ${entry.pain}/5 on ${entry.day}` : '';
     if (fact) await addFacts([{ kind: entry.pain >= 3 ? 'symptom' : 'life', text: `${entry.day}: ${fact}` }], 'you');
     setHistory(list);
@@ -97,6 +107,7 @@ export default function CheckInScreen() {
         <Card>
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '700' }}>{t('toolsa.checkinDoneTitle')}</Text>
           {saved.summary && !/^nothing/i.test(saved.summary) ? <Muted>{t('toolsa.checkinRemembered', { summary: saved.summary })}</Muted> : <Muted>{t('toolsa.checkinSeeYou')}</Muted>}
+          <SavedToRecord state={rec} testID="checkin-saved" />
         </Card>
         {week.length > 1 ? (
           <Card>
@@ -167,6 +178,7 @@ export default function CheckInScreen() {
         </Card>
       ) : null}
       <Button title={ai.busy ? t('toolsa.saving') : t('toolsa.checkinSave')} onPress={save} />
+      {rec === 'failed' ? <SavedToRecord state={rec} testID="checkin-save-failed" /> : null}
       <NextSteps id="checkin" />
     </Screen>
   );

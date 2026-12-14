@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { IconBadge } from '@/components/feature-ui';
@@ -11,6 +11,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { parseJSON, runAI } from '@/lib/ai';
 import { getFeature } from '@/lib/features';
+import { openDocument } from '@/lib/open-document';
 import { ingest } from '@/lib/graph';
 import { track } from '@/lib/progress';
 import { press } from '@/lib/haptics';
@@ -264,7 +265,11 @@ export default function MagicSnap() {
           <GlassButton testID="snap-library" title={t('toolsc.snapChoose')} variant="glass" icon="photo" onPress={() => go('library')} disabled={stage === 'reading' || stage === 'explaining'} />
         </GlassCard>
 
-        {photo ? <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 220, borderRadius: Radius.md }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+        {photo ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('share.docOpen')} accessibilityHint={t('share.docOpenHint')} onPress={() => openDocument({ uri: photo.uri, mime: 'image/jpeg' })}>
+            <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 220, borderRadius: Radius.md }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          </Pressable>
+        ) : null}
 
         {stage === 'reading' ? (
           <GlassCard>

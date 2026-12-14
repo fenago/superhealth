@@ -106,6 +106,23 @@ const en = {
   evVisitNotes: 'Bring your ID, your medicine list and your questions.',
   evFollowNotes: 'Time to check in with your doctor.',
   fromApp: 'Added from Super Health.',
+
+  // In-app document viewer (src/components/document-viewer.tsx)
+  docTitle: 'Document',
+  docOpen: 'See the document',
+  docOpenHint: 'Opens it here in the app',
+  docLoading: 'Opening the document…',
+  docLoadingPct: 'Opening the document: {pct}%',
+  docPages: 'Page {page} of {total}',
+  docGone: 'This file can’t be shown: it may have been removed from the phone.',
+  docBroken: 'This file can’t be shown: it may be damaged or locked with a password.',
+  docNeedsUpdate: 'This version of the app can’t show PDF files yet. Update the app to see it here.',
+  docTextOnly: 'Only the words from this document were saved, so here they are.',
+  docNoText: 'No words were saved from this document.',
+  docZoom: 'Pinch to zoom. Double-tap to zoom in or out.',
+  docOnPhone: 'This stays on your phone. Nothing is uploaded.',
+  docShareHint: 'Send or print a copy. You pick where it goes.',
+  docBack: 'Go back',
 };
 
 const es: Partial<typeof en> = {
@@ -201,6 +218,21 @@ const es: Partial<typeof en> = {
   evVisitNotes: 'Lleve su identificación, su lista de medicinas y sus preguntas.',
   evFollowNotes: 'Es hora de volver a ver a su médico.',
   fromApp: 'Agregado desde Super Health.',
+  docTitle: 'Documento',
+  docOpen: 'Ver el documento',
+  docOpenHint: 'Lo abre aquí en la aplicación',
+  docLoading: 'Abriendo el documento…',
+  docLoadingPct: 'Abriendo el documento: {pct}%',
+  docPages: 'Página {page} de {total}',
+  docGone: 'No se puede mostrar este archivo: puede que se haya borrado del teléfono.',
+  docBroken: 'No se puede mostrar este archivo: puede estar dañado o tener contraseña.',
+  docNeedsUpdate: 'Esta versión de la aplicación aún no puede mostrar archivos PDF. Actualice la aplicación para verlo aquí.',
+  docTextOnly: 'Solo se guardaron las palabras de este documento. Aquí están.',
+  docNoText: 'No se guardaron palabras de este documento.',
+  docZoom: 'Pellizque para acercar. Toque dos veces para acercar o alejar.',
+  docOnPhone: 'Esto se queda en su teléfono. No se sube nada.',
+  docShareHint: 'Enviar o imprimir una copia. Usted elige a dónde va.',
+  docBack: 'Volver',
 };
 
 const ht: Partial<typeof en> = {
@@ -296,6 +328,21 @@ const ht: Partial<typeof en> = {
   evVisitNotes: 'Pote pyès idantite w, lis medikaman w ak kesyon w yo.',
   evFollowNotes: 'Li lè pou w wè doktè w ankò.',
   fromApp: 'Mete soti nan Super Health.',
+  docTitle: 'Dokiman',
+  docOpen: 'Gade dokiman an',
+  docOpenHint: 'Li louvri l la a nan aplikasyon an',
+  docLoading: 'N ap louvri dokiman an…',
+  docLoadingPct: 'N ap louvri dokiman an: {pct}%',
+  docPages: 'Paj {page} sou {total}',
+  docGone: 'Nou pa ka montre fichye sa a: petèt yo efase l nan telefòn nan.',
+  docBroken: 'Nou pa ka montre fichye sa a: petèt li gate oswa li gen modpas.',
+  docNeedsUpdate: 'Vèsyon aplikasyon sa a poko ka montre fichye PDF. Mete aplikasyon an ajou pou w wè l la a.',
+  docTextOnly: 'Se sèlman mo ki nan dokiman sa a nou te kenbe. Men yo.',
+  docNoText: 'Nou pa t kenbe okenn mo nan dokiman sa a.',
+  docZoom: 'Pense pou grandi. Tape de fwa pou grandi oswa pou rapetise.',
+  docOnPhone: 'Sa rete sou telefòn ou. Anyen pa monte sou entènèt.',
+  docShareHint: 'Voye oswa enprime yon kopi. Se ou ki chwazi ki kote li ale.',
+  docBack: 'Tounen',
 };
 
 export default { en, es, ht };

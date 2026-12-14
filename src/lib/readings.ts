@@ -1,3 +1,4 @@
+import { dbAvailable } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 
 /** Blood pressure and sugar readings saved on this phone (from the meter reader), for trends and the doctor report. */
@@ -34,3 +35,34 @@ export function sugarBand(mgdl: number, fasting: boolean) {
   if (fasting) return mgdl >= 126 ? { label: 'High for fasting', level: 2 } : mgdl >= 100 ? { label: 'A little high for fasting', level: 1 } : { label: 'Normal fasting', level: 0 };
   return mgdl >= 200 ? { label: 'High', level: 2 } : mgdl >= 140 ? { label: 'A little high after eating', level: 1 } : { label: 'In range', level: 0 };
 }
+
+/**
+ * A reading a person took of themselves (a self-check tool) saved in their health record: a confirmed
+ * row in `vitals`, which My Care shows under Readings and the AI reads. source_detail names the tool.
+ * Returns the row, or null where there is no record (web). Throws if the save fails, so the screen can say so.
+ */
+export async function saveReading(
+  personId: string,
+  r: { name: string; value: string; unit?: string; context?: string; tool: string },
+): Promise<{ id: string } | null> {
+  if (!dbAvailable) return null;
+  // Loaded here so the many screens that import this file don't pull in the database code.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  const now = new Date();
+  const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return repo.vitals.add(personId, {
+    name: r.name,
+    value_text: r.value,
+    unit: r.unit ?? null,
+    measured_on: ymd,
+    measured_at: now.getTime(),
+    status: 'confirmed',
+    source: 'other',
+    source_detail: r.tool,
+    context: r.context ?? null,
+  } as never);
+}
+
+/** What a result screen says about the save: 'saved' (in the record), 'failed' (say so), or null (no record here, or not saved yet). */
+export type RecordState = 'saved' | 'failed' | null;

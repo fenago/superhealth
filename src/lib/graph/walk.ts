@@ -112,6 +112,7 @@ const REL_WEIGHT: Record<string, number> = {
   'filled at': 0.8,
   'price of': 0.9,
   'prescription for': 1,
+  'doses of': 0.9,
   'summary of': 0.9,
   with: 0.8,
   'ordered by': 0.8,

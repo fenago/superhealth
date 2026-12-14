@@ -21,6 +21,7 @@ const PILLAR: Record<ToolPromise, Pillar> = { doctor: 'doctor', bills: 'doctor',
 
 /** When the AI should suggest each feature. Every feature has a line; a missing one falls back to its tagline. */
 const WHEN: Record<string, string> = {
+  va: 'is a veteran or uses the VA (Veterans Affairs): VA medical records or Blue Button download, VA pharmacy copays or refills by mail, VA urgent care or community care, labs through the VA care team, or the Veterans Crisis Line (988 then press 1)',
   triage: 'feeling sick or hurt, no insurance, unsure where to go (video visit, urgent care, clinic, ER) or what it costs',
   nearby: 'needs a clinic, low-cost or sliding-fee clinic, pharmacy or urgent care near them',
   visitprep: 'has a doctor or telehealth visit coming up, wants questions ready',
@@ -63,7 +64,7 @@ const WHEN: Record<string, string> = {
   voice: 'would rather say their medicines than type them',
   lock: 'wants the app locked with Face ID',
   persona: 'wants the AI to talk in a different style',
-  aisettings: 'wants to change which AI answers or add their own key',
+  aisettings: 'wants to change which AI answers or add their own key (Google, Anthropic or Ollama)',
   simple: 'needs bigger buttons and a simpler app (older adult, low vision)',
   motion: 'wants to change the moving backgrounds',
   widgets: 'wants Home Screen widgets or Siri',
@@ -111,6 +112,9 @@ const CARE_FEATURES: AppFeature[] = [
   { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'Every few days, 2 to 6 quick questions about what is new (tap, fill in, or just talk) to keep the profile up to date', when: 'wants answers that fit them better, their profile looks out of date, or they just added labs, a medicine, a condition or a visit', promise: 'foundation' },
   { id: 'bodybasics', route: '/you', title: 'Body basics', what: 'Height, weight over time, waist, smoking, alcohol and exercise, so lab ranges, screenings and answers fit you', when: 'mentions their weight, height, BMI, smoking, drinking or exercise, or wants to track weight', promise: 'foundation' },
   { id: 'recentlearned', route: '/map', title: 'Recently added', what: 'What Super Health learned most recently and when, and re-reading everything with a bigger AI', when: 'asks whether something was saved, what the app knows now, or switched to a bigger AI model', promise: 'foundation' },
+  { id: 'addrecord', route: '/you/tell', title: 'Add a record', what: 'The + at the top of every screen: add any health record by photo, file (PDF, Word, a hospital or VA download), talking or typing; you pick what to save', when: 'has medical records, papers or a file to add, asks where to upload or add a record, or downloaded records from a portal or the VA', promise: 'foundation' },
+  { id: 'findspecialist', route: '/you/find-specialist', title: 'Find a specialist', what: 'Search the web for specialists near your city who take new patients, then add one as your doctor (needs your own Firecrawl key; only the specialty and city are searched)', when: 'needs or was referred to a specialist (endocrinologist, cardiologist, dermatologist, psychiatrist) or has no doctor and wants one nearby', promise: 'doctor' },
+  { id: 'webresearch', route: '/you/web-research', title: 'Web research', what: 'Search the web, read a page, list or read a whole site, or send an agent to research a question, with your own Firecrawl key; only what you type is sent, and nothing is saved', when: 'wants to look something up on the web, read a specific page or website, or research a question across many sites (prices, clinics, programs)', promise: 'foundation' },
   { id: 'premiumsearch', route: '/you/premium-search', title: 'Premium search', what: 'Use your own Firecrawl key for doctor reviews, hours and price ranges', when: 'wants doctor reviews, a website or hours, or a specialist nearby', promise: 'foundation' },
 ];
 

@@ -159,9 +159,14 @@ export async function eraseEverything(): Promise<boolean> {
   await step(clearKey);
   await step(() => resetCloudConsent('google'));
   await step(() => resetCloudConsent('anthropic'));
+  await step(() => resetCloudConsent('ollama'));
   await step(async () => {
     const { clearAnthropicKey } = require('@/lib/anthropic-ai') as typeof import('@/lib/anthropic-ai');
     await clearAnthropicKey();
+  });
+  await step(async () => {
+    const { clearOllamaKey } = require('@/lib/ollama-ai') as typeof import('@/lib/ollama-ai');
+    await clearOllamaKey();
   });
   await step(async () => {
     const { signOut } = require('@/lib/auth') as typeof import('@/lib/auth');

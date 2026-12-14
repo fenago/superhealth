@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
@@ -16,6 +15,7 @@ import { useT } from '@/i18n';
 import { tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { documentUri, loadLabSeries, loadReport, usualRange, type LabSeries } from '@/lib/lab-store';
+import { openDocument } from '@/lib/open-document';
 import { usePeople } from '@/lib/people';
 import type { FactValue } from '@/lib/fact-edit';
 import { noticedValue, saveFactEdit } from '@/lib/noticed';
@@ -54,16 +54,8 @@ export default function LabHistory() {
   const range = s ? usualRange(s.key, s.latest) : null;
   const known = s && s.key in RANGES ? RANGES[s.key as RangeKey] : null;
 
-  const openDoc = async (d: DocumentRow) => {
-    const uri = documentUri(d);
-    if (!uri) return;
-    try {
-      const Sharing = require('expo-sharing') as typeof import('expo-sharing');
-      await Sharing.shareAsync(uri, { mimeType: d.mime ?? undefined, dialogTitle: t('labres.histOpen') });
-    } catch (e) {
-      console.warn('open report', e);
-    }
-  };
+  // In the app, never the share sheet (the viewer has its own Share button).
+  const openDoc = (d: DocumentRow) => openDocument({ id: d.id });
 
   return (
     <Screen noTopInset>
@@ -178,7 +170,8 @@ export default function LabHistory() {
                     onPress={() => router.push({ pathname: '/tools/lab-report', params: { id: rep.report.id } } as never)}
                   />
                 ) : null}
-                {photoUri ? (
+                {photoUri && photo ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('share.docOpen')} accessibilityHint={t('share.docOpenHint')} onPress={() => openDoc(photo)} style={{ alignSelf: 'flex-start' }}>
                   <Image
                     source={{ uri: photoUri }}
                     style={{ width: 72, height: 96, borderRadius: Radius.md }}
@@ -187,6 +180,7 @@ export default function LabHistory() {
                     accessibilityLabel={t('labres.histFromReport')}
                     accessibilityIgnoresInvertColors
                   />
+                  </Pressable>
                 ) : null}
                 {file ? <Button title={t('labres.histOpen')} variant="ghost" onPress={() => openDoc(file)} /> : null}
               </View>

@@ -7,11 +7,12 @@ import { Platform } from 'react-native';
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
 import { engineKind } from '@/lib/ai-engine';
 import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
+import { askOllama, getOllamaKey } from '@/lib/ollama-ai';
 import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
 import { onModelError, refreshStaleModels } from '@/lib/model-cache';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
-import { fitForPhone, isTooLong, phoneBudget, PHONE_CHARS_PER_TOKEN } from '@/lib/ai-fit';
+import { defaultDeviceModel, fitForPhone, isTooLong, phoneBudget, PHONE_CHARS_PER_TOKEN } from '@/lib/ai-fit';
 import Engine from '@/lib/engine';
 import { inExpoGo } from '@/lib/native';
 import { phoneWords } from '@/lib/platform-words';
@@ -22,7 +23,8 @@ import { loadForm, toProfile } from '@/lib/profile';
  * 1. 'device':           Gemma 4 on the phone. The default and the point of the app. Nothing leaves the phone.
  * 2. a Google model id:  the person's own Google key, for bigger Gemma models (cloud-ai.ts). Needs consent.
  * 3. a "claude-…" id:    the person's own Anthropic key, under "Other options" (anthropic-ai.ts). Needs consent.
- * There is no Super Health server in between: keys go only from the phone to Google or Anthropic.
+ * 4. "ollama:<model>":   the person's own Ollama key (Ollama's cloud), under "Other options" (ollama-ai.ts). Needs consent.
+ * There is no Super Health server in between: keys go only from the phone to Google, Anthropic or Ollama.
  *
  * Gemma 4 running on the phone through LiteRT-LM. Nothing is sent to a server: the model file
  * is downloaded once and every answer is computed on the device. Two sizes to choose from.
@@ -87,11 +89,19 @@ export function deviceRamGB(): number | null {
   const d = deviceFacts();
   return d && d.totalMemoryBytes > 0 ? Math.round((d.totalMemoryBytes / 1e9) * 10) / 10 : null;
 }
-/** False when an Android phone has too little memory for this size (then offer E2B or the person's own Google key). */
+/**
+ * iPhones: the bigger size needs about 8 GB of memory (iPhone 15 Pro and newer Pro models; an
+ * iPhone 14 Pro Max has 6 GB). An 8 GB iPhone reports a little under 8.
+ */
+const MIN_RAM_GB_IOS: Record<DeviceModel['id'], number> = { e2b: 3.4, e4b: 7.0 };
+/** The memory this size needs on this kind of phone, in GB (rounded up for the message). */
+export const needRamGB = (id: DeviceModel['id']) => Math.ceil(Platform.OS === 'ios' ? MIN_RAM_GB_IOS[id] : MIN_RAM_GB[id]);
+/** False when this phone has too little memory for this size (then say so, and offer E2B or the person's own Google key). */
 export function deviceFits(id: DeviceModel['id'] = MODEL.id): boolean {
-  if (Platform.OS !== 'android') return true;
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return true;
   const ram = deviceRamGB();
-  return ram === null || ram >= MIN_RAM_GB[id];
+  const min = Platform.OS === 'ios' ? MIN_RAM_GB_IOS[id] : MIN_RAM_GB[id];
+  return ram === null || ram >= min;
 }
 /** GPU when the phone has a GPU driver LiteRT-LM can use; otherwise CPU (slower, still private). */
 function backendFor(): 'gpu' | 'cpu' {
@@ -120,6 +130,7 @@ type State = {
   engine: string; // 'device' (Gemma on the phone), a Google model id or a "claude-…" id (own keys)
   hasKey: boolean; // a Google key is saved
   hasAnthropicKey: boolean;
+  hasOllamaKey: boolean;
   deviceModel: DeviceModel['id'];
   /** Why the model download didn't start: on cellular (ask first), offline, not enough free space, or not enough memory (RAM). */
   hold: 'none' | 'cellular' | 'offline' | 'space' | 'memory';
@@ -133,6 +144,10 @@ type State = {
   waitingWifi: boolean;
   /** The phone left Wi-Fi while the model was downloading. */
   offWifi: boolean;
+  /** The other size downloading in the background while the current one keeps answering (0..1). */
+  switching: { id: DeviceModel['id']; progress: number } | null;
+  /** The bigger size couldn't load on this phone, so the app went back to the size that works. */
+  switchNote: '' | 'memory' | 'failed';
 };
 let state: State = {
   status: 'off',
@@ -142,6 +157,7 @@ let state: State = {
   engine: 'device',
   hasKey: false,
   hasAnthropicKey: false,
+  hasOllamaKey: false,
   deviceModel: 'e2b',
   hold: 'none',
   ramGB: 0,
@@ -150,6 +166,8 @@ let state: State = {
   freeGB: 0,
   waitingWifi: false,
   offWifi: false,
+  switching: null,
+  switchNote: '',
 };
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => {
@@ -171,19 +189,31 @@ let llm: any = null;
 
 /** Read the saved engine choice once at startup. */
 export async function loadEngine() {
-  const [engine, key, akey, dm] = await Promise.all([
+  const [engine, key, akey, dm, okey] = await Promise.all([
     getEngine(),
     getKey().catch(() => null),
     getAnthropicKey().catch(() => null),
     AsyncStorage.getItem(MODEL_KEY).catch(() => null),
+    getOllamaKey().catch(() => null),
     cloudReady,
   ]);
-  const m = DEVICE_MODELS.find((x) => x.id === dm) ?? DEVICE_MODELS[0];
+  const first = dm ? null : defaultDeviceModel(deviceRamGB(), modelOnPhone('e2b') || (await AsyncStorage.getItem(readyKey('e2b')).catch(() => null)) === '1');
+  let m = DEVICE_MODELS.find((x) => x.id === (dm ?? first)) ?? DEVICE_MODELS[0];
+  // The bigger size was chosen on a phone without enough memory for it: use the smaller one, and say why.
+  let tooBig = false;
+  if (m.id === 'e4b' && !deviceFits('e4b') && aiSupported()) {
+    m = DEVICE_MODELS[0];
+    tooBig = true;
+    await AsyncStorage.setItem(MODEL_KEY, 'e2b').catch(() => {});
+  }
   if (m.id !== MODEL.id && !llm) Object.assign(MODEL, m);
   // A model in the cloud is used only with the person's own key, after they agreed to what is sent.
   const kind = engineKind(engine);
-  const ok = (kind === 'google' && !!key && cloudConsent('google').agreed) || (kind === 'anthropic' && !!akey && cloudConsent('anthropic').agreed);
-  set({ engine: ok ? engine : 'device', hasKey: !!key, hasAnthropicKey: !!akey, deviceModel: MODEL.id });
+  const ok =
+    (kind === 'google' && !!key && cloudConsent('google').agreed) ||
+    (kind === 'anthropic' && !!akey && cloudConsent('anthropic').agreed) ||
+    (kind === 'ollama' && !!okey && cloudConsent('ollama').agreed);
+  set({ engine: ok ? engine : 'device', hasKey: !!key, hasAnthropicKey: !!akey, hasOllamaKey: !!okey, deviceModel: MODEL.id, ...(tooBig ? { switchNote: 'memory' as const, ramGB: deviceRamGB() ?? 0, needRamGB: needRamGB('e4b') } : {}) });
 }
 
 /** Switch between the two on-phone sizes. The other file stays on the phone unless removed. */
@@ -191,6 +221,27 @@ export async function chooseDeviceModel(id: DeviceModel['id']) {
   if (id === MODEL.id) return;
   const m = DEVICE_MODELS.find((x) => x.id === id);
   if (!m) return;
+  // Say it up front, before a 3.7 GB download that can't run on this phone.
+  if (!deviceFits(id)) {
+    set({ switchNote: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: needRamGB(id) });
+    return;
+  }
+  // The current size is answering and the new one isn't on the phone yet: keep answering with the
+  // current one and download the new one in the background; switch when it's there.
+  const R = lib()?.ModelRegistry;
+  if (state.status === 'ready' && !modelOnPhone(id) && R?.resolveModel) {
+    if (state.switching?.id === id) return;
+    set({ switching: { id, progress: 0 }, switchNote: '' });
+    try {
+      await R.resolveModel(m.url, { sha256: m.sha256, onProgress: (p: number) => set({ switching: { id, progress: Math.min(p, 1) } }) });
+    } catch (e: any) {
+      set({ switching: null, error: e?.message ?? '' });
+      return;
+    }
+    set({ switching: null });
+    if (MODEL.id === id) return;
+  }
+  gen++;
   try {
     await llm?.unload();
   } catch {}
@@ -198,8 +249,12 @@ export async function chooseDeviceModel(id: DeviceModel['id']) {
   Object.assign(MODEL, m);
   await AsyncStorage.setItem(MODEL_KEY, id);
   stopWaiting();
-  set({ status: 'off', progress: 0, error: '', deviceModel: id, hold: 'none' });
+  set({ status: 'off', progress: 0, error: '', deviceModel: id, hold: 'none', switchNote: '' });
+  if (modelOnPhone(id)) startAI();
 }
+/** Clear the "went back to the smaller size" note. */
+export const clearSwitchNote = () => set({ switchNote: '' });
+
 // At startup: read the choice, then (in the background) refresh model lists older than a week and
 // move off a model the provider no longer offers.
 loadEngine()
@@ -224,6 +279,7 @@ export function cloudProvider(s: State): CloudProvider | null {
   const kind = engineKind(s.engine);
   if (kind === 'google' && s.hasKey && cloudConsent('google').agreed) return 'google';
   if (kind === 'anthropic' && s.hasAnthropicKey && cloudConsent('anthropic').agreed) return 'anthropic';
+  if (kind === 'ollama' && s.hasOllamaKey && cloudConsent('ollama').agreed) return 'ollama';
   return null;
 }
 /** True when answers can be produced right now: with the person's own key (agreed to), or on the phone. */
@@ -327,16 +383,21 @@ export function downloadOnCellular() {
  * free space (model size + about 1 GB) and the connection: on Wi-Fi it starts; on cellular it asks
  * first (hold 'cellular'); offline it waits for Wi-Fi. A model already on the phone just loads.
  */
+/** The working space (tokens) the loaded model got: the full size, or half when memory was short. */
+let phoneContext = DEVICE_CONTEXT;
+let gen = 0; // bumps when the size changes, so a load still running for the old size is dropped
 export async function startAI() {
   const L = lib();
   if (!L || state.status === 'ready' || state.status === 'downloading' || state.status === 'loading') return;
+  const mine = ++gen;
+  const id = MODEL.id;
   try {
     // Android phones with too little memory: say so kindly before a 2.6 GB download that can't run.
     if (!deviceFits()) {
-      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: Math.ceil(MIN_RAM_GB[MODEL.id]), waitingWifi: false, error: '' });
+      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: needRamGB(MODEL.id), waitingWifi: false, error: '' });
       return;
     }
-    const cached = (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
+    const cached = await aiDownloaded();
     if (!cached) {
       const free = freeBytes();
       const need = MODEL.sizeGB + HEADROOM_GB;
@@ -358,26 +419,58 @@ export async function startAI() {
     }
     set({ status: cached ? 'loading' : 'downloading', progress: 0, error: '', hold: 'none', waitingWifi: false, offWifi: false });
     llm = llm ?? L.createLLM();
-    await llm.loadModel(
-      MODEL.url,
-      { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: DEVICE_CONTEXT, maxOutputTokens: DEVICE_ANSWER, temperature: 0.4, tools: LITERT_TOOLS },
-      {
-        sha256: MODEL.sha256,
-        onProgress: (p: number) => {
-          if (p >= 1) set({ status: 'loading', progress: 1, offWifi: false });
-          else set({ progress: p });
+    const load = (ctx: number, extra: Record<string, unknown> = {}) =>
+      llm.loadModel(
+        MODEL.url,
+        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: DEVICE_ANSWER, temperature: 0.4, tools: LITERT_TOOLS, ...extra },
+        {
+          sha256: MODEL.sha256,
+          onProgress: (p: number) => {
+            if (p >= 1) set({ status: 'loading', progress: 1, offWifi: false });
+            else set({ progress: p });
+          },
         },
-      },
-    );
-    await AsyncStorage.setItem(readyKey(MODEL.id), '1');
+      );
+    // The library refuses a load its memory check thinks won't fit. Before giving up on this size,
+    // try lighter settings: half the working space with smaller numbers, then the same on the CPU
+    // (which needs less memory than the graphics chip, and is slower).
+    const tries: { ctx: number; extra: Record<string, unknown> }[] = [
+      { ctx: DEVICE_CONTEXT, extra: {} },
+      { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16' } },
+      { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16', backend: 'cpu' } },
+    ];
+    for (let i = 0; ; i++) {
+      try {
+        await load(tries[i].ctx, tries[i].extra);
+        phoneContext = tries[i].ctx;
+        break;
+      } catch (e1) {
+        if (!L.isMemoryError?.(e1) || mine !== gen || i === tries.length - 1) throw e1;
+        console.warn('ai: not enough free memory, trying lighter settings', i + 1, (e1 as Error)?.message);
+      }
+    }
+    if (mine !== gen || id !== MODEL.id) return; // the size changed while this one loaded
+    await AsyncStorage.setItem(readyKey(id), '1');
     cellularOK = false;
     watchNet(false);
     set({ status: 'ready', progress: 1, offWifi: false });
   } catch (e: any) {
+    if (mine !== gen || id !== MODEL.id) return;
+    // The bigger size won't run here but the smaller one is on the phone: go back to it, and say so.
+    if (id === 'e4b' && modelOnPhone('e4b') && modelOnPhone('e2b')) {
+      const memory = !!L.isMemoryError?.(e);
+      llm = null;
+      Object.assign(MODEL, DEVICE_MODELS[0]);
+      await AsyncStorage.setItem(MODEL_KEY, 'e2b');
+      watchNet(false);
+      set({ status: 'off', deviceModel: 'e2b', hold: 'none', error: '', offWifi: false, switchNote: memory ? 'memory' : 'failed' });
+      startAI();
+      return;
+    }
     // The library's pre-flight found the model won't fit in this phone's free memory: same kind message.
     if (L.isMemoryError?.(e)) {
       watchNet(false);
-      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: Math.ceil(MIN_RAM_GB[MODEL.id]), offWifi: false, error: '' });
+      set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: needRamGB(MODEL.id), offWifi: false, error: '' });
       return;
     }
     // Lost Wi-Fi mid-download (and no OK for cellular): wait for Wi-Fi. The library keeps what was
@@ -389,13 +482,35 @@ export async function startAI() {
       return;
     }
     watchNet(false);
+    console.warn('ai: load failed', MODEL.id, e?.message);
     set({ status: 'error', offWifi: false, error: e?.message ?? 'Could not load the model.' });
   }
 }
 
+/** Is this size's file on the phone? The library's own cache is the truth; the saved flag is the fallback. */
+export function modelOnPhone(id: DeviceModel['id']): boolean {
+  const m = DEVICE_MODELS.find((x) => x.id === id);
+  try {
+    const R = lib()?.ModelRegistry;
+    if (m && R?.isCached) return !!R.isCached(m.url);
+  } catch {}
+  return false;
+}
 /** Was the model downloaded before? (Then it can load without a big download.) */
 export async function aiDownloaded() {
-  return (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
+  return modelOnPhone(MODEL.id) || (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
+}
+
+/** Delete one size's file from the phone (e.g. the bigger one on a phone that can't run it). */
+export async function removeModel(id: DeviceModel['id']) {
+  const m = DEVICE_MODELS.find((x) => x.id === id);
+  if (!m) return;
+  if (id === MODEL.id) return removeAI();
+  try {
+    lib()?.ModelRegistry?.deleteFile(m.url);
+  } catch {}
+  await AsyncStorage.removeItem(readyKey(id));
+  set({});
 }
 
 export async function removeAI() {
@@ -438,14 +553,14 @@ export type RunOpts = {
   /** A shorter system prompt for Gemma on the phone (8,192 tokens). The chat passes chatSystemPhone; the full one goes to cloud models. */
   phoneSystem?: string;
   /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
-  onContext?: (c: { base: number; system: number; where: 'phone' | 'google' | 'anthropic' }) => void;
+  onContext?: (c: { base: number; system: number; where: 'phone' | CloudProvider }) => void;
 };
 
 /** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
 export const cloudOnceAllowed = (p: CloudProvider) =>
-  (p === 'google' ? state.hasKey : state.hasAnthropicKey) && cloudConsent(p).agreed && cloudConsent(p).health;
+  (p === 'google' ? state.hasKey : p === 'anthropic' ? state.hasAnthropicKey : state.hasOllamaKey) && cloudConsent(p).agreed && cloudConsent(p).health;
 /** The providers a one-time deeper analysis may use right now, Google first. */
-export const cloudOnceProviders = (): CloudProvider[] => (['google', 'anthropic'] as CloudProvider[]).filter(cloudOnceAllowed);
+export const cloudOnceProviders = (): CloudProvider[] => (['google', 'anthropic', 'ollama'] as CloudProvider[]).filter(cloudOnceAllowed);
 
 // One AI engine, one job at a time. What you asked for always goes first; background work waits for a quiet moment.
 let chain: Promise<unknown> = Promise.resolve();
@@ -520,7 +635,12 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     try {
       const safe = await redactForCloud(parts, cloudConsent(provider).list);
       const send = safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p));
-      const out = provider === 'anthropic' ? cleanAnswer(await askAnthropic(model, send, system)) : await askCloud(model, send, system);
+      const out =
+        provider === 'anthropic'
+          ? cleanAnswer(await askAnthropic(model, send, system))
+          : provider === 'ollama'
+            ? cleanAnswer(await askOllama(model, send, system))
+            : await askCloud(model, send, system);
       onToken?.(out);
       return out;
     } catch (e) {
@@ -537,6 +657,30 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     // On the phone, the full profile is fine: nothing leaves it.
     const onPhone = opts.profile === false ? baseSystem : composeSystem(baseSystem, await profileBlock().catch(() => null));
     return ask(parts, onToken, onPhone, opts);
+  }
+  if (cloudProvider(state) === 'ollama') {
+    set({ busy: true });
+    try {
+      const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
+      const safe = await redactForCloud(parts);
+      // Same tools as Claude (Ollama's Anthropic-compatible API); each runs on the phone with the consent
+      // check, so only the kinds the person allowed for Ollama are offered or sent.
+      const out = cleanAnswer(
+        await askOllama(
+          state.engine,
+          [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
+          system,
+          opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+        ),
+      );
+      onToken?.(out);
+      return out;
+    } catch (e) {
+      afterCloudError('ollama', e);
+      throw e;
+    } finally {
+      set({ busy: false });
+    }
   }
   if (cloudProvider(state) === 'anthropic') {
     set({ busy: true });
@@ -592,7 +736,7 @@ const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
 
 /** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
 function fitParts(parts: Part[], system: string, shrink: number): { parts: Part[]; system: string } {
-  const budget = phoneBudget(DEVICE_CONTEXT, DEVICE_ANSWER, TOOLS_CHARS, shrink);
+  const budget = phoneBudget(phoneContext, DEVICE_ANSWER, TOOLS_CHARS, shrink);
   let longest = -1;
   let other = 0;
   parts.forEach((p, i) => {

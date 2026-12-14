@@ -14,6 +14,7 @@ import { translateOr, useT } from "@/i18n";
 import { guessTimes, type DoseSchedule } from "@/lib/dose-times";
 import { useLang } from "@/lib/i18n";
 import { deviceFromText } from "@/lib/technique";
+import { docShape, openDocument } from "@/lib/open-document";
 import {
   addRow,
   completeness,
@@ -345,6 +346,19 @@ export function FactRow({
             marginVertical: 6,
           }}
         />
+      ) : null}
+      {row.kind === "documents" && docShape(row.values.mime, null) ? (
+        <Pressable
+          testID={`you-doc-open-${row.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${t("share.docOpen")}: ${title}`}
+          accessibilityHint={t("share.docOpenHint")}
+          hitSlop={8}
+          onPress={() => openDocument(row.id)}
+          style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}
+        >
+          <Text style={[Type.subheadline, { color: c.link, fontWeight: "700" }]}>{t("share.docOpen")} ›</Text>
+        </Pressable>
       ) : null}
       {row.contactKind ? (
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>

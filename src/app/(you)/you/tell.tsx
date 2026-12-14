@@ -18,6 +18,8 @@ import { detectRedFlags, type RedFlag } from "@/lib/red-flags";
 import { hear, isLongAnswer, meansNone, noneOfTopic, TOPICS, type Heard } from "@/lib/tell";
 import { useDictation } from "@/lib/voice";
 import { learningAllowedNow } from "@/lib/learn-prefs";
+import { takeHandedText } from "@/lib/handoff";
+import { pickAnyRecord } from "@/lib/add-record";
 import { markExtracted, saveFound, saveSourceText, setNone, suggestRows } from "@/lib/you";
 import { localeOf } from "@/lib/format";
 
@@ -66,7 +68,7 @@ export default function TellScreen() {
   }, []);
   const mic = useDictation(onSpoken, lang);
   // Opened from You's "Talk" button: start listening right away (once).
-  const { talk } = useLocalSearchParams<{ talk?: string }>();
+  const { talk, file } = useLocalSearchParams<{ talk?: string; file?: string }>();
   const autoTalked = useRef(false);
   useEffect(() => {
     if (talk === "1" && mic.available && !autoTalked.current) {
@@ -131,6 +133,27 @@ export default function TellScreen() {
       setProgress("");
     }
   };
+
+  // Opened from "Add a record" with a file: read what it says (the text was handed over, never put in the URL).
+  const tookFile = useRef(false);
+  useEffect(() => {
+    if (file !== "1" || tookFile.current) return;
+    tookFile.current = true;
+    const h = takeHandedText();
+    // After this render, not inside it (reading sets state).
+    if (h?.text) setTimeout(() => findFacts(h.text), 0);
+    else
+      // Opened without a file (e.g. from the VA screen): open the file picker here.
+      setTimeout(async () => {
+        const r = await pickAnyRecord(active).catch(() => ({ kind: "unreadable" as const }));
+        if (!r) return;
+        if (r.kind === "text") findFacts(r.text);
+        else if (r.kind === "lab" || r.kind === "scanned") router.replace({ pathname: "/tools/lab-photo", params: { open: r.uri } } as never);
+        else if (r.kind === "fhir") setProgress(t("care.addFhirDone", { n: String(r.result.added) }));
+        else setProgress(t("care.addUnreadable"));
+      }, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
 
   const saveFree = async () => {
     if (!found) return;

@@ -8,13 +8,16 @@ import { EmptyState } from '@/components/empty-state';
 import { NextSteps } from '@/components/feature-ui';
 import { Crisis988Buttons, RedFlagCard } from '@/components/red-flag-card';
 import { SafetyBar } from '@/components/safety-bar';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { parseJSON, runAI, useAI } from '@/lib/ai';
+import { dbAvailable } from '@/lib/db';
 import { success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
+import type { RecordState } from '@/lib/readings';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 import { useTranscriber } from '@/lib/voice';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
@@ -44,6 +47,7 @@ export default function MoodScreen() {
   const [typed, setTyped] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState<RecordState>(null);
   const t = useT();
   /** Set when a save found crisis words (by code or by the AI): nothing is scored, the 988 card stays. */
   const [crisis, setCrisis] = useState<RedFlag | null>(null);
@@ -105,7 +109,14 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
       const e: Entry = { day: today(), t: Date.now(), mood: clamp(j.mood), energy: clamp(j.energy), words: (j.words ?? []).slice(0, 4), note: j.note ?? '' };
       const next = [...list.filter((x) => x.day !== e.day), e].slice(-120);
       setList(next);
-      await AsyncStorage.setItem(key(), JSON.stringify(next));
+      // The list is kept in the health record (the entries table: My Care, Readings, "Mood check-ins").
+      setSaveState(null);
+      try {
+        await AsyncStorage.setItem(key(), JSON.stringify(next));
+        setSaveState(dbAvailable ? 'saved' : null);
+      } catch {
+        setSaveState('failed');
+      }
       setTyped('');
       rec.setText('');
       success();
@@ -140,6 +151,7 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
             </Text>
             {latest.words.length ? <Muted>{t('toolsb.moodWords', { list: latest.words.join(', ') })}</Muted> : null}
             {latest.note ? <Muted>{latest.note}</Muted> : null}
+            <SavedToRecord state={saveState} testID="mood-saved" />
           </Card>
         ) : null}
         <Muted>{doneToday ? t('toolsb.moodAgain') : t('toolsb.moodPrompt')}</Muted>

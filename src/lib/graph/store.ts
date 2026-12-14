@@ -14,6 +14,15 @@ import { fit, passages, pointDoc, docText, textHash, VectorIndex, type Embedder 
 /** Extra tables the walk reads (not points themselves). */
 const SIDE_TABLES = ['provenance', 'graph_links'];
 
+const safeList = (s: string): unknown[] => {
+  try {
+    const v = JSON.parse(s);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+
 /** One person's live rows. */
 export async function loadSnapshot(personId: string): Promise<Snapshot> {
   const snap: Snapshot = {};
@@ -26,6 +35,9 @@ export async function loadSnapshot(personId: string): Promise<Snapshot> {
   }
   const since = Date.now() - 400 * 86_400_000;
   snap.entries = await query<Row>('SELECT id, person, kind, at, day, value, data FROM entries WHERE person = ? AND at > ? ORDER BY at', personId, since).catch(() => []);
+  // The daily symptom checklist (Triggers tool) lives in its own table: one series point like other check-ins.
+  const days = await query<{ day: string; symptoms: string; updated_at: number }>('SELECT day, symptoms, updated_at FROM symptom_days WHERE person_id = ? AND updated_at > ?', personId, since).catch(() => []);
+  for (const d of days) snap.entries.push({ id: `symptoms-${d.day}`, person: personId, kind: 'symptoms', at: d.updated_at, day: d.day, value: null, data: JSON.stringify({ symptoms: safeList(d.symptoms) }) });
   return snap;
 }
 

@@ -3,6 +3,9 @@
  * real icons instead of emoji. Unknown names fall back to the emoji passed in.
  */
 export const MATERIAL: Record<string, string> = {
+  'questionmark.circle': 'help',
+  'doc.fill': 'description',
+  'plus': 'add',
   'person.2.fill': 'group',
   'camera.fill': 'photo_camera',
   'globe': 'language',

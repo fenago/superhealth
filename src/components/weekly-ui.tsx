@@ -9,7 +9,16 @@ import { Colors } from '@/constants/theme';
 import { useT, type MessageKey, type Vars } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 import { fmtDate, reviewText, useWeekly } from '@/lib/weekly-run';
-import type { Action, Spark } from '@/lib/weekly-review';
+import { careTeamOf } from '@/lib/care-team';
+import { stillToDo, type Action, type Spark } from '@/lib/weekly-review';
+import { useYou } from '@/lib/you';
+
+/** The review's next steps, minus the ones already done since it was made. */
+export function useLiveActions(actions: Action[] | undefined): Action[] {
+  const { data } = useYou('me');
+  const team = careTeamOf(data);
+  return stillToDo(actions ?? [], { hasDoctor: team.some((m) => m.kind !== 'pharmacy'), hasPharmacy: team.some((m) => m.kind === 'pharmacy') });
+}
 
 /** Translate review lines in the person's language (dates and test names filled in). */
 export function useReviewT() {
@@ -54,9 +63,10 @@ export function WeekCard() {
   const t = useT();
   const rt = useReviewT();
   const { latest, recent } = useWeekly('me');
+  const live = useLiveActions(latest?.review.actions);
   if (!latest || !recent) return null;
   const r = latest.review;
-  const top = r.actions[0];
+  const top = live[0];
   const label = t(r.highlight.key);
   const action = top ? rt(top.key, top.vars) : '';
   return (

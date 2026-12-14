@@ -9,6 +9,7 @@ import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { RedFlagCard } from '@/components/red-flag-card';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { ShareButton } from '@/components/share-button';
 import { SnapCamera } from '@/components/snap-camera';
 import { Field, Label } from '@/components/tool-ui';
@@ -20,11 +21,11 @@ import { useT, type MessageKey, type TFn } from '@/i18n';
 import { costText, isNight } from '@/lib/care-costs';
 import { announce, success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
-import { addFacts } from '@/lib/memory';
 import { escapeHTML, PDF_CSS } from '@/lib/pdf';
 import { usePeople } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
+import { saveReading, type RecordState } from '@/lib/readings';
 import { detectRedFlags, NO_FLAG, type RedFlag } from '@/lib/red-flags';
 import { keepPhoto, nowMs, photoFor, putSnap, useSnaps, type SnapItem } from '@/lib/snap-store';
 import { adultAge, emergencyVital, hasEmergency, judgeVitals, lowSugar, parseBP, plainNumber, presentVitals, tempToF, type KitValues, type VitalJudgement } from '@/lib/vitals-kit';
@@ -133,6 +134,7 @@ export default function VitalsKit() {
   const [step, setStep] = useState<Step>('intro');
   const [kit, setKit] = useState<Kit>(() => ({ at: nowMs(), photos: [] }));
   const [viewing, setViewing] = useState<SnapItem<Kit> | null>(null);
+  const [rec, setRec] = useState<RecordState>(null);
   // Numbers step
   const [temp, setTemp] = useState('');
   const [unit, setUnit] = useState<'F' | 'C'>('F');
@@ -183,12 +185,27 @@ export default function VitalsKit() {
     track('reading');
     // Keep the card (base64 stays in memory only; the photos are already in documents).
     await putSnap(active, 'vitals', { ...done, photos: done.photos.map(({ base64: _b, ...p }) => p) }).catch(() => {});
-    const parts = presentVitals(done).map((id) => `${id === 'pulse' ? 'pulse' : id === 'breath' ? 'breathing' : id === 'temp' ? 'temperature' : id === 'bp' ? 'blood pressure' : 'blood sugar'} ${valueText(id, done, t)}`);
-    if (parts.length) await addFacts([{ kind: 'other', text: `Checked before a video visit on ${new Date().toDateString()}: ${parts.join(', ')}` }], 'you').catch(() => {});
+    // Each number is also a reading in the health record (My Care, Readings).
+    const READ: Record<VitalJudgement['id'], { name: string; value: () => string; unit: string }> = {
+      pulse: { name: 'Heart rate', value: () => String(done.pulse), unit: 'bpm' },
+      breath: { name: 'Breathing rate', value: () => String(done.breath), unit: 'breaths/min' },
+      temp: { name: 'Temperature', value: () => String(done.tempF), unit: '°F' },
+      bp: { name: 'Blood pressure', value: () => `${done.sys ?? '?'}/${done.dia ?? '?'}`, unit: 'mmHg' },
+      glucose: { name: 'Blood sugar', value: () => String(done.glucose), unit: 'mg/dL' },
+    };
+    let state: RecordState = null;
+    for (const id of presentVitals(done)) {
+      const r = READ[id];
+      const row = await saveReading(active, { name: r.name, value: r.value(), unit: r.unit, context: 'checked before a video visit', tool: 'vitals-kit' }).catch(() => undefined);
+      if (row === undefined) state = 'failed';
+      else if (row && state !== 'failed') state = 'saved';
+    }
+    setRec(state);
     announce(t('vitals.cardReady'));
   };
 
   const restart = () => {
+    setRec(null);
     setKit({ at: nowMs(), photos: [] });
     setTemp('');
     setBp('');
@@ -308,14 +325,14 @@ export default function VitalsKit() {
         </GlassCard>
       ) : null}
 
-      {shown ? <KitCard kit={shown} adult={adult} onAgain={restart} onClose={viewing ? () => setViewing(null) : undefined} /> : null}
+      {shown ? <KitCard kit={shown} adult={adult} rec={viewing ? null : rec} onAgain={restart} onClose={viewing ? () => setViewing(null) : undefined} /> : null}
       <NextSteps id="vitalskit" />
     </Screen>
   );
 }
 
 /** The "For my doctor" card: time, numbers with calm words, photos, share as PDF, start a video visit. */
-function KitCard({ kit, adult, onAgain, onClose }: { kit: Kit; adult: boolean; onAgain: () => void; onClose?: () => void }) {
+function KitCard({ kit, adult, rec, onAgain, onClose }: { kit: Kit; adult: boolean; rec: RecordState; onAgain: () => void; onClose?: () => void }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -387,6 +404,7 @@ function KitCard({ kit, adult, onAgain, onClose }: { kit: Kit; adult: boolean; o
           </View>
         ) : null}
       </GlassCard>
+      <SavedToRecord state={rec} testID="kit-saved" />
 
       {tell.length ? (
         <GlassCard gap={6}>

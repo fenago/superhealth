@@ -14,6 +14,7 @@ import { aiReady, useAI } from '@/lib/ai';
 import { success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { askPermission } from '@/lib/reminders';
+import { useLiveActions } from '@/components/weekly-ui';
 import { ensureWeeklyChannel, fmtDate, getReview, learnEnabled, loadPrefs, markSeen, runWeeklyNow, savePrefs, setNarration, useWeekly, type StoredReview, type WeeklyPrefs } from '@/lib/weekly-run';
 import { narrateReview, type Line } from '@/lib/weekly-review';
 
@@ -83,6 +84,7 @@ export default function WeekReview() {
   const shown = id ? past : weekly.latest;
   const isLatest = !!shown && shown.id === weekly.latest?.id;
   const r = shown?.review ?? null;
+  const liveActions = useLiveActions(r?.actions);
 
   // Seen: cancel the "ready" notification. A small cheer if there are wins (no motion with Reduce Motion: haptic only).
   useEffect(() => {
@@ -186,10 +188,10 @@ export default function WeekReview() {
               </Frost>
             </Entrance>
 
-            {r.actions.length ? (
+            {liveActions.length ? (
               <Entrance index={2}>
                 <Section title={t('weekly.doH')} sf="checklist" testID="week-actions">
-                  {r.actions.map((a, i) => {
+                  {liveActions.map((a, i) => {
                     const title = rt(a.key, a.vars);
                     const sub = rt(a.sub, a.vars);
                     const button = rt(a.button, a.vars);

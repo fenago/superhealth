@@ -151,6 +151,14 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
     for (const g of DRUG_GROUPS) if (mentions(name, g)) add({ a: `medications:${m.id}`, rel: 'about', b: `drug:${g.id}`, by: 'rule' });
     if (m.reason) for (const t of TOPICS) if (mentions(m.reason, t)) add({ a: `medications:${m.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
   }
+  // The dose log for a medicine (points.ts doseRows) sits by that medicine.
+  for (const p of points) {
+    if (!p.ref.startsWith('series:dose.')) continue;
+    const rows = ((p.row?.rows ?? []) as Row[]).filter((r) => r.med);
+    const dw = nameWords(String(rows[rows.length - 1]?.med ?? '')).filter((w) => w.length >= 4);
+    const m = live('medications').find((x) => x.person_id === p.person && nameWords(`${x.display ?? ''} ${x.raw_text ?? ''}`).some((w) => dw.includes(w)));
+    if (m) add({ a: p.ref, rel: 'doses of', b: `medications:${m.id}`, by: 'rule' });
+  }
   for (const c of conditions) for (const t of TOPICS) if (mentions(c.label, t)) add({ a: `conditions:${c.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
   const results = live('lab_results');
   const byTest = new Map<string, Row[]>();

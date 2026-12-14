@@ -8,6 +8,8 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { press } from '@/lib/haptics';
+import { VA_CRISIS } from '@/lib/va';
+import { useIsVeteran } from '@/lib/va-coverage';
 
 const open = (url: string) => {
   press();
@@ -124,7 +126,9 @@ export function EmergencyLink({ style, compact }: { style?: StyleProp<ViewStyle>
           {
             minHeight: 44,
             justifyContent: 'center',
-            paddingHorizontal: compact ? 6 : 12,
+            paddingHorizontal: compact ? 4 : 10,
+            minWidth: 44,
+            alignItems: 'center',
             borderRadius: Radius.pill,
             // In a header the system draws its own button chrome, so the link stays bare there.
             borderWidth: compact ? 0 : 1,
@@ -134,8 +138,9 @@ export function EmergencyLink({ style, compact }: { style?: StyleProp<ViewStyle>
           },
           style,
         ]}>
-        <Text maxFontSizeMultiplier={1.6} style={{ color: c.textSecondary, fontSize: 14, fontWeight: '600' }}>
-          {t('safety.emergencyLink')}
+        {/* Short on purpose ("SOS") so the screen's title and the other buttons fit; read aloud as "Emergency?". */}
+        <Text maxFontSizeMultiplier={1.4} style={{ color: c.danger, fontSize: 13, fontWeight: '800', letterSpacing: 0.5 }}>
+          {t('safety.sosShort')}
         </Text>
       </Pressable>
       <EmergencySheet visible={open} onClose={() => setOpen(false)} />
@@ -149,6 +154,7 @@ export function EmergencySheet({ visible, onClose }: { visible: boolean; onClose
   const t = useT();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  const veteran = useIsVeteran();
 
   const row = (testID: string, label: string, sub: string, url: string, hint: string | undefined, danger?: boolean) => (
     <Pressable
@@ -195,6 +201,8 @@ export function EmergencySheet({ visible, onClose }: { visible: boolean; onClose
             {row('sheet-911', t('safety.call911'), t('safety.sheet911Sub'), 'tel:911', t('safety.hint911'), true)}
             {row('sheet-988-call', t('safety.call988'), t('safety.sheet988Sub'), 'tel:988', t('safety.hintCall988'))}
             {row('sheet-988-text', t('safety.text988'), t('safety.sheet988Sub'), 'sms:988', t('safety.hintText988'))}
+            {/* Veterans Crisis Line, only for people whose coverage is the VA (lib/va.ts). */}
+            {veteran ? row('sheet-va-crisis', t('va.sheetRow'), t('va.sheetRowSub'), VA_CRISIS.call, t('va.crisisCallHint')) : null}
             {row('sheet-poison', t('safety.callPoisonControl'), t('safety.sheetPoisonSub'), 'tel:18002221222', undefined)}
             <Pressable
               testID="sheet-fast"

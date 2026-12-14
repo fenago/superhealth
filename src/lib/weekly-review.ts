@@ -539,3 +539,8 @@ export async function narrateReview(r: WeeklyReview, tr: Tr, notes: { meds: stri
   const clean = out.replace(/```[\s\S]*?```/g, '').trim();
   return clean ? safetyPostCheck(clean, notes).text : null;
 }
+
+/** A saved review can be days old: drop next steps the person has already done since (e.g. added a doctor). Pure. */
+export function stillToDo(actions: Action[], now: { hasDoctor: boolean; hasPharmacy?: boolean }): Action[] {
+  return actions.filter((a) => !(a.id === 'addDoctor' && now.hasDoctor) && !(a.id === 'addPharmacy' && now.hasPharmacy));
+}

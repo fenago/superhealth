@@ -7,12 +7,12 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-73 skills and 14 screens that stay as they are.
+77 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 26 |
-| Answer skills | 19 |
+| Action skills | 28 |
+| Answer skills | 21 |
 | Camera skills | 9 |
 | Measurement skills | 13 |
 | Live sessions | 6 |
@@ -42,6 +42,8 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **interview**: Get-to-know-you questions | foundation | person | person, condition, medicine, supplement, allergy, coverage, fact | yes | — |
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
 | **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
+| **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
+| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |
@@ -76,6 +78,8 @@ Read the graph and answer, often with a visual. They write nothing.
 | **alerts**: Heat, storm and air alerts | foundation | person, condition | — | no | get_location, get_weather |
 | **triggers**: Weather and how you feel | extra | series, symptom | — | no | get_weather, get_health_trends |
 | **careteam**: My care team | doctor | doctor, pharmacy, lab, clinic, visit | — | no | — |
+| **findspecialist**: Find a specialist | doctor | person, doctor | — | no | — |
+| **webresearch**: Web research | foundation | person | — | no | — |
 
 ## Camera skills
 

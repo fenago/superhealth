@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -13,7 +12,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
-import { documentUri, loadLabSeries, loadReport, type LabPoint, type LabSeries } from '@/lib/lab-store';
+import { loadLabSeries, loadReport, type LabPoint, type LabSeries } from '@/lib/lab-store';
+import { openDocument } from '@/lib/open-document';
 import { usePeople } from '@/lib/people';
 import type { DocumentRow, LabReportRow } from '@/lib/repo';
 
@@ -69,16 +69,8 @@ export default function LabReport() {
     return g;
   }, [items]);
 
-  const openDoc = async (d: DocumentRow) => {
-    const uri = documentUri(d);
-    if (!uri) return;
-    try {
-      const Sharing = require('expo-sharing') as typeof import('expo-sharing');
-      await Sharing.shareAsync(uri, { mimeType: d.mime ?? undefined, dialogTitle: t('labres.histOpen') });
-    } catch (e) {
-      console.warn('open report', e);
-    }
-  };
+  // In the app, never the share sheet (the viewer has its own Share button).
+  const openDoc = (d: DocumentRow) => openDocument({ id: d.id });
 
   const title = rep ? [rep.report.lab_company ?? rep.report.lab_name, dateText(rep.report.collected_on, lang, t)].filter(Boolean).join(' · ') : t('labres.histDetails');
 

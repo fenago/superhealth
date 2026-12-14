@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,7 +13,8 @@ import { healthAvailable, saveBloodPressure, saveGlucose } from '@/lib/health';
 import { healthName } from '@/lib/platform-words';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
-import { addReading, bpBand, loadReadings, sugarBand, type Reading } from '@/lib/readings';
+import { activeId } from '@/lib/people';
+import { addReading, bpBand, loadReadings, saveReading, sugarBand, type Reading, type RecordState } from '@/lib/readings';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Read = { kind?: 'bp' | 'glucose' | 'unknown'; sys?: number; dia?: number; pulse?: number; mgdl?: number; unit?: string };
@@ -30,6 +32,8 @@ export default function Meter() {
   const [kind, setKind] = useState<'bp' | 'glucose'>('bp');
   const [fasting, setFasting] = useState(false);
   const [saved, setSaved] = useState('');
+  const [rec, setRec] = useState<RecordState>(null);
+  const [need, setNeed] = useState(false);
   const [log, setLog] = useState<Reading[]>([]);
 
   useEffect(() => {
@@ -39,6 +43,7 @@ export default function Meter() {
   const read = async (p: Photo) => {
     setPhoto(p);
     setSaved('');
+    setRec(null);
     const d = await ai.run(
       [
         { type: 'image', path: p.uri, base64: p.base64 },
@@ -70,17 +75,27 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
 
   const save = async () => {
     const now = new Date();
+    setRec(null);
+    setNeed(false);
     const f = (await loadForm()) ?? EMPTY_FORM;
+    const pid = activeId();
     let health = false;
+    // In the health record too (My Care, Readings): one confirmed reading per number.
+    let row: { id: string } | null | undefined = null;
     if (kind === 'bp' && s && di) {
+      row = await saveReading(pid, { name: 'Blood pressure', value: `${s}/${di}`, unit: 'mmHg', context: photo ? 'read from a photo of the cuff screen' : 'typed in', tool: 'meter' }).catch(() => undefined);
+      const p = parseFloat(pulse);
+      if (p && row !== undefined) row = await saveReading(pid, { name: 'Heart rate', value: String(p), unit: 'bpm', context: 'from the blood pressure cuff', tool: 'meter' }).catch(() => undefined);
       setLog(await addReading({ t: now.getTime(), kind: 'bp', sys: s, dia: di, pulse: parseFloat(pulse) || undefined }));
       await saveForm({ ...f, labs: { ...f.labs, sbp: String(s), dbp: String(di) } });
       if (healthAvailable()) health = await saveBloodPressure(s, di, now).catch(() => false);
     } else if (kind === 'glucose' && g) {
+      row = await saveReading(pid, { name: 'Blood sugar', value: String(g), unit: 'mg/dL', context: fasting ? 'fasting' : 'after eating', tool: 'meter' }).catch(() => undefined);
       setLog(await addReading({ t: now.getTime(), kind: 'glucose', mgdl: g, fasting }));
       if (fasting) await saveForm({ ...f, labs: { ...f.labs, glu: String(g) } });
       if (healthAvailable()) health = await saveGlucose(g, now).catch(() => false);
-    } else return;
+    } else return setNeed(true);
+    setRec(row === undefined ? 'failed' : row ? 'saved' : null);
     success();
     track('reading');
     setSaved(health ? t('toolsb.mtrSavedHealth') : t('toolsb.mtrSavedPhone'));
@@ -130,7 +145,9 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
         )}
         {band ? <Text style={{ color: band.level >= 2 ? c.danger : c.text, fontWeight: '800', fontSize: 16 }}>{band.label}</Text> : null}
         <Button title={t('toolsb.mtrSave')} onPress={save} testID="meter-save" />
+        {need ? <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15 }}>{t('toolsb.mtrNeedNumbers')}</Text> : null}
         {saved ? <Muted>{saved}</Muted> : null}
+        <SavedToRecord state={rec} testID="meter-saved" />
       </Card>
       {avg ? (
         <Card>

@@ -208,7 +208,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
   const engineName = (e: string) => (e === 'device' ? t('labres.anOnPhone') : e);
   // Deeper analysis: Gemini and/or Claude, whichever keys the person saved and allowed health details for.
   const deepWith = cloudOnceProviders();
-  const nameOf = (p: CloudProvider) => (p === 'anthropic' ? 'Claude' : 'Gemini');
+  const nameOf = (p: CloudProvider) => (p === 'anthropic' ? 'Claude' : p === 'ollama' ? 'Ollama' : 'Gemini');
 
   return (
     <View style={{ gap: 12 }} testID={testID}>
@@ -326,7 +326,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
               ))
             ) : (
               <>
-                <Muted>{t(ai.hasKey || ai.hasAnthropicKey ? 'labres.anDeepConsent' : 'labres.anDeepNoKey')}</Muted>
+                <Muted>{t(ai.hasKey || ai.hasAnthropicKey || ai.hasOllamaKey ? 'labres.anDeepConsent' : 'labres.anDeepNoKey')}</Muted>
                 <Button title={t('labres.anDeepSettings')} variant="ghost" onPress={() => router.push('/tools/ai-settings' as never)} />
               </>
             )}

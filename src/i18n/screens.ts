@@ -35,7 +35,7 @@ const en = {
     "A wrong price, a broken link or something that doesn’t sound right",
   moreYourPrivacy: "Your privacy",
   moreYourPrivacyBody:
-    "What you enter is saved on this phone. No account is needed. Your health details go to an AI company only if you add your own Google or Anthropic key and turn that on yourself.",
+    "What you enter is saved on this phone. No account is needed. Your health details go to an AI company only if you add your own Google, Anthropic or Ollama key and turn that on yourself.",
   moreAppLock: "App lock ({method})",
   moreOff: "Off",
   moreOn: "On",

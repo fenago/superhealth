@@ -176,7 +176,12 @@ const SCREEN_OF: Record<string, string> = {
   facts: 'notes',
 };
 /** The You screen that shows a point's record ('medications:7f3a' → '/you/meds'), if there is one. */
-export const routeOf = (ref: string): string | undefined => (SCREEN_OF[ref.split(':')[0]] ? `/you/${SCREEN_OF[ref.split(':')[0]]}` : undefined);
+export const routeOf = (ref: string): string | undefined => {
+  const [table, id] = ref.split(':');
+  // A document opens itself, in the app's viewer (PDF, photo or its saved words).
+  if (table === 'documents' && id) return `/document/${id}`;
+  return SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined;
+};
 export type Cite = { n: number; ref: string; label: string; source?: string; route?: string; card?: Card };
 
 /**
@@ -205,8 +210,7 @@ export async function graphAsk(query: string, opts: { id?: string; screen?: stri
     today: new Date().toISOString().slice(0, 10),
   });
   const cites: Cite[] = [...r.facts, ...r.background].map((f) => {
-    const table = f.ref.split(':')[0];
-    return { n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined };
+    return { n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: routeOf(f.ref) };
   });
   // The skills closest in meaning (their vectors are in the same index), for pickSkills.
   const skills = qvec && g.index ? g.index.search(qvec, 5, 0.5, (ref) => ref.startsWith('skill:')).map((h) => ({ id: h.ref.slice(6), score: h.score })) : [];

@@ -12,12 +12,12 @@ import AsyncStorage from '@/lib/store';
 /** Gemma 4 on the phone: the window the model is loaded with (ai.ts loadModel). */
 export const DEVICE_CONTEXT = 8192;
 export const DEVICE_ANSWER = 1024;
-/** The person's own cloud models (Gemini: about a million tokens; Claude: 200,000). */
-export const CLOUD_CONTEXT = { google: 1_000_000, anthropic: 200_000 } as const;
+/** The person's own cloud models (Gemini: about a million tokens; Claude: 200,000; Ollama varies by model, 128,000 is a safe guess). */
+export const CLOUD_CONTEXT = { google: 1_000_000, anthropic: 200_000, ollama: 128_000 } as const;
 
 export type ContextPart = 'instructions' | 'profile' | 'records' | 'conversation' | 'question' | 'answer';
 export const CONTEXT_PARTS: ContextPart[] = ['instructions', 'profile', 'records', 'conversation', 'question', 'answer'];
-export type ContextUse = { parts: Record<ContextPart, number>; used: number; limit: number; where: 'phone' | 'google' | 'anthropic' };
+export type ContextUse = { parts: Record<ContextPart, number>; used: number; limit: number; where: 'phone' | 'google' | 'anthropic' | 'ollama' };
 
 /** Tokens in a piece of text, roughly (4 letters a token; longer for other alphabets). */
 export function tokens(s: string | number): number {

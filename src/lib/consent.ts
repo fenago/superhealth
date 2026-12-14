@@ -24,6 +24,7 @@ export function useAck(key: string) {
  * Each key has its own consent, with the same five switches:
  * - 'google':    the person's Google AI key, for bigger Gemma models (and Gemini)
  * - 'anthropic': the person's Anthropic key (an advanced, "Other options" choice)
+ * - 'ollama':    the person's Ollama key, for open models in Ollama's cloud (also under "Other options")
  *
  * Turning one on means what the person types, says or photographs for the AI goes to that company.
  * Everything else is a separate, opt-in choice, off by default:
@@ -40,12 +41,13 @@ export function useAck(key: string) {
 export type CloudKind = 'list' | 'health' | 'location' | 'notes' | 'background';
 export const CLOUD_KINDS: CloudKind[] = ['list', 'health', 'location', 'notes', 'background'];
 export type CloudConsent = { agreed: boolean; at: number } & Record<CloudKind, boolean>;
-export type CloudProvider = 'google' | 'anthropic';
+export type CloudProvider = 'google' | 'anthropic' | 'ollama';
+export const CLOUD_PROVIDERS: CloudProvider[] = ['google', 'anthropic', 'ollama'];
 
-const CLOUD_KEY: Record<CloudProvider, string> = { google: 'hsl-cloud-consent-v1', anthropic: 'hsl-cloud-consent-anthropic-v1' };
+const CLOUD_KEY: Record<CloudProvider, string> = { google: 'hsl-cloud-consent-v1', anthropic: 'hsl-cloud-consent-anthropic-v1', ollama: 'hsl-cloud-consent-ollama-v1' };
 export const NO_CLOUD_CONSENT: CloudConsent = { agreed: false, at: 0, list: false, health: false, location: false, notes: false, background: false };
 
-const cloud: Record<CloudProvider, CloudConsent> = { google: NO_CLOUD_CONSENT, anthropic: NO_CLOUD_CONSENT };
+const cloud: Record<CloudProvider, CloudConsent> = { google: NO_CLOUD_CONSENT, anthropic: NO_CLOUD_CONSENT, ollama: NO_CLOUD_CONSENT };
 /** The key in use right now (null on the phone); ai.ts keeps this in step with the chosen engine. */
 let active: CloudProvider | null = null;
 const cloudSubs = new Set<() => void>();
@@ -57,7 +59,7 @@ const loadOne = (p: CloudProvider) =>
       if (v) cloud[p] = { ...NO_CLOUD_CONSENT, ...JSON.parse(v) };
     })
     .catch(() => {});
-export const cloudReady: Promise<void> = Promise.all([loadOne('google'), loadOne('anthropic')]).then(() => {});
+export const cloudReady: Promise<void> = Promise.all(CLOUD_PROVIDERS.map(loadOne)).then(() => {});
 
 /** The current choices for one provider, outside React. */
 export const cloudConsent = (p: CloudProvider = 'google') => cloud[p];

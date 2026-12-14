@@ -274,10 +274,16 @@
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 26
+            "minSdkVersion": 26,
+            "extraMavenRepos": ["https://www.jitpack.io"]
           }
         }
-      ]
+      ],
+      [
+        "react-native-blob-util",
+        { "iosBackgroundSessions": false }
+      ],
+      "@config-plugins/react-native-pdf"
     ],
     "experiments": {
       "typedRoutes": true,

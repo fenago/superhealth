@@ -1,5 +1,6 @@
 import AsyncStorage from '@/lib/store';
 import { Camera } from 'expo-camera';
+import { router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -10,7 +11,8 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { success, tick } from '@/lib/haptics';
-import { addFacts } from '@/lib/memory';
+import { usePeople } from '@/lib/people';
+import * as repo from '@/lib/repo';
 import { track } from '@/lib/progress';
 import { bpm, fingerOn, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
 
@@ -31,7 +33,14 @@ export default function Pulse() {
   const [line, setLine] = useState<number[]>([]);
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
   const [history, setHistory] = useState<Saved[]>([]);
+  const { active } = usePeople();
+  const [why, setWhy] = useState<'finger' | 'signal'>('signal');
   const samples = useRef<Sample[]>([]);
+  // Readings taken along the way (10-second windows that looked steady): the final number is their middle.
+  const readings = useRef<number[]>([]);
+  const offSince = useRef<number | null>(null);
+  const finished = useRef(false);
+  const fingerSeen = useRef(false);
   const stopRef = useRef<(() => void) | null>(null);
   const onSince = useRef<number | null>(null);
 
@@ -41,14 +50,24 @@ export default function Pulse() {
   }, []);
 
   const finish = async (ok: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
     stopRef.current?.();
     stopRef.current = null;
     if (!ok) {
-      setState('failed');
+      setState('ready');
       return;
     }
-    const r = bpm(samples.current, 20);
-    if (!r || r.quality < 0.5 || r.bpm < 40 || r.bpm > 180) {
+    const rs = readings.current.filter((x) => x >= 40 && x <= 180).sort((a, b) => a - b);
+    const whole = bpm(samples.current, 20);
+    const r =
+      rs.length >= 3
+        ? { bpm: rs[Math.floor(rs.length / 2)], quality: 1 }
+        : whole && whole.quality >= 0.4 && whole.bpm >= 40 && whole.bpm <= 180
+          ? whole
+          : null;
+    if (!r) {
+      setWhy(fingerSeen.current ? 'signal' : 'finger');
       setState('failed');
       return;
     }
@@ -59,7 +78,12 @@ export default function Pulse() {
     const next = [...history, { t: Date.now(), bpm: r.bpm }].slice(-60);
     setHistory(next);
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
-    await addFacts([{ kind: 'other', text: `Resting pulse ${r.bpm} bpm (fingertip camera check) on ${new Date().toDateString()}` }], 'you');
+    // Saved as a heart-rate reading in the person's record (My Care, Vitals), not only on this screen.
+    const now = new Date();
+    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    await repo.vitals
+      .add(active, { name: 'Heart rate', value_text: String(r.bpm), unit: 'bpm', measured_on: ymd, measured_at: now.getTime(), status: 'confirmed', source: 'other', source_detail: 'camera', context: 'resting, fingertip camera check' } as never)
+      .catch((e) => console.warn('pulse: save failed', e));
   };
 
   const start = async () => {
@@ -70,7 +94,11 @@ export default function Pulse() {
       return;
     }
     samples.current = [];
+    readings.current = [];
     onSince.current = null;
+    offSince.current = null;
+    finished.current = false;
+    fingerSeen.current = false;
     setResult(null);
     setLive(null);
     setElapsed(0);
@@ -78,28 +106,38 @@ export default function Pulse() {
     setState('measuring');
     try {
       stopRef.current = startPulse((batch) => {
+        if (finished.current) return;
         const all = samples.current;
-        all.push(...batch);
-        if (all.length > 60 * 40) all.splice(0, all.length - 60 * 40);
         const last = batch.at(-1)!;
         const on = fingerOn(last);
         setFinger(on);
+        if (on) fingerSeen.current = true;
         if (!on) {
-          // Finger moved: start counting again from when it's back.
+          // A short slip (under 2 seconds) is ignored; longer, and the count starts again when the finger is back.
+          if (offSince.current == null) offSince.current = last.t;
+          if (onSince.current == null || last.t - offSince.current < 2) return;
+          offSince.current = null;
           onSince.current = null;
+          readings.current = [];
           samples.current = [];
           setElapsed(0);
           setLive(null);
           setLine([]);
           return;
         }
+        offSince.current = null;
+        all.push(...batch);
+        if (all.length > 60 * 40) all.splice(0, all.length - 60 * 40);
         if (onSince.current == null) onSince.current = last.t;
         const el = last.t - onSince.current;
         setElapsed(el);
         const w = wave(all.slice(-150));
         setLine(w.slice(-90));
         const r = bpm(all, 10);
-        if (r && r.quality >= 0.5) setLive(r.bpm);
+        if (r && r.quality >= 0.5) {
+          setLive(r.bpm);
+          readings.current.push(r.bpm);
+        }
         if (Math.floor(el) % 10 === 0 && el > 1) tick();
         if (el >= SECONDS) finish(true);
       });
@@ -133,7 +171,9 @@ export default function Pulse() {
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
-            <Text style={[Type.headline, { color: c.text }]}>{finger ? t('toolsb.pulseBpm') : t('toolsb.pulseCover')}</Text>
+            <Text style={[Type.headline, { color: finger ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite">
+              {finger ? t('toolsb.pulseHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) }) : t('toolsb.pulseCover')}
+            </Text>
           </View>
           <View style={{ height: 70 }} accessibilityLabel={t('toolsb.pulseWave')}>
             {line.map((v, i) => (
@@ -159,13 +199,14 @@ export default function Pulse() {
                 : t('toolsb.pulseNormal')}
           </Muted>
           <Muted>{t('toolsb.pulseSaved')}</Muted>
+          <GlassButton testID="pulse-see" title={t('toolsb.pulseSee')} variant="glass" onPress={() => router.push('/map' as never)} />
         </GlassCard>
       ) : null}
 
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={6}>
           <Text style={[Type.headline, { color: c.text }]}>{t('toolsb.pulseFailTitle')}</Text>
-          <Muted>{t('toolsb.pulseFailBody')}</Muted>
+          <Muted>{why === 'finger' ? t('toolsb.pulseFailFinger') : t('toolsb.pulseFailBody')}</Muted>
         </GlassCard>
       ) : null}
 

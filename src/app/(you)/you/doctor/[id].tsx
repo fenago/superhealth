@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 
 import { ActionPill, ContactActions, CopyButton, roleLabel, useFmtDate } from '@/components/care-ui';
 import { DoctorLookup } from '@/components/doctor-lookup';
+import { DoctorProfileView } from '@/components/doctor-profile';
 import { GlassButton, GlassCard } from '@/components/glass';
 import { Screen } from '@/components/ui';
 import { FactEditor } from '@/components/fact-editor';
@@ -15,9 +16,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { doctorHistory, doctorLinks, fromRow, isStaff, nameWithCredential, setPrimary, splitAddress, updateDoctor, type DoctorHistory } from '@/lib/care-team';
 import { usePeople } from '@/lib/people';
-import { enrichDoctor, hasPremiumSearch, SearchError, type DoctorExtra } from '@/lib/search';
+import { DOCTOR_CHECK_LINKS, enrichDoctor, hasPremiumSearch, SearchError, type DoctorExtra } from '@/lib/search';
 import { useCare } from '@/lib/use-care';
 import { removeRow } from '@/lib/you';
+import { officeLine, type Office } from '@/lib/care-parse';
 
 /**
  * One doctor (or pharmacy) on the care team: how to reach them, "my primary doctor", the free NPI
@@ -39,12 +41,23 @@ export default function DoctorScreen() {
   const [extra, setExtra] = useState<DoctorExtra | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState('');
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [savedMsg, setSavedMsg] = useState('');
   const [skipLookup, setSkipLookup] = useState(false);
   const [editing, setEditing] = useState<FactValue | null>(null);
 
   useEffect(() => {
     hasPremiumSearch().then(setPremium);
   }, []);
+  // With a Firecrawl key, look up a doctor or pharmacy once, the first time it's opened. Results still
+  // wait for "Save" before they change the record.
+  const autoLooked = useRef(false);
+  useEffect(() => {
+    if (!premium || !m || autoLooked.current || m.lookedUpAt || isStaff(m)) return;
+    autoLooked.current = true;
+    setTimeout(() => findMoreRef.current?.(), 0);
+  }, [premium, m]);
+  const findMoreRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (m && data) doctorHistory(active, m, data).then(setHistory).catch(() => setHistory(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,14 +84,17 @@ export default function DoctorScreen() {
   const findMore = async () => {
     setSearching(true);
     setSearchErr('');
+    setSavedMsg('');
     try {
-      setExtra(await enrichDoctor(m));
+      setExtra(await enrichDoctor(m, (done, total) => setProgress({ done, total })));
     } catch (e) {
       setSearchErr(t(`care.err_${e instanceof SearchError ? e.code : 'other'}` as MessageKey));
     } finally {
       setSearching(false);
     }
   };
+  // eslint-disable-next-line react-hooks/immutability, react-hooks/refs -- latest lookup for the one-time auto run above
+  findMoreRef.current = findMore;
   const saveExtra = async () => {
     if (!extra) return;
     await updateDoctor(active, m.id, {
@@ -86,11 +102,19 @@ export default function DoctorScreen() {
       url: m.url || extra.website,
       hours: m.hours || extra.hours,
       phone: m.phone || extra.phone,
-      reviewsSummary: [extra.rating ? t('care.premiumRating', { rating: extra.rating }) : '', extra.reviewsSummary ?? ''].filter(Boolean).join('. ') || undefined,
+      reviewsSummary:
+        [extra.concerns?.length ? t('care.concernsSaved', { n: String(extra.concerns.length), list: extra.concerns.map((k) => k.title).slice(0, 3).join('; ') }) : '', extra.rating ? t('care.premiumRating', { rating: extra.rating }) : '', extra.reviewsSummary ?? ''].filter(Boolean).join('. ') || undefined,
       reviewsUrl: extra.reviewsUrl,
+      profile: extra.profile ?? undefined,
       lookedUp: true,
     });
     setExtra(null);
+    setSavedMsg(t('care.foundSaved'));
+  };
+  // The person says which of the offices found is theirs: it becomes the saved address and phone.
+  const pickOffice = async (o: Office) => {
+    await updateDoctor(active, m.id, { address: officeLine(o), phone: o.phone || m.phone, ...(extra?.profile ? { profile: extra.profile } : {}) });
+    setSavedMsg(t('care.officePicked'));
   };
 
   const detail = (label: string, value: string, opts: { copy?: boolean; url?: string } = {}) =>
@@ -171,6 +195,7 @@ export default function DoctorScreen() {
         {detail(t('care.hours'), m.hours)}
         {detail(t('care.premiumReviews'), m.reviewsSummary, { url: m.reviewsUrl || undefined })}
         {detail('NPI', m.npi, { copy: true })}
+        {m.profile && !extra ? <DoctorProfileView profile={m.profile} savedAddress={m.address} onPickOffice={pickOffice} /> : null}
         <FromSource sourceRef={m.relatedRef || m.sourceRef} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
           <ActionPill label={t('care.edit')} onPress={() => noticedValue({ table: 'care_contacts', id: m.id, kind: 'doctor', text: m.name }).then(setEditing)} />
@@ -185,6 +210,11 @@ export default function DoctorScreen() {
         {premium ? (
           <>
             <GlassButton testID="premium-find" title={searching ? t('care.premiumBusy') : t('care.premiumFind')} icon="sparkles" variant="glass" loading={searching} onPress={findMore} />
+            {searching && progress.total ? (
+              <Text accessibilityLiveRegion="polite" style={[Type.subheadline, { color: c.text }]}>
+                {t('care.searchingSources', { n: String(progress.total), done: String(progress.done) })}
+              </Text>
+            ) : null}
             <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.premiumPrivacy')}</Text>
           </>
         ) : (
@@ -195,10 +225,19 @@ export default function DoctorScreen() {
             </View>
           </>
         )}
+        {isDoctor ? (
+          <View style={{ gap: 2 }}>
+            <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.officialChecks')}</Text>
+            <Text accessibilityRole="link" onPress={() => Linking.openURL(DOCTOR_CHECK_LINKS.license).catch(() => {})} style={[Type.subheadline, { color: c.link }]}>{t('care.checkLicense')}</Text>
+            <Text accessibilityRole="link" onPress={() => Linking.openURL(DOCTOR_CHECK_LINKS.excluded).catch(() => {})} style={[Type.subheadline, { color: c.link }]}>{t('care.checkExcluded')}</Text>
+          </View>
+        ) : null}
         {searchErr ? <Text style={[Type.subheadline, { color: c.danger }]}>{searchErr}</Text> : null}
+        {savedMsg ? <Text accessibilityLiveRegion="polite" style={[Type.subheadline, { color: c.primary, fontWeight: '700' }]}>{savedMsg}</Text> : null}
+        {extra?.failed ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.partialFail', { failed: String(extra.failed), n: String(extra.asked ?? extra.failed) })}</Text> : null}
         {extra ? (
           <View style={{ gap: 6 }} testID="premium-found">
-            {!extra.website && !extra.email && !extra.hours && !extra.reviewsSummary ? (
+            {!extra.website && !extra.email && !extra.hours && !extra.reviewsSummary && !extra.concerns?.length && !extra.more?.length && !extra.profile?.locations.length && !extra.profile?.affiliations.length ? (
               <Text style={[Type.body, { color: c.textSecondary }]}>{t('care.premiumNone')}</Text>
             ) : (
               <>
@@ -209,9 +248,36 @@ export default function DoctorScreen() {
                 {detail(t('care.hours'), extra.hours ?? '')}
                 {extra.rating ? detail(t('care.premiumReviews'), t('care.premiumRating', { rating: extra.rating })) : null}
                 {detail(t('care.premiumReviews'), extra.reviewsSummary ?? '', { url: extra.reviewsUrl })}
+                {extra.profile ? <DoctorProfileView profile={extra.profile} savedAddress={m.address} onPickOffice={pickOffice} /> : null}
                 <GlassButton title={t('care.premiumSaveFound')} onPress={saveExtra} />
               </>
             )}
+            {extra.concerns?.length ? (
+              <View style={{ gap: 6, marginTop: 6 }} testID="doctor-concerns">
+                <Text style={[Type.subheadline, { color: c.danger, fontWeight: '700' }]}>{t('care.concernsTitle', { n: String(extra.concerns.length) })}</Text>
+                <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.concernsNote')}</Text>
+                {extra.concerns.map((k) => (
+                  <Pressable key={k.url} accessibilityRole="link" onPress={() => Linking.openURL(k.url).catch(() => {})} style={{ paddingVertical: 6 }}>
+                    <Text style={[Type.footnote, { color: c.danger, fontWeight: '600' }]}>{t(`care.concern_${k.kind}` as MessageKey)}</Text>
+                    <Text style={[Type.body, { color: c.link }]}>{k.title || k.url}</Text>
+                    {k.text ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{k.text}</Text> : null}
+                  </Pressable>
+                ))}
+              </View>
+            ) : extra ? (
+              <Text style={[Type.footnote, { color: c.textSecondary, marginTop: 6 }]}>{t('care.concernsNone')}</Text>
+            ) : null}
+            {extra.more?.length ? (
+              <View style={{ gap: 4, marginTop: 6 }}>
+                <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.moreAbout')}</Text>
+                {extra.more.map((k) => (
+                  <Pressable key={k.url} accessibilityRole="link" onPress={() => Linking.openURL(k.url).catch(() => {})} style={{ paddingVertical: 4 }}>
+                    <Text style={[Type.body, { color: c.link }]}>{k.title || k.url}</Text>
+                    {k.text ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{k.text}</Text> : null}
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {extra.sources.length ? <Text style={[Type.caption1, { color: c.textSecondary }]}>{`${t('care.premiumSources')}: ${extra.sources.map((u) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]).join(', ')}`}</Text> : null}
           </View>
         ) : null}
