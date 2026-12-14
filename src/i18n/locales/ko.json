@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "모든 화면에 대화 버튼",
   "voice.chatSettingSub": "모든 화면에 대화 버튼이 떠 있어요. 지금 보는 페이지 위에 대화창이 열려서 보던 곳을 잃지 않아요.",
   "tools.tabMap": "내 케어",
-  "tools.tabMapTitle": "내 케어"
+  "tools.tabMapTitle": "내 케어",
+  "care.mapLitTitle": "마지막 답변이 사용한 것",
+  "care.mapLitCount": "지도에 표시: 인용한 {used}개(밝은 테두리), 읽은 {read}개(가는 테두리).",
+  "care.mapLitClear": "표시 지우기",
+  "care.mapLitSee": "내 케어에서 보기",
+  "care.mapLitHint": "이 답변이 사용한 기록을 지도에 표시해요.",
+  "care.mapLitUsed": "마지막 답변에 사용됨",
+  "care.mapLitRead": "마지막 답변을 위해 읽음"
 }

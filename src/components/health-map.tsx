@@ -65,7 +65,8 @@ function Line({ x1, y1, x2, y2, color, width = 1.5, opacity = 0.45 }: { x1: numb
   );
 }
 
-export function HealthMapView({ map, selected, onSelect, names }: { map: HMap; selected: string | null; onSelect: (ref: string | null) => void; names: boolean }) {
+/** lit: the dots the last answer used (cited: bright ring; read: thin ring); the rest dim while it shows. */
+export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HMap; selected: string | null; onSelect: (ref: string | null) => void; names: boolean; lit?: { used: Set<string>; read: Set<string> } | null }) {
   const c = useTheme();
   const t = useT();
   const why = useWhy();
@@ -126,16 +127,24 @@ export function HealthMapView({ map, selected, onSelect, names }: { map: HMap; s
             const me = i === 0;
             const size = me ? 52 : n.badge ? 20 : 15;
             const on = selected === n.ref;
-            const dim = !!selected && !on && !linked.has(n.ref) && !me;
+            const used = !!lit?.used.has(n.ref);
+            const read = used || !!lit?.read.has(n.ref);
+            const dim = selected ? !on && !linked.has(n.ref) && !me : !!lit && !read && !me;
             return (
               <Pressable
                 key={n.ref}
                 accessibilityRole="button"
-                accessibilityLabel={[me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : ''].filter(Boolean).join('. ')}
+                accessibilityLabel={[me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : ''].filter(Boolean).join('. ')}
                 accessibilityState={{ selected: on }}
                 hitSlop={10}
                 onPress={() => onSelect(me ? null : on ? null : n.ref)}
-                style={{ position: 'absolute', left: p.x - size / 2, top: p.y - size / 2, opacity: dim ? 0.3 : 1, alignItems: 'center' }}>
+                style={{ position: 'absolute', left: p.x - size / 2, top: p.y - size / 2, opacity: dim ? 0.25 : 1, alignItems: 'center' }}>
+                {read && !me ? (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: 'absolute', left: -(used ? 7 : 5), top: -(used ? 7 : 5), width: size + (used ? 14 : 10), height: size + (used ? 14 : 10), borderRadius: (size + 14) / 2, borderWidth: used ? 3 : 1.5, borderColor: c.primary, opacity: used ? 1 : 0.7 }}
+                  />
+                ) : null}
                 <View
                   style={{
                     width: size,
@@ -161,7 +170,7 @@ export function HealthMapView({ map, selected, onSelect, names }: { map: HMap; s
           {/* Names, drawn after the dots so they stay readable. */}
           {map.nodes.slice(1).map((n) => {
             const on = selected === n.ref;
-            if (!(names || on || !!n.badge || linked.has(n.ref))) return null;
+            if (!(names || on || !!n.badge || linked.has(n.ref) || lit?.used.has(n.ref))) return null;
             const p = at(n);
             const left = Math.min(Math.max(p.x - 45, 0), w - 90);
             return (

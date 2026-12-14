@@ -31,6 +31,8 @@ import { aiReady, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
 import { graphAsk, graphOn, type Cite } from '@/lib/graph';
+import { setLastWalk } from '@/lib/graph/lit';
+import { activeId } from '@/lib/people';
 import { pickSkills, skillsPrompt } from '@/lib/skills';
 import type { Lang } from '@/lib/i18n';
 import { chatSystem } from '@/lib/persona';
@@ -133,6 +135,8 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   // Chips for the facts the answer cited ([2] → "from your pill bottle photo").
   const used = new Set([...r.text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
   const cites = (walked?.cites ?? []).filter((c) => used.has(c.n));
+  // My Care lights up what this answer read and cited.
+  if (walked?.cites.length) setLastWalk({ person: activeId(), question: text, read: walked.cites.map((c) => c.ref), used: cites.map((c) => c.ref), at: Date.now() });
   const s = sent as { base: number; system: number; where: ContextUse['where'] } | null;
   const context = s
     ? contextUse(

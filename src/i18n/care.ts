@@ -345,6 +345,13 @@ const en = {
   mapStart: 'Answer a few questions',
   mapSnap: 'Snap a pill bottle',
   mapSettings: 'Search settings',
+  mapLitTitle: 'What your last answer used',
+  mapLitCount: 'Lit up on the map: {used} it quoted (bright ring), {read} it read (thin ring).',
+  mapLitClear: 'Clear the highlights',
+  mapLitSee: 'See it on My Care',
+  mapLitHint: 'Shows the records this answer used, lit up on your map.',
+  mapLitUsed: 'Used in the last answer',
+  mapLitRead: 'Read for the last answer',
 };
 
 const es: Partial<typeof en> = {
@@ -664,6 +671,13 @@ const es: Partial<typeof en> = {
   mapStart: 'Responder unas preguntas',
   mapSnap: 'Foto de un frasco de pastillas',
   mapSettings: 'Ajustes de búsqueda',
+  mapLitTitle: 'Lo que usó su última respuesta',
+  mapLitCount: 'Iluminado en el mapa: {used} que citó (anillo brillante), {read} que leyó (anillo fino).',
+  mapLitClear: 'Quitar lo resaltado',
+  mapLitSee: 'Verlo en Mi cuidado',
+  mapLitHint: 'Muestra en su mapa los registros que usó esta respuesta.',
+  mapLitUsed: 'Usado en la última respuesta',
+  mapLitRead: 'Leído para la última respuesta',
 };
 
 const ht: Partial<typeof en> = {
@@ -983,6 +997,13 @@ const ht: Partial<typeof en> = {
   mapStart: 'Reponn kèk kesyon',
   mapSnap: 'Pran foto yon boutèy grenn',
   mapSettings: 'Paramèt rechèch',
+  mapLitTitle: 'Sa dènye repons ou te itilize',
+  mapLitCount: 'Limen sou kat la: {used} li te site (wonn klere), {read} li te li (wonn fen).',
+  mapLitClear: 'Retire limyè yo',
+  mapLitSee: 'Wè l nan Swen mwen',
+  mapLitHint: 'Montre sou kat ou dosye repons sa a te itilize yo.',
+  mapLitUsed: 'Itilize nan dènye repons lan',
+  mapLitRead: 'Li pou dènye repons lan',
 };
 
 export default { en, es, ht };

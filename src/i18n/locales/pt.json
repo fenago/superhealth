@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "Botão de chat em todas as telas",
   "voice.chatSettingSub": "Um botão de chat fica em todas as telas. Ele abre um chat sobre a página, sem perder seu lugar.",
   "tools.tabMap": "Meu cuidado",
-  "tools.tabMapTitle": "Meu cuidado"
+  "tools.tabMapTitle": "Meu cuidado",
+  "care.mapLitTitle": "O que sua última resposta usou",
+  "care.mapLitCount": "Destacado no mapa: {used} citados (anel forte), {read} lidos (anel fino).",
+  "care.mapLitClear": "Limpar destaques",
+  "care.mapLitSee": "Ver em Meu cuidado",
+  "care.mapLitHint": "Mostra no seu mapa os registros que esta resposta usou.",
+  "care.mapLitUsed": "Usado na última resposta",
+  "care.mapLitRead": "Lido para a última resposta"
 }

@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "每个页面都显示聊天按钮",
   "voice.chatSettingSub": "每个页面都有浮动的聊天按钮。聊天会在当前页面上打开，不会让您离开。",
   "tools.tabMap": "我的照护",
-  "tools.tabMapTitle": "我的照护"
+  "tools.tabMapTitle": "我的照护",
+  "care.mapLitTitle": "上一个回答用到的内容",
+  "care.mapLitCount": "地图上点亮：引用了 {used} 项（亮圈），读取了 {read} 项（细圈）。",
+  "care.mapLitClear": "清除高亮",
+  "care.mapLitSee": "在“我的照护”中查看",
+  "care.mapLitHint": "在地图上显示这个回答用到的记录。",
+  "care.mapLitUsed": "用于上一个回答",
+  "care.mapLitRead": "为上一个回答读取"
 }

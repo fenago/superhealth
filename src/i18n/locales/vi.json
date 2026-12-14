@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "Nút trò chuyện trên mọi màn hình",
   "voice.chatSettingSub": "Nút trò chuyện nổi trên mọi màn hình. Nó mở trò chuyện ngay trên trang, nên bạn không mất chỗ.",
   "tools.tabMap": "Chăm sóc của tôi",
-  "tools.tabMapTitle": "Chăm sóc của tôi"
+  "tools.tabMapTitle": "Chăm sóc của tôi",
+  "care.mapLitTitle": "Câu trả lời gần nhất đã dùng",
+  "care.mapLitCount": "Sáng trên bản đồ: {used} đã trích dẫn (vòng đậm), {read} đã đọc (vòng mảnh).",
+  "care.mapLitClear": "Bỏ đánh dấu",
+  "care.mapLitSee": "Xem trong Chăm sóc của tôi",
+  "care.mapLitHint": "Hiện trên bản đồ những hồ sơ câu trả lời này đã dùng.",
+  "care.mapLitUsed": "Đã dùng trong câu trả lời gần nhất",
+  "care.mapLitRead": "Đã đọc cho câu trả lời gần nhất"
 }

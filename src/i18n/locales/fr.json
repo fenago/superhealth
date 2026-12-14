@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "Bouton de discussion sur chaque écran",
   "voice.chatSettingSub": "Un bouton flotte sur chaque écran. Il ouvre une discussion par-dessus la page, sans perdre votre place.",
   "tools.tabMap": "Mes soins",
-  "tools.tabMapTitle": "Mes soins"
+  "tools.tabMapTitle": "Mes soins",
+  "care.mapLitTitle": "Ce que la dernière réponse a utilisé",
+  "care.mapLitCount": "Allumé sur la carte : {used} cités (anneau vif), {read} lus (anneau fin).",
+  "care.mapLitClear": "Effacer la surbrillance",
+  "care.mapLitSee": "Voir dans Mes soins",
+  "care.mapLitHint": "Montre sur votre carte les dossiers utilisés par cette réponse.",
+  "care.mapLitUsed": "Utilisé dans la dernière réponse",
+  "care.mapLitRead": "Lu pour la dernière réponse"
 }

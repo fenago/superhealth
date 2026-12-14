@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { clearGraph, embedSupported, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph } from '@/lib/graph';
 import { buildMap, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
+import { setLastWalk, useLastWalk } from '@/lib/graph/lit';
 import { loadGraph as loadDbGraph, type Graph } from '@/lib/graph/store';
 import { unlockPerson } from '@/lib/lock';
 import { onDataChanged } from '@/lib/repo/base';
@@ -59,6 +60,15 @@ export default function GraphScreen() {
   const open = sel ? openRef : null;
   const near = useMemo(() => (data && open ? linkedTo(open, [...data.points, ...data.approved], data.edges, active, showPrivate) : []), [data, open, active, showPrivate]);
   const count = (map?.nodes.length ?? 1) - 1;
+  // The last answer's dots (from the chat), for this person and only those on this map.
+  const last = useLastWalk();
+  const lit = useMemo(() => {
+    if (!last || last.person !== active || !map) return null;
+    const on = new Set(map.nodes.map((n) => n.ref));
+    const used = new Set(last.used.filter((r) => on.has(r)));
+    const read = new Set(last.read.filter((r) => on.has(r)));
+    return read.size || used.size ? { used, read } : null;
+  }, [last, active, map]);
   const namesOn = names ?? count <= 14;
 
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
@@ -99,8 +109,28 @@ export default function GraphScreen() {
             )}
           </GlassCard>
 
+          {lit && last ? (
+            <GlassCard gap={6}>
+              <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapLitTitle')}</Text>
+              <Muted style={{ fontSize: 13.5 }}>{`“${last.question.length > 120 ? `${last.question.slice(0, 117)}…` : last.question}”`}</Muted>
+              <Text style={[Type.footnote, { color: c.text }]}>
+                {tr('care.mapLitCount', { used: lit.used.size, read: lit.read.size })}
+              </Text>
+              {lit.used.size ? (
+                <Text style={[Type.footnote, { color: c.text }]}>
+                  {map.nodes
+                    .filter((n) => lit.used.has(n.ref))
+                    .map((n) => n.short)
+                    .join(', ')}
+                </Text>
+              ) : null}
+              <Pressable accessibilityRole="button" onPress={() => setLastWalk(null)} hitSlop={8}>
+                <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{tr('care.mapLitClear')}</Text>
+              </Pressable>
+            </GlassCard>
+          ) : null}
           <GlassCard gap={8}>
-            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} />
+            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
                 <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

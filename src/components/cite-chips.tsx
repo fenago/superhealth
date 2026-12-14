@@ -6,6 +6,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import type { Cite } from '@/lib/graph';
+import { closeVoiceMode } from '@/lib/voice-mode';
 
 /**
  * "From your records" under an AI answer: one chip per fact the answer cited ([2] → the chip "2").
@@ -45,6 +46,18 @@ export function CiteChips({ cites }: { cites: Cite[] }) {
           </Pressable>
         ))}
       </View>
+      <Pressable
+        testID="cite-map"
+        accessibilityRole="button"
+        accessibilityHint={t('care.mapLitHint')}
+        hitSlop={8}
+        onPress={() => {
+          closeVoiceMode();
+          router.push('/map' as never);
+        }}
+        style={{ minHeight: 32, justifyContent: 'center' }}>
+        <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{t('care.mapLitSee')}</Text>
+      </Pressable>
     </View>
   );
 }

@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "Chat button sa bawat screen",
   "voice.chatSettingSub": "May chat button sa bawat screen. Binubuksan nito ang chat sa ibabaw ng page, kaya hindi ka mawawala.",
   "tools.tabMap": "Aking Alaga",
-  "tools.tabMapTitle": "Aking Alaga"
+  "tools.tabMapTitle": "Aking Alaga",
+  "care.mapLitTitle": "Ang ginamit ng huling sagot",
+  "care.mapLitCount": "Naka-ilaw sa mapa: {used} na sinipi (matingkad na singsing), {read} na binasa (manipis na singsing).",
+  "care.mapLitClear": "Alisin ang ilaw",
+  "care.mapLitSee": "Tingnan sa Aking Alaga",
+  "care.mapLitHint": "Ipinapakita sa mapa ang mga rekord na ginamit ng sagot na ito.",
+  "care.mapLitUsed": "Ginamit sa huling sagot",
+  "care.mapLitRead": "Binasa para sa huling sagot"
 }

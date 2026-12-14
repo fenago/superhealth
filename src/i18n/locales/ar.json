@@ -2327,5 +2327,12 @@
   "voice.chatSetting": "زر المحادثة في كل شاشة",
   "voice.chatSettingSub": "زر محادثة يظهر فوق كل شاشة. يفتح المحادثة فوق الصفحة الحالية فلا تفقد مكانك.",
   "tools.tabMap": "رعايتي",
-  "tools.tabMapTitle": "رعايتي"
+  "tools.tabMapTitle": "رعايتي",
+  "care.mapLitTitle": "ما استخدمته إجابتك الأخيرة",
+  "care.mapLitCount": "مضاء على الخريطة: {used} استشهد بها (حلقة ساطعة)، {read} قرأها (حلقة رفيعة).",
+  "care.mapLitClear": "إزالة التمييز",
+  "care.mapLitSee": "شاهده في رعايتي",
+  "care.mapLitHint": "يعرض السجلات التي استخدمتها هذه الإجابة على خريطتك.",
+  "care.mapLitUsed": "استُخدم في الإجابة الأخيرة",
+  "care.mapLitRead": "قُرئ للإجابة الأخيرة"
 }
