@@ -2359,5 +2359,16 @@
   "labres.dOrder": "주문 번호",
   "labres.dComments": "참고 사항",
   "labres.revMoreNote": "이 파일에는 이 보고서 다음에 보고서가 {count}개 더 있습니다. 이 보고서를 저장한 뒤 읽을 수 있습니다.",
-  "labres.revNextReport": "이 파일의 다음 보고서 읽기"
+  "labres.revNextReport": "이 파일의 다음 보고서 읽기",
+  "voice.ctxWhat_instructions": "AI가 답하는 방법: 쉬운 말, 안전 규칙, 의사를 만나야 할 때, 앱이 할 수 있는 일. 모든 질문에 똑같아요.",
+  "voice.ctxWhat_profile": "앱에 알려 준 내 정보: 약, 질환, 알레르기, 의사. “내 프로필 사용”을 끄면 빠져요.",
+  "voice.ctxWhat_records": "이 질문에 맞는 건강 지도의 기록. 내 케어에서 빛나요.",
+  "voice.ctxWhat_conversation": "최근 메시지 6개, 또는 압축 후의 짧은 요약.",
+  "voice.ctxWhat_question": "방금 한 질문과 그에 맞는 앱 도구.",
+  "voice.ctxWhat_answer": "AI가 쓴 답변.",
+  "voice.ctxPartShare": "약 {n} 토큰, 공간의 {pct}%",
+  "voice.ctxTapPart": "색을 누르면 무엇이 들어 있는지 보여요.",
+  "voice.ctxOpenLabel": "AI가 읽은 것 보기",
+  "tools.searchChip": "모든 도구 검색",
+  "tools.searchChipHint": "검색창이 준비된 모든 도구 페이지를 엽니다"
 }

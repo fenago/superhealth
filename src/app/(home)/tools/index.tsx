@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
@@ -57,6 +57,8 @@ export default function Tools() {
   const t = useT();
   const { lang } = useLang();
   const [q, setQ] = useState("");
+  // The search button at the top of every screen opens this page with the search box ready to type.
+  const { search } = useLocalSearchParams<{ search?: string }>();
   const [tab, setTab] = useState<Tab>("all");
   const [interviewed, setInterviewed] = useState(true);
   const needle = q.trim().toLowerCase();
@@ -151,6 +153,7 @@ export default function Tools() {
           placeholder={t("tools.searchPlaceholder")}
           placeholderTextColor={OnScene.faint}
           returnKeyType="search"
+          autoFocus={!!search}
           clearButtonMode="while-editing"
           style={{
             flex: 1,

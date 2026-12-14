@@ -2359,5 +2359,16 @@
   "labres.dOrder": "Số yêu cầu",
   "labres.dComments": "Ghi chú",
   "labres.revMoreNote": "Tệp này còn {count} báo cáo nữa sau báo cáo này. Bạn có thể đọc sau khi lưu báo cáo này.",
-  "labres.revNextReport": "Đọc báo cáo tiếp theo trong tệp này"
+  "labres.revNextReport": "Đọc báo cáo tiếp theo trong tệp này",
+  "voice.ctxWhat_instructions": "Cách AI nên trả lời: lời đơn giản, quy tắc an toàn, khi nào cần gặp bác sĩ và những gì ứng dụng làm được. Giống nhau cho mọi câu hỏi.",
+  "voice.ctxWhat_profile": "Những gì bạn đã cho ứng dụng biết về bạn: thuốc, bệnh, dị ứng, bác sĩ. Tắt “Dùng hồ sơ của tôi” để bỏ phần này.",
+  "voice.ctxWhat_records": "Các hồ sơ trong bản đồ sức khỏe phù hợp với câu hỏi này. Chúng sáng lên trong Chăm sóc của tôi.",
+  "voice.ctxWhat_conversation": "6 tin nhắn gần nhất, hoặc bản tóm tắt ngắn sau khi Thu gọn.",
+  "voice.ctxWhat_question": "Điều bạn vừa hỏi, cùng các công cụ phù hợp của ứng dụng.",
+  "voice.ctxWhat_answer": "Câu trả lời AI đã viết.",
+  "voice.ctxPartShare": "khoảng {n} token, {pct}% chỗ trống",
+  "voice.ctxTapPart": "Chạm vào một màu để xem nó chứa gì.",
+  "voice.ctxOpenLabel": "Xem những gì AI đã đọc",
+  "tools.searchChip": "Tìm trong mọi công cụ",
+  "tools.searchChipHint": "Mở Mọi công cụ với ô tìm kiếm sẵn sàng"
 }

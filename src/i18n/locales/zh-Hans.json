@@ -2359,5 +2359,16 @@
   "labres.dOrder": "订单号",
   "labres.dComments": "备注",
   "labres.revMoreNote": "此文件在这份报告之后还有 {count} 份报告。保存这份后即可读取。",
-  "labres.revNextReport": "读取此文件中的下一份报告"
+  "labres.revNextReport": "读取此文件中的下一份报告",
+  "voice.ctxWhat_instructions": "AI 应如何回答：用简单的话、安全规则、何时该看医生，以及应用能做什么。每个问题都一样。",
+  "voice.ctxWhat_profile": "您告诉应用的关于您的信息：药物、病症、过敏、医生。关闭“使用我的资料”即可不包括。",
+  "voice.ctxWhat_records": "健康地图中与这个问题相关的记录。它们会在“我的护理”中亮起。",
+  "voice.ctxWhat_conversation": "您最近的 6 条消息，或“压缩”后的简短摘要。",
+  "voice.ctxWhat_question": "您刚问的问题，以及适合它的应用工具。",
+  "voice.ctxWhat_answer": "AI 写出的回答。",
+  "voice.ctxPartShare": "约 {n} 个 token，占空间的 {pct}%",
+  "voice.ctxTapPart": "点一种颜色，看看里面有什么。",
+  "voice.ctxOpenLabel": "显示 AI 读了什么",
+  "tools.searchChip": "搜索所有工具",
+  "tools.searchChipHint": "打开“所有工具”，搜索框已就绪"
 }

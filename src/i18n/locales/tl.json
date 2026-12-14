@@ -2359,5 +2359,16 @@
   "labres.dOrder": "Numero ng order",
   "labres.dComments": "Mga komento",
   "labres.revMoreNote": "May {count} pang ulat ang file na ito pagkatapos nito. Mababasa mo ito pagkatapos mong i-save ang isang ito.",
-  "labres.revNextReport": "Basahin ang susunod na ulat sa file na ito"
+  "labres.revNextReport": "Basahin ang susunod na ulat sa file na ito",
+  "voice.ctxWhat_instructions": "Paano dapat sumagot ang AI: simpleng salita, mga tuntunin sa kaligtasan, kailan dapat magpatingin sa doktor, at ang kaya ng app. Pareho sa bawat tanong.",
+  "voice.ctxWhat_profile": "Ang sinabi mo sa app tungkol sa iyo: mga gamot, kondisyon, allergy, doktor. Patayin ang “Gamitin ang profile ko” para hindi ito isama.",
+  "voice.ctxWhat_records": "Ang mga rekord sa iyong health map na angkop sa tanong na ito. Umiilaw sila sa My Care.",
+  "voice.ctxWhat_conversation": "Ang huling 6 mong mensahe, o ang maikling buod pagkatapos ng Compact.",
+  "voice.ctxWhat_question": "Ang itinanong mo, at ang mga tool ng app na angkop dito.",
+  "voice.ctxWhat_answer": "Ang sagot na isinulat ng AI.",
+  "voice.ctxPartShare": "mga {n} token, {pct}% ng espasyo",
+  "voice.ctxTapPart": "I-tap ang isang kulay para makita ang laman nito.",
+  "voice.ctxOpenLabel": "Ipakita ang binasa ng AI",
+  "tools.searchChip": "Hanapin sa lahat ng tool",
+  "tools.searchChipHint": "Binubuksan ang Lahat ng tool na handa ang search box"
 }

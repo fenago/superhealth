@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toolName } from '@/components/feature-ui';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { AIAnswer } from '@/components/ai-ui';
+import { Icon } from '@/components/calm';
 import { CiteChips } from '@/components/cite-chips';
 import type { Cite } from '@/lib/graph';
 import { Radius, Type } from '@/constants/theme';
@@ -70,24 +71,22 @@ function VoiceFab() {
         }}
         hitSlop={8}
         style={({ pressed }) => ({
-          width: 68,
-          height: 68,
-          borderRadius: 34,
-          backgroundColor: c.human,
+          width: 56,
+          height: 56,
+          borderRadius: 28,
+          backgroundColor: c.primary,
           alignItems: 'center',
           justifyContent: 'center',
-          borderWidth: 3,
-          borderColor: c.background,
-          opacity: pressed ? 0.8 : 1,
+          borderWidth: 1,
+          borderColor: c.glassStroke,
+          opacity: pressed ? 0.85 : 1,
           shadowColor: '#000',
-          shadowOpacity: 0.25,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.3,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
           elevation: 6,
         })}>
-        <Text accessible={false} style={{ fontSize: 30 }}>
-          💬
-        </Text>
+        <Icon sf="sparkles" size={24} color={c.onPrimary} />
       </Pressable>
     </View>
   );
@@ -395,7 +394,6 @@ function VoiceSheet() {
     phase === 'listening' ? t('voice.listening') : phase === 'thinking' ? t('voice.thinking') : phase === 'speaking' ? t('voice.speaking') : t('voice.tapToTalk');
   const lastMe = [...turns].reverse().find((x) => x.who === 'me');
   const lastApp = [...turns].reverse().find((x) => x.who === 'app');
-  const older = turns.filter((x) => x !== lastMe && x !== lastApp);
 
   return (
     <Modal visible transparent animationType={reduce ? 'none' : 'slide'} onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
@@ -407,39 +405,33 @@ function VoiceSheet() {
         style={{
           maxHeight: '92%',
           backgroundColor: c.background,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           borderTopWidth: 1,
           borderColor: c.line,
           paddingTop: 16,
-          paddingHorizontal: 20,
-          paddingBottom: insets.bottom + 16,
-          gap: 12,
+          paddingHorizontal: 16,
+          paddingBottom: insets.bottom + 12,
+          gap: 10,
         }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text accessibilityRole="header" style={[Type.title2, { color: c.text, flex: 1 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text, flex: 1 }]}>
             {t('voice.chatTitle')}
           </Text>
-          <Pressable
+          <RoundIcon
             testID="voice-sound"
-            accessibilityRole="switch"
-            accessibilityLabel={muted ? t('voice.soundOff') : t('voice.soundOn')}
-            accessibilityHint={t('voice.soundHint')}
-            accessibilityState={{ checked: !muted }}
+            role="switch"
+            sf={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+            label={muted ? t('voice.soundOff') : t('voice.soundOn')}
+            hint={t('voice.soundHint')}
+            checked={!muted}
+            on={!muted}
             onPress={() => {
               if (!muted) stopSaying();
               setVoicePrefs({ muted: !muted });
             }}
-            hitSlop={6}
-            style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: c.line, backgroundColor: muted ? c.glassFill : c.primarySoft }}>
-            <Text accessible={false} style={{ fontSize: 18 }}>
-              {muted ? '🔇' : '🔊'}
-            </Text>
-            <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{muted ? t('voice.soundOff') : t('voice.soundOn')}</Text>
-          </Pressable>
-          <Pressable testID="voice-close" accessibilityRole="button" accessibilityLabel={t('voice.close')} onPress={close} hitSlop={10} style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={[Type.headline, { color: c.link }]}>{t('voice.close')}</Text>
-          </Pressable>
+          />
+          <RoundIcon testID="voice-close" sf="xmark" label={t('voice.close')} onPress={close} />
         </View>
 
         <ContextMeter
@@ -468,35 +460,28 @@ function VoiceSheet() {
           </View>
         ) : null}
 
-        <ScrollView ref={scroll} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 10 }} accessibilityLabel={t('voice.captions')}>
-          {older.slice(-4).map((x, i) => (
-            <Text key={i} style={[Type.body, { color: c.textSecondary }]}>
-              {x.who === 'me' ? `${t('voice.youSaid')}: ` : `${t('voice.appSaid')}: `}
-              {x.text}
-            </Text>
-          ))}
-          {lastMe ? (
-            <View testID="voice-heard" style={{ gap: 2 }}>
-              <Text style={[Type.subheadline, { color: c.textSecondary, fontWeight: '700' }]}>{t('voice.youSaid')}</Text>
-              <Text style={{ color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '600' }}>{lastMe.text}</Text>
-            </View>
-          ) : null}
+        <ScrollView ref={scroll} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12, paddingVertical: 4 }} accessibilityLabel={t('voice.captions')}>
+          {turns.slice(-12).map((x, i, all) =>
+            x.who === 'me' ? (
+              <View key={i} testID={x === lastMe ? 'voice-heard' : undefined} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomEndRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
+                <Text style={[Type.body, { color: c.onPrimary }]}>{x.text}</Text>
+              </View>
+            ) : (
+              <View key={i} testID={x === lastApp ? 'voice-said' : undefined} style={{ gap: 8, opacity: x === lastApp || i === all.length - 1 ? 1 : 0.85 }}>
+                {x.md ? <AIAnswer text={x.md} /> : <Text style={[Type.body, { color: c.text }]}>{x.text}</Text>}
+                {x === lastApp && x.cites?.length ? <CiteChips cites={x.cites} /> : null}
+              </View>
+            ),
+          )}
           {phase === 'listening' && d.partial ? (
-            <Text testID="voice-partial" style={{ color: c.text, fontSize: 24, lineHeight: 32, fontStyle: 'italic' }}>
-              {d.partial}
-            </Text>
-          ) : null}
-          {lastApp ? (
-            <View testID="voice-said" style={{ gap: 2, padding: 14, borderRadius: Radius.card, backgroundColor: c.primarySoft }}>
-              <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('voice.appSaid')}</Text>
-              {lastApp.md ? <AIAnswer text={lastApp.md} /> : <Text style={{ color: c.text, fontSize: 24, lineHeight: 33 }}>{lastApp.text}</Text>}
+            <View testID="voice-partial" style={{ alignSelf: 'flex-end', maxWidth: '85%', borderRadius: Radius.card, borderWidth: 1, borderColor: c.primary, paddingVertical: 10, paddingHorizontal: 14 }}>
+              <Text style={[Type.body, { color: c.text, fontStyle: 'italic' }]}>{d.partial}</Text>
             </View>
           ) : null}
-          {lastApp?.cites?.length ? <CiteChips cites={lastApp.cites} /> : null}
         </ScrollView>
 
         {pending ? (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <BigButton
               testID="voice-yes"
               label={pending.kind === 'call' ? t('voice.callBtn', { name: pending.name }) : t('voice.openBtn', { name: pending.name })}
@@ -519,6 +504,7 @@ function VoiceSheet() {
           </View>
         ) : null}
 
+        {/* Type, or tap the mic, like the Ask screen. */}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <TextInput
             testID="voice-type"
@@ -532,50 +518,33 @@ function VoiceSheet() {
             returnKeyType="send"
             submitBehavior="submit"
             onSubmitEditing={sendTyped}
-            style={{ flex: 1, minWidth: 0, minHeight: 48, maxHeight: 120, borderWidth: 1, borderColor: c.line, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12, color: c.text, backgroundColor: c.glassFill, fontSize: 18 }}
+            style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, borderWidth: 0.5, borderColor: c.glassStroke, borderRadius: Radius.card, paddingHorizontal: 16, paddingVertical: 11, color: c.text, backgroundColor: c.glassFill, fontSize: 16 }}
           />
-          <Pressable
-            testID="voice-send"
-            accessibilityRole="button"
-            accessibilityLabel={t('voice.sendBtn')}
-            accessibilityState={{ disabled: !typed.trim() }}
-            disabled={!typed.trim()}
-            onPress={sendTyped}
-            style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 18, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, opacity: !typed.trim() ? 0.45 : pressed ? 0.8 : 1 })}>
-            <Text style={{ color: c.onPrimary, fontSize: 17, fontWeight: '700' }}>{t('voice.sendBtn')}</Text>
-          </Pressable>
+          {perm && perm !== 'unavailable' ? (
+            <RoundIcon
+              testID="voice-mic"
+              size={44}
+              sf={phase === 'listening' ? 'stop.fill' : 'mic.fill'}
+              label={phase === 'listening' ? t('voice.stopListening') : t('voice.talk')}
+              selected={phase === 'listening'}
+              on={phase === 'listening'}
+              onPress={micTap}
+            />
+          ) : null}
+          <RoundIcon testID="voice-send" size={44} sf="arrow.up" label={t('voice.sendBtn')} disabled={!typed.trim()} filled onPress={sendTyped} />
         </View>
 
-        <Text accessibilityElementsHidden importantForAccessibility="no" style={[Type.headline, { color: c.textSecondary, textAlign: 'center' }]}>
-          {status}
-        </Text>
-        {perm && perm !== 'unavailable' ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <SmallButton label={t('voice.repeatBtn')} onPress={() => say(lastSaid.current || t('voice.nothingToRepeat'))} />
-            <Pressable
-              testID="voice-mic"
-              accessibilityRole="button"
-              accessibilityLabel={phase === 'listening' ? t('voice.stopListening') : t('voice.talk')}
-              accessibilityState={{ selected: phase === 'listening' }}
-              onPress={micTap}
-              style={({ pressed }) => ({
-                width: 92,
-                height: 92,
-                borderRadius: 46,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: phase === 'listening' ? c.human : c.primary,
-                borderWidth: phase === 'listening' ? 5 : 0,
-                borderColor: c.text,
-                opacity: pressed ? 0.8 : 1,
-              })}>
-              <Text accessible={false} style={{ fontSize: 40 }}>
-                {phase === 'listening' ? '⏹' : '🎙️'}
-              </Text>
-            </Pressable>
-            <SmallButton label={slow ? t('voice.normalBtn') : t('voice.slowerBtn')} onPress={() => setVoicePrefs({ slow: !slow })} selected={slow} />
-          </View>
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 20 }}>
+          <Text accessibilityElementsHidden importantForAccessibility="no" style={[Type.caption1, { color: c.textSecondary, flex: 1 }]}>
+            {phase === 'idle' ? '' : status}
+          </Text>
+          {!muted && perm && perm !== 'unavailable' ? (
+            <>
+              <TextLink label={t('voice.repeatBtn')} onPress={() => say(lastSaid.current || t('voice.nothingToRepeat'))} />
+              <TextLink label={slow ? t('voice.normalBtn') : t('voice.slowerBtn')} onPress={() => setVoicePrefs({ slow: !slow })} selected={slow} />
+            </>
+          ) : null}
+        </View>
       </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -591,42 +560,83 @@ function BigButton({ label, onPress, color, fg, flex, testID }: { label: string;
       onPress={onPress}
       style={({ pressed }) => ({
         flex: flex ? 1 : undefined,
-        minHeight: 56,
-        borderRadius: 28,
+        minHeight: 44,
+        borderRadius: Radius.pill,
         paddingHorizontal: 16,
         backgroundColor: color,
-        borderWidth: 1,
-        borderColor: c.line,
+        borderWidth: 0.5,
+        borderColor: c.glassStroke,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: pressed ? 0.8 : 1,
       })}>
-      <Text style={{ color: fg, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{label}</Text>
+      <Text style={[Type.subheadline, { color: fg, fontWeight: '600', textAlign: 'center' }]}>{label}</Text>
     </Pressable>
   );
 }
 
-function SmallButton({ label, onPress, selected }: { label: string; onPress: () => void; selected?: boolean }) {
+/** A small round icon button (sound, close, mic, send). */
+function RoundIcon({
+  sf,
+  label,
+  hint,
+  onPress,
+  testID,
+  size = 36,
+  on,
+  filled,
+  disabled,
+  selected,
+  checked,
+  role = 'button',
+}: {
+  sf: string;
+  label: string;
+  hint?: string;
+  onPress: () => void;
+  testID?: string;
+  size?: number;
+  on?: boolean;
+  filled?: boolean;
+  disabled?: boolean;
+  selected?: boolean;
+  checked?: boolean;
+  role?: 'button' | 'switch';
+}) {
   const c = useTheme();
+  const solid = filled || on;
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      testID={testID}
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled: !!disabled, selected: !!selected, ...(role === 'switch' ? { checked: !!checked } : {}) }}
+      disabled={disabled}
       onPress={onPress}
-      hitSlop={6}
+      hitSlop={size < 44 ? (44 - size) / 2 : 0}
       style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 52,
-        borderRadius: 26,
-        paddingHorizontal: 10,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: selected ? c.primarySoft : c.glassFill,
-        borderWidth: 1,
-        borderColor: c.line,
-        opacity: pressed ? 0.8 : 1,
+        backgroundColor: solid ? (on && !filled ? c.human : c.primary) : c.glassFill,
+        borderWidth: 0.5,
+        borderColor: c.glassStroke,
+        opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
       })}>
-      <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{label}</Text>
+      <Icon sf={sf} size={size * 0.42} color={solid ? c.onPrimary : c.text} />
+    </Pressable>
+  );
+}
+
+/** A quiet text button (Repeat, Slower). */
+function TextLink({ label, onPress, selected }: { label: string; onPress: () => void; selected?: boolean }) {
+  const c = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!selected }} onPress={onPress} hitSlop={10} style={{ minHeight: 32, justifyContent: 'center' }}>
+      <Text style={[Type.footnote, { color: c.link, fontWeight: selected ? '700' : '600' }]}>{label}</Text>
     </Pressable>
   );
 }

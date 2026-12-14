@@ -2359,5 +2359,16 @@
   "labres.dOrder": "Numéro de demande",
   "labres.dComments": "Commentaires",
   "labres.revMoreNote": "Ce fichier contient {count} autre rapport après celui-ci. Vous pourrez le lire après avoir enregistré celui-ci.",
-  "labres.revNextReport": "Lire le rapport suivant de ce fichier"
+  "labres.revNextReport": "Lire le rapport suivant de ce fichier",
+  "voice.ctxWhat_instructions": "Comment l’IA doit répondre : mots simples, règles de sécurité, quand voir un médecin et ce que l’app peut faire. Pareil pour chaque question.",
+  "voice.ctxWhat_profile": "Ce que vous avez dit à l’app sur vous : médicaments, maladies, allergies, médecins. Désactivez « Utiliser mon profil » pour l’exclure.",
+  "voice.ctxWhat_records": "Les dossiers de votre carte santé utiles pour cette question. Ils s’allument dans Mes soins.",
+  "voice.ctxWhat_conversation": "Vos 6 derniers messages, ou le court résumé après Compacter.",
+  "voice.ctxWhat_question": "Ce que vous venez de demander, plus les outils de l’app qui s’y prêtent.",
+  "voice.ctxWhat_answer": "La réponse écrite par l’IA.",
+  "voice.ctxPartShare": "environ {n} jetons, {pct} % de la place",
+  "voice.ctxTapPart": "Touchez une couleur pour voir ce qu’elle contient.",
+  "voice.ctxOpenLabel": "Voir ce que l’IA a lu",
+  "tools.searchChip": "Chercher dans tous les outils",
+  "tools.searchChipHint": "Ouvre Tous les outils avec la recherche prête"
 }

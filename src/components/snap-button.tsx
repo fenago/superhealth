@@ -57,10 +57,17 @@ export function TalkButton(p: CornerProps) {
   return <CornerButton {...p} sf="mic.fill" testID="talk-button" label={t('voice.fab')} hint={t('voice.fabHint')} onPress={() => openVoiceMode(true)} />;
 }
 
-/** The top-right corner of a screen without a header: talk, Magic Snap, then "Emergency?". */
+/** Every tool, searchable: opens the Every tool page with its search box ready to type. */
+export function SearchButton(p: CornerProps) {
+  const t = useT();
+  return <CornerButton {...p} sf="magnifyingglass" testID="search-button" label={t('tools.searchChip')} hint={t('tools.searchChipHint')} onPress={() => router.push({ pathname: '/tools', params: { search: '1' } } as never)} />;
+}
+
+/** The top-right corner of a screen without a header: search every tool, talk, Magic Snap, then "Emergency?". */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, style]}>
+      <SearchButton />
       <TalkButton />
       <SnapButton />
       <EmergencyLink />
@@ -72,6 +79,7 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
 export function HeaderActions() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+      <SearchButton compact />
       <TalkButton compact />
       <SnapButton compact />
       <EmergencyLink compact />
