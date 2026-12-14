@@ -59,8 +59,12 @@ We build one phase at a time. Each phase ends with checks, a simulator walk-thro
    - prices, and later the resource library.
    
    The person's points link to it, for example "A1c result → the A1c test page". They never change it. Answers about meaning come only from this layer.
-5. **Vectors.** EmbeddingGemma 2 runs on the phone:
-   - It starts with the text model (about 191 MB). The vision part comes later, for photos.
+5. **Vectors.** The full EmbeddingGemma 2 (740M: text, images and audio in one space) runs on the phone:
+   - The file is `litert-community/embeddinggemma-2-740m-litert-lm`: 485 MB general, 490 MB in the build labeled "coreai" (probably Apple's), and chip-tuned Android builds of about 545–900 MB.
+   - It replaces the 165 MB text-only model we ship now.
+   - Photos (pill bottles, lab reports, bills, cards) and audio (voice notes, visits) are indexed by meaning next to text. react-native-litert-lm 0.9.0 already accepts image and audio inputs for embeddings.
+   - Phones that can't hold it alongside Gemma 4 fall back to the text-only model. Phase 0 measures memory on real phones.
+   - We don't use `embeddinggemma-2-medical-lora`: Google labels it an educational demo, not for care.
    - The vectors go in a `graph_vectors` table, one row per point and passage, with the model name and a hash of the text, so a model upgrade re-indexes on its own.
    - We pick the vector size (768, 512, 256 or 128 numbers) by measuring, not guessing.
    - Search is on by default once the model is downloaded.
@@ -98,7 +102,7 @@ The graph makes answers grounded and lets the app answer questions that need sev
 ## Phase 1: Build the graph core
 
 - **The new tables:** `graph_links`, `graph_vectors`, and the "point" view over the existing tables.
-- **Indexing on the phone:** every row and passage is indexed with EmbeddingGemma 2. The index is updated on every save, and rebuilt in the background on Wi-Fi.
+- **Indexing on the phone:** every row, passage, photo and recording is indexed with the full EmbeddingGemma 2. The index is updated on every save, and rebuilt in the background on Wi-Fi.
 - **Migration:** each person's old JSON graph moves into documents, passages and links.
 - **The builder:** connected to every input: Snap, pill bottles, lab reports, bills, insurance cards, "Tell me about you", the visit notetaker, chat.
 - **Approved-layer links:** lab results link to lab catalog pages, medicines to their drug data, conditions to their explanations.
@@ -155,7 +159,6 @@ The graph makes answers grounded and lets the app answer questions that need sev
    - a plain-language rewriter;
    - a safe-answer guardrail that refuses to diagnose or dose and points to a clinic or telehealth.
 4. **Training data** is synthetic or from people who agreed. Never a person's photos without consent, and never sensitive results.
-5. **Add EmbeddingGemma 2's vision part** so photos are searchable by meaning.
 
 ## Phase 6: Devices, records and family
 
