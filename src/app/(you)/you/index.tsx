@@ -33,6 +33,8 @@ export default function YouScreen() {
   const { data, care } = useCare(active);
   const [everything, setEverything] = useState(false);
   const rowTitle = useRowTitle();
+  // Everything saved for this person (each part of the record), for "N things on your map".
+  const total = YOU_KINDS.reduce((n, k) => n + (data?.[k]?.length ?? 0), 0);
 
   return (
     <GraphScreen
@@ -46,6 +48,21 @@ export default function YouScreen() {
       }
       below={
         <>
+      {/* The map is theirs: what's in it, where it lives, and every control in one place. */}
+      <GlassCard key="control" gap={4} padding={14} testID="map-control">
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+          {t("care.ctlTitle")}
+        </Text>
+        <Text style={[Type.subheadline, { color: c.text, fontWeight: "600" }]}>
+          {t("care.ctlCount", { n: String(total) })}
+          {data?.pending.length ? ` · ${t("care.ctlWaiting", { n: String(data.pending.length) })}` : ""}
+        </Text>
+        <Text style={[Type.footnote, { color: c.textSecondary, marginBottom: 6 }]}>{t("care.ctlWhere")}</Text>
+        <LinkRow first testID="ctl-share" title={t("care.ctlShare")} sub={t("care.ctlShareSub")} onPress={() => router.push("/tools/doctor-report" as never)} />
+        <LinkRow testID="ctl-learn" title={t("care.ctlLearn")} sub={t("care.ctlLearnSub")} onPress={() => router.push("/more/learn" as never)} />
+        <LinkRow testID="ctl-fix" title={t("care.ctlFix")} sub={t("care.ctlFixSub")} onPress={() => setEverything(true)} />
+        <LinkRow testID="ctl-erase" title={t("care.ctlErase")} sub={t("care.ctlEraseSub")} onPress={() => router.push("/more" as never)} />
+      </GlassCard>
       {/* Telling the app about yourself is how it learns, so it sits at the top, like talking to your doctor. */}
       <GlassCard key="tell" tint="primary" gap={10} testID="you-tell-card">
         <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>

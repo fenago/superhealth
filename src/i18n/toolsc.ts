@@ -166,7 +166,7 @@ const en = {
   prepShare: "Share or print the list",
   prepShareHead: "Questions for {title}:",
   prepNotetaker: "Start the visit notetaker",
-  visitCelebrate: "Visit saved to your health memory",
+  visitCelebrate: 'Visit added to your health map',
   visitErr: "Couldn’t make a summary. Is there enough of the visit in the text?",
   visitSummaryHead: "Visit summary — {date}",
   visitGoingOn: "What’s going on",
@@ -193,7 +193,7 @@ const en = {
   visitCallAsk: "Call and ask",
   visitRemDone: "Reminders set ✓",
   visitRem: "Set reminders for my follow-ups",
-  visitSavedMem: "🧠 Saved to your health memory ✓",
+  visitSavedMem: '✓ Added to your health map',
   visitSavingMem: "Saving to your health memory…",
   visitMemBody: "New medicines, what the doctor found and your follow-ups are now in your health memory, so the AI helper and Heads up can remind you.",
   visitOtherLang: "Summary in another language",
@@ -380,10 +380,14 @@ const en = {
 
 const es: { [K in keyof typeof en]?: string } = {
   guideSub: 'Dónde ir, cómo pagar, chequeos y cada tema de la lista.',
+  visitCelebrate: 'Visita agregada a su mapa de salud',
+  visitSavedMem: '✓ Agregado a su mapa de salud',
 };
 
 const ht: { [K in keyof typeof en]?: string } = {
   guideSub: 'Ki kote pou ale, kijan pou peye, egzamen ak chak sijè nan lis la.',
+  visitCelebrate: 'Vizit la ajoute sou kat sante ou',
+  visitSavedMem: '✓ Ajoute sou kat sante ou',
 };
 
 export default { en, es, ht };

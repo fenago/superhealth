@@ -13,7 +13,8 @@ import { useT, type MessageKey } from '@/i18n';
 /**
  * About Super Health (owner request): what the app does, why it matters and what makes it
  * different, shown with visuals rather than paragraphs (owner: "show, don't just tell").
- * Balanced on purpose: the three promises first; privacy is one strength among several.
+ * Balanced on purpose: the three promises first, then the person's health map (the center of the app,
+ * theirs to control); privacy is one strength among several.
  * Every diagram has one spoken summary for VoiceOver/TalkBack. Copy: src/i18n/about.ts.
  */
 function H({ children }: { children: ReactNode }) {
@@ -110,6 +111,42 @@ export default function AboutApp() {
         </View>
       </GlassCard>
 
+      {/* The health map: the center of the app, theirs alone. Right after the three promises. */}
+      <GlassCard key="knows" gap={10} testID="about-knows">
+        <H>{k('about.knowsTitle')}</H>
+        <View
+          accessible
+          accessibilityLabel={`${k('about.hubYou')}: ${hub.map((h) => h.text).join(', ')}. ${k('about.hubAnswer')}.`}
+          style={{ alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Chip text={hub[0].text} sf={hub[0].sf} />
+            <Chip text={hub[1].text} sf={hub[1].sf} />
+          </View>
+          <View style={{ alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 22, borderRadius: 999, backgroundColor: c.primary }}>
+            <Icon sf="person.crop.circle" size={30} color={c.onPrimary} />
+            <Text style={[Type.headline, { color: c.onPrimary }]}>{k('about.hubYou')}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Chip text={hub[2].text} sf={hub[2].sf} />
+            <Chip text={hub[3].text} sf={hub[3].sf} />
+          </View>
+          <Down />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: Radius.card, backgroundColor: c.backgroundSelected }}>
+            <Icon sf="sparkles" size={20} color={c.primary} />
+            <Text style={[Type.subheadline, { color: c.text, fontWeight: '600', flexShrink: 1 }]}>{k('about.hubAnswer')}</Text>
+          </View>
+        </View>
+        <View style={{ gap: 8 }}>
+          {(['about.mapOwn1', 'about.mapOwn2', 'about.mapOwn3', 'about.mapOwn4'] as const).map((key, i) => (
+            <View key={key} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+              <Icon sf={['hand.raised.fill', 'lock.fill', 'sparkles', 'arrow.up.doc.fill'][i]} size={18} color={c.primary} />
+              <Text style={[Type.subheadline, { color: c.text, flex: 1 }]}>{k(key)}</Text>
+            </View>
+          ))}
+        </View>
+        <GlassButton testID="about-see-map" title={k('about.mapSee')} variant="glass" onPress={() => router.push('/you' as never)} />
+      </GlassCard>
+
       {/* Why it matters: before → after */}
       <GlassCard key="why" gap={10} testID="about-why">
         <H>{k('about.whyTitle')}</H>
@@ -143,34 +180,6 @@ export default function AboutApp() {
           ]}
           note={k('about.saveNote')}
         />
-
-      {/* Profile hub */}
-      <GlassCard key="knows" gap={10} testID="about-knows">
-        <H>{k('about.knowsTitle')}</H>
-        <View
-          accessible
-          accessibilityLabel={`${k('about.hubYou')}: ${hub.map((h) => h.text).join(', ')}. ${k('about.hubAnswer')}.`}
-          style={{ alignItems: 'center', gap: 8 }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Chip text={hub[0].text} sf={hub[0].sf} />
-            <Chip text={hub[1].text} sf={hub[1].sf} />
-          </View>
-          <View style={{ alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 22, borderRadius: 999, backgroundColor: c.primary }}>
-            <Icon sf="person.crop.circle" size={30} color={c.onPrimary} />
-            <Text style={[Type.headline, { color: c.onPrimary }]}>{k('about.hubYou')}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Chip text={hub[2].text} sf={hub[2].sf} />
-            <Chip text={hub[3].text} sf={hub[3].sf} />
-          </View>
-          <Down />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: Radius.card, backgroundColor: c.backgroundSelected }}>
-            <Icon sf="sparkles" size={20} color={c.primary} />
-            <Text style={[Type.subheadline, { color: c.text, fontWeight: '600', flexShrink: 1 }]}>{k('about.hubAnswer')}</Text>
-          </View>
-        </View>
-        <Sub>{k('about.knowsSub')}</Sub>
-      </GlassCard>
 
       {/* Ways to use it */}
       <GlassCard key="ways" gap={10} testID="about-ways">

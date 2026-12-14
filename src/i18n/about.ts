@@ -41,8 +41,8 @@ const en = {
   saveNote: 'Atorvastatin 20 mg, 30 pills. An example: the app shows today’s real prices for your medicines.',
 
   // Profile hub
-  knowsTitle: 'Built around you',
-  hubYou: 'Your profile',
+  knowsTitle: 'Your health map: yours alone',
+  hubYou: 'You',
   hubMeds: 'Medicines',
   hubLabs: 'Lab results',
   hubConds: 'Conditions',
@@ -88,6 +88,11 @@ const en = {
   closing: 'One app for your doctor, your medicine and your lab tests, built around you, and kept on your phone.',
   privacyLink: 'Read the full privacy policy',
   aboutUsLink: 'Our founders and how we rate things',
+  mapOwn1: 'You decide what goes in. Nothing is added without your yes.',
+  mapOwn2: 'It lives on your phone, encrypted. Private results stay locked.',
+  mapOwn3: 'It makes every answer, price and lab test about you, not people in general.',
+  mapOwn4: 'Share it with a doctor when you choose. Fix or delete anything, anytime.',
+  mapSee: 'See your health map',
 };
 
 const es: Partial<typeof en> = {
@@ -117,8 +122,8 @@ const es: Partial<typeof en> = {
   saveRetail: 'Precio en efectivo en farmacia (ejemplo)',
   saveCostPlus: 'Cost Plus Drugs',
   saveNote: 'Atorvastatina 20 mg, 30 pastillas. Es un ejemplo: la app muestra los precios reales de hoy para sus medicinas.',
-  knowsTitle: 'Hecha para usted',
-  hubYou: 'Su perfil',
+  knowsTitle: 'Su mapa de salud: solo suyo',
+  hubYou: 'Usted',
   hubMeds: 'Medicinas',
   hubLabs: 'Resultados',
   hubConds: 'Condiciones',
@@ -155,6 +160,11 @@ const es: Partial<typeof en> = {
   closing: 'Una sola app para su médico, sus medicinas y sus análisis, hecha para usted y guardada en su teléfono.',
   privacyLink: 'Leer la política de privacidad completa',
   aboutUsLink: 'Nuestros fundadores y cómo calificamos',
+  mapOwn1: 'Usted decide qué entra. No se agrega nada sin su sí.',
+  mapOwn2: 'Vive en su teléfono, cifrado. Los resultados privados quedan bajo llave.',
+  mapOwn3: 'Hace que cada respuesta, precio y análisis sea sobre usted, no sobre la gente en general.',
+  mapOwn4: 'Compártalo con un médico cuando usted quiera. Corrija o borre lo que sea, cuando quiera.',
+  mapSee: 'Ver su mapa de salud',
 };
 
 const ht: Partial<typeof en> = {
@@ -184,8 +194,8 @@ const ht: Partial<typeof en> = {
   saveRetail: 'Pri lajan kach nan famasi (egzanp)',
   saveCostPlus: 'Cost Plus Drugs',
   saveNote: 'Atòvastatin 20 mg, 30 grenn. Se yon egzanp: aplikasyon an montre pri reyèl jodi a pou medikaman w.',
-  knowsTitle: 'Fèt pou ou',
-  hubYou: 'Pwofil ou',
+  knowsTitle: 'Kat sante ou: se pou ou sèl',
+  hubYou: 'Ou',
   hubMeds: 'Medikaman',
   hubLabs: 'Rezilta laboratwa',
   hubConds: 'Kondisyon',
@@ -222,6 +232,11 @@ const ht: Partial<typeof en> = {
   closing: 'Yon sèl aplikasyon pou doktè w, medikaman w ak tès laboratwa w, fèt pou ou, epi sere sou telefòn ou.',
   privacyLink: 'Li tout règleman konfidansyalite a',
   aboutUsLink: 'Fondatè nou yo ak kijan nou evalye bagay',
+  mapOwn1: 'Se ou ki deside sa k antre. Anyen pa ajoute san ou di wi.',
+  mapOwn2: 'Li rete sou telefòn ou, ankripte. Rezilta prive yo rete fèmen.',
+  mapOwn3: 'Li fè chak repons, pri ak tès laboratwa pale sou ou, pa sou moun an jeneral.',
+  mapOwn4: 'Pataje l ak yon doktè lè ou vle. Korije oswa efase nenpòt bagay, nenpòt lè.',
+  mapSee: 'Wè kat sante ou',
 };
 
 export default { en, es, ht };

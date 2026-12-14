@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { BADGE_KEY, GROUP_KEY, HealthMapView, useMapColors, useWhy } from '@/components/health-map';
 import { HealthMap3D } from '@/components/health-map-3d';
+import { docName } from '@/lib/graph/points';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { Field } from '@/components/tool-ui';
 import { askAI } from '@/lib/ai-ask';
@@ -148,25 +149,40 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
         <>
           <GlassCard gap={8}>
             {/* Two (three) drawings of the same graph. */}
-            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
-              {MAP_VIEWS.map((v: MapView) => {
-                const on = view === v;
-                return (
-                  <Pressable
-                    key={v}
-                    testID={`map-view-${v}`}
-                    accessibilityRole="tab"
-                    accessibilityLabel={tr(VIEW_KEY[v])}
-                    accessibilityHint={tr(VIEW_HINT[v])}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setMapView(v)}
-                    style={{ minHeight: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.line }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? c.text : c.textSecondary }}>{tr(VIEW_KEY[v])}</Text>
-                  </Pressable>
-                );
-              })}
+            {/* The view buttons, and beside them a switch that spins the flat views in 3D. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
+                {MAP_VIEWS.map((v: MapView) => {
+                  const on = view === v;
+                  return (
+                    <Pressable
+                      key={v}
+                      testID={`map-view-${v}`}
+                      accessibilityRole="tab"
+                      accessibilityLabel={tr(VIEW_KEY[v])}
+                      accessibilityHint={tr(VIEW_HINT[v])}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => setMapView(v)}
+                      style={{ minHeight: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.line }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? c.text : c.textSecondary }}>{tr(VIEW_KEY[v])}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {view !== 'globe' ? (
+                <Pressable
+                  testID="map-3d"
+                  accessibilityRole="switch"
+                  accessibilityLabel={tr('care.map3d')}
+                  accessibilityState={{ checked: spin3d }}
+                  onPress={() => setSpin3d(!spin3d)}
+                  hitSlop={6}
+                  style={{ minHeight: 38, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: Radius.pill, borderWidth: 1, borderColor: spin3d ? c.accent : c.line, backgroundColor: spin3d ? c.primarySoft : 'transparent' }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: spin3d ? c.accent : c.textSecondary }}>{`${spin3d ? '●' : '○'} ${tr('care.map3d')}`}</Text>
+                </Pressable>
+              ) : null}
             </View>
-            <Muted style={{ fontSize: 12.5 }}>{tr(VIEW_HINT[view])}</Muted>
+            <Muted style={{ fontSize: 12.5 }}>{tr(spin3d && view !== 'globe' ? VIEW_HINT.globe : VIEW_HINT[view])}</Muted>
             {view === 'globe' || spin3d ? (
               <HealthMap3D key={`3d-${view}`} map={shownMap ?? map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} layout={view === 'globe' ? 'web' : view} spokes={toYou} />
             ) : (
@@ -184,12 +200,6 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
               </View>
               <Switch testID="map-shared" value={sharedOn} onValueChange={setSharedOn} />
             </View>
-            {view !== 'globe' ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.map3d')}</Text>
-                <Switch testID="map-3d" value={spin3d} onValueChange={setSpin3d} />
-              </View>
-            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
                 <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -271,7 +281,7 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
                     <Text style={{ color: groupOfKind(point.kind) ? col.group[groupOfKind(point.kind)!] : c.textSecondary, fontWeight: '700' }}>
                       {`${groupOfKind(point.kind) ? tr(GROUP_KEY[groupOfKind(point.kind)!]) : point.kind === 'document' ? tr('care.recentDoc') : tr('care.recentNote')} · `}
                     </Text>
-                    {shortOf(point)}
+                    {point.kind === 'document' ? docName((point.row ?? {}) as Parameters<typeof docName>[0]) : shortOf(point)}
                   </Text>
                   <Muted style={{ fontSize: 12.5 }}>{new Date(at).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric' })}</Muted>
                 </Pressable>

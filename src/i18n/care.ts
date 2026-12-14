@@ -573,6 +573,18 @@ const en = {
   addPhotosName: 'Screenshots, {date}',
   addPhotosNoText: 'I couldn\'t find words in those {n} pictures. For a pill bottle or a meter, use Take a photo.',
   addPhotosNoOcr: 'This version of the app can\'t read words in pictures yet. Use Take a photo for one picture at a time.',
+  ctlTitle: 'Your map, your control',
+  ctlCount: '{n} things on your map',
+  ctlWaiting: '{n} waiting for your yes',
+  ctlWhere: 'It lives on this phone, encrypted. Only what you say yes to goes in.',
+  ctlShare: 'Share with a doctor',
+  ctlShareSub: 'A one-page report. You pick what\'s in it.',
+  ctlLearn: 'What it learns',
+  ctlLearnSub: 'Turn learning on or off, and choose what it reads',
+  ctlFix: 'Fix or delete anything',
+  ctlFixSub: 'Open every part of your record',
+  ctlErase: 'Erase everything',
+  ctlEraseSub: 'In More, at the bottom. It can\'t be undone.',
 };
 
 const es: Partial<typeof en> = {
@@ -1120,6 +1132,18 @@ const es: Partial<typeof en> = {
   addPhotosName: 'Capturas, {date}',
   addPhotosNoText: 'No encontré palabras en esas {n} imágenes. Para un frasco de pastillas o un medidor, use Tomar una foto.',
   addPhotosNoOcr: 'Esta versión de la app aún no puede leer palabras en imágenes. Use Tomar una foto, una a la vez.',
+  ctlTitle: 'Su mapa, su control',
+  ctlCount: '{n} cosas en su mapa',
+  ctlWaiting: '{n} esperan su sí',
+  ctlWhere: 'Vive en este teléfono, cifrado. Solo entra lo que usted aprueba.',
+  ctlShare: 'Compartir con un médico',
+  ctlShareSub: 'Un informe de una página. Usted elige qué incluye.',
+  ctlLearn: 'Qué aprende',
+  ctlLearnSub: 'Active o apague el aprendizaje y elija qué lee',
+  ctlFix: 'Corregir o borrar lo que sea',
+  ctlFixSub: 'Abra cada parte de su registro',
+  ctlErase: 'Borrar todo',
+  ctlEraseSub: 'En Más, al final. No se puede deshacer.',
 };
 
 const ht: Partial<typeof en> = {
@@ -1667,6 +1691,18 @@ const ht: Partial<typeof en> = {
   addPhotosName: 'Kaptire ekran, {date}',
   addPhotosNoText: 'Mwen pa jwenn mo nan {n} foto sa yo. Pou yon boutèy grenn oswa yon aparèy, sèvi ak Pran yon foto.',
   addPhotosNoOcr: 'Vèsyon aplikasyon sa a poko ka li mo nan foto. Sèvi ak Pran yon foto, youn apre lòt.',
+  ctlTitle: 'Kat ou, se ou ki kontwole l',
+  ctlCount: '{n} bagay sou kat ou',
+  ctlWaiting: '{n} ap tann ou di wi',
+  ctlWhere: 'Li rete sou telefòn sa a, ankripte. Se sèlman sa ou di wi ki antre.',
+  ctlShare: 'Pataje ak yon doktè',
+  ctlShareSub: 'Yon rapò yon paj. Se ou ki chwazi sa k ladan l.',
+  ctlLearn: 'Sa li aprann',
+  ctlLearnSub: 'Limen oswa fèmen aprantisaj, epi chwazi sa li li',
+  ctlFix: 'Korije oswa efase nenpòt bagay',
+  ctlFixSub: 'Louvri chak pati nan dosye ou',
+  ctlErase: 'Efase tout bagay',
+  ctlEraseSub: 'Nan Plis, anba nèt. Ou pa ka defèt sa.',
 };
 
 export default { en, es, ht };
