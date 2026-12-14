@@ -8,7 +8,7 @@
     "scheme": "superhealth",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "buildNumber": "43",
+      "buildNumber": "44",
       "bundleIdentifier": "com.drlee.superhealth",
       "supportsTablet": true,
       "infoPlist": {
