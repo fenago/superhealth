@@ -198,6 +198,9 @@ const en = {
   urgentFindDoc: "Find my doctor's number",
   privShow: 'Show this private result',
   privSub: 'Only you see this. It is never shown on Home, in notifications, or sent to a cloud AI.',
+  revReadScan: 'We read this scanned Labcorp report on your phone. No AI was needed, and nothing was uploaded.',
+  revScanCheck: 'This came from a scan or photo, so check each number against your report. A blurry page can misread a digit.',
+  impNeedsAI: 'We read the text on your phone, but this report isn’t one we can sort out on our own. Turn on the AI (in AI settings) and tap Read again.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -380,6 +383,9 @@ const es: Partial<typeof en> = {
   urgentFindDoc: 'Buscar el número de mi médico',
   privShow: 'Mostrar este resultado privado',
   privSub: 'Solo usted lo ve. Nunca aparece en Inicio, en notificaciones ni se envía a una IA en la nube.',
+  revReadScan: 'Leímos este informe escaneado de Labcorp en su teléfono. No se necesitó IA y no se subió nada.',
+  revScanCheck: 'Esto vino de un escaneo o foto: compare cada número con su informe. Una página borrosa puede confundir un dígito.',
+  impNeedsAI: 'Leímos el texto en su teléfono, pero no podemos ordenar este informe solos. Active la IA (en Ajustes de IA) y toque Leer otra vez.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -562,6 +568,9 @@ const ht: Partial<typeof en> = {
   urgentFindDoc: 'Chèche nimewo doktè m',
   privShow: 'Montre rezilta prive sa a',
   privSub: 'Se ou sèl ki wè l. Li pa janm parèt sou Akèy, nan notifikasyon, ni voye bay yon IA nan nwaj la.',
+  revReadScan: 'Nou li rapò Labcorp eskane sa a sou telefòn ou. Pa t bezwen IA, e anyen pa t voye.',
+  revScanCheck: 'Sa a soti nan yon eskanè oswa foto: konpare chak chif ak rapò ou. Yon paj flou ka li yon chif mal.',
+  impNeedsAI: 'Nou li tèks la sou telefòn ou, men nou pa ka òganize rapò sa a poukont nou. Aktive IA (nan Paramèt IA) epi peze Li ankò.',
 };
 
 export default { en, es, ht };

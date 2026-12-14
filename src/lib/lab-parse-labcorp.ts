@@ -217,7 +217,7 @@ export function parseLabcorp(text: string): ParsedReport | null {
   let last: ReviewRow | null = null;
   let unparsed = 0;
   let inFoot = false;
-  const add = (name: string, v: ValueParts, code: string) => {
+  const add = (name: string, v: ValueParts, code: string, calculated = !code) => {
     const flag = /high/i.test(v.flagText) ? 'H' : /low/i.test(v.flagText) ? 'L' : v.flagText ? 'A' : '';
     const row: ReviewRow = {
       id: rowId(),
@@ -229,7 +229,7 @@ export function parseLabcorp(text: string): ParsedReport | null {
       flag,
       ...(v.flagText ? { flagText: v.flagText } : {}),
       ...(v.prev && v.prevDate ? { prev: v.prev, prevDate: toISODate(v.prevDate) ?? v.prevDate, prevStar: v.prevStar } : {}),
-      ...(code ? { labCode: code } : { calculated: true }),
+      ...(code ? { labCode: code } : calculated ? { calculated: true } : {}),
     };
     rows.push(row);
     last = row;
@@ -274,6 +274,15 @@ export function parseLabcorp(text: string): ParsedReport | null {
       if (v) {
         add(l, v, area[i + 1]);
         i += 2;
+        continue;
+      }
+    }
+    // A scanned report read by OCR can miss the small lab code: a name, then a line that is clearly values.
+    if (!/^\d{2}$/.test(area[i + 1] ?? '') && !/[:]$/.test(l) && /^[A-Za-z]/.test(l) && l.split(' ').length <= 6 && !parseInline(l)) {
+      const v = parseValueLine(area[i + 1] ?? '', true);
+      if (v) {
+        add(l, v, '', false);
+        i += 1;
         continue;
       }
     }

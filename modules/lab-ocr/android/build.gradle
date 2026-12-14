@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.labocr'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.labocr"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // On-phone text recognition, bundled with the app (works offline; nothing is uploaded).
+  implementation "com.google.mlkit:text-recognition:16.0.1"
+}

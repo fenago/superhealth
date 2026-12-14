@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "Tingnan sa Aking Alaga",
   "care.mapLitHint": "Ipinapakita sa mapa ang mga rekord na ginamit ng sagot na ito.",
   "care.mapLitUsed": "Ginamit sa huling sagot",
-  "care.mapLitRead": "Binasa para sa huling sagot"
+  "care.mapLitRead": "Binasa para sa huling sagot",
+  "labres.revReadScan": "Binasa namin ang na-scan na ulat ng Labcorp sa iyong telepono. Hindi kailangan ng AI, at walang na-upload.",
+  "labres.revScanCheck": "Galing ito sa scan o larawan, kaya ihambing ang bawat numero sa iyong ulat. Maaaring mamali ang basa sa malabong pahina.",
+  "labres.impNeedsAI": "Nabasa namin ang teksto sa iyong telepono, pero hindi namin maaayos ang ulat na ito nang mag-isa. I-on ang AI (sa AI settings) at i-tap muli ang Basahin."
 }

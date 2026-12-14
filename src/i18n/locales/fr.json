@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "Voir dans Mes soins",
   "care.mapLitHint": "Montre sur votre carte les dossiers utilisés par cette réponse.",
   "care.mapLitUsed": "Utilisé dans la dernière réponse",
-  "care.mapLitRead": "Lu pour la dernière réponse"
+  "care.mapLitRead": "Lu pour la dernière réponse",
+  "labres.revReadScan": "Nous avons lu ce rapport Labcorp scanné sur votre téléphone. Aucune IA n’a été nécessaire et rien n’a été envoyé.",
+  "labres.revScanCheck": "Ceci vient d’un scan ou d’une photo : vérifiez chaque nombre avec votre rapport. Une page floue peut fausser un chiffre.",
+  "labres.impNeedsAI": "Nous avons lu le texte sur votre téléphone, mais nous ne pouvons pas trier ce rapport seuls. Activez l’IA (dans Réglages IA) et touchez Lire à nouveau."
 }

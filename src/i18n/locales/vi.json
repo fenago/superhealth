@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "Xem trong Chăm sóc của tôi",
   "care.mapLitHint": "Hiện trên bản đồ những hồ sơ câu trả lời này đã dùng.",
   "care.mapLitUsed": "Đã dùng trong câu trả lời gần nhất",
-  "care.mapLitRead": "Đã đọc cho câu trả lời gần nhất"
+  "care.mapLitRead": "Đã đọc cho câu trả lời gần nhất",
+  "labres.revReadScan": "Chúng tôi đã đọc báo cáo Labcorp được quét này trên điện thoại. Không cần AI và không tải lên gì cả.",
+  "labres.revScanCheck": "Dữ liệu này từ bản quét hoặc ảnh, hãy đối chiếu từng con số với báo cáo. Trang mờ có thể đọc sai một chữ số.",
+  "labres.impNeedsAI": "Chúng tôi đã đọc chữ trên điện thoại, nhưng không tự sắp xếp được báo cáo này. Hãy bật AI (trong Cài đặt AI) rồi nhấn Đọc lại."
 }

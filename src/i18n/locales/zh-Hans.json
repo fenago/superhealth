@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "在“我的照护”中查看",
   "care.mapLitHint": "在地图上显示这个回答用到的记录。",
   "care.mapLitUsed": "用于上一个回答",
-  "care.mapLitRead": "为上一个回答读取"
+  "care.mapLitRead": "为上一个回答读取",
+  "labres.revReadScan": "我们在手机上读取了这份扫描的 Labcorp 报告。无需 AI，也没有上传任何内容。",
+  "labres.revScanCheck": "这些内容来自扫描件或照片，请逐个核对数字。页面模糊时可能读错数字。",
+  "labres.impNeedsAI": "我们已在手机上读取文字，但无法自行整理这份报告。请在 AI 设置中开启 AI，然后再点一次“读取”。"
 }

@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "Ver em Meu cuidado",
   "care.mapLitHint": "Mostra no seu mapa os registros que esta resposta usou.",
   "care.mapLitUsed": "Usado na última resposta",
-  "care.mapLitRead": "Lido para a última resposta"
+  "care.mapLitRead": "Lido para a última resposta",
+  "labres.revReadScan": "Lemos este relatório escaneado da Labcorp no seu telefone. Nenhuma IA foi necessária e nada foi enviado.",
+  "labres.revScanCheck": "Isto veio de um escaneamento ou foto: confira cada número com seu relatório. Uma página borrada pode trocar um dígito.",
+  "labres.impNeedsAI": "Lemos o texto no seu telefone, mas não conseguimos organizar este relatório sozinhos. Ative a IA (em Ajustes de IA) e toque em Ler de novo."
 }

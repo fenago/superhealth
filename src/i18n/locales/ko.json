@@ -2334,5 +2334,8 @@
   "care.mapLitSee": "내 케어에서 보기",
   "care.mapLitHint": "이 답변이 사용한 기록을 지도에 표시해요.",
   "care.mapLitUsed": "마지막 답변에 사용됨",
-  "care.mapLitRead": "마지막 답변을 위해 읽음"
+  "care.mapLitRead": "마지막 답변을 위해 읽음",
+  "labres.revReadScan": "스캔한 Labcorp 보고서를 휴대폰에서 읽었어요. AI가 필요 없었고, 아무것도 업로드되지 않았어요.",
+  "labres.revScanCheck": "스캔이나 사진에서 읽었으니 숫자마다 보고서와 비교해 주세요. 흐린 페이지는 숫자를 잘못 읽을 수 있어요.",
+  "labres.impNeedsAI": "휴대폰에서 글자를 읽었지만, 이 보고서는 AI 없이 정리할 수 없어요. AI 설정에서 AI를 켜고 다시 읽기를 누르세요."
 }

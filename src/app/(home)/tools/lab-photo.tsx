@@ -14,12 +14,13 @@ import { Radius, Type } from '@/constants/theme';
 import { RANGES, urgentFor, type RangeKey } from '@/data/ranges';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { aiState, parseJSON, runAI, usingCloud, type Part } from '@/lib/ai';
+import { aiReady, aiState, parseJSON, runAI, usingCloud, type Part } from '@/lib/ai';
 import { chunkText, docKind, DocTextError, docxText, pdfText } from '@/lib/doc-text';
 import { announce, press, success } from '@/lib/haptics';
 import { cleanRow, extractPrompt, mergeParsed, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { parseLabcorp, type ParsedReport } from '@/lib/lab-parse-labcorp';
 import { saveLabReport, zipState, type SaveChoices, type SaveResult, type Source } from '@/lib/lab-store';
+import { ocrAvailable, ocrImages, ocrPdf } from '@/lib/ocr';
 import { activeId } from '@/lib/people';
 
 /**
@@ -54,6 +55,9 @@ export default function LabImport() {
   // A Labcorp PDF read on the phone without AI (lab-parse-labcorp.ts). Partial reads are topped up by the AI.
   const [parsed, setParsed] = useState<ParsedReport | null>(null);
   const [exact, setExact] = useState(false);
+  // Read from a scan or photo by the phone's OCR (Apple Vision / Google ML Kit): worth a closer check.
+  const [scanned, setScanned] = useState(false);
+  const ocrOk = useMemo(() => ocrAvailable(), []);
   const [choices, setChoices] = useState<SaveChoices>({ addDoctor: true });
 
   // From Magic Snap: start with the photo it already took (adjusted during render, once per photo).
@@ -82,6 +86,7 @@ export default function LabImport() {
     setFromSnap(false);
     setParsed(null);
     setExact(false);
+    setScanned(false);
     setChoices({ addDoctor: true });
   };
 
@@ -156,7 +161,16 @@ export default function LabImport() {
       if (kind === 'other' && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) kind = 'pdf';
       else if (kind === 'other' && bytes[0] === 0x50 && bytes[1] === 0x4b) kind = 'docx';
       if (kind !== 'pdf' && kind !== 'docx') throw new DocTextError('unsupported');
-      const text = kind === 'pdf' ? pdfText(bytes) : docxText(bytes);
+      let text = '';
+      try {
+        text = kind === 'pdf' ? pdfText(bytes) : docxText(bytes);
+      } catch (e) {
+        // A scanned PDF has no text: read the pictures of its pages on the phone (OCR), if this build can.
+        const ocr = kind === 'pdf' && e instanceof DocTextError && e.code === 'no-text' ? await ocrPdf(a.uri) : null;
+        if (!ocr?.trim()) throw e;
+        text = ocr;
+        setScanned(true);
+      }
       setFile({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, kind, text });
       // Labcorp reports are read line by line on the phone: exact, and no AI needed.
       const p = parseLabcorp(text);
@@ -195,6 +209,26 @@ export default function LabImport() {
     setErr('');
     setStage('reading');
     const answers: (RawReport | null)[] = [];
+    // Photos and screenshots: read them on the phone first (OCR). A Labcorp report needs no AI after that.
+    if (!file && pages.length && ocrOk) {
+      try {
+        const text = await ocrImages(pages.map((p) => p.uri));
+        const p = text ? parseLabcorp(text) : null;
+        if (text && p && p.confidence >= 1 && p.rows.length) {
+          setExact(true);
+          setScanned(true);
+          toReview(p.meta, p.rows, possiblyMissed(text, p.rows));
+          return;
+        }
+      } catch (e) {
+        console.warn('lab import OCR failed', e);
+      }
+      if (!aiReady(aiState())) {
+        setErr(t('labres.impNeedsAI'));
+        setStage('pick');
+        return;
+      }
+    }
     try {
       const cloud = usingCloud(aiState());
       const jobs: Part[][] = file
@@ -361,6 +395,9 @@ export default function LabImport() {
                   </View>
                 ) : null}
               </Card>
+            ) : pages.length && !file && ocrOk ? (
+              // The phone reads the photos first (OCR); the AI is asked only if that isn't enough.
+              <Button testID="lab-import-read" title={t('labres.impRead')} onPress={readAll} />
             ) : pages.length || file ? (
               // Photos and non-Labcorp files need the AI; a Labcorp PDF was already read above.
               <AIGate>
@@ -377,7 +414,8 @@ export default function LabImport() {
               {t('labres.revTitle')}
             </Text>
             <Muted>{t('labres.revIntro', { count: rows.length })}</Muted>
-            {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t('labres.revReadExact')}</Text> : null}
+            {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t(scanned ? 'labres.revReadScan' : 'labres.revReadExact')}</Text> : null}
+            {scanned ? <Text style={{ color: c.modest, fontSize: 15, fontWeight: '600' }}>{t('labres.revScanCheck')}</Text> : null}
             <Card>
               <Label>{t('labres.revDate')}</Label>
               <Field
