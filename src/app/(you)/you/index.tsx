@@ -1,4 +1,3 @@
-import { TopActions } from '@/components/snap-button';
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -6,7 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import { GlassButton, GlassCard } from "@/components/glass";
 import { PersonSwitcher } from "@/components/person-switcher";
 import { YouDashboard } from "@/components/you-dashboard";
-import { Hero, Screen } from "@/components/ui";
+import GraphScreen from "@/app/(home)/tools/graph";
 import {
   LearnedCard,
   LinkRow,
@@ -22,28 +21,31 @@ import { useCare } from "@/lib/use-care";
 import { QUIET_KINDS, YOU_KINDS } from "@/lib/you";
 
 /**
- * The You tab: an actionable dashboard. "Things I learned" to confirm, then Your care (doctor,
+ * My Care (was the You tab, merged with the map): the map on top, what needs you, suggestions to
+ * confirm, then telling the app about yourself, next steps and the full record. Before: an actionable dashboard. "Things I learned" to confirm, then Your care (doctor,
  * pharmacy, last visit), next steps with one action each, the check-in and blood type, then compact
  * sections. "Everything" opens the full record (each part with a preview), as before.
  */
 export default function YouScreen() {
   const c = useTheme();
   const t = useT();
-  const { people, active } = usePeople();
-  const person = people.find((p) => p.id === active);
+  const { active } = usePeople();
   const { data, care } = useCare(active);
   const [everything, setEverything] = useState(false);
   const rowTitle = useRowTitle();
 
   return (
-    <Screen>
-      <TopActions />
-      <Hero
-        key="hero"
-        title={person && person.id !== "me" ? person.name : t("you.title")}
-        subtitle={t("you.sub")}
-      />
-      <PersonSwitcher key="who" />
+    <GraphScreen
+      top={<PersonSwitcher key="who" />}
+      needs={
+      <View key="top" style={{ gap: 12 }}>
+        <UndoBar />
+        {data ? <LearnedCard rows={data.pending} /> : null}
+      </View>
+
+      }
+      below={
+        <>
       {/* Telling the app about yourself is how it learns, so it sits at the top, like talking to your doctor. */}
       <GlassCard key="tell" tint="primary" gap={10} testID="you-tell-card">
         <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
@@ -73,11 +75,6 @@ export default function YouScreen() {
           <Text style={{ color: c.link, fontWeight: "700" }}>{t("you.visitBtn")} ›</Text>
         </Pressable>
       </GlassCard>
-
-      <View key="top" style={{ gap: 12 }}>
-        <UndoBar />
-        {data ? <LearnedCard rows={data.pending} /> : null}
-      </View>
 
       <View key="dash">{data && care ? <YouDashboard personId={active} data={data} care={care} /> : null}</View>
 
@@ -178,6 +175,8 @@ export default function YouScreen() {
           </Text>
         </View>
       </GlassCard>
-    </Screen>
+        </>
+      }
+    />
   );
 }

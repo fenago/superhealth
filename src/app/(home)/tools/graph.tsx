@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
@@ -33,7 +33,11 @@ import { rtl } from '@/lib/rtl';
  * outside a range or costing too much. Tap a dot to see everything linked to it and ask about it.
  * It fills in as they add things. Below it: the search settings (Deep memory, smarter search).
  */
-export default function GraphScreen() {
+/**
+ * My Care. The record screens (You) fill three slots: top (whose care this is), needs (suggestions
+ * waiting for a yes, right under What needs you) and below (telling the app, next steps, the record).
+ */
+export default function GraphScreen({ top, needs, below }: { top?: ReactNode; needs?: ReactNode; below?: ReactNode } = {}) {
   const c = useTheme();
   const g = useGraph();
   const tr = useT();
@@ -138,6 +142,7 @@ export default function GraphScreen() {
         </Text>
         <Muted style={{ fontSize: 15.5 }}>{tr('care.mapIntro')}</Muted>
       </FadeIn>
+      {top}
 
       {map && count > 0 ? (
         <>
@@ -254,6 +259,8 @@ export default function GraphScreen() {
             )}
           </GlassCard>
 
+          {needs}
+
           {recent.length ? (
             <GlassCard gap={6} testID="map-recent">
               <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{tr('care.recentTitle')}</Text>
@@ -271,6 +278,8 @@ export default function GraphScreen() {
               ))}
             </GlassCard>
           ) : null}
+
+          {below}
 
           {lit && last ? (
             <GlassCard gap={6}>
@@ -359,6 +368,12 @@ export default function GraphScreen() {
           <GlassButton title={tr('care.mapStart')} onPress={() => router.push('/tools/interview' as never)} />
           <GlassButton title={tr('care.mapSnap')} variant="glass" onPress={() => router.push('/tools/pill-scan' as never)} />
         </GlassCard>
+      )}
+      {map && count > 0 ? null : (
+        <>
+          {needs}
+          {below}
+        </>
       )}
 
       {/* Search settings (was Deep memory). */}

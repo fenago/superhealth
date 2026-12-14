@@ -25,7 +25,7 @@ export function SavedToRecord({ state, testID = 'saved-to-record' }: { state: Re
       <Text accessibilityLiveRegion="polite" accessibilityLabel={t('toolsb.recSaved')} style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
         ✓ {t('toolsb.recSaved')}
       </Text>
-      <Button title={t('toolsb.pulseSee')} variant="ghost" onPress={() => router.push('/map' as never)} testID={`${testID}-see`} />
+      <Button title={t('toolsb.pulseSee')} variant="ghost" onPress={() => router.push('/you' as never)} testID={`${testID}-see`} />
     </View>
   );
 }

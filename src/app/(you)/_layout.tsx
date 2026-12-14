@@ -5,16 +5,14 @@ import { useT } from "@/i18n";
 
 export const unstable_settings = { anchor: "you/index" };
 
-/** The You tab: the person's record, each part of it, and the health list (/build keeps its old URL). */
+/** The My Care tab (was You and My Care): the map and the record, each part of it, and the health list (/build and /map keep their old URLs). */
 export default function YouLayout() {
   const t = useT();
   const opts = useStackOptions();
   return (
     <Stack screenOptions={opts}>
-      <Stack.Screen
-        name="you/index"
-        options={{ headerShown: false, title: t("you.title") }}
-      />
+      <Stack.Screen name="you/index" options={{ title: t("tools.tabMapTitle") }} />
+      <Stack.Screen name="map" options={{ headerShown: false }} />
       <Stack.Screen name="you/[kind]" options={{ title: "" }} />
       <Stack.Screen name="you/tell" options={{ title: t("you.tellBtn") }} />
       <Stack.Screen name="you/visit" options={{ title: t("you.visitHeader") }} />

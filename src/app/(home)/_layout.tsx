@@ -44,7 +44,6 @@ export default function HomeLayout() {
         name="tools/index"
         options={{ title: t("tools.toolsTitle") }}
       />
-      <Stack.Screen name="ask" options={{ title: t("tools.tabAsk") }} />
       <Stack.Screen name="chat" options={{ headerShown: false }} />
       {TOOL_SCREENS.map((f) => (
         <Stack.Screen

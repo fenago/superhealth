@@ -53,7 +53,7 @@ export function CiteChips({ cites }: { cites: Cite[] }) {
         hitSlop={8}
         onPress={() => {
           closeVoiceMode();
-          router.push('/map' as never);
+          router.push('/you' as never);
         }}
         style={{ minHeight: 32, justifyContent: 'center' }}>
         <Text style={{ color: c.link, fontSize: 13.5, fontWeight: '700' }}>{t('care.mapLitSee')}</Text>

@@ -7,10 +7,10 @@ import { usePeople } from "@/lib/people";
 import { usePendingCount } from "@/lib/you";
 
 /**
- * Four tabs (architecture.md §2): Home (the three promises and every tool), You (the person's record),
- * Map (the health map: their graph and what needs them) and More (Learn, settings, privacy). The AI
- * chat is a button floating on every screen (voice-mode.tsx), and /ask still opens it full screen. Each tab is a route group, so the old URLs
- * (/build, /chat, /guide/…, /more/…) still open, now inside the tab they belong to.
+ * Four tabs: Home (what's next, the three promises and every tool), My Care (the person's health map
+ * on top, what needs them, things to confirm, and their whole record: You and the map, merged),
+ * Ask (the AI chat, full screen) and More (Learn, settings, privacy). The floating chat button is on
+ * every screen too. Each tab is a route group, so old URLs (/you, /map, /build, /chat, /more/…) still open.
  */
 export default function AppTabs() {
   const c = useTheme();
@@ -44,23 +44,20 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(you)">
-        <NativeTabs.Trigger.Label>{t("tools.tabYou")}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t("tools.tabMap")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf={{
-            default: "person.crop.circle",
-            selected: "person.crop.circle.fill",
-          }}
-          md="person"
+          sf={{ default: "point.3.connected.trianglepath.dotted", selected: "point.3.filled.connected.trianglepath.dotted" }}
+          md="hub"
         />
         <NativeTabs.Trigger.Badge hidden={!pending}>
           {pending ? String(pending) : undefined}
         </NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(map)">
-        <NativeTabs.Trigger.Label>{t("tools.tabMap")}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="(ask)">
+        <NativeTabs.Trigger.Label>{t("tools.tabAsk")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf={{ default: "point.3.connected.trianglepath.dotted", selected: "point.3.filled.connected.trianglepath.dotted" }}
-          md="hub"
+          sf={{ default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" }}
+          md="forum"
         />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(more)">

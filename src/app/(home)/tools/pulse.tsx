@@ -199,7 +199,7 @@ export default function Pulse() {
                 : t('toolsb.pulseNormal')}
           </Muted>
           <Muted>{t('toolsb.pulseSaved')}</Muted>
-          <GlassButton testID="pulse-see" title={t('toolsb.pulseSee')} variant="glass" onPress={() => router.push('/map' as never)} />
+          <GlassButton testID="pulse-see" title={t('toolsb.pulseSee')} variant="glass" onPress={() => router.push('/you' as never)} />
         </GlassCard>
       ) : null}
 
