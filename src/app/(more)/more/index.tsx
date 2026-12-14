@@ -136,10 +136,10 @@ export default function More() {
       </Card>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <H level={3}>{tr('voice.title')}</H>
-          <Switch testID="more-voice" accessibilityLabel={tr('voice.title')} value={voice.on} onValueChange={(on) => setVoicePrefs({ on })} />
+          <H level={3}>{tr('voice.chatSetting')}</H>
+          <Switch testID="more-voice" accessibilityLabel={tr('voice.chatSetting')} value={voice.fab} onValueChange={(fab) => setVoicePrefs({ fab })} />
         </View>
-        <Muted style={{ fontSize: 13 }}>{tr('voice.settingSub')}</Muted>
+        <Muted style={{ fontSize: 13 }}>{tr('voice.chatSettingSub')}</Muted>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Text style={{ color: c.text, fontSize: 16, fontWeight: '600', flex: 1 }}>{tr('voice.slowTitle')}</Text>
           <Switch testID="more-voice-slow" accessibilityLabel={tr('voice.slowTitle')} value={voice.slow} onValueChange={(slow) => setVoicePrefs({ slow })} />

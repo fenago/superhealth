@@ -51,10 +51,10 @@ export function SnapButton(p: CornerProps) {
   return <CornerButton {...p} sf="camera.fill" testID="snap-button" label={t('screens.tileSnap')} hint={t('screens.tileSnapSub')} onPress={() => router.push('/tools/snap' as never)} />;
 }
 
-/** Talk to Super Health from every screen: opens the hands-free voice sheet (mounted in the root layout). */
+/** Talk to Super Health from every screen: opens the chat over this screen and starts listening. */
 export function TalkButton(p: CornerProps) {
   const t = useT();
-  return <CornerButton {...p} sf="mic.fill" testID="talk-button" label={t('voice.fab')} hint={t('voice.fabHint')} onPress={openVoiceMode} />;
+  return <CornerButton {...p} sf="mic.fill" testID="talk-button" label={t('voice.fab')} hint={t('voice.fabHint')} onPress={() => openVoiceMode(true)} />;
 }
 
 /** The top-right corner of a screen without a header: talk, Magic Snap, then "Emergency?". */

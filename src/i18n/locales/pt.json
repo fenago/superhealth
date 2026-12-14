@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "Ele vai se completando: responda algumas perguntas ou fotografe um frasco de remédio e veja seus remédios, condições e equipe se ligarem.",
   "care.mapStart": "Responder algumas perguntas",
   "care.mapSnap": "Fotografar um frasco",
-  "care.mapSettings": "Configurações de busca"
+  "care.mapSettings": "Configurações de busca",
+  "voice.chatTitle": "Pergunte ao Super Health",
+  "voice.chatFab": "Pergunte ao Super Health",
+  "voice.chatFabHint": "Abre um chat sobre esta tela, sem perder seu lugar. Digite ou fale.",
+  "voice.chatHello": "Olá. Digite uma pergunta ou toque no microfone para falar.",
+  "voice.chatPlaceholder": "Digite uma pergunta",
+  "voice.chatSetting": "Botão de chat em todas as telas",
+  "voice.chatSettingSub": "Um botão de chat fica em todas as telas. Ele abre um chat sobre a página, sem perder seu lugar."
 }

@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "몇 가지 질문에 답하거나 약병 사진을 찍으면 약, 질환, 의료진이 연결되며 지도가 채워집니다.",
   "care.mapStart": "몇 가지 질문에 답하기",
   "care.mapSnap": "약병 찍기",
-  "care.mapSettings": "검색 설정"
+  "care.mapSettings": "검색 설정",
+  "voice.chatTitle": "Super Health에 물어보기",
+  "voice.chatFab": "Super Health에 물어보기",
+  "voice.chatFabHint": "이 화면 위에 대화창을 열어요. 보던 곳은 그대로예요. 입력하거나 말하세요.",
+  "voice.chatHello": "안녕하세요. 질문을 입력하거나 마이크를 눌러 말하세요.",
+  "voice.chatPlaceholder": "질문을 입력하세요",
+  "voice.chatSetting": "모든 화면에 대화 버튼",
+  "voice.chatSettingSub": "모든 화면에 대화 버튼이 떠 있어요. 지금 보는 페이지 위에 대화창이 열려서 보던 곳을 잃지 않아요."
 }

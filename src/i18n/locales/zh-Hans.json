@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "它会随着使用逐渐填满：回答几个问题或拍一张药瓶照片，您就会看到药物、病症和医护团队连在一起。",
   "care.mapStart": "回答几个问题",
   "care.mapSnap": "拍药瓶",
-  "care.mapSettings": "搜索设置"
+  "care.mapSettings": "搜索设置",
+  "voice.chatTitle": "问 Super Health",
+  "voice.chatFab": "问 Super Health",
+  "voice.chatFabHint": "在当前页面上打开聊天，不会离开这里。可以打字或说话。",
+  "voice.chatHello": "您好。输入问题，或点麦克风说话。",
+  "voice.chatPlaceholder": "输入问题",
+  "voice.chatSetting": "每个页面都显示聊天按钮",
+  "voice.chatSettingSub": "每个页面都有浮动的聊天按钮。聊天会在当前页面上打开，不会让您离开。"
 }

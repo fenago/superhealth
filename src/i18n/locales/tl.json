@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "Napupuno ito habang ginagamit mo: sagutin ang ilang tanong o kunan ng litrato ang bote ng gamot, at makikita mong magkakonekta ang gamot, kondisyon at care team mo.",
   "care.mapStart": "Sagutin ang ilang tanong",
   "care.mapSnap": "Kunan ang bote ng gamot",
-  "care.mapSettings": "Mga setting ng paghahanap"
+  "care.mapSettings": "Mga setting ng paghahanap",
+  "voice.chatTitle": "Magtanong sa Super Health",
+  "voice.chatFab": "Magtanong sa Super Health",
+  "voice.chatFabHint": "Nagbubukas ng chat sa ibabaw ng screen na ito para hindi ka mawala. Mag-type o magsalita.",
+  "voice.chatHello": "Hi. Mag-type ng tanong, o i-tap ang mic para magsalita.",
+  "voice.chatPlaceholder": "Mag-type ng tanong",
+  "voice.chatSetting": "Chat button sa bawat screen",
+  "voice.chatSettingSub": "May chat button sa bawat screen. Binubuksan nito ang chat sa ibabaw ng page, kaya hindi ka mawawala."
 }

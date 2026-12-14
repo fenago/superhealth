@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "Bản đồ đầy dần khi bạn dùng: trả lời vài câu hỏi hoặc chụp lọ thuốc, bạn sẽ thấy thuốc, bệnh và đội chăm sóc liên kết với nhau.",
   "care.mapStart": "Trả lời vài câu hỏi",
   "care.mapSnap": "Chụp lọ thuốc",
-  "care.mapSettings": "Cài đặt tìm kiếm"
+  "care.mapSettings": "Cài đặt tìm kiếm",
+  "voice.chatTitle": "Hỏi Super Health",
+  "voice.chatFab": "Hỏi Super Health",
+  "voice.chatFabHint": "Mở trò chuyện ngay trên màn hình này, không mất chỗ đang xem. Gõ hoặc nói.",
+  "voice.chatHello": "Xin chào. Gõ câu hỏi, hoặc chạm micrô để nói.",
+  "voice.chatPlaceholder": "Gõ câu hỏi",
+  "voice.chatSetting": "Nút trò chuyện trên mọi màn hình",
+  "voice.chatSettingSub": "Nút trò chuyện nổi trên mọi màn hình. Nó mở trò chuyện ngay trên trang, nên bạn không mất chỗ."
 }

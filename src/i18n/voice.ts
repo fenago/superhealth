@@ -103,6 +103,13 @@ const en = {
   soundHint: 'When sound is off, answers show as text only.',
   typePlaceholder: 'Or type here',
   sendBtn: 'Send',
+  chatTitle: 'Ask Super Health',
+  chatFab: 'Ask Super Health',
+  chatFabHint: 'Opens a chat over this screen, so you keep your place. Type or talk.',
+  chatHello: 'Hi. Type a question, or tap the mic to talk.',
+  chatPlaceholder: 'Type a question',
+  chatSetting: 'Chat button on every screen',
+  chatSettingSub: 'A chat button floats on every screen. It opens a chat on top of the page you are on, so you never lose your place.',
 };
 
 const es: Partial<typeof en> = {
@@ -209,6 +216,13 @@ const es: Partial<typeof en> = {
   soundHint: 'Sin sonido, las respuestas solo se muestran como texto.',
   typePlaceholder: 'O escriba aquí',
   sendBtn: 'Enviar',
+  chatTitle: 'Pregúntele a Super Health',
+  chatFab: 'Pregúntele a Super Health',
+  chatFabHint: 'Abre un chat sobre esta pantalla, sin perder su lugar. Escriba o hable.',
+  chatHello: 'Hola. Escriba una pregunta o toque el micrófono para hablar.',
+  chatPlaceholder: 'Escriba una pregunta',
+  chatSetting: 'Botón de chat en cada pantalla',
+  chatSettingSub: 'Un botón de chat flota en cada pantalla. Abre un chat encima de la página, así no pierde su lugar.',
 };
 
 const ht: Partial<typeof en> = {
@@ -315,6 +329,13 @@ const ht: Partial<typeof en> = {
   soundHint: 'Lè son an etenn, repons yo parèt an tèks sèlman.',
   typePlaceholder: 'Oswa tape isit la',
   sendBtn: 'Voye',
+  chatTitle: 'Mande Super Health',
+  chatFab: 'Mande Super Health',
+  chatFabHint: 'Li louvri yon chat sou ekran sa a, pou w pa pèdi plas ou. Tape oswa pale.',
+  chatHello: 'Bonjou. Tape yon kesyon, oswa tape mikwo a pou pale.',
+  chatPlaceholder: 'Tape yon kesyon',
+  chatSetting: 'Bouton chat sou chak ekran',
+  chatSettingSub: 'Yon bouton chat flote sou chak ekran. Li louvri yon chat sou paj kote w ye a, konsa ou pa janm pèdi plas ou.',
 };
 
 export default { en, es, ht };

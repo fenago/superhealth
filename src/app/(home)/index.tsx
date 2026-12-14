@@ -100,7 +100,7 @@ export default function Home() {
             )}
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
               {/* Talk and Magic Snap, in the same top-right spot as on every other screen. */}
-              <PressableScale testID="home-talk" accessibilityRole="button" accessibilityLabel={t('voice.fab')} accessibilityHint={t('voice.fabHint')} hitSlop={4} haptic="selection" onPress={openVoiceMode} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+              <PressableScale testID="home-talk" accessibilityRole="button" accessibilityLabel={t('voice.fab')} accessibilityHint={t('voice.fabHint')} hitSlop={4} haptic="selection" onPress={() => openVoiceMode(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="mic.fill" size={17} color={OnScene.text} />
               </PressableScale>
               <PressableScale testID="home-snap" accessibilityRole="button" accessibilityLabel={t('screens.tileSnap')} accessibilityHint={t('screens.tileSnapSub')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/snap' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>

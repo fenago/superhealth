@@ -15,9 +15,13 @@ import AsyncStorage from '@/lib/store';
  */
 
 const KEY = 'hsl-voice-mode';
-/** muted: the app shows its answers as text and does not talk out loud (the default; the sheet's Sound button). */
-type Prefs = { on: boolean; slow: boolean; muted: boolean };
-let prefs: Prefs = { on: false, slow: false, muted: true };
+/**
+ * muted: the app shows its answers as text and does not talk out loud (the default; the Sound button).
+ * fab: the chat button floating on every screen (on by default; More turns it off). `on` is the old
+ * hands-free setting, no longer used.
+ */
+type Prefs = { on: boolean; slow: boolean; muted: boolean; fab: boolean };
+let prefs: Prefs = { on: false, slow: false, muted: true, fab: true };
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((s) => s());
 const subscribe = (cb: () => void) => {
@@ -31,7 +35,7 @@ AsyncStorage.getItem(KEY)
   .then((v) => {
     if (!v) return;
     const p = JSON.parse(v);
-    prefs = { on: !!p.on, slow: !!p.slow, muted: p.muted !== false };
+    prefs = { on: !!p.on, slow: !!p.slow, muted: p.muted !== false, fab: p.fab !== false };
     emit();
   })
   .catch(() => {});
@@ -47,9 +51,18 @@ export const useVoicePrefs = () => useSyncExternalStore(subscribe, voicePrefs, v
 /* ------------------------------ the voice sheet ------------------------------ */
 
 let open = false;
-export function openVoiceMode() {
+let listenFirst = false;
+/** Open the chat over the current screen. listen: start the mic at once (the mic buttons); otherwise type first. */
+export function openVoiceMode(listen = false) {
   open = true;
+  listenFirst = listen === true;
   emit();
+}
+/** Read once by the sheet when it opens. */
+export function takeListenFirst() {
+  const v = listenFirst;
+  listenFirst = false;
+  return v;
 }
 export function closeVoiceMode() {
   open = false;

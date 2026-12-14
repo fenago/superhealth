@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "Elle se remplit au fil du temps : répondez à quelques questions ou photographiez une boîte de médicaments, et vous verrez vos médicaments, problèmes de santé et soignants se relier.",
   "care.mapStart": "Répondre à quelques questions",
   "care.mapSnap": "Photographier une boîte",
-  "care.mapSettings": "Réglages de recherche"
+  "care.mapSettings": "Réglages de recherche",
+  "voice.chatTitle": "Demandez à Super Health",
+  "voice.chatFab": "Demandez à Super Health",
+  "voice.chatFabHint": "Ouvre une discussion par-dessus cet écran, sans perdre votre place. Écrivez ou parlez.",
+  "voice.chatHello": "Bonjour. Écrivez une question ou touchez le micro pour parler.",
+  "voice.chatPlaceholder": "Écrivez une question",
+  "voice.chatSetting": "Bouton de discussion sur chaque écran",
+  "voice.chatSettingSub": "Un bouton flotte sur chaque écran. Il ouvre une discussion par-dessus la page, sans perdre votre place."
 }

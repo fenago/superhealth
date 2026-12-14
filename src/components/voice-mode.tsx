@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -6,6 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { toolName } from '@/components/feature-ui';
 import { RedFlagCard } from '@/components/red-flag-card';
+import { AIAnswer } from '@/components/ai-ui';
+import { CiteChips } from '@/components/cite-chips';
+import type { Cite } from '@/lib/graph';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -22,9 +25,10 @@ import type { RedFlag } from '@/lib/red-flags';
 import { askSpeechPermission, speechPermission, useDictation, type SpeechPerm } from '@/lib/voice';
 import { bloodWords, doctorToCall, priceWords, resultsWords, tookWords, videoWords } from '@/lib/voice-actions';
 import { sayPhone, speakable, voiceIntent, type VoiceIntent } from '@/lib/voice-intent';
-import { closeVoiceMode, openVoiceMode, sayOut, setVoicePrefs, stopSaying, useVoiceOpen, useVoicePrefs, voicePrefs } from '@/lib/voice-mode';
+import { closeVoiceMode, openVoiceMode, sayOut, setVoicePrefs, stopSaying, takeListenFirst, useVoiceOpen, useVoicePrefs, voicePrefs } from '@/lib/voice-mode';
 
-type Turn = { who: 'me' | 'app'; text: string };
+/** md: the AI's full answer (charts, lists), shown with AIAnswer; text is what is read out loud. */
+type Turn = { who: 'me' | 'app'; text: string; md?: string; cites?: Cite[] };
 type Pending = { kind: 'call'; name: string; tel: string } | { kind: 'open'; href: string; name: string };
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -32,16 +36,18 @@ type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 const ROUTE_FEATURE: Record<string, string> = { triage: 'triage', cheaper: 'cheaper', labs: 'labtests', telehealth: 'telehealth' };
 
 /**
- * Always mounted (root layout). With More > Hands-free voice on, a big mic floats over every tab.
- * Tapping it, or holding the mic on the Ask tab, opens the voice sheet: the person talks, the app
- * talks back (expo-speech, or the screen reader when one is on) and big captions show both.
+ * Always mounted (root layout). A chat button floats on every screen except Ask (More can turn it off).
+ * It opens a chat over the page you are on, so you keep your place: type first, or tap the mic; answers
+ * are read out loud only when Sound is on. The mic buttons in screen corners open it listening.
  */
 export function VoiceModeHost() {
   const open = useVoiceOpen();
-  const { on } = useVoicePrefs();
+  const { fab } = useVoicePrefs();
+  const path = usePathname();
+  const onAsk = path === '/ask' || path.startsWith('/ask/') || path.startsWith('/tools/chat');
   return (
     <>
-      {on && !open ? <VoiceFab /> : null}
+      {fab && !open && !onAsk ? <VoiceFab /> : null}
       {open ? <VoiceSheet /> : null}
     </>
   );
@@ -56,8 +62,8 @@ function VoiceFab() {
       <Pressable
         testID="voice-fab"
         accessibilityRole="button"
-        accessibilityLabel={t('voice.fab')}
-        accessibilityHint={t('voice.fabHint')}
+        accessibilityLabel={t('voice.chatFab')}
+        accessibilityHint={t('voice.chatFabHint')}
         onPress={() => {
           press();
           openVoiceMode();
@@ -80,7 +86,7 @@ function VoiceFab() {
           elevation: 6,
         })}>
         <Text accessible={false} style={{ fontSize: 30 }}>
-          🎙️
+          💬
         </Text>
       </Pressable>
     </View>
@@ -104,6 +110,8 @@ function VoiceSheet() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [meds, setMeds] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
+  /** The mic was tapped without permission: show how to allow it (typing never needs it). */
+  const [askedMic, setAskedMic] = useState(false);
   // The context meter (ai-context.ts): what the last question used; earlier turns compacted into a summary.
   const [ctx, setCtx] = useState<ContextUse | null>(null);
   const [summary, setSummary] = useState('');
@@ -136,10 +144,10 @@ function VoiceSheet() {
    * shown only, and the mic waits for a tap instead of listening again by itself.
    */
   const say = useCallback(
-    (text: string, then: 'listen' | 'idle' | 'close' | (() => void) = 'listen') => {
+    (text: string, then: 'listen' | 'idle' | 'close' | (() => void) = 'listen', md?: { text: string; cites?: Cite[] }) => {
       if (!alive.current) return;
       lastSaid.current = text;
-      setTurns((x) => [...x, { who: 'app', text }]);
+      setTurns((x) => [...x, { who: 'app', text, md: md?.text, cites: md?.cites }]);
       if (voicePrefs().muted) {
         if (then === 'close') closeVoiceMode();
         else if (typeof then === 'function') {
@@ -271,7 +279,7 @@ function VoiceSheet() {
             setPending({ kind: 'open', href: next.route, name });
             words += ` ${t('voice.openAsk', { name })}`;
           }
-          return say(words || t('voice.aiError'));
+          return say(words || t('voice.aiError'), 'listen', out.text ? { text: out.text, cites: out.cites } : undefined);
         } catch {
           return say(t('voice.aiError'));
         }
@@ -301,8 +309,11 @@ function VoiceSheet() {
     speechPermission().then((p) => {
       if (!alive.current) return;
       setPerm(p);
-      if (p === 'granted') say(t('voice.hello'));
-      else say(t(p === 'unavailable' ? 'voice.notAvailable' : 'voice.hello'), 'idle');
+      const listenNow = takeListenFirst();
+      if (p === 'unavailable') return say(t('voice.notAvailable'), 'idle');
+      // Typing first (the chat button): a short hello, no mic. The mic buttons start listening at once.
+      say(t('voice.chatHello'), p === 'granted' && listenNow ? 'listen' : 'idle');
+      if (p === 'granted' && listenNow && voicePrefs().muted) listen();
     });
     return () => {
       alive.current = false;
@@ -325,7 +336,10 @@ function VoiceSheet() {
   const allow = async () => {
     const p = await askSpeechPermission();
     setPerm(p);
-    if (p === 'granted') say(t('voice.hello'));
+    if (p === 'granted') {
+      setAskedMic(false);
+      listen();
+    }
   };
 
   const sendTyped = () => {
@@ -363,6 +377,11 @@ function VoiceSheet() {
   };
 
   const micTap = () => {
+    if (perm !== 'granted') {
+      setAskedMic(true);
+      if (perm === 'ask') allow();
+      return;
+    }
     if (phase === 'listening') {
       d.stop();
       setPhase('idle');
@@ -379,8 +398,8 @@ function VoiceSheet() {
   const older = turns.filter((x) => x !== lastMe && x !== lastApp);
 
   return (
-    <Modal visible transparent animationType={reduce ? 'none' : 'slide'} onRequestClose={close} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+    <Modal visible transparent animationType={reduce ? 'none' : 'slide'} onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onPress={close} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' }} />
       <View
         testID="voice-sheet"
@@ -399,7 +418,7 @@ function VoiceSheet() {
         }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Text accessibilityRole="header" style={[Type.title2, { color: c.text, flex: 1 }]}>
-            {t('voice.title')}
+            {t('voice.chatTitle')}
           </Text>
           <Pressable
             testID="voice-sound"
@@ -436,7 +455,7 @@ function VoiceSheet() {
 
         {flag ? <RedFlagCard flag={flag} /> : null}
 
-        {perm === 'ask' || perm === 'blocked' ? (
+        {askedMic && (perm === 'ask' || perm === 'blocked') ? (
           <View testID="voice-perm" style={{ gap: 10, padding: 16, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.line }}>
             <Text style={[Type.title3, { color: c.text }]}>{t('voice.permTitle')}</Text>
             <Text style={[Type.body, { color: c.text }]}>{perm === 'blocked' ? t('voice.permBlocked') : t('voice.permBody')}</Text>
@@ -470,9 +489,10 @@ function VoiceSheet() {
           {lastApp ? (
             <View testID="voice-said" style={{ gap: 2, padding: 14, borderRadius: Radius.card, backgroundColor: c.primarySoft }}>
               <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('voice.appSaid')}</Text>
-              <Text style={{ color: c.text, fontSize: 24, lineHeight: 33 }}>{lastApp.text}</Text>
+              {lastApp.md ? <AIAnswer text={lastApp.md} /> : <Text style={{ color: c.text, fontSize: 24, lineHeight: 33 }}>{lastApp.text}</Text>}
             </View>
           ) : null}
+          {lastApp?.cites?.length ? <CiteChips cites={lastApp.cites} /> : null}
         </ScrollView>
 
         {pending ? (
@@ -504,9 +524,10 @@ function VoiceSheet() {
             testID="voice-type"
             value={typed}
             onChangeText={setTyped}
-            placeholder={t('voice.typePlaceholder')}
+            placeholder={t('voice.chatPlaceholder')}
+            autoFocus={phase !== 'listening'}
             placeholderTextColor={c.textSecondary}
-            accessibilityLabel={t('voice.typePlaceholder')}
+            accessibilityLabel={t('voice.chatPlaceholder')}
             multiline
             returnKeyType="send"
             submitBehavior="submit"
@@ -528,7 +549,7 @@ function VoiceSheet() {
         <Text accessibilityElementsHidden importantForAccessibility="no" style={[Type.headline, { color: c.textSecondary, textAlign: 'center' }]}>
           {status}
         </Text>
-        {perm === 'granted' ? (
+        {perm && perm !== 'unavailable' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <SmallButton label={t('voice.repeatBtn')} onPress={() => say(lastSaid.current || t('voice.nothingToRepeat'))} />
             <Pressable

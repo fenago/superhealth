@@ -7,7 +7,8 @@ import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-nati
 import { AIAnswer, AIGate, FeatureChips, useStarters } from '@/components/ai-ui';
 import { GlassButton } from '@/components/glass';
 import { MicButton } from '@/components/mic-button';
-import { openVoiceMode } from '@/lib/voice-mode';
+import { openVoiceMode, sayOut, setVoicePrefs, stopSaying, useVoicePrefs } from '@/lib/voice-mode';
+import { speakable } from '@/lib/voice-intent';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { RouteBox, RouteChips } from '@/components/route-box';
 import { SafetyBar } from '@/components/safety-bar';
@@ -66,6 +67,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   /** Messages before this index are in the summary, not sent again. */
   const [from, setFrom] = useState(0);
   const [compacting, setCompacting] = useState(false);
+  // Hear answers out loud: off by default (the same Sound switch as the voice sheet).
+  const { muted } = useVoicePrefs();
+  useEffect(() => () => stopSaying(), []);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const starters = useStarters();
   const provider = cloudProvider(ai);
@@ -90,6 +94,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setErr('');
     setFailedQ('');
     setHeardFlag(null);
+    stopSaying();
     // askAI checks emergency/crisis words by code first, so the 911/988 card shows whatever the AI says.
     const flag = detectRedFlags(t);
     const history = msgs.slice(from).slice(-6).map((m) => ({ role: m.role, text: m.text }));
@@ -100,6 +105,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
       const r = await askAI({ text: t, history, summary, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
       const at = Date.now();
       if (r.context) setCtx(r.context);
+      if (!muted) sayOut(speakable(r.text), lang);
       setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked, cites: r.cites, at }]);
       // Learn from the exchange: profile facts go to the "I noticed" inbox (never saved silently). Not in a private chat.
       if (useProfile && !flag.level)
@@ -268,15 +274,35 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             }}
           />
           <MicButton
+            key={params.talk ?? 'mic'}
             lang={lang}
-            autoStart={params.talk === '1'}
+            autoStart={!!params.talk}
             onRedFlag={(f) => setHeardFlag(f)}
             onText={(t) => (q.trim() ? setQ((p) => `${p} ${t}`) : send(t))}
             onLongPress={openVoiceMode}
             longPressHint={tr('voice.micLongHint')}
           />
         </View>
-        <GlassButton testID="chat-send" title={ai.busy ? tr('toolsa.thinking') : tr('toolsa.send')} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <Pressable
+            testID="chat-sound"
+            accessibilityRole="switch"
+            accessibilityLabel={muted ? tr('voice.soundOff') : tr('voice.soundOn')}
+            accessibilityHint={tr('voice.soundHint')}
+            accessibilityState={{ checked: !muted }}
+            onPress={() => {
+              if (!muted) stopSaying();
+              setVoicePrefs({ muted: !muted });
+            }}
+            hitSlop={6}
+            style={{ minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: c.glassStroke, backgroundColor: muted ? c.glassFill : c.primarySoft }}>
+            <Text accessible={false} style={{ fontSize: 18 }}>
+              {muted ? '🔇' : '🔊'}
+            </Text>
+            <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{muted ? tr('voice.soundOff') : tr('voice.soundOn')}</Text>
+          </Pressable>
+          <GlassButton testID="chat-send" title={ai.busy ? tr('toolsa.thinking') : tr('toolsa.send')} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} style={{ flex: 1 }} />
+        </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {msgs.length ? (
             <Pressable

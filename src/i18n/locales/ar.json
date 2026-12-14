@@ -2318,5 +2318,12 @@
   "care.mapEmpty": "تمتلئ أثناء استخدامك: أجب عن بضعة أسئلة أو صوّر علبة دواء، وسترى أدويتك وحالاتك وفريق رعايتك يرتبطون.",
   "care.mapStart": "أجب عن بضعة أسئلة",
   "care.mapSnap": "صوّر علبة دواء",
-  "care.mapSettings": "إعدادات البحث"
+  "care.mapSettings": "إعدادات البحث",
+  "voice.chatTitle": "اسأل Super Health",
+  "voice.chatFab": "اسأل Super Health",
+  "voice.chatFabHint": "يفتح محادثة فوق هذه الشاشة دون أن تفقد مكانك. اكتب أو تحدث.",
+  "voice.chatHello": "مرحبًا. اكتب سؤالك أو اضغط على الميكروفون للتحدث.",
+  "voice.chatPlaceholder": "اكتب سؤالاً",
+  "voice.chatSetting": "زر المحادثة في كل شاشة",
+  "voice.chatSettingSub": "زر محادثة يظهر فوق كل شاشة. يفتح المحادثة فوق الصفحة الحالية فلا تفقد مكانك."
 }
