@@ -10,11 +10,10 @@ import { promiseName } from "@/lib/promises";
 export const unstable_settings = { anchor: "index" };
 
 // One header title per tool screen, from features.ts (first feature that owns the route).
-// Chat and "Ask about my list" live in the Ask tab.
-const ASK_ROUTES = ["/tools/chat", "/tools/ask"];
-const TOOL_SCREENS = FEATURES.filter(
-  (f) => /^\/tools\/[\w-]+$/.test(f.route) && !ASK_ROUTES.includes(f.route),
-).filter((f, i, all) => all.findIndex((x) => x.route === f.route) === i);
+// The Ask chat lives here too since the Map tab took its place (/ask, /tools/chat still open it).
+const TOOL_SCREENS = FEATURES.filter((f) => /^\/tools\/[\w-]+$/.test(f.route)).filter(
+  (f, i, all) => all.findIndex((x) => x.route === f.route) === i,
+);
 
 /** The Home tab: Home, the three hubs, every tool and the tool details. */
 export default function HomeLayout() {
@@ -45,6 +44,8 @@ export default function HomeLayout() {
         name="tools/index"
         options={{ title: t("tools.toolsTitle") }}
       />
+      <Stack.Screen name="ask" options={{ title: t("tools.tabAsk") }} />
+      <Stack.Screen name="chat" options={{ headerShown: false }} />
       {TOOL_SCREENS.map((f) => (
         <Stack.Screen
           key={f.id}

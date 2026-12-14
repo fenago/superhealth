@@ -2325,5 +2325,7 @@
   "voice.chatHello": "Olá. Digite uma pergunta ou toque no microfone para falar.",
   "voice.chatPlaceholder": "Digite uma pergunta",
   "voice.chatSetting": "Botão de chat em todas as telas",
-  "voice.chatSettingSub": "Um botão de chat fica em todas as telas. Ele abre um chat sobre a página, sem perder seu lugar."
+  "voice.chatSettingSub": "Um botão de chat fica em todas as telas. Ele abre um chat sobre a página, sem perder seu lugar.",
+  "tools.tabMap": "Mapa",
+  "tools.tabMapTitle": "Mapa de saúde"
 }

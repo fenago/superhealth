@@ -2325,5 +2325,7 @@
   "voice.chatHello": "Hi. Mag-type ng tanong, o i-tap ang mic para magsalita.",
   "voice.chatPlaceholder": "Mag-type ng tanong",
   "voice.chatSetting": "Chat button sa bawat screen",
-  "voice.chatSettingSub": "May chat button sa bawat screen. Binubuksan nito ang chat sa ibabaw ng page, kaya hindi ka mawawala."
+  "voice.chatSettingSub": "May chat button sa bawat screen. Binubuksan nito ang chat sa ibabaw ng page, kaya hindi ka mawawala.",
+  "tools.tabMap": "Mapa",
+  "tools.tabMapTitle": "Mapa ng kalusugan"
 }

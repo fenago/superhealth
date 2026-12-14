@@ -2325,5 +2325,7 @@
   "voice.chatHello": "안녕하세요. 질문을 입력하거나 마이크를 눌러 말하세요.",
   "voice.chatPlaceholder": "질문을 입력하세요",
   "voice.chatSetting": "모든 화면에 대화 버튼",
-  "voice.chatSettingSub": "모든 화면에 대화 버튼이 떠 있어요. 지금 보는 페이지 위에 대화창이 열려서 보던 곳을 잃지 않아요."
+  "voice.chatSettingSub": "모든 화면에 대화 버튼이 떠 있어요. 지금 보는 페이지 위에 대화창이 열려서 보던 곳을 잃지 않아요.",
+  "tools.tabMap": "지도",
+  "tools.tabMapTitle": "건강 지도"
 }

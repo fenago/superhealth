@@ -2325,5 +2325,7 @@
   "voice.chatHello": "Xin chào. Gõ câu hỏi, hoặc chạm micrô để nói.",
   "voice.chatPlaceholder": "Gõ câu hỏi",
   "voice.chatSetting": "Nút trò chuyện trên mọi màn hình",
-  "voice.chatSettingSub": "Nút trò chuyện nổi trên mọi màn hình. Nó mở trò chuyện ngay trên trang, nên bạn không mất chỗ."
+  "voice.chatSettingSub": "Nút trò chuyện nổi trên mọi màn hình. Nó mở trò chuyện ngay trên trang, nên bạn không mất chỗ.",
+  "tools.tabMap": "Bản đồ",
+  "tools.tabMapTitle": "Bản đồ sức khỏe"
 }

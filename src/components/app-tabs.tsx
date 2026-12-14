@@ -8,7 +8,8 @@ import { usePendingCount } from "@/lib/you";
 
 /**
  * Four tabs (architecture.md §2): Home (the three promises and every tool), You (the person's record),
- * Ask (the AI helper) and More (Learn, settings, privacy). Each tab is a route group, so the old URLs
+ * Map (the health map: their graph and what needs them) and More (Learn, settings, privacy). The AI
+ * chat is a button floating on every screen (voice-mode.tsx), and /ask still opens it full screen. Each tab is a route group, so the old URLs
  * (/build, /chat, /guide/…, /more/…) still open, now inside the tab they belong to.
  */
 export default function AppTabs() {
@@ -55,14 +56,11 @@ export default function AppTabs() {
           {pending ? String(pending) : undefined}
         </NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(ask)">
-        <NativeTabs.Trigger.Label>{t("tools.tabAsk")}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="(map)">
+        <NativeTabs.Trigger.Label>{t("tools.tabMap")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf={{
-            default: "bubble.left.and.bubble.right",
-            selected: "bubble.left.and.bubble.right.fill",
-          }}
-          md="chat"
+          sf={{ default: "point.3.connected.trianglepath.dotted", selected: "point.3.filled.connected.trianglepath.dotted" }}
+          md="hub"
         />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(more)">

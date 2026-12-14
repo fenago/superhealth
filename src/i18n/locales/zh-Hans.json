@@ -2325,5 +2325,7 @@
   "voice.chatHello": "您好。输入问题，或点麦克风说话。",
   "voice.chatPlaceholder": "输入问题",
   "voice.chatSetting": "每个页面都显示聊天按钮",
-  "voice.chatSettingSub": "每个页面都有浮动的聊天按钮。聊天会在当前页面上打开，不会让您离开。"
+  "voice.chatSettingSub": "每个页面都有浮动的聊天按钮。聊天会在当前页面上打开，不会让您离开。",
+  "tools.tabMap": "地图",
+  "tools.tabMapTitle": "健康地图"
 }
