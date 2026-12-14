@@ -10,7 +10,7 @@ import { AIAnswer } from '@/components/ai-ui';
 import { Icon } from '@/components/calm';
 import { CiteChips } from '@/components/cite-chips';
 import type { Cite } from '@/lib/graph';
-import { Radius, Type } from '@/constants/theme';
+import { Fonts, Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { aiReady, cloudProvider, useAI } from '@/lib/ai';
@@ -18,6 +18,7 @@ import { askAI, compactConversation } from '@/lib/ai-ask';
 import { tokens, type ContextUse } from '@/lib/ai-context';
 import { ContextMeter } from '@/components/context-meter';
 import { myMeds } from '@/lib/doses';
+import { displayName, useMemory } from '@/lib/memory';
 import { getFeature } from '@/lib/features';
 import { press, success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
@@ -32,6 +33,8 @@ import { closeVoiceMode, openVoiceMode, sayOut, setVoicePrefs, stopSaying, takeL
 type Turn = { who: 'me' | 'app'; text: string; md?: string; cites?: Cite[] };
 type Pending = { kind: 'call'; name: string; tel: string } | { kind: 'open'; href: string; name: string };
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
+/** Places to start when nothing is asked yet: the three promises, then a tour. */
+const STARTS = ['doctor', 'medicine', 'labs', 'help'] as const;
 
 /** Where each offline route opens, named by its feature. */
 const ROUTE_FEATURE: Record<string, string> = { triage: 'triage', cheaper: 'cheaper', labs: 'labtests', telehealth: 'telehealth' };
@@ -101,6 +104,7 @@ function VoiceSheet() {
   const { slow, muted } = useVoicePrefs();
   const reduce = useReducedMotion();
   const insets = useSafeAreaInsets();
+  const name = displayName(useMemory());
 
   const [turns, setTurns] = useState<Turn[]>([]);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -407,110 +411,153 @@ function VoiceSheet() {
           backgroundColor: c.background,
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
-          borderTopWidth: 1,
-          borderColor: c.line,
-          paddingTop: 16,
-          paddingHorizontal: 16,
-          paddingBottom: insets.bottom + 12,
-          gap: 10,
+          borderTopWidth: 0.5,
+          borderColor: c.glassStroke,
+          paddingTop: 12,
         }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text accessibilityRole="header" style={[Type.headline, { color: c.text, flex: 1 }]}>
-            {t('voice.chatTitle')}
-          </Text>
-          <RoundIcon
-            testID="voice-sound"
-            role="switch"
-            sf={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
-            label={muted ? t('voice.soundOff') : t('voice.soundOn')}
-            hint={t('voice.soundHint')}
-            checked={!muted}
-            on={!muted}
-            onPress={() => {
-              if (!muted) stopSaying();
-              setVoicePrefs({ muted: !muted });
-            }}
-          />
-          <RoundIcon testID="voice-close" sf="xmark" label={t('voice.close')} onPress={close} />
-        </View>
-
-        <ContextMeter
-          use={ctx}
-          where={cloudProvider(ai) ?? 'phone'}
-          canCompact={turns.length - from >= 3 && phase !== 'thinking'}
-          canClear={turns.length > 1}
-          compacting={compacting}
-          summary={summary}
-          onCompact={compact}
-          onClear={clear}
-        />
-
-        {flag ? <RedFlagCard flag={flag} /> : null}
-
-        {askedMic && (perm === 'ask' || perm === 'blocked') ? (
-          <View testID="voice-perm" style={{ gap: 10, padding: 16, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.line }}>
-            <Text style={[Type.title3, { color: c.text }]}>{t('voice.permTitle')}</Text>
-            <Text style={[Type.body, { color: c.text }]}>{perm === 'blocked' ? t('voice.permBlocked') : t('voice.permBody')}</Text>
-            <BigButton
-              label={perm === 'blocked' ? t('voice.openSettings') : t('voice.permAllow')}
-              onPress={perm === 'blocked' ? () => Linking.openSettings().catch(() => {}) : allow}
-              color={c.primary}
-              fg={c.onPrimary}
+        <View style={{ paddingHorizontal: 16, gap: 12, flexShrink: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <RoundIcon testID="voice-close" sf="xmark" label={t('voice.close')} onPress={close} />
+            <Text accessibilityRole="header" numberOfLines={1} style={[Type.subheadline, { color: c.text, flex: 1, textAlign: 'center', fontWeight: '600' }]}>
+              {t('voice.chatTitle')}
+            </Text>
+            <RoundIcon
+              testID="voice-sound"
+              role="switch"
+              sf={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'}
+              label={muted ? t('voice.soundOff') : t('voice.soundOn')}
+              hint={t('voice.soundHint')}
+              checked={!muted}
+              on={!muted}
+              onPress={() => {
+                if (!muted) stopSaying();
+                setVoicePrefs({ muted: !muted });
+              }}
             />
           </View>
-        ) : null}
 
-        <ScrollView ref={scroll} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 12, paddingVertical: 4 }} accessibilityLabel={t('voice.captions')}>
-          {turns.slice(-12).map((x, i, all) =>
-            x.who === 'me' ? (
-              <View key={i} testID={x === lastMe ? 'voice-heard' : undefined} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.primary, borderRadius: Radius.card, borderBottomEndRadius: 6, paddingVertical: 10, paddingHorizontal: 14 }}>
-                <Text style={[Type.body, { color: c.onPrimary }]}>{x.text}</Text>
-              </View>
-            ) : (
-              <View key={i} testID={x === lastApp ? 'voice-said' : undefined} style={{ gap: 8, opacity: x === lastApp || i === all.length - 1 ? 1 : 0.85 }}>
-                {x.md ? <AIAnswer text={x.md} /> : <Text style={[Type.body, { color: c.text }]}>{x.text}</Text>}
-                {x === lastApp && x.cites?.length ? <CiteChips cites={x.cites} /> : null}
-              </View>
-            ),
-          )}
-          {phase === 'listening' && d.partial ? (
-            <View testID="voice-partial" style={{ alignSelf: 'flex-end', maxWidth: '85%', borderRadius: Radius.card, borderWidth: 1, borderColor: c.primary, paddingVertical: 10, paddingHorizontal: 14 }}>
-              <Text style={[Type.body, { color: c.text, fontStyle: 'italic' }]}>{d.partial}</Text>
+          {flag ? <RedFlagCard flag={flag} /> : null}
+
+          {askedMic && (perm === 'ask' || perm === 'blocked') ? (
+            <View testID="voice-perm" style={{ gap: 10, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
+              <Text style={[Type.headline, { color: c.text }]}>{t('voice.permTitle')}</Text>
+              <Text style={[Type.footnote, { color: c.text }]}>{perm === 'blocked' ? t('voice.permBlocked') : t('voice.permBody')}</Text>
+              <BigButton
+                label={perm === 'blocked' ? t('voice.openSettings') : t('voice.permAllow')}
+                onPress={perm === 'blocked' ? () => Linking.openSettings().catch(() => {}) : allow}
+                color={c.primary}
+                fg={c.onPrimary}
+              />
             </View>
           ) : null}
-        </ScrollView>
 
-        {pending ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <BigButton
-              testID="voice-yes"
-              label={pending.kind === 'call' ? t('voice.callBtn', { name: pending.name }) : t('voice.openBtn', { name: pending.name })}
-              onPress={() => doPending(pending)}
-              color={c.primary}
-              fg={c.onPrimary}
-              flex
-            />
-            <BigButton
-              testID="voice-no"
-              label={t('voice.noBtn')}
-              onPress={() => {
-                setPending(null);
-                say(t('voice.cancelled'));
-              }}
-              color={c.glassFill}
-              fg={c.text}
-              flex
-            />
-          </View>
-        ) : null}
+          {!lastMe && phase !== 'listening' ? (
+            /* Nothing asked yet: a calm greeting and a few places to start. */
+            <View testID="voice-start" style={{ gap: 12, paddingTop: 8 }}>
+              <Text accessibilityRole="header" style={{ color: c.text, fontFamily: Fonts.serif, fontSize: 30, lineHeight: 36 }}>
+                {name ? t('voice.greet', { name }) : t('voice.greetNoName')}
+              </Text>
+              <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('voice.greetSub')}</Text>
+              <View style={{ gap: 8 }}>
+                {STARTS.map((k) => (
+                  <Pressable
+                    key={k}
+                    testID={`voice-start-${k}`}
+                    accessibilityRole="button"
+                    accessibilityHint={t(`voice.start_${k}Sub`)}
+                    onPress={() => {
+                      press();
+                      handle(t(`voice.start_${k}`));
+                    }}
+                    style={({ pressed }) => ({ gap: 2, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke, opacity: pressed ? 0.7 : 1 })}>
+                    <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{t(`voice.start_${k}`)}</Text>
+                    <Text style={[Type.caption1, { color: c.textSecondary, fontWeight: '400' }]}>{t(`voice.start_${k}Sub`)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <ScrollView ref={scroll} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 14, paddingVertical: 4 }} accessibilityLabel={t('voice.captions')}>
+              {turns
+                .filter((x) => x.text !== t('voice.chatHello'))
+                .slice(-12)
+                .map((x, i) =>
+                x.who === 'me' ? (
+                  <View key={i} testID={x === lastMe ? 'voice-heard' : undefined} style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14 }}>
+                    <Text style={[Type.body, { color: c.text }]}>{x.text}</Text>
+                  </View>
+                ) : (
+                  <View key={i} testID={x === lastApp ? 'voice-said' : undefined} style={{ gap: 8 }}>
+                    {x.md ? <AIAnswer text={x.md} /> : <Text style={[Type.body, { color: c.text }]}>{x.text}</Text>}
+                    {x === lastApp && x.cites?.length ? <CiteChips cites={x.cites} /> : null}
+                  </View>
+                ),
+              )}
+              {phase === 'listening' && d.partial ? (
+                <View testID="voice-partial" style={{ alignSelf: 'flex-end', maxWidth: '85%', borderRadius: 16, borderWidth: 0.5, borderColor: c.glassStroke, paddingVertical: 10, paddingHorizontal: 14 }}>
+                  <Text style={[Type.body, { color: c.textSecondary, fontStyle: 'italic' }]}>{d.partial}</Text>
+                </View>
+              ) : null}
+            </ScrollView>
+          )}
 
-        {/* Type, or tap the mic, like the Ask screen. */}
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+          {pending ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <BigButton
+                testID="voice-yes"
+                label={pending.kind === 'call' ? t('voice.callBtn', { name: pending.name }) : t('voice.openBtn', { name: pending.name })}
+                onPress={() => doPending(pending)}
+                color={c.primary}
+                fg={c.onPrimary}
+                flex
+              />
+              <BigButton
+                testID="voice-no"
+                label={t('voice.noBtn')}
+                onPress={() => {
+                  setPending(null);
+                  say(t('voice.cancelled'));
+                }}
+                color={c.glassFill}
+                fg={c.text}
+                flex
+              />
+            </View>
+          ) : null}
+
+          {lastMe || ctx ? (
+            <ContextMeter
+              use={ctx}
+              where={cloudProvider(ai) ?? 'phone'}
+              canCompact={turns.length - from >= 3 && phase !== 'thinking'}
+              canClear={turns.length > 1}
+              compacting={compacting}
+              summary={summary}
+              onCompact={compact}
+              onClear={clear}
+            />
+          ) : null}
+        </View>
+
+        {/* The ask panel: type first; Talk sits small at the bottom left, send at the right. */}
+        <View
+          style={{
+            marginTop: 12,
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: insets.bottom + 10,
+            gap: 8,
+            borderTopLeftRadius: 22,
+            borderTopRightRadius: 22,
+            borderTopWidth: 0.5,
+            borderColor: c.glassStroke,
+            backgroundColor: c.glassFill,
+          }}>
           <TextInput
             testID="voice-type"
             value={typed}
             onChangeText={setTyped}
-            placeholder={t('voice.chatPlaceholder')}
+            placeholder={t('voice.askAnything')}
             autoFocus={phase !== 'listening'}
             placeholderTextColor={c.textSecondary}
             accessibilityLabel={t('voice.chatPlaceholder')}
@@ -518,32 +565,44 @@ function VoiceSheet() {
             returnKeyType="send"
             submitBehavior="submit"
             onSubmitEditing={sendTyped}
-            style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 120, borderWidth: 0.5, borderColor: c.glassStroke, borderRadius: Radius.card, paddingHorizontal: 16, paddingVertical: 11, color: c.text, backgroundColor: c.glassFill, fontSize: 16 }}
+            style={{ minHeight: 40, maxHeight: 120, paddingVertical: 8, color: c.text, fontSize: 17 }}
           />
-          {perm && perm !== 'unavailable' ? (
-            <RoundIcon
-              testID="voice-mic"
-              size={44}
-              sf={phase === 'listening' ? 'stop.fill' : 'mic.fill'}
-              label={phase === 'listening' ? t('voice.stopListening') : t('voice.talk')}
-              selected={phase === 'listening'}
-              on={phase === 'listening'}
-              onPress={micTap}
-            />
-          ) : null}
-          <RoundIcon testID="voice-send" size={44} sf="arrow.up" label={t('voice.sendBtn')} disabled={!typed.trim()} filled onPress={sendTyped} />
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 20 }}>
-          <Text accessibilityElementsHidden importantForAccessibility="no" style={[Type.caption1, { color: c.textSecondary, flex: 1 }]}>
-            {phase === 'idle' ? '' : status}
-          </Text>
-          {!muted && perm && perm !== 'unavailable' ? (
-            <>
-              <TextLink label={t('voice.repeatBtn')} onPress={() => say(lastSaid.current || t('voice.nothingToRepeat'))} />
-              <TextLink label={slow ? t('voice.normalBtn') : t('voice.slowerBtn')} onPress={() => setVoicePrefs({ slow: !slow })} selected={slow} />
-            </>
-          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            {perm && perm !== 'unavailable' ? (
+              <Pressable
+                testID="voice-mic"
+                accessibilityRole="button"
+                accessibilityLabel={phase === 'listening' ? t('voice.stopListening') : t('voice.talk')}
+                accessibilityState={{ selected: phase === 'listening' }}
+                onPress={micTap}
+                hitSlop={4}
+                style={({ pressed }) => ({
+                  minHeight: 40,
+                  paddingHorizontal: 14,
+                  borderRadius: 20,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  backgroundColor: phase === 'listening' ? c.human : c.background,
+                  opacity: pressed ? 0.75 : 1,
+                })}>
+                <Icon sf={phase === 'listening' ? 'stop.fill' : 'mic.fill'} size={15} color={phase === 'listening' ? c.onPrimary : c.text} />
+                <Text style={[Type.subheadline, { color: phase === 'listening' ? c.onPrimary : c.text, fontWeight: '600' }]}>
+                  {phase === 'listening' ? t('voice.stopPill') : t('voice.talkPill')}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={[Type.caption1, { color: c.textSecondary, flex: 1, fontWeight: '400' }]}>
+              {phase === 'idle' ? '' : status}
+            </Text>
+            {!muted && perm && perm !== 'unavailable' ? (
+              <>
+                <TextLink label={t('voice.repeatBtn')} onPress={() => say(lastSaid.current || t('voice.nothingToRepeat'))} />
+                <TextLink label={slow ? t('voice.normalBtn') : t('voice.slowerBtn')} onPress={() => setVoicePrefs({ slow: !slow })} selected={slow} />
+              </>
+            ) : null}
+            <RoundIcon testID="voice-send" size={40} sf="arrow.up" label={t('voice.sendBtn')} disabled={!typed.trim()} filled onPress={sendTyped} />
+          </View>
         </View>
       </View>
       </KeyboardAvoidingView>

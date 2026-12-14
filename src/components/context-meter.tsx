@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { Radius, Type } from '@/constants/theme';
+import { Icon } from '@/components/calm';
+
+import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { CLOUD_CONTEXT, CONTEXT_PARTS, DEVICE_CONTEXT, setContextShown, short, useContextShown, type ContextPart, type ContextUse } from '@/lib/ai-context';
@@ -25,10 +27,10 @@ const WHAT: Record<ContextPart, 'voice.ctxWhat_instructions' | 'voice.ctxWhat_pr
 };
 
 /**
- * The context meter (Ask and hands-free voice): how much of the AI's window the last question used.
- * Closed, it is one slim row: a bar with each part in its own color, the share used and an arrow. Tap it
- * to open the colored parts; tap a part to see what it holds. Compact, Clear and Hide sit in the open
- * view. Shown by default.
+ * The context meter (Ask and the chat sheet): how much of the AI's window the last question used.
+ * One quiet line: "Context 27% · 2.2k of 8.2k", with Compact, Clear and Hide as plain words, and a hairline
+ * bar under it with each part in its own color. Tap the line to open a small legend; tap a part to read what
+ * it holds. Shown by default.
  */
 export function ContextMeter({
   use,
@@ -66,8 +68,8 @@ export function ContextMeter({
   };
   if (!shown)
     return (
-      <Pressable testID="ctx-show" accessibilityRole="button" onPress={() => setContextShown(true)} hitSlop={8} style={{ alignSelf: 'flex-end', minHeight: 32, justifyContent: 'center' }}>
-        <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>{t('voice.ctxShow')}</Text>
+      <Pressable testID="ctx-show" accessibilityRole="button" onPress={() => setContextShown(true)} hitSlop={10} style={{ alignSelf: 'flex-end', minHeight: 28, justifyContent: 'center' }}>
+        <Text style={[Type.caption1, { color: c.textSecondary }]}>{t('voice.ctxShow')}</Text>
       </Pressable>
     );
 
@@ -76,116 +78,95 @@ export function ContextMeter({
   const pct = Math.min(100, Math.round((used / limit) * 100));
   const full = pct >= 70;
   const label = use ? t('voice.ctxOf', { used: short(used), limit: short(limit), pct: String(pct) }) : t('voice.ctxNone');
+  const share = (p: ContextPart) => t('voice.ctxPartShare', { n: short(use?.parts[p] ?? 0), pct: String(Math.round(((use?.parts[p] ?? 0) / limit) * 1000) / 10) });
   const toggle = () => {
     setOpen((o) => !o);
     setPart(null);
   };
-  const bar = (height: number) => (
-    <View accessible={false} style={{ flex: 1, height, borderRadius: height / 2, backgroundColor: c.line, overflow: 'hidden', flexDirection: 'row' }}>
-      {use ? CONTEXT_PARTS.map((p) => (use.parts[p] > 0 ? <View key={p} style={{ width: `${Math.max(1.5, (use.parts[p] / limit) * 100)}%`, backgroundColor: COLOR[p] }} /> : null)) : null}
-    </View>
-  );
 
   return (
-    <View testID="ctx-meter" style={{ gap: open ? 10 : 0, paddingHorizontal: 12, paddingVertical: open ? 10 : 4, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: full ? c.human : c.line }}>
-      {/* The slim row: always there, opens and closes the rest. */}
-      <Pressable
-        testID="ctx-toggle"
-        accessibilityRole="button"
-        accessibilityLabel={`${t('voice.ctxTitle')}. ${label}`}
-        accessibilityHint={t('voice.ctxOpenLabel')}
-        accessibilityState={{ expanded: open }}
-        onPress={toggle}
-        hitSlop={4}
-        style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={[Type.footnote, { color: c.text, fontWeight: '700' }]}>{t('voice.ctxTitle')}</Text>
-        {bar(8)}
-        <Text style={[Type.caption1, { color: full ? c.humanText : c.textSecondary, fontVariant: ['tabular-nums'], fontWeight: '600' }]}>{use ? `${pct}%` : '–'}</Text>
-        <Text accessible={false} style={{ color: c.textSecondary, fontSize: 12 }}>
-          {open ? '▲' : '▼'}
-        </Text>
-      </Pressable>
-      {!open && full ? <Text style={[Type.caption1, { color: c.text, paddingBottom: 4 }]}>{t('voice.ctxFull')}</Text> : null}
+    <View testID="ctx-meter" style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <Pressable
+          testID="ctx-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={`${t('voice.ctxTitle')}. ${label}`}
+          accessibilityHint={t('voice.ctxOpenLabel')}
+          accessibilityState={{ expanded: open }}
+          onPress={toggle}
+          hitSlop={8}
+          style={{ flex: 1, minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Icon sf="gauge.with.dots.needle.33percent" size={13} color={full ? c.humanText : c.textSecondary} />
+          <Text numberOfLines={1} style={[Type.caption1, { color: c.textSecondary, flexShrink: 1 }]}>
+            <Text style={{ color: full ? c.humanText : c.text, fontWeight: '700' }}>{use ? `${t('voice.ctxShort')} ${pct}%` : t('voice.ctxShort')}</Text>
+            {use ? `  ·  ${short(used)} / ${short(limit)}` : ''}
+          </Text>
+          <Icon sf={open ? 'chevron.up' : 'chevron.down'} size={10} color={c.textSecondary} />
+        </Pressable>
+        <TextAction testID="ctx-compact" label={compacting ? t('voice.ctxCompacting') : t('voice.ctxCompact')} a11y={t('voice.ctxCompactLabel')} onPress={onCompact} disabled={!canCompact || compacting} />
+        <TextAction testID="ctx-clear" label={t('voice.ctxClear')} a11y={t('voice.ctxClearLabel')} onPress={onClear} disabled={!canClear && !use && !summary} />
+        <TextAction testID="ctx-hide" label={t('voice.ctxHide')} onPress={() => setContextShown(false)} />
+      </View>
+      {/* The hairline bar: each part in its own color. */}
+      <View accessible={false} style={{ height: 4, borderRadius: 2, backgroundColor: c.line, overflow: 'hidden', flexDirection: 'row' }}>
+        {use ? CONTEXT_PARTS.map((p) => (use.parts[p] > 0 ? <View key={p} style={{ width: `${Math.max(1, (use.parts[p] / limit) * 100)}%`, backgroundColor: COLOR[p] }} /> : null)) : null}
+      </View>
+      {full && !open ? <Text style={[Type.caption1, { color: c.textSecondary }]}>{t('voice.ctxFull')}</Text> : null}
       {open ? (
-        <>
-          <Text style={[Type.footnote, { color: c.textSecondary }]}>{label}</Text>
-          {full ? <Text style={[Type.footnote, { color: c.text }]}>{t('voice.ctxFull')}</Text> : null}
+        <View style={{ gap: 6 }}>
           {use ? (
-            <>
-              {/* Each part as a colored chip: tap one to see what it holds. */}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {CONTEXT_PARTS.map((p) => {
-                  const on = part === p;
-                  return (
-                    <Pressable
-                      key={p}
-                      testID={`ctx-part-${p}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t(LABEL[p])}, ${t('voice.ctxPartShare', { n: short(use.parts[p]), pct: String(Math.round((use.parts[p] / limit) * 1000) / 10) })}`}
-                      accessibilityState={{ expanded: on }}
-                      onPress={() => setPart(on ? null : p)}
-                      style={{ minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderRadius: Radius.pill, borderWidth: on ? 2 : 1, borderColor: on ? COLOR[p] : c.line, backgroundColor: on ? c.background : 'transparent' }}>
-                      <View accessible={false} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: COLOR[p] }} />
-                      <Text style={[Type.caption1, { color: c.text, fontWeight: on ? '700' : '500' }]}>{t(LABEL[p])}</Text>
-                      <Text style={[Type.caption1, { color: c.textSecondary, fontVariant: ['tabular-nums'] }]}>{short(use.parts[p])}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {part ? (
-                <View accessibilityLiveRegion="polite" style={{ gap: 4, padding: 10, borderRadius: 12, borderLeftWidth: 4, borderLeftColor: COLOR[part], backgroundColor: c.background }}>
-                  <Text style={[Type.footnote, { color: c.text, fontWeight: '700' }]}>
-                    {`${t(LABEL[part])} · ${t('voice.ctxPartShare', { n: short(use.parts[part]), pct: String(Math.round((use.parts[part] / limit) * 1000) / 10) })}`}
-                  </Text>
-                  <Text style={[Type.footnote, { color: c.text }]}>{t(WHAT[part])}</Text>
-                </View>
-              ) : (
-                <Text style={[Type.caption1, { color: c.textSecondary }]}>{t('voice.ctxTapPart')}</Text>
-              )}
-            </>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 2 }}>
+              {CONTEXT_PARTS.map((p) => {
+                const on = part === p;
+                return (
+                  <Pressable
+                    key={p}
+                    testID={`ctx-part-${p}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t(LABEL[p])}, ${share(p)}`}
+                    accessibilityState={{ expanded: on }}
+                    onPress={() => setPart(on ? null : p)}
+                    hitSlop={4}
+                    style={{ minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: COLOR[p] }} />
+                    <Text style={[Type.caption1, { color: c.text, fontWeight: on ? '700' : '400', textDecorationLine: on ? 'underline' : 'none' }]}>
+                      {t(LABEL[p])} <Text style={{ color: c.textSecondary, fontVariant: ['tabular-nums'] }}>{short(use.parts[p])}</Text>
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           ) : null}
+          <Text accessibilityLiveRegion="polite" style={[Type.caption1, { color: c.textSecondary, fontWeight: '400' }]}>
+            {part ? `${t(LABEL[part])}: ${share(part)}. ${t(WHAT[part])}` : use ? `${label}. ${t('voice.ctxTapPart')}` : label}
+          </Text>
+          {full ? <Text style={[Type.caption1, { color: c.text, fontWeight: '400' }]}>{t('voice.ctxFull')}</Text> : null}
           {summary ? (
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: showSummary }} onPress={() => setShowSummary((x) => !x)} style={{ gap: 4 }}>
-              <Text style={[Type.footnote, { color: c.link, fontWeight: '600' }]}>{t('voice.ctxCompacted')}</Text>
+              <Text style={[Type.caption1, { color: c.link }]}>{t('voice.ctxCompacted')}</Text>
               {showSummary ? <Text style={[Type.footnote, { color: c.text }]}>{summary}</Text> : null}
             </Pressable>
           ) : null}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <MeterButton testID="ctx-compact" label={compacting ? t('voice.ctxCompacting') : t('voice.ctxCompact')} a11y={t('voice.ctxCompactLabel')} onPress={onCompact} disabled={!canCompact || compacting} busy={compacting} />
-            <MeterButton testID="ctx-clear" label={t('voice.ctxClear')} a11y={t('voice.ctxClearLabel')} onPress={onClear} disabled={!canClear && !use && !summary} />
-            <MeterButton testID="ctx-hide" label={t('voice.ctxHide')} onPress={() => setContextShown(false)} />
-          </View>
-        </>
+        </View>
       ) : null}
     </View>
   );
 }
 
-function MeterButton({ label, a11y, onPress, disabled, busy, testID }: { label: string; a11y?: string; onPress: () => void; disabled?: boolean; busy?: boolean; testID?: string }) {
+/** Compact, Clear, Hide: plain words, no boxes. */
+function TextAction({ label, a11y, onPress, disabled, testID }: { label: string; a11y?: string; onPress: () => void; disabled?: boolean; testID?: string }) {
   const c = useTheme();
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={a11y ?? label}
-      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 40,
-        borderRadius: 20,
-        flexDirection: 'row',
-        gap: 6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 1,
-        borderColor: c.line,
-        backgroundColor: c.background,
-        opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
-      })}>
-      {busy ? <ActivityIndicator size="small" /> : null}
-      <Text style={[Type.footnote, { color: c.text, fontWeight: '700' }]}>{label}</Text>
+      hitSlop={10}
+      style={({ pressed }) => ({ minHeight: 28, justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}>
+      <Text style={[Type.caption1, { color: c.text, fontWeight: '600' }]}>{label}</Text>
     </Pressable>
   );
 }

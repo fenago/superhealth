@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "اضغط على لون لترى ما يحتويه.",
   "voice.ctxOpenLabel": "اعرض ما قرأه الذكاء الاصطناعي",
   "tools.searchChip": "ابحث في كل الأدوات",
-  "tools.searchChipHint": "يفتح صفحة كل الأدوات مع مربع البحث جاهزًا"
+  "tools.searchChipHint": "يفتح صفحة كل الأدوات مع مربع البحث جاهزًا",
+  "voice.ctxShort": "السياق",
+  "voice.talkPill": "تحدّث",
+  "voice.stopPill": "إيقاف",
+  "voice.askAnything": "اسأل عن أي شيء",
+  "voice.greet": "بماذا تفكر يا {name}؟",
+  "voice.greetNoName": "بماذا تفكر؟",
+  "voice.greetSub": "اسأل عن صحتك أو أدويتك أو فحوصك، أو كيف تفعل أي شيء في التطبيق.",
+  "voice.start_doctor": "أين أذهب للعلاج؟",
+  "voice.start_doctorSub": "المكان المناسب، وكم يكلف تقريبًا",
+  "voice.start_medicine": "ساعدني لأدفع أقل ثمن دوائي",
+  "voice.start_medicineSub": "الأسعار القريبة منك وطرق أرخص",
+  "voice.start_labs": "ابحث عن فحص مخبري بسعر معقول",
+  "voice.start_labsSub": "الأسعار النقدية لتحاليل الدم وغيرها",
+  "voice.start_help": "بماذا يمكنك مساعدتي؟",
+  "voice.start_helpSub": "جولة قصيرة فيما أستطيع فعله"
 }

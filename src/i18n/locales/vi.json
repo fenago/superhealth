@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "Chạm vào một màu để xem nó chứa gì.",
   "voice.ctxOpenLabel": "Xem những gì AI đã đọc",
   "tools.searchChip": "Tìm trong mọi công cụ",
-  "tools.searchChipHint": "Mở Mọi công cụ với ô tìm kiếm sẵn sàng"
+  "tools.searchChipHint": "Mở Mọi công cụ với ô tìm kiếm sẵn sàng",
+  "voice.ctxShort": "Ngữ cảnh",
+  "voice.talkPill": "Nói",
+  "voice.stopPill": "Dừng",
+  "voice.askAnything": "Hỏi bất cứ điều gì",
+  "voice.greet": "Bạn đang nghĩ gì, {name}?",
+  "voice.greetNoName": "Bạn đang nghĩ gì?",
+  "voice.greetSub": "Hỏi về sức khỏe, thuốc hay xét nghiệm của bạn, hoặc cách làm gì trong ứng dụng.",
+  "voice.start_doctor": "Tôi nên đi khám ở đâu?",
+  "voice.start_doctorSub": "Đúng nơi, và chi phí khoảng bao nhiêu",
+  "voice.start_medicine": "Giúp tôi trả ít tiền thuốc hơn",
+  "voice.start_medicineSub": "Giá gần bạn và cách mua rẻ hơn",
+  "voice.start_labs": "Tìm xét nghiệm giá phải chăng",
+  "voice.start_labsSub": "Giá trả tiền mặt cho xét nghiệm máu và các xét nghiệm khác",
+  "voice.start_help": "Bạn giúp tôi được gì?",
+  "voice.start_helpSub": "Giới thiệu ngắn những gì tôi làm được"
 }

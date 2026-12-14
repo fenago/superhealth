@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "Нажмите на цвет, чтобы увидеть, что в нём.",
   "voice.ctxOpenLabel": "Показать, что прочитал ИИ",
   "tools.searchChip": "Поиск по всем инструментам",
-  "tools.searchChipHint": "Открывает «Все инструменты» с готовым поиском"
+  "tools.searchChipHint": "Открывает «Все инструменты» с готовым поиском",
+  "voice.ctxShort": "Контекст",
+  "voice.talkPill": "Говорить",
+  "voice.stopPill": "Стоп",
+  "voice.askAnything": "Спросите что угодно",
+  "voice.greet": "О чём вы думаете, {name}?",
+  "voice.greetNoName": "О чём вы думаете?",
+  "voice.greetSub": "Спросите о здоровье, лекарствах или анализах, или о том, как что-то сделать в приложении.",
+  "voice.start_doctor": "Куда мне обратиться за помощью?",
+  "voice.start_doctorSub": "Подходящее место и примерная стоимость",
+  "voice.start_medicine": "Помогите платить меньше за лекарство",
+  "voice.start_medicineSub": "Цены рядом с вами и способы дешевле",
+  "voice.start_labs": "Найти недорогой анализ",
+  "voice.start_labsSub": "Цены за наличные на анализ крови и другие",
+  "voice.start_help": "Чем вы можете помочь?",
+  "voice.start_helpSub": "Короткий обзор того, что я умею"
 }

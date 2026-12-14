@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "I-tap ang isang kulay para makita ang laman nito.",
   "voice.ctxOpenLabel": "Ipakita ang binasa ng AI",
   "tools.searchChip": "Hanapin sa lahat ng tool",
-  "tools.searchChipHint": "Binubuksan ang Lahat ng tool na handa ang search box"
+  "tools.searchChipHint": "Binubuksan ang Lahat ng tool na handa ang search box",
+  "voice.ctxShort": "Context",
+  "voice.talkPill": "Magsalita",
+  "voice.stopPill": "Itigil",
+  "voice.askAnything": "Magtanong ng kahit ano",
+  "voice.greet": "Ano ang nasa isip mo, {name}?",
+  "voice.greetNoName": "Ano ang nasa isip mo?",
+  "voice.greetSub": "Magtanong tungkol sa kalusugan, gamot o test mo, o kung paano gawin ang kahit ano sa app.",
+  "voice.start_doctor": "Saan ako dapat magpatingin?",
+  "voice.start_doctorSub": "Ang tamang lugar, at mga magkano ito",
+  "voice.start_medicine": "Tulungan akong magbayad nang mas mura sa gamot",
+  "voice.start_medicineSub": "Mga presyo malapit sa iyo, at mas murang paraan",
+  "voice.start_labs": "Maghanap ng abot-kayang lab test",
+  "voice.start_labsSub": "Cash na presyo ng blood test at iba pa",
+  "voice.start_help": "Ano ang maitutulong mo?",
+  "voice.start_helpSub": "Maikling pasyal sa kaya kong gawin"
 }

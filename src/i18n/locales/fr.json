@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "Touchez une couleur pour voir ce qu’elle contient.",
   "voice.ctxOpenLabel": "Voir ce que l’IA a lu",
   "tools.searchChip": "Chercher dans tous les outils",
-  "tools.searchChipHint": "Ouvre Tous les outils avec la recherche prête"
+  "tools.searchChipHint": "Ouvre Tous les outils avec la recherche prête",
+  "voice.ctxShort": "Contexte",
+  "voice.talkPill": "Parler",
+  "voice.stopPill": "Arrêter",
+  "voice.askAnything": "Demandez ce que vous voulez",
+  "voice.greet": "À quoi pensez-vous, {name} ?",
+  "voice.greetNoName": "À quoi pensez-vous ?",
+  "voice.greetSub": "Posez une question sur votre santé, vos médicaments ou vos analyses, ou sur l’app.",
+  "voice.start_doctor": "Où dois-je aller pour me faire soigner ?",
+  "voice.start_doctorSub": "Le bon endroit, et à peu près combien ça coûte",
+  "voice.start_medicine": "Aidez-moi à payer moins cher mon médicament",
+  "voice.start_medicineSub": "Les prix près de chez vous et des moyens moins chers",
+  "voice.start_labs": "Trouver une analyse de labo abordable",
+  "voice.start_labsSub": "Prix comptant des prises de sang et autres analyses",
+  "voice.start_help": "Comment pouvez-vous m’aider ?",
+  "voice.start_helpSub": "Un petit tour de ce que je sais faire"
 }

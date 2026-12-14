@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "点一种颜色，看看里面有什么。",
   "voice.ctxOpenLabel": "显示 AI 读了什么",
   "tools.searchChip": "搜索所有工具",
-  "tools.searchChipHint": "打开“所有工具”，搜索框已就绪"
+  "tools.searchChipHint": "打开“所有工具”，搜索框已就绪",
+  "voice.ctxShort": "上下文",
+  "voice.talkPill": "说话",
+  "voice.stopPill": "停止",
+  "voice.askAnything": "问什么都可以",
+  "voice.greet": "{name}，您在想什么？",
+  "voice.greetNoName": "您在想什么？",
+  "voice.greetSub": "问问您的健康、药物或检查，或者如何使用这个应用。",
+  "voice.start_doctor": "我应该去哪里看病？",
+  "voice.start_doctorSub": "合适的地方，以及大概要花多少钱",
+  "voice.start_medicine": "帮我少花点钱买药",
+  "voice.start_medicineSub": "您附近的价格，以及更便宜的买法",
+  "voice.start_labs": "找一个实惠的化验",
+  "voice.start_labsSub": "验血和其他检查的现金价格",
+  "voice.start_help": "你能帮我做什么？",
+  "voice.start_helpSub": "简单介绍我能做的事"
 }

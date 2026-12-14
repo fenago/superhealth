@@ -2370,5 +2370,20 @@
   "voice.ctxTapPart": "색을 누르면 무엇이 들어 있는지 보여요.",
   "voice.ctxOpenLabel": "AI가 읽은 것 보기",
   "tools.searchChip": "모든 도구 검색",
-  "tools.searchChipHint": "검색창이 준비된 모든 도구 페이지를 엽니다"
+  "tools.searchChipHint": "검색창이 준비된 모든 도구 페이지를 엽니다",
+  "voice.ctxShort": "컨텍스트",
+  "voice.talkPill": "말하기",
+  "voice.stopPill": "멈추기",
+  "voice.askAnything": "무엇이든 물어보세요",
+  "voice.greet": "{name}님, 무엇이 궁금하세요?",
+  "voice.greetNoName": "무엇이 궁금하세요?",
+  "voice.greetSub": "건강, 약, 검사, 또는 앱 사용법을 물어보세요.",
+  "voice.start_doctor": "어디로 진료를 받으러 가야 하나요?",
+  "voice.start_doctorSub": "알맞은 곳과 대략적인 비용",
+  "voice.start_medicine": "약값을 줄이도록 도와주세요",
+  "voice.start_medicineSub": "가까운 곳의 가격과 더 싸게 사는 방법",
+  "voice.start_labs": "저렴한 검사 찾기",
+  "voice.start_labsSub": "혈액 검사 등 검사의 현금 가격",
+  "voice.start_help": "무엇을 도와줄 수 있나요?",
+  "voice.start_helpSub": "제가 할 수 있는 일 짧게 둘러보기"
 }
