@@ -833,7 +833,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     title: 'Health map',
     tagline: 'Your whole health story on one map, with what needs you.',
     icon: '🕸️',
-    what: 'Your records drawn as one map: what you have, what you take, your tests, readings, care team and bills, and how they link (which medicine is for what, which doctor ordered which test). Dots that need you are marked: late, due soon, outside the range on your report, or costing too much. Tap a dot to see everything linked to it and ask about it. The AI follows the same links when it answers.',
+    what: 'Your records drawn as one map: what you have, what you take, your tests, readings, care team and bills, and how they link (which medicine is for what, which doctor ordered which test). Dots that need you are marked: late, due soon, outside the range on your report, or costing too much. Tap a dot to see everything linked to it and ask about it. Switch the drawing between a web (linked records cluster, separate subjects drift apart) and layers (each record a column after what it builds on). Ask a question right on the map and the records the answer used light up. The AI follows the same links when it answers.',
     source: 'Your own records on this phone. Smarter search uses Google’s EmbeddingGemma 2 (optional download, on Wi-Fi).',
     privacy: 'Stays on this phone, one map per family member. Private results stay off the map unless you choose to show them.',
     needs: 'The on-phone AI for building links. Smarter search is an optional download.',

@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "为上一个回答读取",
   "labres.revReadScan": "我们在手机上读取了这份扫描的 Labcorp 报告。无需 AI，也没有上传任何内容。",
   "labres.revScanCheck": "这些内容来自扫描件或照片，请逐个核对数字。页面模糊时可能读错数字。",
-  "labres.impNeedsAI": "我们已在手机上读取文字，但无法自行整理这份报告。请在 AI 设置中开启 AI，然后再点一次“读取”。"
+  "labres.impNeedsAI": "我们已在手机上读取文字，但无法自行整理这份报告。请在 AI 设置中开启 AI，然后再点一次“读取”。",
+  "care.mapViewA11y": "地图画法",
+  "care.mapViewWeb": "网状",
+  "care.mapViewLayered": "分层",
+  "care.mapViewGroups": "分组",
+  "care.mapViewWebHint": "相互关联的记录会聚在一起；不同的主题会分开。",
+  "care.mapViewLayeredHint": "每条记录排在它所依据的记录后一列。箭头表示每条连接的方向。",
+  "care.mapViewGroupsHint": "您在中间，您的记录按分组围在周围。",
+  "care.mapAskTitle": "询问您的记录",
+  "care.mapAskPh": "提一个问题…",
+  "care.mapAskGo": "提问",
+  "care.mapAsking": "正在思考…",
+  "care.mapAskHint": "回答用到的记录会在下方地图上亮起。",
+  "care.mapAskMore": "在聊天中继续",
+  "care.mapAskErr": "AI 现在无法回答。请试试聊天。"
 }

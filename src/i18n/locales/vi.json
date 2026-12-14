@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "Đã đọc cho câu trả lời gần nhất",
   "labres.revReadScan": "Chúng tôi đã đọc báo cáo Labcorp được quét này trên điện thoại. Không cần AI và không tải lên gì cả.",
   "labres.revScanCheck": "Dữ liệu này từ bản quét hoặc ảnh, hãy đối chiếu từng con số với báo cáo. Trang mờ có thể đọc sai một chữ số.",
-  "labres.impNeedsAI": "Chúng tôi đã đọc chữ trên điện thoại, nhưng không tự sắp xếp được báo cáo này. Hãy bật AI (trong Cài đặt AI) rồi nhấn Đọc lại."
+  "labres.impNeedsAI": "Chúng tôi đã đọc chữ trên điện thoại, nhưng không tự sắp xếp được báo cáo này. Hãy bật AI (trong Cài đặt AI) rồi nhấn Đọc lại.",
+  "care.mapViewA11y": "Cách vẽ bản đồ",
+  "care.mapViewWeb": "Mạng",
+  "care.mapViewLayered": "Theo lớp",
+  "care.mapViewGroups": "Nhóm",
+  "care.mapViewWebHint": "Các hồ sơ liên kết kéo lại gần nhau; các chủ đề khác nhau tách ra xa.",
+  "care.mapViewLayeredHint": "Mỗi hồ sơ nằm sau một cột so với điều nó dựa vào. Mũi tên cho thấy chiều của mỗi liên kết.",
+  "care.mapViewGroupsHint": "Bạn ở giữa, hồ sơ của bạn xung quanh theo nhóm.",
+  "care.mapAskTitle": "Hỏi về hồ sơ của bạn",
+  "care.mapAskPh": "Đặt câu hỏi…",
+  "care.mapAskGo": "Hỏi",
+  "care.mapAsking": "Đang suy nghĩ…",
+  "care.mapAskHint": "Các hồ sơ câu trả lời dùng sẽ sáng lên trên bản đồ bên dưới.",
+  "care.mapAskMore": "Tiếp tục trong trò chuyện",
+  "care.mapAskErr": "AI chưa trả lời được lúc này. Hãy thử trò chuyện."
 }

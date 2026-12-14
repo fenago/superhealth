@@ -352,6 +352,20 @@ const en = {
   mapLitHint: 'Shows the records this answer used, lit up on your map.',
   mapLitUsed: 'Used in the last answer',
   mapLitRead: 'Read for the last answer',
+  mapViewA11y: "Map drawing",
+  mapViewWeb: "Web",
+  mapViewLayered: "Layered",
+  mapViewGroups: "Groups",
+  mapViewWebHint: "Linked records pull together; separate subjects drift apart.",
+  mapViewLayeredHint: "Each record sits one column after what it builds on. Arrows show the way each link reads.",
+  mapViewGroupsHint: "You in the middle, your records around you by group.",
+  mapAskTitle: "Ask about your records",
+  mapAskPh: "Ask a question…",
+  mapAskGo: "Ask",
+  mapAsking: "Thinking…",
+  mapAskHint: "The records the answer uses light up on the map below.",
+  mapAskMore: "Keep talking in the chat",
+  mapAskErr: "The AI couldn’t answer right now. Try the chat.",
 };
 
 const es: Partial<typeof en> = {
@@ -678,6 +692,20 @@ const es: Partial<typeof en> = {
   mapLitHint: 'Muestra en su mapa los registros que usó esta respuesta.',
   mapLitUsed: 'Usado en la última respuesta',
   mapLitRead: 'Leído para la última respuesta',
+  mapViewA11y: "Dibujo del mapa",
+  mapViewWeb: "Red",
+  mapViewLayered: "Por capas",
+  mapViewGroups: "Grupos",
+  mapViewWebHint: "Los registros conectados se juntan; los temas distintos se separan.",
+  mapViewLayeredHint: "Cada registro va una columna después de aquello en lo que se basa. Las flechas muestran hacia dónde va cada conexión.",
+  mapViewGroupsHint: "Usted en el centro y sus registros alrededor, por grupo.",
+  mapAskTitle: "Pregunte sobre sus registros",
+  mapAskPh: "Haga una pregunta…",
+  mapAskGo: "Preguntar",
+  mapAsking: "Pensando…",
+  mapAskHint: "Los registros que usa la respuesta se iluminan en el mapa de abajo.",
+  mapAskMore: "Seguir hablando en el chat",
+  mapAskErr: "La IA no pudo responder ahora. Pruebe el chat.",
 };
 
 const ht: Partial<typeof en> = {
@@ -1004,6 +1032,20 @@ const ht: Partial<typeof en> = {
   mapLitHint: 'Montre sou kat ou dosye repons sa a te itilize yo.',
   mapLitUsed: 'Itilize nan dènye repons lan',
   mapLitRead: 'Li pou dènye repons lan',
+  mapViewA11y: "Desen kat la",
+  mapViewWeb: "Rezo",
+  mapViewLayered: "Pa kouch",
+  mapViewGroups: "Gwoup",
+  mapViewWebHint: "Dosye ki konekte yo rapwoche; sijè ki diferan yo ale lwen youn lòt.",
+  mapViewLayeredHint: "Chak dosye chita yon kolòn apre sa li baze sou li. Flèch yo montre ki bò chak lyen ale.",
+  mapViewGroupsHint: "Ou menm nan mitan, dosye ou yo bò kote ou pa gwoup.",
+  mapAskTitle: "Poze kesyon sou dosye ou",
+  mapAskPh: "Poze yon kesyon…",
+  mapAskGo: "Mande",
+  mapAsking: "M ap reflechi…",
+  mapAskHint: "Dosye repons lan itilize yo limen sou kat ki anba a.",
+  mapAskMore: "Kontinye pale nan chat la",
+  mapAskErr: "AI a pa t ka reponn kounye a. Eseye chat la.",
 };
 
 export default { en, es, ht };

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import type { Badge, BadgeDetail, HealthMap as HMap, MapGroup, MapNode } from '@/lib/graph/map';
+import { GROUPS, type Badge, type BadgeDetail, type HealthMap as HMap, type MapGroup, type MapNode } from '@/lib/graph/map';
+import { layeredLayout, webLayout, type MapView, type XY } from '@/lib/graph/map-layout';
 
 /**
  * The health map drawn with plain views (no drawing library): the person in the middle, six groups
@@ -65,17 +66,71 @@ function Line({ x1, y1, x2, y2, color, width = 1.5, opacity = 0.45 }: { x1: numb
   );
 }
 
+/** A small arrowhead at (x, y) pointing along `ang` (radians). */
+function Arrow({ x, y, ang, color, size = 7, opacity = 0.6 }: { x: number; y: number; ang: number; color: string; size?: number; opacity?: number }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: x - size,
+        top: y - size / 1.6,
+        width: 0,
+        height: 0,
+        borderTopWidth: size / 1.6,
+        borderBottomWidth: size / 1.6,
+        borderLeftWidth: size,
+        borderTopColor: 'transparent',
+        borderBottomColor: 'transparent',
+        borderLeftColor: color,
+        opacity,
+        transform: [{ translateX: size / 2 }, { rotate: `${ang}rad` }, { translateX: -size / 2 }],
+      }}
+    />
+  );
+}
+
 /** lit: the dots the last answer used (cited: bright ring; read: thin ring); the rest dim while it shows. */
-export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HMap; selected: string | null; onSelect: (ref: string | null) => void; names: boolean; lit?: { used: Set<string>; read: Set<string> } | null }) {
+export function HealthMapView({
+  map,
+  selected,
+  onSelect,
+  names,
+  lit,
+  view = 'groups',
+}: {
+  map: HMap;
+  selected: string | null;
+  onSelect: (ref: string | null) => void;
+  names: boolean;
+  lit?: { used: Set<string>; read: Set<string> } | null;
+  /** groups: the person in the middle, groups around; web: a force layout; layered: columns that follow the links. */
+  view?: MapView;
+}) {
   const c = useTheme();
   const t = useT();
   const why = useWhy();
   const col = useMapColors();
   const [w, setW] = useState(0);
   const h = w * 1.05;
-  const at = (n: { x: number; y: number }) => ({ x: n.x * w, y: n.y * h });
-  const byRef = new Map(map.nodes.map((n) => [n.ref, n]));
   const center = map.nodes[0];
+  // Where each dot goes in this drawing (0..1). Layered leaves the person out: every record has a column.
+  const place = useMemo<Map<string, XY>>(() => {
+    if (view === 'web') return webLayout(map.nodes.map((n) => n.ref), map.links, { pinned: map.nodes[0]?.ref, aspect: 1.05 });
+    if (view === 'layered') {
+      const g = new Map(map.nodes.map((n) => [n.ref, GROUPS.indexOf(n.group as MapGroup)]));
+      return layeredLayout(map.nodes.slice(1).map((n) => n.ref), map.links, { order: (r) => g.get(r) ?? 0 }).pos;
+    }
+    return new Map(map.nodes.map((n) => [n.ref, { x: n.x, y: n.y }]));
+  }, [map, view]);
+  const at = (n: { ref?: string; x: number; y: number }) => {
+    const p = (n.ref && place.get(n.ref)) || n;
+    return { x: p.x * w, y: p.y * h };
+  };
+  const nodes = map.nodes.filter((n) => place.has(n.ref));
+  const byRef = new Map(nodes.map((n) => [n.ref, n]));
+  const radial = view === 'groups';
+  const sizeOf = (n: MapNode) => (n.kind === 'person' ? (radial ? 52 : 34) : n.badge ? 20 : 15);
   const linked = new Set(selected ? map.links.filter((l) => l.a === selected || l.b === selected).flatMap((l) => [l.a, l.b]) : []);
 
   return (
@@ -86,12 +141,12 @@ export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HM
       {w > 0 ? (
         <>
           {/* Spokes: the person to each group, each group to its things. */}
-          {map.groups.map((g) => {
+          {radial && map.groups.map((g) => {
             const a = at(center);
             const b = at(g);
             return <Line key={`s-${g.group}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} color={col.group[g.group]} width={2} opacity={0.35} />;
           })}
-          {map.nodes.slice(1).map((n) => {
+          {radial && map.nodes.slice(1).map((n) => {
             const g = map.groups.find((x) => x.group === n.group)!;
             const a = at(g);
             const b = at(n);
@@ -105,11 +160,21 @@ export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HM
             const on = selected === l.a || selected === l.b;
             const p = at(a);
             const q = at(b);
-            return <Line key={`l-${l.a}-${l.b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} color={on ? c.accent : c.textSecondary} width={on ? 2.5 : 1} opacity={on ? 0.9 : selected ? 0.04 : 0.13} />;
+            const color = on ? c.accent : c.textSecondary;
+            const opacity = on ? 0.9 : selected ? 0.04 : radial ? 0.13 : 0.3;
+            // Web and layered show which way a link reads: from what a record builds on (b) to it (a).
+            const ang = Math.atan2(p.y - q.y, p.x - q.x);
+            const r = sizeOf(a) / 2 + 4;
+            return (
+              <View key={`l-${l.a}-${l.b}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+                <Line x1={p.x} y1={p.y} x2={q.x} y2={q.y} color={color} width={on ? 2.5 : radial ? 1 : 1.3} opacity={opacity} />
+                {radial ? null : <Arrow x={p.x - Math.cos(ang) * r} y={p.y - Math.sin(ang) * r} ang={ang} color={color} opacity={Math.min(1, opacity + 0.25)} />}
+              </View>
+            );
           })}
 
           {/* Group names. */}
-          {map.groups.map((g) => {
+          {radial && map.groups.map((g) => {
             const p = at(g);
             return (
               <View key={`n-${g.group}`} pointerEvents="none" style={{ position: 'absolute', left: p.x - 50, top: p.y - 11, width: 100, alignItems: 'center' }}>
@@ -122,10 +187,10 @@ export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HM
           })}
 
           {/* Dots. */}
-          {map.nodes.map((n, i) => {
+          {nodes.map((n) => {
             const p = at(n);
-            const me = i === 0;
-            const size = me ? 52 : n.badge ? 20 : 15;
+            const me = n === center;
+            const size = sizeOf(n);
             const on = selected === n.ref;
             const used = !!lit?.used.has(n.ref);
             const read = used || !!lit?.read.has(n.ref);
@@ -157,9 +222,9 @@ export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HM
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                  {me ? <Text style={[Type.headline, { color: c.onPrimary }]}>{n.short.slice(0, 1).toUpperCase()}</Text> : n.badge ? <Text style={{ color: col.badge[n.badge], fontSize: 10, fontWeight: '800' }}>!</Text> : null}
+                  {me ? <Text style={[radial ? Type.headline : Type.subheadline, { color: c.onPrimary }]}>{n.short.slice(0, 1).toUpperCase()}</Text> : n.badge ? <Text style={{ color: col.badge[n.badge], fontSize: 10, fontWeight: '800' }}>!</Text> : null}
                 </View>
-                {me ? (
+                {me && radial ? (
                   <Text numberOfLines={1} style={[Type.caption1, { color: c.text, marginTop: 2, width: 90, textAlign: 'center' }]}>
                     {n.short}
                   </Text>
@@ -168,7 +233,7 @@ export function HealthMapView({ map, selected, onSelect, names, lit }: { map: HM
             );
           })}
           {/* Names, drawn after the dots so they stay readable. */}
-          {map.nodes.slice(1).map((n) => {
+          {nodes.filter((n) => n !== center).map((n) => {
             const on = selected === n.ref;
             if (!(names || on || !!n.badge || linked.has(n.ref) || lit?.used.has(n.ref))) return null;
             const p = at(n);

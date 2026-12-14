@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "Lu pour la dernière réponse",
   "labres.revReadScan": "Nous avons lu ce rapport Labcorp scanné sur votre téléphone. Aucune IA n’a été nécessaire et rien n’a été envoyé.",
   "labres.revScanCheck": "Ceci vient d’un scan ou d’une photo : vérifiez chaque nombre avec votre rapport. Une page floue peut fausser un chiffre.",
-  "labres.impNeedsAI": "Nous avons lu le texte sur votre téléphone, mais nous ne pouvons pas trier ce rapport seuls. Activez l’IA (dans Réglages IA) et touchez Lire à nouveau."
+  "labres.impNeedsAI": "Nous avons lu le texte sur votre téléphone, mais nous ne pouvons pas trier ce rapport seuls. Activez l’IA (dans Réglages IA) et touchez Lire à nouveau.",
+  "care.mapViewA11y": "Dessin de la carte",
+  "care.mapViewWeb": "Réseau",
+  "care.mapViewLayered": "Par couches",
+  "care.mapViewGroups": "Groupes",
+  "care.mapViewWebHint": "Les dossiers liés se rapprochent ; les sujets différents s’éloignent.",
+  "care.mapViewLayeredHint": "Chaque dossier se place une colonne après ce sur quoi il s’appuie. Les flèches montrent le sens de chaque lien.",
+  "care.mapViewGroupsHint": "Vous au centre, vos dossiers autour de vous par groupe.",
+  "care.mapAskTitle": "Posez une question sur vos dossiers",
+  "care.mapAskPh": "Posez une question…",
+  "care.mapAskGo": "Demander",
+  "care.mapAsking": "Réflexion…",
+  "care.mapAskHint": "Les dossiers utilisés par la réponse s’allument sur la carte ci-dessous.",
+  "care.mapAskMore": "Continuer dans le chat",
+  "care.mapAskErr": "L’IA n’a pas pu répondre pour le moment. Essayez le chat."
 }

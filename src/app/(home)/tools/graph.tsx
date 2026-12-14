@@ -1,10 +1,15 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { BADGE_KEY, GROUP_KEY, HealthMapView, useMapColors, useWhy } from '@/components/health-map';
+import { RedFlagCard } from '@/components/red-flag-card';
 import { Field } from '@/components/tool-ui';
+import { askAI } from '@/lib/ai-ask';
+import type { RedFlag } from '@/lib/red-flags';
+import { MAP_VIEWS, type MapView } from '@/lib/graph/map-layout';
+import { setMapView, useMapView } from '@/lib/graph/map-view-pref';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,6 +44,11 @@ export default function GraphScreen() {
   const [names, setNames] = useState<boolean | null>(null);
   const [q, setQ] = useState('');
   const [found, setFound] = useState('');
+  const view = useMapView();
+  // Ask right here and watch the dots light up (askAI sets the last walk, the map reads it).
+  const [ask, setAsk] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [reply, setReply] = useState<{ q: string; text: string; flag?: RedFlag; err?: boolean } | null>(null);
 
   const reload = useCallback(() => {
     loadDbGraph(active, false)
@@ -73,6 +83,23 @@ export default function GraphScreen() {
 
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
   const askAbout = (n: MapNode) => router.push({ pathname: '/tools/chat', params: { q: tr('care.mapAskQ', { name: n.short }) } });
+  const askHere = async () => {
+    const text = ask.trim();
+    if (!text || asking) return;
+    setAsking(true);
+    setReply({ q: text, text: '' });
+    try {
+      const r = await askAI({ text, onToken: (so) => setReply({ q: text, text: so }) });
+      setReply({ q: text, text: r.text, flag: r.flag.level ? r.flag : undefined });
+      setAsk('');
+    } catch {
+      setReply({ q: text, text: tr('care.mapAskErr'), err: true });
+    } finally {
+      setAsking(false);
+    }
+  };
+  const VIEW_KEY = { web: 'care.mapViewWeb', layered: 'care.mapViewLayered', groups: 'care.mapViewGroups' } as const;
+  const VIEW_HINT = { web: 'care.mapViewWebHint', layered: 'care.mapViewLayeredHint', groups: 'care.mapViewGroupsHint' } as const;
   const togglePrivate = async (on: boolean) => {
     if (on && !(await unlockPerson(tr('care.mapPrivateAsk')))) return;
     setPrivateFor(on ? active : null);
@@ -129,8 +156,72 @@ export default function GraphScreen() {
               </Pressable>
             </GlassCard>
           ) : null}
+          {/* Ask from the map: the answer's dots light up below. */}
           <GlassCard gap={8}>
-            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} />
+            <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapAskTitle')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Field
+                  testID="map-ask"
+                  value={ask}
+                  onChangeText={setAsk}
+                  placeholder={tr('care.mapAskPh')}
+                  accessibilityLabel={tr('care.mapAskTitle')}
+                  onSubmitEditing={askHere}
+                  returnKeyType="send"
+                  editable={!asking}
+                />
+              </View>
+              <Pressable
+                testID="map-ask-go"
+                accessibilityRole="button"
+                accessibilityLabel={tr('care.mapAskGo')}
+                accessibilityState={{ disabled: asking || !ask.trim(), busy: asking }}
+                disabled={asking || !ask.trim()}
+                onPress={askHere}
+                style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: Radius.pill, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', opacity: asking || !ask.trim() ? 0.5 : 1 }}>
+                {asking ? <ActivityIndicator color={c.onPrimary} /> : <Text style={{ color: c.onPrimary, fontWeight: '700', fontSize: 15 }}>{tr('care.mapAskGo')}</Text>}
+              </Pressable>
+            </View>
+            {reply ? (
+              <View style={{ gap: 6 }}>
+                {reply.flag ? <RedFlagCard flag={reply.flag} note={tr('safety.rfAnswerBelow')} /> : null}
+                <Text style={[Type.footnote, { color: reply.err ? c.danger : c.text }]} numberOfLines={8} accessibilityLiveRegion="polite">
+                  {reply.text || tr('care.mapAsking')}
+                </Text>
+                {!asking ? (
+                  <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push({ pathname: '/tools/chat', params: { q: reply.q } })}>
+                    <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{tr('care.mapAskMore')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <Muted style={{ fontSize: 13 }}>{tr('care.mapAskHint')}</Muted>
+            )}
+          </GlassCard>
+
+          <GlassCard gap={8}>
+            {/* Two (three) drawings of the same graph. */}
+            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
+              {MAP_VIEWS.map((v: MapView) => {
+                const on = view === v;
+                return (
+                  <Pressable
+                    key={v}
+                    testID={`map-view-${v}`}
+                    accessibilityRole="tab"
+                    accessibilityLabel={tr(VIEW_KEY[v])}
+                    accessibilityHint={tr(VIEW_HINT[v])}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setMapView(v)}
+                    style={{ minHeight: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.line }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? c.text : c.textSecondary }}>{tr(VIEW_KEY[v])}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Muted style={{ fontSize: 12.5 }}>{tr(VIEW_HINT[view])}</Muted>
+            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
                 <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

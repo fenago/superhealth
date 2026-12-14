@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "Lido para a última resposta",
   "labres.revReadScan": "Lemos este relatório escaneado da Labcorp no seu telefone. Nenhuma IA foi necessária e nada foi enviado.",
   "labres.revScanCheck": "Isto veio de um escaneamento ou foto: confira cada número com seu relatório. Uma página borrada pode trocar um dígito.",
-  "labres.impNeedsAI": "Lemos o texto no seu telefone, mas não conseguimos organizar este relatório sozinhos. Ative a IA (em Ajustes de IA) e toque em Ler de novo."
+  "labres.impNeedsAI": "Lemos o texto no seu telefone, mas não conseguimos organizar este relatório sozinhos. Ative a IA (em Ajustes de IA) e toque em Ler de novo.",
+  "care.mapViewA11y": "Desenho do mapa",
+  "care.mapViewWeb": "Rede",
+  "care.mapViewLayered": "Em camadas",
+  "care.mapViewGroups": "Grupos",
+  "care.mapViewWebHint": "Registros ligados se aproximam; assuntos diferentes se afastam.",
+  "care.mapViewLayeredHint": "Cada registro fica uma coluna depois daquilo em que se baseia. As setas mostram o sentido de cada ligação.",
+  "care.mapViewGroupsHint": "Você no centro e seus registros ao redor, por grupo.",
+  "care.mapAskTitle": "Pergunte sobre seus registros",
+  "care.mapAskPh": "Faça uma pergunta…",
+  "care.mapAskGo": "Perguntar",
+  "care.mapAsking": "Pensando…",
+  "care.mapAskHint": "Os registros que a resposta usa acendem no mapa abaixo.",
+  "care.mapAskMore": "Continuar no chat",
+  "care.mapAskErr": "A IA não conseguiu responder agora. Tente o chat."
 }

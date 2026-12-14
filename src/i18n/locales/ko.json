@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "마지막 답변을 위해 읽음",
   "labres.revReadScan": "스캔한 Labcorp 보고서를 휴대폰에서 읽었어요. AI가 필요 없었고, 아무것도 업로드되지 않았어요.",
   "labres.revScanCheck": "스캔이나 사진에서 읽었으니 숫자마다 보고서와 비교해 주세요. 흐린 페이지는 숫자를 잘못 읽을 수 있어요.",
-  "labres.impNeedsAI": "휴대폰에서 글자를 읽었지만, 이 보고서는 AI 없이 정리할 수 없어요. AI 설정에서 AI를 켜고 다시 읽기를 누르세요."
+  "labres.impNeedsAI": "휴대폰에서 글자를 읽었지만, 이 보고서는 AI 없이 정리할 수 없어요. AI 설정에서 AI를 켜고 다시 읽기를 누르세요.",
+  "care.mapViewA11y": "지도 그리기",
+  "care.mapViewWeb": "웹",
+  "care.mapViewLayered": "계층",
+  "care.mapViewGroups": "그룹",
+  "care.mapViewWebHint": "연결된 기록은 서로 모이고, 다른 주제는 멀어집니다.",
+  "care.mapViewLayeredHint": "각 기록은 그 기록이 기반한 것보다 한 열 뒤에 놓입니다. 화살표는 각 연결의 방향을 보여 줍니다.",
+  "care.mapViewGroupsHint": "가운데에 나, 주변에 그룹별 기록.",
+  "care.mapAskTitle": "내 기록에 대해 묻기",
+  "care.mapAskPh": "질문하기…",
+  "care.mapAskGo": "묻기",
+  "care.mapAsking": "생각 중…",
+  "care.mapAskHint": "답변에 쓰인 기록이 아래 지도에서 빛납니다.",
+  "care.mapAskMore": "채팅에서 계속하기",
+  "care.mapAskErr": "지금은 AI가 답할 수 없습니다. 채팅을 사용해 보세요."
 }

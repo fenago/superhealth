@@ -2337,5 +2337,19 @@
   "care.mapLitRead": "Binasa para sa huling sagot",
   "labres.revReadScan": "Binasa namin ang na-scan na ulat ng Labcorp sa iyong telepono. Hindi kailangan ng AI, at walang na-upload.",
   "labres.revScanCheck": "Galing ito sa scan o larawan, kaya ihambing ang bawat numero sa iyong ulat. Maaaring mamali ang basa sa malabong pahina.",
-  "labres.impNeedsAI": "Nabasa namin ang teksto sa iyong telepono, pero hindi namin maaayos ang ulat na ito nang mag-isa. I-on ang AI (sa AI settings) at i-tap muli ang Basahin."
+  "labres.impNeedsAI": "Nabasa namin ang teksto sa iyong telepono, pero hindi namin maaayos ang ulat na ito nang mag-isa. I-on ang AI (sa AI settings) at i-tap muli ang Basahin.",
+  "care.mapViewA11y": "Guhit ng mapa",
+  "care.mapViewWeb": "Web",
+  "care.mapViewLayered": "Patong-patong",
+  "care.mapViewGroups": "Mga grupo",
+  "care.mapViewWebHint": "Nagsasama-sama ang magkakaugnay na rekord; naglalayo ang magkakaibang paksa.",
+  "care.mapViewLayeredHint": "Bawat rekord ay isang kolum pagkatapos ng pinagbatayan nito. Ipinapakita ng mga palaso ang direksyon ng bawat ugnayan.",
+  "care.mapViewGroupsHint": "Ikaw sa gitna, ang mga rekord mo sa paligid ayon sa grupo.",
+  "care.mapAskTitle": "Magtanong tungkol sa iyong mga rekord",
+  "care.mapAskPh": "Magtanong…",
+  "care.mapAskGo": "Itanong",
+  "care.mapAsking": "Nag-iisip…",
+  "care.mapAskHint": "Iilaw sa mapa sa ibaba ang mga rekord na ginamit ng sagot.",
+  "care.mapAskMore": "Ituloy sa chat",
+  "care.mapAskErr": "Hindi makasagot ang AI ngayon. Subukan ang chat."
 }
