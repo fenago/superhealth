@@ -36,6 +36,8 @@ export type CheckInInput = {
   hasPharmacy: boolean;
   /** Allergies listed, or "no known allergies" said. */
   allergiesKnown: boolean;
+  /** Vitamins or supplements listed. When false, ask once in a while (they can change lab results). */
+  supplementsKnown?: boolean;
   lastVisitOn: string | null;
   /** Follow-up dates that passed. */
   followUpsDue: string[];
@@ -69,6 +71,7 @@ export function buildCandidates(i: CheckInInput): CheckQ[] {
     else if (ageDays(newest.date, i.today) > 365) q.push({ id: 'labsOld', kind: 'text', text: 'care.q_labsOld', vars: { date: newest.date }, help: 'care.q_labsHelp', priority: 35 });
   }
   if (!i.hasPharmacy) q.push({ id: 'pharmacy', kind: 'text', text: 'care.q_pharmacy', vars: {}, priority: 45 });
+  if (i.supplementsKnown === false) q.push({ id: 'supplements', kind: 'text', text: 'care.q_supplements', vars: {}, help: 'care.q_supplementsHelp', priority: 27 });
   if (!i.allergiesKnown) q.push({ id: 'allergies', kind: 'text', text: 'care.q_allergies', vars: {}, priority: 28 });
   if (!i.lastVisitOn || ageDays(i.lastVisitOn, i.today) > 365) q.push({ id: 'lastVisit', kind: 'text', text: 'care.q_lastVisit', vars: {}, priority: 50 });
   if (!i.insuranceKnown) q.push({ id: 'insurance', kind: 'text', text: 'care.q_insurance', vars: {}, priority: 55 });

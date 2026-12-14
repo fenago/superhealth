@@ -91,6 +91,7 @@ export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): C
     bloodType: x.blood,
     hasPharmacy: pharmaciesOf(d).length > 0 || !!x.kvPharmacy,
     allergiesKnown: d.allergies.length > 0 || d.none.includes('allergies'),
+    supplementsKnown: d.meds.some((m) => /\b(vitamin|supplement|multivitamin|fish oil|omega|biotin|calcium|iron|magnesium|zinc|probiotic|turmeric|herb)/i.test(m.title)),
     lastVisitOn: visit,
     followUpsDue: followUps(d)
       .filter((f) => f.on < today && (!visit || visit < f.on))

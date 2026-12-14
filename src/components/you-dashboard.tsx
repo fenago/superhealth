@@ -72,7 +72,10 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
   const doctor = care.doctors[0] ?? null;
   const ph = care.pharmacy;
   const v = care.lastVisit;
-  const meds = data.meds.filter((r) => !r.values.stopped_on);
+  const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
+  const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
+  // Vitamins and supplements: their own section (they can change lab results and mix with medicines).
+  const supps = data.meds.filter((r) => !r.values.stopped_on && isSupp(r));
   const trends = labTrends(data);
   const docs = data.documents.filter((d) => d.thumb);
   const loose = data.loose;
@@ -219,6 +222,17 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
           <ActionPill label={t('care.addNew')} onPress={() => router.push('/you/meds' as never)} />
         )}
       </View>
+
+      {supps.length ? (
+        <View style={{ gap: 8 }} testID="you-supplements">
+          <SectionHead title={t('care.supplements')} count={supps.length} action={t('care.seeAll')} onAction={() => router.push('/you/meds' as never)} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {supps.map((m) => (
+              <ActionPill key={m.id} label={m.title} a11y={m.title} onPress={() => router.push('/you/meds' as never)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       {/* Conditions and allergies as chips */}
       {data.conditions.length || data.allergies.length ? (

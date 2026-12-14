@@ -21,6 +21,9 @@ import { baseLang, useLang, type Lang } from '@/lib/i18n';
 import { addFacts, applyProfile, CHECKS, INTERVIEW_KEY, refreshMemory, setMyName } from '@/lib/memory';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
+import { dbAvailable } from '@/lib/db';
+import { medications } from '@/lib/repo';
+import { splitAnswer } from '@/lib/tell';
 
 
 // Answer ids stay in English (they're saved as facts and compared below); labels are translated.
@@ -43,6 +46,18 @@ const WORRY_KEYS: MessageKey[] = ['onboarding.worBills', 'onboarding.worMeds', '
 const CONDS = ['c_bp', 'c_sugar', 'c_chol', 'c_weight', 'c_heart', 'c_kidney', 'c_mood', 'c_sleep', 'c_joint', 'c_lactose'];
 const FAMILY = ['f_sugar', 'f_heart', 'f_bp', 'f_chol', 'f_colon', 'f_breast', 'f_prostate', 'f_bone'];
 const HABITS = ['s_smoke', 's_alc'];
+/** Vitamins and supplements: saved as medicines with kind 'supplement' (English names, so the graph matches them). */
+const SUPPS: { id: string; name: string; label: MessageKey; kind?: 'herbal' }[] = [
+  { id: 'multi', name: 'Multivitamin', label: 'onboarding.ivSuppMulti' },
+  { id: 'd', name: 'Vitamin D', label: 'onboarding.ivSuppD' },
+  { id: 'b12', name: 'Vitamin B12', label: 'onboarding.ivSuppB12' },
+  { id: 'iron', name: 'Iron', label: 'onboarding.ivSuppIron' },
+  { id: 'calcium', name: 'Calcium', label: 'onboarding.ivSuppCalcium' },
+  { id: 'fish', name: 'Fish oil (omega-3)', label: 'onboarding.ivSuppFish' },
+  { id: 'mag', name: 'Magnesium', label: 'onboarding.ivSuppMag' },
+  { id: 'biotin', name: 'Biotin', label: 'onboarding.ivSuppBiotin' },
+  { id: 'herbal', name: 'Herbs or teas', label: 'onboarding.ivSuppHerbal', kind: 'herbal' },
+];
 const ABOUT = ['s_kids', 's_care', 's_black'];
 const LABS_GOAL = 'Get my lab tests done';
 const GOALS = ['Lower my blood pressure', 'Get my blood sugar down', 'Lose weight', 'More energy', 'Sleep better', 'Afford my medicine', LABS_GOAL, 'Find a doctor I can afford', 'Get health insurance', 'Feel less stressed', 'Take care of my family'];
@@ -74,15 +89,18 @@ type A = {
   conditionsMore: string;
   meds: string;
   noMeds: boolean;
+  supps: string[];
+  suppsMore: string;
+  noSupps: boolean;
   allergy: string;
   goals: string[];
   ownWords: string;
 };
-type TextKey = 'name' | 'conditionsMore' | 'meds' | 'allergy' | 'ownWords';
-const EMPTY: A = { name: '', age: '', sex: '', ticks: [], coverage: '', doctor: '', state: 'FL', size: 1, income: '', worries: [], conditionsMore: '', meds: '', noMeds: false, allergy: '', goals: [], ownWords: '' };
+type TextKey = 'name' | 'conditionsMore' | 'meds' | 'suppsMore' | 'allergy' | 'ownWords';
+const EMPTY: A = { name: '', age: '', sex: '', ticks: [], coverage: '', doctor: '', state: 'FL', size: 1, income: '', worries: [], conditionsMore: '', meds: '', noMeds: false, supps: [], suppsMore: '', noSupps: false, allergy: '', goals: [], ownWords: '' };
 
 /** One question per screen. The 'me'-only screens (name and household money) are skipped for family members. */
-const SCREENS = ['name', 'age', 'sex', 'about', 'coverage', 'doctor', 'size', 'income', 'state', 'worries', 'conditions', 'meds', 'allergy', 'family', 'habits', 'goals', 'words', 'done'] as const;
+const SCREENS = ['name', 'age', 'sex', 'about', 'coverage', 'doctor', 'size', 'income', 'state', 'worries', 'conditions', 'meds', 'supps', 'allergy', 'family', 'habits', 'goals', 'words', 'done'] as const;
 type ScreenId = (typeof SCREENS)[number];
 const ME_ONLY: ScreenId[] = ['name', 'size', 'income', 'state'];
 const COVERAGE_SF = ['heart', 'dollarsign.circle', 'building.columns', 'checkmark.shield', 'person.3', 'storefront', 'sparkles'];
@@ -138,6 +156,12 @@ export default function Interview() {
     for (const g of a.goals) facts.push({ kind: 'goal', text: g });
     if (a.ownWords.trim()) facts.push({ kind: 'goal', text: a.ownWords.trim() });
     await addFacts(facts, 'interview');
+    if (dbAvailable && !a.noSupps) {
+      const picked = SUPPS.filter((x) => a.supps.includes(x.id)).map((x) => ({ name: x.name, kind: x.kind ?? 'supplement' }));
+      const more = splitAnswer(a.suppsMore).map((name) => ({ name, kind: 'supplement' }));
+      for (const x of [...picked, ...more])
+        await medications.add(person.id, { raw_text: x.name, display: x.name, kind: x.kind, source: 'interview' } as never).catch((e) => console.warn('supplement', e));
+    }
     if (isMe) {
       const h = await loadHousehold();
       await saveHousehold({
@@ -375,6 +399,20 @@ export default function Interview() {
         <View style={{ gap: 12 }}>
           {words('meds', t('onboarding.ivMedsPh'), { multiline: true, testID: 'iv-meds' })}
           {tiles([{ id: 'none', label: t('onboarding.ivNone') }], () => a.noMeds, () => set({ noMeds: !a.noMeds, meds: '' }))}
+        </View>
+      ),
+    },
+    supps: {
+      title: isMe ? t('onboarding.ivSuppQ') : t('onboarding.ivSuppQOther', name),
+      why: t('onboarding.ivSuppWhy'),
+      body: (
+        <View style={{ gap: 12 }}>
+          {tiles(
+            [...SUPPS.map((x) => ({ id: x.id, label: t(x.label) })), { id: 'none', label: t('onboarding.ivNone') }],
+            (id) => (id === 'none' ? a.noSupps : a.supps.includes(id)),
+            (id) => (id === 'none' ? set({ noSupps: !a.noSupps, supps: [], suppsMore: '' }) : update((x) => ({ ...x, noSupps: false, supps: x.supps.includes(id) ? x.supps.filter((y) => y !== id) : [...x.supps, id] }))),
+          )}
+          {words('suppsMore', t('onboarding.ivSuppPh'), { testID: 'iv-supps' })}
         </View>
       ),
     },

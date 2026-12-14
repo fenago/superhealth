@@ -287,6 +287,9 @@ const en = {
   noPharmTitle: "No pharmacy yet? Start with the lowest price",
   noPharmSub: "The same medicine can cost very different amounts at pharmacies near you. See who charges least, then make it yours.",
   noPharmPrices: "Compare prices near me",
+  q_supplements: 'Do you take any vitamins or supplements? Which ones?',
+  q_supplementsHelp: 'Some, like biotin, can change lab results. Say “none” if you don’t take any.',
+  supplements: 'Vitamins and supplements',
 };
 
 const es: Partial<typeof en> = {
@@ -548,6 +551,9 @@ const es: Partial<typeof en> = {
   noPharmTitle: "¿Aún no tiene farmacia? Empiece por el precio más bajo",
   noPharmSub: "La misma medicina puede costar muy distinto en las farmacias cerca de usted. Vea cuál cobra menos y elíjala.",
   noPharmPrices: "Comparar precios cerca",
+  q_supplements: '¿Toma vitaminas o suplementos? ¿Cuáles?',
+  q_supplementsHelp: 'Algunos, como la biotina, pueden cambiar los resultados de laboratorio. Diga “ninguno” si no toma.',
+  supplements: 'Vitaminas y suplementos',
 };
 
 const ht: Partial<typeof en> = {
@@ -809,6 +815,9 @@ const ht: Partial<typeof en> = {
   noPharmTitle: "Ou poko gen famasi? Kòmanse ak pri ki pi ba a",
   noPharmSub: "Menm medikaman an ka koute byen diferan nan famasi ki toupre ou. Gade kiyès ki mande mwens, epi chwazi l.",
   noPharmPrices: "Konpare pri toupre m",
+  q_supplements: 'Èske ou pran vitamin oswa sipleman? Kiyès?',
+  q_supplementsHelp: 'Gen ladan yo, tankou byotin, ki ka chanje rezilta laboratwa. Di “okenn” si ou pa pran.',
+  supplements: 'Vitamin ak sipleman',
 };
 
 export default { en, es, ht };

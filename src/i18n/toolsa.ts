@@ -424,7 +424,7 @@ const en = {
   graphDeepMemory: 'Deep memory',
   graphDeepMemoryHint: 'Build links from visits, snaps, conversations and facts.',
   graphSmarterSearch: 'Smarter search',
-  graphSmarterHint: 'Finds notes by meaning, not just words (“heart pills” finds lisinopril). One-time 165 MB download of Google’s EmbeddingGemma.',
+  graphSmarterHint: 'Finds things by meaning, not just words (“heart pills” finds lisinopril), across your records, notes and photos. Uses Google’s EmbeddingGemma 2 on this phone: a one-time download of about 490 MB, on Wi-Fi.',
   graphNeedsFullApp: 'Needs the full app on an iPhone.',
   graphDownloading: 'Downloading… {pct}%',
   graphVectorsOn: 'On ✓ (loads only while searching)',
@@ -437,7 +437,7 @@ const en = {
   graphNoLinks: 'No links yet.',
   graphRemove: 'Remove this',
   graphEmpty: 'Nothing here yet. It fills in as you use Magic Snap, take visit notes, translate a conversation or answer the get-to-know-you questions.',
-  graphErase: 'Erase deep memory for this person',
+  graphErase: 'Erase notes and suggested links for this person (records stay)',
 };
 
 const es: { [K in keyof typeof en]?: string } = {};

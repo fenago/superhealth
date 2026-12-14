@@ -925,6 +925,26 @@ export const NEW_TABLES_DDL = `
     ${SENSITIVE.join(' ')},
     ${ROW}
   );
+  -- Version 2 graph (docs/architecture/graph-core.md §4b, §6).
+  CREATE TABLE IF NOT EXISTS graph_links (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    a_ref TEXT NOT NULL, rel TEXT NOT NULL, b_ref TEXT NOT NULL,
+    made_by TEXT NOT NULL,
+    confidence REAL,
+    provenance_id TEXT,
+    ${ROW}
+  );
+  CREATE TABLE IF NOT EXISTS graph_vectors (
+    person_id TEXT REFERENCES people(id) ON DELETE CASCADE,
+    ref TEXT NOT NULL,
+    part TEXT NOT NULL,
+    text TEXT,
+    model TEXT NOT NULL, dim INTEGER NOT NULL,
+    text_hash TEXT NOT NULL,
+    vec BLOB NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (ref, part, model)
+  );
 `;
 
 /** Indexes, made after every table and column exists (some are on new columns). */
@@ -943,12 +963,15 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS orders_open ON care_orders (person_id, state, due_by) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS bills_open ON bills (person_id, state, due_on) WHERE deleted_at IS NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS vitals_ext ON vitals (person_id, external_source, external_id) WHERE external_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS gl_a ON graph_links (person_id, a_ref) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS gl_b ON graph_links (person_id, b_ref) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
 `;
 
 /** The new soft-deletable tables (purged like HEALTH_TABLES). */
 export const NEW_TABLES = ['coverages', 'prescriptions', 'care_orders', 'bills'] as const;
 /** Every soft-deletable person-scoped table, children before parents. */
-export const SOFT_DELETE_TABLES = [...NEW_TABLES, ...YOU_TABLES, ...HEALTH_TABLES] as const;
+export const SOFT_DELETE_TABLES = ['graph_links', ...NEW_TABLES, ...YOU_TABLES, ...HEALTH_TABLES] as const;
 
 /** Small, stable string hash (FNV-1a, 2 × 32 bits) for the run-once stamp. */
 export function stableHash(s: string): string {

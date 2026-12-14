@@ -327,3 +327,19 @@ The retrieval measures run in `bun` on a laptop with a stand-in embedder, on eve
 3. The merge line and the ask line for "same as", and the floor for "not covered".
 4. Whether sqlite-vec works with SQLCipher in expo-sqlite (only needed above about 20,000 vectors).
 5. Whether image vectors of photos help answers on the test set enough to be worth their indexing time.
+
+### What we measured (Phase 1, 2026-12-13)
+
+Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up test set: 227 points (Rosa and Leo), 50 questions with an answer in the records. Vectors alone, top 8, before any walking:
+
+| Vector size | Needed points found | Questions with a right start point |
+|---|---|---|
+| 768 | 71% | 46 of 50 |
+| 512 | 70% | 46 of 50 |
+| **256 (chosen)** | **70%** | **46 of 50** |
+| 128 | 65% | 43 of 50 |
+
+- **Item 2 settled: 256.** It keeps almost all of 768's recall at a third of the storage (1 KB a point).
+- Speed on the laptop: the model loads in 5.7 s, 3 texts embed in 49 ms, all 227 points in 6.1 s.
+- Vectors alone find 70% of what is needed. The walk (Phase 2) adds the rest by following links from the start points; §12's 90% target is for the walk, not for vectors alone.
+- Items 1, 3 (on the phone), 4 and 5 need a development build on a real phone. They are measured when the owner tests, before Phase 5.

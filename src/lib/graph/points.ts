@@ -1,0 +1,246 @@
+/**
+ * Points of the health graph (docs/architecture/graph-core.md §3): every row of a person's tables
+ * is a point, addressed by a ref '<table>:<id>'. Logged readings (entries) are one series point
+ * per kind ('series:<kind>@<person>'). Pure: works on a Snapshot (rows by table), so the same code runs on
+ * the phone (snapshot.ts loads it from SQLite) and in the test set (scripts/graph-testset).
+ */
+import type { PointKind } from '@/lib/skills';
+
+export type Row = Record<string, any> & { id: string };
+/** Rows by table. On the phone: one person's live rows. In tests: the fixture. */
+export type Snapshot = Record<string, Row[]>;
+
+export type Point = {
+  ref: string;
+  table: string;
+  kind: PointKind;
+  person: string | null; // null for approved points
+  label: string; // one line, for answers and the map
+  text: string; // what gets a vector: label plus the names it links to
+  date: string | null; // ISO day
+  sensitive: boolean;
+  suggested: boolean; // not confirmed by the person yet
+  row?: Row;
+};
+
+export const iso = (v: unknown): string | null => {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return new Date(v).toISOString().slice(0, 10);
+  const s = String(v);
+  return /^\d{4}(-\d{2}){0,2}/.test(s) ? s.slice(0, 10) : null;
+};
+const money = (c: unknown) => (typeof c === 'number' ? `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}` : '');
+const join = (...xs: unknown[]) =>
+  xs
+    .filter((x) => x != null && x !== '' && x !== false)
+    .map(String)
+    .join(', ');
+
+/** Look up another row by table and id, to name what a row points at. */
+export type Lookup = (table: string, id: unknown) => Row | undefined;
+const nameOf = (look: Lookup, id: unknown) => look('care_contacts', id)?.name ?? '';
+
+type Source = {
+  kind: (r: Row) => PointKind | null;
+  label: (r: Row, look: Lookup) => string;
+  date?: (r: Row) => string | null;
+  /** Extra words for the vector (beyond the label). */
+  more?: (r: Row, look: Lookup) => string;
+};
+
+const CONTACT_KIND: Record<string, PointKind> = { doctor: 'doctor', pharmacy: 'pharmacy', lab: 'lab' };
+const CONDITION_KIND: Record<string, PointKind> = { symptom: 'symptom' };
+
+export const POINT_SOURCES: Record<string, Source> = {
+  people: {
+    kind: () => 'person',
+    label: (r) => join(r.name || 'Person', r.birth_year ? `born ${r.birth_year}` : '', r.insurance && r.insurance !== 'unknown' ? `insurance: ${r.insurance === 'none' ? 'none (pays cash)' : r.insurance}` : '', r.zip ? `ZIP ${r.zip}` : ''),
+  },
+  conditions: {
+    kind: (r) => CONDITION_KIND[r.category] ?? 'condition',
+    label: (r) => (r.category === 'family_history' ? `Family history: ${r.label}` : r.label),
+    date: (r) => iso(r.since),
+    more: (r) => join(r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category, r.note),
+  },
+  allergies: {
+    kind: () => 'allergy',
+    label: (r) => `Allergy: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
+    more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : ''),
+  },
+  medications: {
+    kind: (r) => (r.kind === 'supplement' || r.kind === 'herbal' ? 'supplement' : 'medicine'),
+    label: (r) => join(r.display || r.raw_text, r.dose_text),
+    date: (r) => iso(r.started_on),
+    more: (r, look) =>
+      join(
+        r.kind === 'supplement' || r.kind === 'herbal' ? 'vitamin or supplement' : r.kind === 'otc' ? 'over-the-counter medicine' : 'prescription medicine',
+        r.reason ? `for ${r.reason}` : '',
+        r.prescriber_id ? `prescribed by ${nameOf(look, r.prescriber_id)}` : '',
+        r.pharmacy_id ? `filled at ${nameOf(look, r.pharmacy_id)}` : '',
+        r.stopped_on ? `stopped ${r.stopped_on}` : '',
+      ),
+  },
+  med_prices: {
+    kind: () => 'price',
+    label: (r, look) => join(`${look('medications', r.medication_id)?.display ?? 'Medicine'} at ${r.seller}`, money(r.price_cents), r.quantity_text),
+    date: (r) => iso(r.checked_at),
+    more: () => 'price cost cash',
+  },
+  prescriptions: {
+    kind: () => 'prescription',
+    label: (r, look) =>
+      join(
+        `Prescription for ${look('medications', r.medication_id)?.display ?? r.drug_text ?? 'a medicine'}`,
+        r.rx_number ? `Rx ${r.rx_number}` : '',
+        r.refills_left != null ? (r.refills_left ? `${r.refills_left} refills left` : 'no refills left') : '',
+        r.next_fill_on ? `next fill ${r.next_fill_on}` : '',
+      ),
+    date: (r) => iso(r.written_on ?? r.last_filled_on),
+    more: (r, look) => join(r.prescriber_id ? `written by ${nameOf(look, r.prescriber_id)}` : r.prescriber_text, r.pharmacy_id ? `at ${nameOf(look, r.pharmacy_id)}` : '', 'refill'),
+  },
+  care_contacts: {
+    kind: (r) => CONTACT_KIND[r.kind] ?? 'clinic',
+    label: (r) => join(r.name, r.notes, r.kind_detail),
+    more: (r) => join(r.kind === 'chc' ? 'community health center, low cost' : r.kind, r.sliding_fee ? 'sliding fee by income' : '', r.is_primary ? 'main doctor' : ''),
+  },
+  contact_events: {
+    kind: () => 'visit',
+    label: (r, look) => join(`${r.kind === 'lab_draw' ? 'Lab draw' : r.kind === 'fill' ? 'Pharmacy fill' : r.kind === 'er' ? 'ER visit' : r.kind === 'call' ? 'Call' : 'Visit'}${r.contact_id ? ` with ${nameOf(look, r.contact_id)}` : ''}`, iso(r.at), r.cost_cents ? `cost ${money(r.cost_cents)}` : ''),
+    date: (r) => iso(r.at),
+  },
+  visit_summaries: {
+    kind: () => 'visit_summary',
+    label: (r) => join(`Visit notes${r.doctor ? ` (${r.doctor})` : ''}`, iso(r.visited_on)),
+    date: (r) => iso(r.visited_on),
+    more: (r) => join(r.summary, r.found, r.med_changes, r.tests, r.follow_up, r.follow_up_on ? `follow up by ${r.follow_up_on}` : ''),
+  },
+  lab_reports: {
+    kind: () => 'lab_report',
+    label: (r) => join(`${r.lab_name ?? 'Lab'} report`, iso(r.collected_on)),
+    date: (r) => iso(r.collected_on),
+    more: (r) => join(r.ordering_doctor ? `ordered by ${r.ordering_doctor}` : '', 'lab tests blood work'),
+  },
+  lab_results: {
+    kind: () => 'lab_result',
+    label: (r) => join(`${r.name || r.test_key}: ${r.value ?? r.value_text ?? ''}${r.unit ? ` ${r.unit}` : ''}`, r.ref_text ? `report's range ${r.ref_text}` : '', r.flag_text || (r.flag === 'H' ? 'high' : r.flag === 'L' ? 'low' : ''), iso(r.observed_on)),
+    date: (r) => iso(r.observed_on),
+    more: (r) => join('lab test result', r.panel, r.lab_note),
+  },
+  vitals: {
+    kind: () => 'vital',
+    label: (r) => join(`${r.name}: ${r.value_text}${r.unit ? ` ${r.unit}` : ''}`, iso(r.measured_on)),
+    date: (r) => iso(r.measured_on),
+  },
+  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: () => 'shot' },
+  procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: () => 'procedure screening' },
+  coverages: {
+    kind: () => 'coverage',
+    label: (r) => join(`Coverage: ${r.payer ?? r.kind}`, r.plan_name, r.end_on ? `ends ${r.end_on}` : ''),
+    date: (r) => iso(r.start_on),
+    more: () => 'insurance',
+  },
+  bills: {
+    kind: () => 'bill',
+    label: (r, look) => join(`Bill from ${nameOf(look, r.from_contact_id) || r.from_text || 'a provider'}`, r.you_owe_cents != null ? `you owe ${money(r.you_owe_cents)}` : '', r.due_on ? `due ${r.due_on}` : '', r.state),
+    date: (r) => iso(r.statement_on ?? r.service_on),
+    more: (r) => join('medical bill money', r.service_on ? `service on ${r.service_on}` : ''),
+  },
+  care_orders: {
+    kind: () => 'order',
+    label: (r, look) =>
+      join(`${r.kind === 'referral' ? 'Referral' : r.kind === 'lab' ? 'Lab order' : 'Order'}: ${r.what}`, r.to_contact_id ? `to ${nameOf(look, r.to_contact_id)}` : r.to_text, r.due_by ? `due by ${r.due_by}` : '', r.state),
+    date: (r) => iso(r.ordered_on),
+    more: (r, look) => join(r.from_contact_id ? `ordered by ${nameOf(look, r.from_contact_id)}` : '', 'to do next step'),
+  },
+  documents: {
+    kind: () => 'document',
+    label: (r) => join(`${String(r.subkind || r.kind).replace('_', ' ')}`, iso(r.created_at)),
+    date: (r) => iso(r.created_at),
+    more: (r) => String(r.extracted_text ?? '').slice(0, 400),
+  },
+  facts: { kind: () => 'fact', label: (r) => r.text, more: (r) => r.kind },
+  loose_facts: { kind: () => 'fact', label: (r) => r.text, date: (r) => iso(r.happened_on) },
+  chat_summaries: { kind: () => 'chat_summary', label: (r) => `Chat, ${iso(r.period_end)}: ${r.summary}`, date: (r) => iso(r.period_end) },
+};
+
+/** Names of logged-reading kinds (db.ts logInfo), for series points. */
+export const SERIES_NAMES: Record<string, string> = {
+  reading: 'Blood pressure and sugar readings',
+  dose: 'Doses taken',
+  mood: 'Mood check-ins',
+  checkin: 'Evening check-ins',
+  night: 'Overnight cough and snore checks',
+  hearing: 'Hearing screens',
+  vision: 'Vision checks',
+  journal: 'Skin and healing photos',
+  win: 'Wins and money saved',
+  steps: 'Steps',
+};
+
+/** One series point per (person, kind) of entries, with its last few values in the text. */
+function seriesPoints(rows: Row[]): Point[] {
+  const by = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = `${r.person}|${r.kind}`;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  return [...by.entries()].map(([k, rs]) => {
+    const [person, kind] = k.split('|');
+    rs.sort((a, b) => String(a.day).localeCompare(String(b.day)));
+    const last = rs[rs.length - 1];
+    const name = SERIES_NAMES[kind] ?? kind;
+    const recent = rs
+      .slice(-5)
+      .map((r) => `${r.day}: ${showEntry(kind, r)}`)
+      .join('; ');
+    return { ref: `series:${kind}@${person}`, table: 'entries', kind: 'series', person, label: `${name}: ${rs.length} saved, last ${last.day}`, text: `${name}. ${recent}`, date: iso(last.day), sensitive: false, suggested: false, row: { id: kind, kind, rows: rs as any } };
+  });
+}
+
+export function showEntry(kind: string, r: Row): string {
+  let d: any = {};
+  try {
+    d = typeof r.data === 'string' ? JSON.parse(r.data) : (r.data ?? {});
+  } catch {}
+  if (kind === 'reading' && d.sys) return `${d.sys}/${d.dia ?? '?'}`;
+  if (kind === 'reading' && d.mgdl) return `sugar ${d.mgdl}`;
+  return r.value != null ? String(r.value) : '';
+}
+
+const ACTIVE = (r: Row) => !r.deleted_at && r.status !== 'rejected' && !r.merged_into;
+
+export function makeLookup(snap: Snapshot): Lookup {
+  const idx = new Map<string, Row>();
+  for (const [t, rows] of Object.entries(snap)) for (const r of rows) idx.set(`${t}:${r.id}`, r);
+  return (table, id) => (id == null ? undefined : idx.get(`${table}:${id}`));
+}
+
+/** Every point in a snapshot. */
+export function buildPoints(snap: Snapshot): Point[] {
+  const look = makeLookup(snap);
+  const out: Point[] = [];
+  for (const [table, src] of Object.entries(POINT_SOURCES)) {
+    for (const r of snap[table] ?? []) {
+      if (!ACTIVE(r)) continue;
+      const kind = src.kind(r);
+      if (!kind) continue;
+      const label = String(src.label(r, look) ?? '').trim();
+      if (!label) continue;
+      const more = src.more?.(r, look) ?? '';
+      out.push({
+        ref: `${table}:${r.id}`,
+        table,
+        kind,
+        person: table === 'people' ? r.id : (r.person_id ?? null),
+        label,
+        text: more ? `${label}. ${more}` : label,
+        date: src.date?.(r) ?? null,
+        sensitive: !!r.sensitive,
+        suggested: r.status === 'suggested',
+        row: r,
+      });
+    }
+  }
+  out.push(...seriesPoints((snap.entries ?? []).filter((r) => !r.deleted_at)));
+  return out;
+}

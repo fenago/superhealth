@@ -89,8 +89,8 @@ export const FIXTURE: Fixture = {
   procedures: [{ id: 'pc1', person_id: P, name: 'Colonoscopy', done_on: '2019-06-01', notes: 'normal' }],
   bills: [{ id: 'b1', person_id: P, from_text: 'Palms West Hospital ER', service_on: '2026-09-14', due_on: '2027-01-01', billed_cents: 240000, you_owe_cents: 240000, state: 'owed' }],
   care_orders: [
-    { id: 'o1', person_id: P, kind: 'referral', what: 'Diabetic eye exam', from_contact_id: 'd1', to_contact_id: 'd2', ordered_on: '2026-11-10', due_by: '2027-01-31', state: 'open' },
-    { id: 'o2', person_id: P, kind: 'lab', what: 'A1c recheck', from_contact_id: 'd1', ordered_on: '2026-11-10', due_by: '2027-02-10', state: 'open' },
+    { id: 'o1', person_id: P, kind: 'referral', what: 'Diabetic eye exam', from_contact_id: 'd1', to_contact_id: 'd2', ordered_on: '2026-11-10', due_by: '2027-01-31', state: 'open', visit_summary_id: 'v1' },
+    { id: 'o2', person_id: P, kind: 'lab', what: 'A1c recheck', from_contact_id: 'd1', ordered_on: '2026-11-10', due_by: '2027-02-10', state: 'open', visit_summary_id: 'v1' },
   ],
   facts: [
     { id: 'f1', person_id: P, kind: 'goal', text: 'Wants to get off metformin some day' },
@@ -101,12 +101,16 @@ export const FIXTURE: Fixture = {
     { id: 'doc1', person_id: P, kind: 'pill_bottle', file_path: 'photos/doc1.jpg', extracted_text: 'WALGREENS Rx 6012345 METFORMIN HCL 500MG TAKE 1 TABLET BY MOUTH TWICE DAILY WITH MEALS DR ANITA PATEL QTY 60 REFILLS 0' },
     { id: 'doc2', person_id: P, kind: 'lab_report', file_path: 'files/doc2.pdf', extracted_text: 'Labcorp report collected 11/03/2026 ordering physician Anita Patel MD' },
   ],
+  provenance: [
+    { id: 'pv1', person_id: P, entity_table: 'medications', entity_id: 'm1', document_id: 'doc1', quote: 'METFORMIN HCL 500MG TAKE 1 TABLET BY MOUTH TWICE DAILY', decision: 'accepted' },
+    { id: 'pv2', person_id: P, entity_table: 'lab_results', entity_id: 'l1', document_id: 'doc2', quote: 'Hemoglobin A1c 7.4 High', decision: 'accepted' },
+  ],
   chat_summaries: [{ id: 'cs1', person_id: P, period_start: '2026-12-01', period_end: '2026-12-07', summary: 'Asked whether fish oil helps cholesterol and how to pay less for metformin.', engine: 'device' }],
   // Logged readings: one series point per kind (graph-core.md §3).
   entries: [
-    { id: 'bp1', person: P, kind: 'bp', day: '2026-11-15', value: 142, data: '{"sys":142,"dia":88}' },
-    { id: 'bp2', person: P, kind: 'bp', day: '2026-12-01', value: 138, data: '{"sys":138,"dia":86}' },
-    { id: 'bp3', person: P, kind: 'bp', day: '2026-12-10', value: 131, data: '{"sys":131,"dia":82}' },
+    { id: 'bp1', person: P, kind: 'reading', day: '2026-11-15', value: 142, data: '{"sys":142,"dia":88}' },
+    { id: 'bp2', person: P, kind: 'reading', day: '2026-12-01', value: 138, data: '{"sys":138,"dia":86}' },
+    { id: 'bp3', person: P, kind: 'reading', day: '2026-12-10', value: 131, data: '{"sys":131,"dia":82}' },
     { id: 'st1', person: P, kind: 'steps', day: '2026-12-11', value: 6200, data: '{}' },
     { id: 'st2', person: P, kind: 'steps', day: '2026-12-12', value: 8100, data: '{}' },
   ],

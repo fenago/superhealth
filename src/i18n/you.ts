@@ -172,8 +172,7 @@ const en = {
   tellBtnSub: "Paste, type or talk. I find the facts, you pick what to save.",
   tellIntro:
     "Answer in your own words. Type, or tap the mic and just talk. I save what I hear for you to check. Nothing is added until you say yes.",
-  tell_q_meds:
-    "What medicines do you take? Vitamins count too. Say “none” if you don’t take any.",
+  tell_q_meds: 'What medicines do you take? Say “none” if you don’t take any.',
   tell_q_conditions:
     "Do you have any health conditions? Like high blood pressure, diabetes or asthma.",
   tell_q_allergies: "Are you allergic to any medicine or food?",
@@ -333,6 +332,7 @@ const en = {
   visitAfterLater: "After your visit: what did the doctor say?",
   visitAfterSub: "I’ll keep a short summary, your medicine changes and a reminder for your follow-up.",
   visitAfterHint: "Opens a page in You where you can talk or type",
+  tell_q_supplements: 'Do you take any vitamins or supplements? Like vitamin D, fish oil, biotin or herbs. Say “none” if you don’t.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -491,8 +491,7 @@ const es: Partial<typeof en> = {
   tellBtnSub: "Pegue, escriba o hable. Yo encuentro los datos y usted elige qué guardar.",
   tellIntro:
     "Conteste con sus propias palabras. Escriba, o toque el micrófono y hable. Guardo lo que escucho para que usted lo revise. No se agrega nada hasta que usted diga que sí.",
-  tell_q_meds:
-    "¿Qué medicinas toma? Las vitaminas también cuentan. Diga “ninguna” si no toma.",
+  tell_q_meds: '¿Qué medicinas toma? Diga “ninguna” si no toma.',
   tell_q_conditions:
     "¿Tiene alguna condición de salud? Como presión alta, diabetes o asma.",
   tell_q_allergies: "¿Es alérgico a alguna medicina o comida?",
@@ -652,6 +651,7 @@ const es: Partial<typeof en> = {
   visitAfterLater: "Después de su visita: ¿qué dijo el médico?",
   visitAfterSub: "Guardaré un resumen corto, los cambios de medicinas y un recordatorio para su seguimiento.",
   visitAfterHint: "Abre una página en Usted donde puede hablar o escribir",
+  tell_q_supplements: '¿Toma vitaminas o suplementos? Como vitamina D, aceite de pescado, biotina o hierbas. Diga “ninguno” si no toma.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -809,8 +809,7 @@ const ht: Partial<typeof en> = {
   tellBtnSub: "Kole, ekri oswa pale. M jwenn enfòmasyon yo, ou chwazi sa pou sove.",
   tellIntro:
     "Reponn ak pwòp mo pa w. Ekri, oswa peze mikwo a epi pale. M ap sove sa m tande pou ou tcheke. Anyen p ap ajoute toutotan ou pa di wi.",
-  tell_q_meds:
-    "Ki medikaman ou pran? Vitamin konte tou. Di “okenn” si ou pa pran anyen.",
+  tell_q_meds: 'Ki medikaman ou pran? Di “okenn” si ou pa pran.',
   tell_q_conditions:
     "Èske ou gen yon pwoblèm sante? Tankou tansyon wo, dyabèt oswa opresyon.",
   tell_q_allergies: "Èske ou fè alèji ak yon medikaman oswa yon manje?",
@@ -970,6 +969,7 @@ const ht: Partial<typeof en> = {
   visitAfterLater: "Apre vizit ou: kisa doktè a te di?",
   visitAfterSub: "M ap kenbe yon ti rezime, chanjman medikaman ak yon rapèl pou swivi w.",
   visitAfterHint: "Ouvri yon paj nan Ou kote ou ka pale oswa ekri",
+  tell_q_supplements: 'Èske ou pran vitamin oswa sipleman? Tankou vitamin D, lwil pwason, byotin oswa fèy. Di “okenn” si ou pa pran.',
 };
 
 export default { en, es, ht };

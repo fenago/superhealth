@@ -11,10 +11,10 @@ const ok = (c: unknown, m: string) => (c ? pass++ : (fail++, console.log('FAIL',
 const owner = new Map<string, string>();
 for (const [table, rows] of Object.entries(FIXTURE))
   for (const r of rows) {
-    if (table === 'entries') owner.set(`series:${r.kind}`, String(r.person));
+    if (table === 'entries') owner.set(`series:${r.kind}@${r.person}`, String(r.person));
     else owner.set(`${table}:${r.id}`, String(table === 'people' ? r.id : r.person_id));
   }
-const APPROVED = /^lab:[a-z0-9]+$/;
+const APPROVED = /^(lab|topic|supp|drug):[a-z0-9-]+$/;
 ok(QUESTIONS.length >= 50, `50+ questions (${QUESTIONS.length})`);
 ok(new Set(QUESTIONS.map((q) => q.id)).size === QUESTIONS.length, 'unique ids');
 for (const q of QUESTIONS) {

@@ -1,0 +1,174 @@
+/**
+ * Links of the health graph (docs/architecture/graph-core.md §4-5):
+ * - FK_LINKS: the database's own foreign keys, read live and named with a plain verb.
+ * - text links: names held as text ("Dr. Patel") resolved to the right care_contacts row.
+ * - rule links: a medicine's reason to a condition, a lab result to the earlier one of the same test,
+ *   and every person point to its approved page ("about").
+ * - stored links: the graph_links table (person- and builder-made).
+ * - approved links: src/data/approved-links.ts, between approved points.
+ * Pure: works on a Snapshot.
+ */
+import { APPROVED_LINKS, DRUG_GROUPS, SUPPLEMENTS, TOPICS, type ApprovedThing } from '@/data/approved-links';
+import { LAB_TESTS, matchTest, testById } from '@/data/lab-catalog';
+import { makeLookup, type Point, type Row, type Snapshot } from '@/lib/graph/points';
+
+/** Refs of the approved layer (graph-core.md §5). */
+export const APPROVED_REF = /^(lab|topic|supp|drug|price|place):/;
+
+export type Edge = { a: string; rel: string; b: string; by: 'db' | 'rule' | 'approved' | 'person' | 'builder' | 'migrated'; suggested?: boolean; note?: string; source?: string };
+
+/** The closed list of links people and the builder may store (graph_links.rel). */
+export const STORED_RELS = ['for', 'mentions', 'same as', 'follow up for'] as const;
+/** Health-meaning links: approved content only, never the AI. */
+export const APPROVED_RELS = ['monitors', 'can affect test', 'interacts with'] as const;
+
+export const FK_LINKS: { table: string; col: string; rel: string; to: string }[] = [
+  { table: 'medications', col: 'prescriber_id', rel: 'prescribed by', to: 'care_contacts' },
+  { table: 'medications', col: 'pharmacy_id', rel: 'filled at', to: 'care_contacts' },
+  { table: 'med_prices', col: 'medication_id', rel: 'price of', to: 'medications' },
+  { table: 'prescriptions', col: 'medication_id', rel: 'prescription for', to: 'medications' },
+  { table: 'prescriptions', col: 'prescriber_id', rel: 'written by', to: 'care_contacts' },
+  { table: 'prescriptions', col: 'pharmacy_id', rel: 'filled at', to: 'care_contacts' },
+  { table: 'prescriptions', col: 'document_id', rel: 'came from', to: 'documents' },
+  { table: 'contact_events', col: 'contact_id', rel: 'with', to: 'care_contacts' },
+  { table: 'contact_events', col: 'document_id', rel: 'came from', to: 'documents' },
+  { table: 'visit_summaries', col: 'event_id', rel: 'summary of', to: 'contact_events' },
+  { table: 'lab_results', col: 'lab_id', rel: 'tested at', to: 'care_contacts' },
+  { table: 'lab_results', col: 'report_id', rel: 'in report', to: 'lab_reports' },
+  { table: 'care_orders', col: 'from_contact_id', rel: 'ordered by', to: 'care_contacts' },
+  { table: 'care_orders', col: 'to_contact_id', rel: 'sent to', to: 'care_contacts' },
+  { table: 'care_orders', col: 'visit_summary_id', rel: 'from visit', to: 'visit_summaries' },
+  { table: 'care_orders', col: 'document_id', rel: 'came from', to: 'documents' },
+  { table: 'bills', col: 'from_contact_id', rel: 'billed by', to: 'care_contacts' },
+  { table: 'bills', col: 'event_id', rel: 'for visit', to: 'contact_events' },
+  { table: 'bills', col: 'coverage_id', rel: 'under coverage', to: 'coverages' },
+  { table: 'bills', col: 'document_id', rel: 'came from', to: 'documents' },
+  { table: 'coverages', col: 'card_front_doc_id', rel: 'card photo', to: 'documents' },
+  { table: 'coverages', col: 'card_back_doc_id', rel: 'card photo', to: 'documents' },
+];
+
+/** Names held as text, resolved to a care contact (until the builder fills the id). */
+const TEXT_LINKS: { table: string; col: string; rel: string; idCol?: string }[] = [
+  { table: 'visit_summaries', col: 'doctor', rel: 'with' },
+  { table: 'lab_reports', col: 'ordering_doctor', rel: 'ordered by' },
+  { table: 'lab_reports', col: 'lab_name', rel: 'tested at' },
+  { table: 'prescriptions', col: 'prescriber_text', rel: 'written by', idCol: 'prescriber_id' },
+  { table: 'bills', col: 'from_text', rel: 'billed by', idCol: 'from_contact_id' },
+];
+
+const NAME_NOISE = new Set(['dr', 'doctor', 'md', 'do', 'np', 'pa', 'the', 'of', 'and', 'inc', 'llc', 'pharmacy', 'clinic', 'center', 'lab', 'labs', 'medical']);
+export const nameWords = (s: string) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !NAME_NOISE.has(w));
+
+/** The care contact whose name best matches a name written as text, or null. */
+export function resolveContact(name: string, contacts: Row[]): Row | null {
+  const ws = nameWords(name);
+  if (!ws.length) return null;
+  let best: Row | null = null;
+  let bestScore = 0;
+  for (const c of contacts) {
+    const cw = new Set(nameWords(c.name));
+    const hit = ws.filter((w) => cw.has(w)).length;
+    // Every distinctive word of the shorter name must match ("Dr. Patel" ⊂ "Dr. Anita Patel").
+    const score = hit / Math.min(ws.length, cw.size || 1);
+    if (hit && score >= 1 && hit > bestScore) {
+      best = c;
+      bestScore = hit;
+    }
+  }
+  return best;
+}
+
+const words = (s: string) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ')} `;
+const mentions = (text: string, t: ApprovedThing) => t.words.some((w) => words(text).includes(` ${w} `));
+
+/** Approved points (graph-core.md §5): the lab catalog, topics, supplements, drug groups. */
+export function approvedPoints(): Point[] {
+  const mk = (ref: string, label: string, text: string, sensitive = false): Point => ({ ref, table: 'approved', kind: 'approved', person: null, label, text, date: null, sensitive, suggested: false });
+  return [
+    ...LAB_TESTS.map((t) => mk(`lab:${t.id}`, `${t.name} (lab test)`, `${t.name}. Also called ${t.aliases.slice(0, 4).join(', ')}. ${t.whatIs} Usual range ${t.range.text}.`, !!t.sensitive)),
+    ...TOPICS.map((t) => mk(`topic:${t.id}`, t.name, `${t.name}. ${t.words.join(', ')}`)),
+    ...SUPPLEMENTS.map((t) => mk(`supp:${t.id}`, `${t.name} (supplement)`, `${t.name}, a vitamin or supplement. ${t.words.join(', ')}`)),
+    ...DRUG_GROUPS.map((t) => mk(`drug:${t.id}`, t.name, `${t.name}. ${t.words.join(', ')}`)),
+  ];
+}
+
+/** The approved page a lab result is about: by the app's test id, the catalog id, or its printed name. */
+export function labRefFor(r: Row): string | null {
+  const byEngine = LAB_TESTS.find((t) => t.engine === r.test_key);
+  const t = byEngine ?? testById(r.test_key) ?? (r.name ? matchTest(String(r.name)) : null);
+  return t ? `lab:${t.id}` : null;
+}
+
+/** Every edge in a snapshot: database links, text links, rule links, stored links, approved links. */
+export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
+  const look = makeLookup(snap);
+  const have = new Set(points.map((p) => p.ref));
+  const out: Edge[] = [];
+  const add = (e: Edge) => {
+    if (e.a !== e.b && (have.has(e.a) || APPROVED_REF.test(e.a)) && (have.has(e.b) || APPROVED_REF.test(e.b))) out.push(e);
+  };
+  const live = (t: string) => (snap[t] ?? []).filter((r) => !r.deleted_at && r.status !== 'rejected');
+
+  // 1. Foreign keys.
+  for (const l of FK_LINKS)
+    for (const r of live(l.table)) {
+      const target = r[l.col];
+      if (target && look(l.to, target)) add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `${l.to}:${target}`, by: 'db' });
+    }
+  // Provenance: the document a row came from.
+  for (const r of snap.provenance ?? [])
+    if (r.document_id && r.decision !== 'rejected' && look(r.entity_table, r.entity_id)) add({ a: `${r.entity_table}:${r.entity_id}`, rel: 'came from', b: `documents:${r.document_id}`, by: 'db', note: r.quote ?? undefined });
+
+  // 2. Names as text.
+  for (const l of TEXT_LINKS)
+    for (const r of live(l.table)) {
+      if (!r[l.col] || (l.idCol && r[l.idCol])) continue;
+      const c = resolveContact(r[l.col], live('care_contacts').filter((x) => x.person_id === r.person_id));
+      if (c) add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `care_contacts:${c.id}`, by: 'rule' });
+    }
+
+  // 3. Rules.
+  const conditions = live('conditions');
+  for (const m of live('medications')) {
+    if (m.reason)
+      for (const c of conditions.filter((x) => x.person_id === m.person_id)) {
+        const cw = new Set(nameWords(c.label));
+        if (nameWords(m.reason).some((w) => w.length >= 4 && cw.has(w)) || TOPICS.some((t) => mentions(m.reason, t) && mentions(c.label, t)))
+          add({ a: `medications:${m.id}`, rel: 'for', b: `conditions:${c.id}`, by: 'rule' });
+      }
+    const name = `${m.display ?? ''} ${m.raw_text ?? ''}`;
+    for (const s of SUPPLEMENTS) if (mentions(name, s)) add({ a: `medications:${m.id}`, rel: 'about', b: `supp:${s.id}`, by: 'rule' });
+    for (const g of DRUG_GROUPS) if (mentions(name, g)) add({ a: `medications:${m.id}`, rel: 'about', b: `drug:${g.id}`, by: 'rule' });
+    if (m.reason) for (const t of TOPICS) if (mentions(m.reason, t)) add({ a: `medications:${m.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
+  }
+  for (const c of conditions) for (const t of TOPICS) if (mentions(c.label, t)) add({ a: `conditions:${c.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
+  const results = live('lab_results');
+  const byTest = new Map<string, Row[]>();
+  for (const r of results) {
+    const ref = labRefFor(r);
+    if (ref) add({ a: `lab_results:${r.id}`, rel: 'about', b: ref, by: 'rule' });
+    const k = `${r.person_id}|${r.test_key}`;
+    byTest.set(k, [...(byTest.get(k) ?? []), r]);
+  }
+  for (const rs of byTest.values()) {
+    rs.sort((x, y) => String(x.observed_on).localeCompare(String(y.observed_on)));
+    for (let i = 1; i < rs.length; i++) add({ a: `lab_results:${rs[i].id}`, rel: 'earlier result', b: `lab_results:${rs[i - 1].id}`, by: 'rule' });
+  }
+  for (const o of live('care_orders')) {
+    if (o.kind !== 'lab') continue;
+    const t = matchTest(String(o.what).replace(/\b(recheck|repeat|test)\b/gi, '').trim());
+    if (t) add({ a: `care_orders:${o.id}`, rel: 'about', b: `lab:${t.id}`, by: 'rule' });
+  }
+
+  // 4. Stored links (graph_links).
+  for (const l of live('graph_links')) add({ a: l.a_ref, rel: l.rel, b: l.b_ref, by: (l.made_by as Edge['by']) ?? 'builder', suggested: l.status === 'suggested' });
+
+  // 5. Approved links.
+  for (const l of APPROVED_LINKS) out.push({ a: l.a, rel: l.rel, b: l.b, by: 'approved', note: l.note, source: l.source });
+  return out;
+}

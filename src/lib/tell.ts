@@ -7,8 +7,8 @@ import type { YouKind } from '@/lib/you';
  * ready; otherwise a plain word splitter does. Either way the result is only a suggestion that waits
  * in "Things I learned" for the person's yes. The AI is told to list only what was said, never guess.
  */
-export type Topic = 'meds' | 'conditions' | 'allergies' | 'doctor' | 'insurance' | 'language';
-export const TOPICS: Topic[] = ['meds', 'conditions', 'allergies', 'doctor', 'insurance', 'language'];
+export type Topic = 'meds' | 'supplements' | 'conditions' | 'allergies' | 'doctor' | 'insurance' | 'language';
+export const TOPICS: Topic[] = ['meds', 'supplements', 'conditions', 'allergies', 'doctor', 'insurance', 'language'];
 
 export type Heard = { kind: YouKind; text: string; values: Record<string, string>; extra?: Record<string, unknown>; ref?: string };
 
@@ -22,6 +22,7 @@ const NONE_SAID: Partial<Record<Topic, RegExp>> = {
   allergies:
     /\b(no (known )?(drug |food )?allergies|nkda|nka|not allergic|(i )?(don'?t|do not) have (any )?allergies|no (tengo|tiene) (ninguna )?alergias?|sin alergias|no soy al[eé]rgic[oa]|pa gen (okenn )?al[eè]ji|mwen pa gen al[eè]ji|m pa gen al[eè]ji)\b/i,
   meds: /\b((i )?(don'?t|do not) take (any )?(medicines?|meds|medications?|pills)|no (medicines?|meds|medications?)|not on any (medicines?|medications?)|no tomo (ning[uú]n )?medicamentos?|no tomo nada|mwen pa pran (okenn )?medikaman|m pa pran (okenn )?medikaman)\b/i,
+  supplements: /\b((i )?(don'?t|do not) take (any )?(vitamins?|supplements?)|no (vitamins?|supplements?)|no tomo (vitaminas|suplementos)|mwen pa pran (okenn )?(vitamin|sipleman))\b/i,
   conditions:
     /\b((i )?(don'?t|do not) have any (health )?(conditions|problems)|no (health )?(conditions|problems)|i'?m (very )?healthy|no tengo (ninguna )?(condici[oó]n|enfermedad)(es)?|mwen pa gen (okenn )?pwoblèm sante)\b/i,
 };
@@ -55,8 +56,9 @@ const LANGS: [RegExp, string][] = [
   [/\b(portuguese|portugu[eê]s)\b/i, 'Portuguese'],
 ];
 
-const THING: Record<'meds' | 'conditions' | 'allergies' | 'doctor', string> = {
-  meds: 'medicine, vitamin or supplement they take (name and strength if said)',
+const THING: Record<'meds' | 'supplements' | 'conditions' | 'allergies' | 'doctor', string> = {
+  meds: 'medicine they take (name and strength if said)',
+  supplements: 'vitamin, mineral, herb or other supplement they take (name and strength if said)',
   conditions: 'health condition they have',
   allergies: 'thing they are allergic to (medicine or food)',
   doctor: 'doctor, clinic or health center they go to (the name)',
@@ -112,6 +114,8 @@ export async function hear(
   const items = (await aiItems(topic, question, a)) ?? splitAnswer(a);
   return items.map((text): Heard => {
     if (topic === 'meds') return { kind: 'meds', text, values: { raw_text: text } };
+    // Vitamins and supplements are medicines with kind 'supplement' (graph-core.md §3).
+    if (topic === 'supplements') return { kind: 'meds', text, values: { raw_text: text }, extra: { kind: 'supplement' } };
     if (topic === 'conditions') return { kind: 'conditions', text, values: { label: text } };
     if (topic === 'allergies') return { kind: 'allergies', text, values: { substance: text } };
     const clinic = /\b(clinic|cl[ií]nica|klinik|center|centro|sant|hospital|lopital)\b/i.test(text);

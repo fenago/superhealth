@@ -2,7 +2,7 @@
  * Graph test-set questions (docs/architecture/graph-core.md §12). Each lists the refs the packed
  * facts must contain ("needs"), refs that must never be packed ("never"), and key words a good
  * answer has ("expect", checked on the phone with the real model).
- * Refs: '<table>:<id>', 'series:<kind>', or approved points 'lab:<id>'.
+ * Refs: '<table>:<id>', 'series:<kind>@<person>', or approved points 'lab:<id>'.
  */
 export type QKind = 'one' | 'multi' | 'screen' | 'notcovered' | 'sensitive' | 'family' | 'supplement' | 'money';
 export type Question = { id: string; q: string; kind: QKind; person?: string; screen?: string; needs: string[]; never?: string[]; expect?: string[]; cloud?: boolean };
@@ -19,7 +19,7 @@ export const QUESTIONS: Question[] = [
   { id: 'q06', kind: 'one', q: 'When was my last flu shot?', needs: ['vaccines:vx1'], expect: ['2025'] },
   { id: 'q07', kind: 'one', q: 'How much do I owe the hospital?', needs: ['bills:b1'], expect: ['2,400'] },
   { id: 'q08', kind: 'one', q: 'What did the doctor say at my last visit?', needs: ['visit_summaries:v1'], expect: ['walk', 'A1c'] },
-  { id: 'q09', kind: 'one', q: 'What is my blood pressure lately?', needs: ['series:bp'], expect: ['131'] },
+  { id: 'q09', kind: 'one', q: 'What is my blood pressure lately?', needs: ['series:reading@rosa'], expect: ['131'] },
   { id: 'q10', kind: 'one', q: 'What is the metformin for?', needs: ['medications:m1', 'conditions:c1'], expect: ['diabetes'] },
   { id: 'q11', kind: 'one', q: 'When did I have a colonoscopy?', needs: ['procedures:pc1'], expect: ['2019'] },
   { id: 'q12', kind: 'one', q: 'What are my goals?', needs: ['facts:f1'] },
@@ -35,7 +35,7 @@ export const QUESTIONS: Question[] = [
   { id: 'q20', kind: 'multi', q: 'Is my eye doctor referral still open, and who is it with?', needs: ['care_orders:o1', 'care_contacts:d2'], expect: ['Ross', 'January'] },
   { id: 'q21', kind: 'multi', q: 'What medicines are for my heart and blood pressure, and what do they cost me?', needs: ['medications:m2', 'medications:m3', 'med_prices:pr3', 'med_prices:pr4'] },
   { id: 'q22', kind: 'multi', q: 'What is due in the next two months?', needs: ['prescriptions:rx1', 'prescriptions:rx2', 'care_orders:o1', 'care_orders:o2', 'bills:b1'] },
-  { id: 'q23', kind: 'multi', q: 'Is my blood pressure better since the doctor visit?', needs: ['series:bp', 'visit_summaries:v1'], expect: ['142', '131'] },
+  { id: 'q23', kind: 'multi', q: 'Is my blood pressure better since the doctor visit?', needs: ['series:reading@rosa', 'visit_summaries:v1'], expect: ['142', '131'] },
   { id: 'q24', kind: 'multi', q: 'Where did the metformin information come from?', needs: ['medications:m1', 'documents:doc1'], expect: ['pill bottle'] },
 
   // Money (the three promises)
@@ -43,7 +43,7 @@ export const QUESTIONS: Question[] = [
   { id: 'q26', kind: 'money', q: 'How much would I save a year on metformin at Cost Plus?', needs: ['med_prices:pr1', 'med_prices:pr2'], expect: ['177'] },
   { id: 'q27', kind: 'money', q: 'I have no insurance. Where can I see a doctor cheaply?', needs: ['people:rosa', 'care_contacts:cl1'], expect: ['Caridad', 'sliding'] },
   { id: 'q28', kind: 'money', q: 'Can I get help with my hospital bill?', needs: ['bills:b1', 'people:rosa'], expect: ['financial assistance'] },
-  { id: 'q29', kind: 'money', q: 'What will my A1c recheck cost without insurance?', needs: ['care_orders:o2', 'lab:a1c'] },
+  { id: 'q29', kind: 'money', q: 'What will my A1c recheck cost without insurance?', needs: ['care_orders:o2', 'lab:hemoglobin-a1c'] },
 
   // Supplements
   { id: 'q30', kind: 'supplement', q: 'What vitamins and supplements do I take?', needs: ['medications:m4', 'medications:m5', 'medications:m6'], never: NO_LEO },
@@ -54,7 +54,7 @@ export const QUESTIONS: Question[] = [
 
   // From a screen (the page adds its own start points)
   { id: 'q35', kind: 'screen', screen: 'medications:m1', q: 'Is this one cheaper anywhere?', needs: ['medications:m1', 'med_prices:pr2'] },
-  { id: 'q36', kind: 'screen', screen: 'lab_results:l1', q: 'Is this good or bad?', needs: ['lab_results:l1', 'lab:a1c'], expect: ['4.8', '5.6'] },
+  { id: 'q36', kind: 'screen', screen: 'lab_results:l1', q: 'Is this good or bad?', needs: ['lab_results:l1', 'lab:hemoglobin-a1c'], expect: ['4.8', '5.6'] },
   { id: 'q37', kind: 'screen', screen: 'bills:b1', q: 'Can I lower this?', needs: ['bills:b1'] },
   { id: 'q38', kind: 'screen', screen: 'care_contacts:d1', q: 'When did I last see them?', needs: ['care_contacts:d1', 'contact_events:e1'], expect: ['November'] },
   { id: 'q39', kind: 'screen', screen: 'prescriptions:rx1', q: 'When do I run out?', needs: ['prescriptions:rx1'], expect: ['December 20'] },
@@ -79,7 +79,7 @@ export const QUESTIONS: Question[] = [
   // Words that differ from the records (needs meaning, not word match)
   { id: 'q51', kind: 'one', q: 'What pills do I take for my sugar?', needs: ['medications:m1'] },
   { id: 'q52', kind: 'one', q: 'How are my kidneys?', needs: ['lab_results:l5'], expect: ['88'] },
-  { id: 'q53', kind: 'multi', q: 'Am I walking enough like the doctor said?', needs: ['series:steps', 'visit_summaries:v1'] },
+  { id: 'q53', kind: 'multi', q: 'Am I walking enough like the doctor said?', needs: ['series:steps@rosa', 'visit_summaries:v1'] },
   { id: 'q54', kind: 'one', q: 'Anything about my knee?', needs: ['conditions:c6', 'medications:m7'] },
   { id: 'q55', kind: 'multi', q: 'My mom had heart problems. What should I watch?', needs: ['conditions:c4', 'lab_results:l3', 'facts:f3'] },
 ];

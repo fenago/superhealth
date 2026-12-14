@@ -213,6 +213,7 @@ const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   labs: ["flag", "name", "ref_text", "catalog_id", "source_detail"],
   documents: ["extracted_text", "mime", "subkind", "origin", "title", "sender_name", "sender_email", "received_at", "extract_state"],
   visits: ["follow_up", "follow_up_on"],
+  meds: ["kind"],
   loose: ["category"],
 };
 

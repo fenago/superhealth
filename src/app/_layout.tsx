@@ -62,7 +62,14 @@ export default function RootLayout() {
     const id = setTimeout(() => {
       import('@/lib/drug-refresh-run').then((m) => m.drugDataAtStartup()).catch((e) => console.warn('drug data', e));
     }, 12000);
-    return () => clearTimeout(id);
+    // The health graph: move v1 Deep memory in, then bring the search index up to date (graph/migrate.ts).
+    const g = setTimeout(() => {
+      import('@/lib/graph/migrate').then((m) => m.graphAtStartup()).catch((e) => console.warn('graph', e));
+    }, 20000);
+    return () => {
+      clearTimeout(id);
+      clearTimeout(g);
+    };
   }, []);
   return (
     <ThemePrefProvider>
