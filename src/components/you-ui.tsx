@@ -504,6 +504,26 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
   const t = useT();
   const title = useRowTitle();
   const sourceLine = useSourceLine();
+  const [busyAll, setBusyAll] = useState(false);
+  // "Yes, add all": at the top, and again at the bottom of a long list.
+  const addAll = (id: string) =>
+    rows.length > 1 ? (
+        <GlassButton
+          testID={id}
+          title={busyAll ? t("you.addingAll") : t("you.addAll", { n: String(rows.length) })}
+          loading={busyAll}
+          disabled={busyAll}
+          onPress={async () => {
+            setBusyAll(true);
+            try {
+              // One at a time: each yes also clears its own duplicates.
+              for (const r of rows) await confirmRow(r.kind, r.ids);
+            } finally {
+              setBusyAll(false);
+            }
+          }}
+        />
+    ) : null;
   if (!rows.length) return null;
   return (
     <GlassCard tint="primary" gap={8} testID="you-learned">
@@ -513,6 +533,7 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
       <Text style={[Type.subheadline, { color: c.textSecondary }]}>
         {t("you.learnedSub")}
       </Text>
+      {addAll("you-confirm-all")}
       {rows.map((r, i) => (
         <View
           key={r.id}
@@ -568,6 +589,7 @@ export function LearnedCard({ rows }: { rows: YouRow[] }) {
           </View>
         </View>
       ))}
+      {rows.length > 3 ? addAll("you-confirm-all-bottom") : null}
     </GlassCard>
   );
 }

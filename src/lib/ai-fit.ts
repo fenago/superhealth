@@ -79,3 +79,25 @@ export function defaultDeviceModel(ramGB: number | null, e2bOnPhone: boolean): '
   if (e2bOnPhone) return 'e2b';
   return ramGB !== null && ramGB >= 7.5 ? 'e4b' : 'e2b';
 }
+
+/** The smallest window Gemma 4 is loaded with on a phone (ai-context.ts DEVICE_CONTEXT). */
+const PHONE_MIN_WINDOW = 8192;
+
+/**
+ * The window to load Gemma 4 with on this phone. The model can take 128K, but its working memory
+ * (the KV cache) grows with the window, so the size follows the phone's RAM: phones under 8 GB stay
+ * at 8K (an iPhone 14 Pro Max has 6 GB), 8 GB phones get 32K, 12 GB 64K, 16 GB 128K. The bigger
+ * model (e4b) gets half, since its weights already take more. If the phone still refuses, ai.ts halves it.
+ * iPhones report a little under their size (8 GB reads about 7.5), so the steps start just below.
+ */
+export function phoneWindowFor(ramGB: number | null | undefined, model: 'e2b' | 'e4b'): number {
+  const r = ramGB ?? 0;
+  const e2b = r >= 15 ? 131072 : r >= 11 ? 65536 : r >= 7 ? 32768 : PHONE_MIN_WINDOW;
+  return model === 'e4b' ? Math.max(PHONE_MIN_WINDOW, e2b / 2) : e2b;
+}
+
+/** Room for the reply: twice as long when the window is bigger (long lists from a document fit). */
+export const phoneAnswerFor = (window: number) => (window >= 16384 ? 2048 : 1024);
+
+/** What one question may send to Gemma on the phone, at most: a bigger window keeps answers quick by not filling all of it. */
+export const PHONE_PROMPT_CAP = 16384;

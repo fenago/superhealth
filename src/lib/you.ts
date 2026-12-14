@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import { isSensitiveName } from "@/lib/sensitive";
+import { isGenericMed, niceMedName, rangeOf } from "@/lib/said-rules";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 
@@ -1018,9 +1020,10 @@ export async function saveFound(
     cur[kind].some((r) => loose(r.title) === loose(title) || loose(r.values.name) === loose(title));
   const base0 = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
   let n = 0;
-  for (const f of keep) {
+  for (let f of keep) {
     // Provenance keeps what the source said; a person's fix (FactEditor) is marked as theirs.
-    const base = { ...base0, ...(f.quote ? { quote: f.quote, extractor: "edited-by-person" } : { quote: f.name }) };
+    // The source keeps the document's own words when the AI gave them, so every fact can be checked.
+    const base = { ...base0, ...(f.quote ? { quote: f.quote, extractor: "edited-by-person" } : { quote: f.said || f.name }) };
     try {
       switch (f.type) {
         case "none":
@@ -1028,6 +1031,7 @@ export async function saveFound(
           n++;
           break;
         case "condition":
+          if (known("conditions", f.name)) break;
           await addRow("conditions", personId, { label: f.name, since: f.date ?? "" }, { ...base, category: "condition", ...(f.resolved ? { clinical_status: "resolved" } : {}) }, true);
           n++;
           break;
@@ -1042,14 +1046,30 @@ export async function saveFound(
           n++;
           break;
         case "medication": {
+          // A list word ("medicines") is not a medicine; "OZEMPIC" is saved as "Ozempic".
+          if (isGenericMed(f.name)) break;
+          f = { ...f, name: niceMedName(f.name) };
           const name = [f.name, f.detail].filter(Boolean).join(" ");
-          const id = await addRow("meds", personId, { raw_text: name, dose_text: f.how ?? "" }, base, true);
+          if (known("meds", name) || known("meds", f.name)) break;
+          // A discontinued or expired medicine is history, not something they take now (no reminders).
+          const id = await addRow(
+            "meds",
+            personId,
+            { raw_text: name, dose_text: [f.how, f.by ? `prescribed by ${f.by}` : ""].filter(Boolean).join("; ") },
+            { ...base, ...(f.date ? { started_on: f.date } : {}), ...(f.status === "stopped" ? { stopped_on: f.date ?? today() } : {}) },
+            true,
+          );
+          if (f.status === "stopped") {
+            n++;
+            break;
+          }
           // "As needed" is said, so no reminder; any other times are asked on the medicine itself.
           if (id && saysAsNeeded(f.how)) await setDoseSchedule(personId, id, name, { mode: "as_needed", times: [] });
           n++;
           break;
         }
         case "allergy":
+          if (known("allergies", f.name)) break;
           await addRow("allergies", personId, { substance: f.name, reaction: f.detail ?? "" }, base, true);
           n++;
           break;
@@ -1100,7 +1120,17 @@ export async function saveFound(
             { test_key: test, value_text: f.value, unit: f.detail ?? "", observed_on: f.date ?? "" },
             // Said, not read from a report: the channel stays in `source` (a CHECK value) and the finer
             // kind goes in source_detail (schema.ts checkedValue). source_ref keeps the doc:/chat: link.
-            { ...base, source_detail: "said", name: f.name.slice(0, 120), catalog_id: f.testId || (matchLabTest(f.name)?.id ?? null) },
+            {
+              ...base,
+              source_detail: "said",
+              name: f.name.slice(0, 120),
+              catalog_id: f.testId || (matchLabTest(f.name)?.id ?? null),
+              // The flag and usual range as printed ("H", "70-99"), so a result is read against its own range.
+              ...(f.flag ? { flag: f.flag.slice(0, 12) } : {}),
+              ...(f.range ? { ref_text: f.range.slice(0, 40), ...rangeOf(f.range) } : {}),
+              // An STD, HIV, pregnancy or drug test: private (no Home card, no notification, never to a cloud AI).
+              sensitive: matchLabTest(f.name)?.sensitive || isSensitiveName(f.name) ? 1 : 0,
+            },
             true,
           );
           n++;
@@ -1337,10 +1367,10 @@ export async function saveSourceText(
   if (raw.length < 20) return null;
   if (!dbAvailable) {
     const cur = await loadYou(personId).catch(() => EMPTY);
-    const same = cur.documents.find((d) => (d.values.extracted_text ?? "") === raw.slice(0, 20000));
+    const same = cur.documents.find((d) => (d.values.extracted_text ?? "") === raw.slice(0, 1_500_000));
     if (same) return same.id;
     const h = emailHeader(raw);
-    return addRow("documents", personId, {}, { kind: "other", file_path: "", extracted_text: raw.slice(0, 20000), keep_file: 0, source: "typed", source_ref: JSON.stringify({ label, sender: h.sender, subject: h.subject }) }, true);
+    return addRow("documents", personId, {}, { kind: "other", file_path: "", extracted_text: raw.slice(0, 1_500_000), keep_file: 0, source: "typed", source_ref: JSON.stringify({ label, sender: h.sender, subject: h.subject }) }, true);
   }
   const email = /^\s*(from|de|subject|asunto)\s*:/im.test(raw) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(raw);
   const d = await repo.saveSourceDocument(personId, {
@@ -1352,6 +1382,8 @@ export async function saveSourceText(
     extractState: opts.extractState ?? "pending",
   });
   emit();
+  // Embed the new text now (EmbeddingGemma, on the phone, in the background), so questions can find any page of it.
+  if (!d.existed) (require("@/lib/graph") as typeof import("@/lib/graph")).ingestFacts([], "document", personId).catch(() => {});
   return d.id;
 }
 

@@ -147,6 +147,7 @@ const en = {
   backToPhone: 'Super Health will go back to Gemma on your phone.',
   remove: 'Remove',
   aiByOllama: 'AI answer by Ollama with your key',
+  phoneWindow: 'Working memory: {k}K tokens, picked for this phone\'s {ram} GB of RAM. Phones with more RAM get more (up to 128K).',
 };
 
 // NEEDS NATIVE REVIEW
@@ -284,6 +285,7 @@ const es: Partial<typeof en> = {
   backToPhone: 'Super Health volverá a usar Gemma en su teléfono.',
   remove: 'Quitar',
   aiByOllama: 'Respuesta de Ollama con su clave',
+  phoneWindow: 'Memoria de trabajo: {k}K tokens, elegida para los {ram} GB de RAM de este teléfono. Los teléfonos con más RAM reciben más (hasta 128K).',
 };
 
 // NEEDS NATIVE REVIEW
@@ -405,6 +407,7 @@ const ht: Partial<typeof en> = {
   backToPhone: 'Super Health ap retounen sou Gemma nan telefòn ou.',
   remove: 'Retire',
   aiByOllama: 'Repons Ollama ak kle ou',
+  phoneWindow: 'Memwa travay: {k}K token, chwazi pou {ram} GB RAM telefòn sa a. Telefòn ki gen plis RAM jwenn plis (jiska 128K).',
 };
 
 export default { en, es, ht };

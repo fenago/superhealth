@@ -113,6 +113,7 @@ export function HealthMapView({
   lit,
   view = 'groups',
   onTouching,
+  spokes = false,
 }: {
   map: HMap;
   selected: string | null;
@@ -123,6 +124,8 @@ export function HealthMapView({
   view?: MapView;
   /** True while two fingers (or a drag on a zoomed map) are on it, so the page doesn't scroll under them. */
   onTouching?: (on: boolean) => void;
+  /** Faint lines from the person to every thing (web view; groups already has its spokes). */
+  spokes?: boolean;
 }) {
   const c = useTheme();
   const t = useT();
@@ -270,6 +273,13 @@ export function HealthMapView({
                   const b = at(n);
                   return <Line key={`g-${n.ref}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} color={col.group[n.group]} width={1} opacity={0.25} />;
                 })}
+                {spokes && !radial && byRef.has(center.ref)
+                  ? map.nodes.slice(1).map((n) => {
+                      const a = at(center);
+                      const b = at(n);
+                      return <Line key={`y-${n.ref}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} color={col.group[n.group as MapGroup]} width={1} opacity={selected ? 0.05 : 0.18} />;
+                    })
+                  : null}
                 {/* Links between things: brighter for the one tapped. */}
                 {map.links.map((l) => {
                   const a = byRef.get(l.a);
@@ -278,15 +288,16 @@ export function HealthMapView({
                   const on = selected === l.a || selected === l.b;
                   const p = at(a);
                   const q = at(b);
-                  const color = on ? c.accent : c.textSecondary;
-                  const opacity = on ? 0.9 : selected ? 0.04 : radial ? 0.13 : 0.3;
+                  const shared = l.kind === 'shared';
+                  const color = on ? c.accent : shared ? c.link : c.textSecondary;
+                  const opacity = on ? 0.9 : selected ? 0.04 : shared ? 0.22 : radial ? 0.2 : 0.4;
                   // Web and layered show which way a link reads: from what a record builds on (b) to it (a).
                   const ang = Math.atan2(p.y - q.y, p.x - q.x);
                   const r = sizeOf(a) / 2 + 4;
                   return (
                     <View key={`l-${l.a}-${l.b}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
                       <Line x1={p.x} y1={p.y} x2={q.x} y2={q.y} color={color} width={on ? 2.5 : radial ? 1 : 1.3} opacity={opacity} />
-                      {radial ? null : <Arrow x={p.x - Math.cos(ang) * r} y={p.y - Math.sin(ang) * r} ang={ang} color={color} opacity={Math.min(1, opacity + 0.25)} />}
+                      {radial || shared ? null : <Arrow x={p.x - Math.cos(ang) * r} y={p.y - Math.sin(ang) * r} ang={ang} color={color} opacity={Math.min(1, opacity + 0.25)} />}
                     </View>
                   );
                 })}

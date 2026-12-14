@@ -43,7 +43,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
 | **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
-| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact | yes | — |
+| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact, document | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |

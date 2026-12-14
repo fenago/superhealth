@@ -265,6 +265,8 @@ const en = {
   pasteLabel: "From what you told me, {date}",
   foundTitle: "I found these. Save?",
   foundEmpty: "I didn’t find health facts in that. You can add more and try again.",
+  foundPartial: 'This is a long file. The AI read the first {read} parts closely. The other {rest} parts are saved whole, so search and questions can find them, and they were checked for lab results.',
+  foundPrivate: 'Private tests (like STD, HIV or pregnancy) were read on your phone only and marked private.',
   foundNoAI: "The AI helper is off, so I used simple rules. Turn on the AI helper in Settings to find more.",
   foundSave: "Save {n}",
   foundBack: "Go back and change the text",
@@ -333,6 +335,11 @@ const en = {
   visitAfterSub: "I’ll keep a short summary, your medicine changes and a reminder for your follow-up.",
   visitAfterHint: "Opens a page in You where you can talk or type",
   tell_q_supplements: 'Do you take any vitamins or supplements? Like vitamin D, fish oil, biotin or herbs. Say “none” if you don’t.',
+  foundStopped: 'Stopped',
+  foundRange: 'usual {range}',
+  foundFailed: 'The AI couldn\'t read {n} part(s), so simple rules read them. Some facts there may be missing; the text is saved and searchable.',
+  addAll: 'Yes, add all {n}',
+  addingAll: 'Adding…',
 };
 
 // NEEDS NATIVE REVIEW
@@ -584,6 +591,8 @@ const es: Partial<typeof en> = {
   pasteLabel: "De lo que me contó, {date}",
   foundTitle: "Encontré esto. ¿Lo guardo?",
   foundEmpty: "No encontré datos de salud en eso. Puede agregar más y probar otra vez.",
+  foundPartial: 'Este archivo es largo. La IA leyó con cuidado las primeras {read} partes. Las otras {rest} partes se guardaron completas, así que la búsqueda y sus preguntas las encuentran, y se revisaron para buscar resultados de laboratorio.',
+  foundPrivate: 'Las pruebas privadas (como ETS, VIH o embarazo) se leyeron solo en su teléfono y quedaron marcadas como privadas.',
   foundNoAI: "El asistente de IA está apagado, así que usé reglas simples. Encienda el asistente en Ajustes para encontrar más.",
   foundSave: "Guardar {n}",
   foundBack: "Volver y cambiar el texto",
@@ -652,6 +661,11 @@ const es: Partial<typeof en> = {
   visitAfterSub: "Guardaré un resumen corto, los cambios de medicinas y un recordatorio para su seguimiento.",
   visitAfterHint: "Abre una página en Usted donde puede hablar o escribir",
   tell_q_supplements: '¿Toma vitaminas o suplementos? Como vitamina D, aceite de pescado, biotina o hierbas. Diga “ninguno” si no toma.',
+  foundStopped: 'Suspendido',
+  foundRange: 'normal {range}',
+  foundFailed: 'La IA no pudo leer {n} parte(s), así que se leyeron con reglas simples. Pueden faltar algunos datos; el texto está guardado y se puede buscar.',
+  addAll: 'Sí, agregar los {n}',
+  addingAll: 'Agregando…',
 };
 
 // NEEDS NATIVE REVIEW
@@ -902,6 +916,8 @@ const ht: Partial<typeof en> = {
   pasteLabel: "Nan sa ou te di m, {date}",
   foundTitle: "Men sa m jwenn. M sove yo?",
   foundEmpty: "M pa jwenn enfòmasyon sante nan sa. Ou ka ajoute plis epi eseye ankò.",
+  foundPartial: 'Fichye sa a long. AI a li premye {read} pati yo byen. Lòt {rest} pati yo sove nèt, kidonk rechèch ak kesyon ou yo ka jwenn yo, epi yo te tcheke yo pou rezilta laboratwa.',
+  foundPrivate: 'Tès prive yo (tankou MST, VIH oswa gwosès) te li sou telefòn ou sèlman epi yo make prive.',
   foundNoAI: "Asistan IA a fèmen, kidonk m sèvi ak règ senp. Limen asistan an nan Paramèt pou jwenn plis.",
   foundSave: "Sove {n}",
   foundBack: "Retounen chanje tèks la",
@@ -970,6 +986,11 @@ const ht: Partial<typeof en> = {
   visitAfterSub: "M ap kenbe yon ti rezime, chanjman medikaman ak yon rapèl pou swivi w.",
   visitAfterHint: "Ouvri yon paj nan Ou kote ou ka pale oswa ekri",
   tell_q_supplements: 'Èske ou pran vitamin oswa sipleman? Tankou vitamin D, lwil pwason, byotin oswa fèy. Di “okenn” si ou pa pran.',
+  foundStopped: 'Sispann',
+  foundRange: 'nòmal {range}',
+  foundFailed: 'AI a pa t ka li {n} pati, kidonk règ senp li yo. Kèk enfòmasyon ka manke; tèks la sove epi ou ka chèche ladan l.',
+  addAll: 'Wi, ajoute tou {n} yo',
+  addingAll: 'N ap ajoute…',
 };
 
 export default { en, es, ht };

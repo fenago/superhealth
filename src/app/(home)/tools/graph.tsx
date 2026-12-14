@@ -16,7 +16,7 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { clearGraph, embedSupported, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph } from '@/lib/graph';
-import { buildMap, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
+import { buildMap, groupOfKind, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
 import { recentlyAdded } from '@/lib/graph/recent';
 import { localeOf } from '@/lib/format';
 import { useLang } from '@/lib/i18n';
@@ -73,6 +73,11 @@ export default function GraphScreen() {
 
   const today = new Date().toLocaleDateString('en-CA');
   const map = useMemo(() => (data && data.personId === active ? buildMap({ person: active, points: [...data.points, ...data.approved], edges: data.edges, today, showPrivate }) : null), [data, active, today, showPrivate]);
+  // Lines: to the person (on by default: every record is theirs), and shared links through things not drawn.
+  const [toYou, setToYou] = useState(true);
+  const [sharedOn, setSharedOn] = useState(true);
+  const [spin3d, setSpin3d] = useState(false);
+  const shownMap = useMemo(() => (map && !sharedOn ? { ...map, links: map.links.filter((l) => l.kind !== 'shared') } : map), [map, sharedOn]);
   const sel: MapNode | undefined = map?.nodes.find((n) => n.ref === openRef);
   // A tapped dot that isn't on this map (another person's, or now hidden) closes the panel.
   const open = sel ? openRef : null;
@@ -136,7 +141,100 @@ export default function GraphScreen() {
 
       {map && count > 0 ? (
         <>
-          {/* What the map points at, in words first. */}
+          <GlassCard gap={8}>
+            {/* Two (three) drawings of the same graph. */}
+            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
+              {MAP_VIEWS.map((v: MapView) => {
+                const on = view === v;
+                return (
+                  <Pressable
+                    key={v}
+                    testID={`map-view-${v}`}
+                    accessibilityRole="tab"
+                    accessibilityLabel={tr(VIEW_KEY[v])}
+                    accessibilityHint={tr(VIEW_HINT[v])}
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setMapView(v)}
+                    style={{ minHeight: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.line }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? c.text : c.textSecondary }}>{tr(VIEW_KEY[v])}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Muted style={{ fontSize: 12.5 }}>{tr(VIEW_HINT[view])}</Muted>
+            {view === 'globe' || spin3d ? (
+              <HealthMap3D key={`3d-${view}`} map={shownMap ?? map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} layout={view === 'globe' ? 'web' : view} spokes={toYou} />
+            ) : (
+              <HealthMapView key={view} map={shownMap ?? map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} onTouching={setSpinning} spokes={toYou} />
+            )}
+            {/* Which lines to draw, and spin any drawing in 3D. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapToYou')}</Text>
+              <Switch testID="map-to-you" value={toYou} onValueChange={setToYou} />
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[Type.footnote, { color: c.text }]}>{tr('care.mapShared')}</Text>
+                <Muted style={{ fontSize: 12 }}>{tr('care.mapSharedHint', { n: String(map.links.filter((l) => l.kind === 'shared').length), d: String(map.links.filter((l) => l.kind !== 'shared').length) })}</Muted>
+              </View>
+              <Switch testID="map-shared" value={sharedOn} onValueChange={setSharedOn} />
+            </View>
+            {view !== 'globe' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.map3d')}</Text>
+                <Switch testID="map-3d" value={spin3d} onValueChange={setSpin3d} />
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
+                <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: col.group[x] }} />
+                  <Text style={[Type.caption1, { color: c.textSecondary }]}>{tr(GROUP_KEY[x])}</Text>
+                </View>
+              ))}
+            </View>
+            <Muted style={{ fontSize: 12.5 }}>{tr('care.mapLegend')}</Muted>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapNames')}</Text>
+              <Switch testID="map-names" value={namesOn} onValueChange={setNames} />
+            </View>
+            {map.hiddenPrivate > 0 || showPrivate ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapPrivate', { n: map.hiddenPrivate ? `(${map.hiddenPrivate})` : '' })}</Text>
+                <Switch testID="map-private" value={showPrivate} onValueChange={togglePrivate} />
+              </View>
+            ) : null}
+          </GlassCard>
+
+          {/* The tapped thing: what it is, why it's marked, everything linked, and ask about it. */}
+          {sel ? (
+            <GlassCard gap={8}>
+              <Text style={[Type.headline, { color: c.text }]}>{sel.label}</Text>
+              {sel.badge ? <Text style={[Type.footnote, { color: col.badge[sel.badge], fontWeight: '700' }]}>{`${tr(BADGE_KEY[sel.badge])}: ${why(sel)}`}</Text> : null}
+              {sel.suggested ? <Muted style={{ fontSize: 13 }}>{tr('care.mapSuggested')}</Muted> : null}
+              <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{tr('care.mapLinked')}</Text>
+              {near.length ? (
+                near.slice(0, 12).map((x) => (
+                  <Pressable key={x.point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === x.point.ref) && setOpen(x.point.ref)}>
+                    <Text style={[Type.footnote, { color: c.text }]}>
+                      {x.out === !rtl() ? '→' : '←'} {x.rel} · {shortOf(x.point)}
+                    </Text>
+                  </Pressable>
+                ))
+              ) : (
+                <Muted style={{ fontSize: 13 }}>{tr('care.mapNoLinks')}</Muted>
+              )}
+              <GlassButton title={tr('care.mapAsk')} onPress={() => askAbout(sel)} />
+              {routeOf(sel.ref) ? <GlassButton title={tr('care.mapOpen')} variant="glass" onPress={() => router.push(routeOf(sel.ref) as never)} /> : null}
+              <Pressable accessibilityRole="button" onPress={() => removeNode(sel.ref).then(reload)} hitSlop={8}>
+                <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
+              </Pressable>
+            </GlassCard>
+          ) : (
+            <Muted style={{ fontSize: 13, textAlign: 'center' }}>{tr('care.mapTap')}</Muted>
+          )}
+
+          {/* What the map points at, in words. */}
           <GlassCard gap={8}>
             <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapNeeds')}</Text>
             {map.attention.length ? (
@@ -163,6 +261,9 @@ export default function GraphScreen() {
               {recent.map(({ point, at }) => (
                 <Pressable key={point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === point.ref) ? setOpen(point.ref) : routeOf(point.ref) && router.push(routeOf(point.ref) as never)} style={{ flexDirection: 'row', gap: 8, minHeight: 32, alignItems: 'center' }}>
                   <Text style={[Type.subheadline, { color: c.text, flex: 1 }]} numberOfLines={2}>
+                    <Text style={{ color: groupOfKind(point.kind) ? col.group[groupOfKind(point.kind)!] : c.textSecondary, fontWeight: '700' }}>
+                      {`${groupOfKind(point.kind) ? tr(GROUP_KEY[groupOfKind(point.kind)!]) : point.kind === 'document' ? tr('care.recentDoc') : tr('care.recentNote')} · `}
+                    </Text>
                     {shortOf(point)}
                   </Text>
                   <Muted style={{ fontSize: 12.5 }}>{new Date(at).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric' })}</Muted>
@@ -234,81 +335,6 @@ export default function GraphScreen() {
               <Muted style={{ fontSize: 13 }}>{tr('care.mapAskHint')}</Muted>
             )}
           </GlassCard>
-
-          <GlassCard gap={8}>
-            {/* Two (three) drawings of the same graph. */}
-            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
-              {MAP_VIEWS.map((v: MapView) => {
-                const on = view === v;
-                return (
-                  <Pressable
-                    key={v}
-                    testID={`map-view-${v}`}
-                    accessibilityRole="tab"
-                    accessibilityLabel={tr(VIEW_KEY[v])}
-                    accessibilityHint={tr(VIEW_HINT[v])}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setMapView(v)}
-                    style={{ minHeight: 32, paddingHorizontal: 14, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? 1 : 0, borderColor: c.line }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? c.text : c.textSecondary }}>{tr(VIEW_KEY[v])}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <Muted style={{ fontSize: 12.5 }}>{tr(VIEW_HINT[view])}</Muted>
-            {view === 'globe' ? (
-              <HealthMap3D map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} />
-            ) : (
-              <HealthMapView key={view} map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} onTouching={setSpinning} />
-            )}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
-                <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: col.group[x] }} />
-                  <Text style={[Type.caption1, { color: c.textSecondary }]}>{tr(GROUP_KEY[x])}</Text>
-                </View>
-              ))}
-            </View>
-            <Muted style={{ fontSize: 12.5 }}>{tr('care.mapLegend')}</Muted>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapNames')}</Text>
-              <Switch testID="map-names" value={namesOn} onValueChange={setNames} />
-            </View>
-            {map.hiddenPrivate > 0 || showPrivate ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapPrivate', { n: map.hiddenPrivate ? `(${map.hiddenPrivate})` : '' })}</Text>
-                <Switch testID="map-private" value={showPrivate} onValueChange={togglePrivate} />
-              </View>
-            ) : null}
-          </GlassCard>
-
-          {/* The tapped thing: what it is, why it's marked, everything linked, and ask about it. */}
-          {sel ? (
-            <GlassCard gap={8}>
-              <Text style={[Type.headline, { color: c.text }]}>{sel.label}</Text>
-              {sel.badge ? <Text style={[Type.footnote, { color: col.badge[sel.badge], fontWeight: '700' }]}>{`${tr(BADGE_KEY[sel.badge])}: ${why(sel)}`}</Text> : null}
-              {sel.suggested ? <Muted style={{ fontSize: 13 }}>{tr('care.mapSuggested')}</Muted> : null}
-              <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{tr('care.mapLinked')}</Text>
-              {near.length ? (
-                near.slice(0, 12).map((x) => (
-                  <Pressable key={x.point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === x.point.ref) && setOpen(x.point.ref)}>
-                    <Text style={[Type.footnote, { color: c.text }]}>
-                      {x.out === !rtl() ? '→' : '←'} {x.rel} · {shortOf(x.point)}
-                    </Text>
-                  </Pressable>
-                ))
-              ) : (
-                <Muted style={{ fontSize: 13 }}>{tr('care.mapNoLinks')}</Muted>
-              )}
-              <GlassButton title={tr('care.mapAsk')} onPress={() => askAbout(sel)} />
-              {routeOf(sel.ref) ? <GlassButton title={tr('care.mapOpen')} variant="glass" onPress={() => router.push(routeOf(sel.ref) as never)} /> : null}
-              <Pressable accessibilityRole="button" onPress={() => removeNode(sel.ref).then(reload)} hitSlop={8}>
-                <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
-              </Pressable>
-            </GlassCard>
-          ) : (
-            <Muted style={{ fontSize: 13, textAlign: 'center' }}>{tr('care.mapTap')}</Muted>
-          )}
 
           {/* The same things in words, by group (for screen readers and a quick read). */}
           <GlassCard gap={6}>

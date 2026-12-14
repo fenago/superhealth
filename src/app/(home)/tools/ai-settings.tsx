@@ -6,7 +6,7 @@ import { DownloadPrecautions } from '@/components/ai-ui';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiDownloaded, aiSupported, chooseDeviceModel, clearSwitchNote, deviceFits, modelOnPhone, needRamGB, removeModel, startAI, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
+import { aiDownloaded, aiSupported, deviceRamGB, chooseDeviceModel, clearSwitchNote, deviceFits, modelOnPhone, needRamGB, removeModel, startAI, chooseEngine, DEVICE_MODELS, loadEngine, MODEL, removeAI, useAI, type DeviceModel } from '@/lib/ai';
 import { engineKind } from '@/lib/ai-engine';
 import { ANTHROPIC_KEY_URL, clearAnthropicKey, getAnthropicKey, listAnthropicModels, setAnthropicKey } from '@/lib/anthropic-ai';
 import { clearKey, getKey, KEY_URL, listModels, setKey } from '@/lib/cloud-ai';
@@ -386,6 +386,11 @@ export default function AISettings() {
             ) : null}
           </View>
         ))}
+        {ai.engine === 'device' && ai.status === 'ready' ? (
+          <Muted testID="ai-window" style={{ fontSize: 12.5 }}>
+            {t('ai.phoneWindow', { k: String(Math.round(ai.phoneWindow / 1024)), ram: String(deviceRamGB() ?? '?') })}
+          </Muted>
+        ) : null}
         {ai.switching ? (
           <View style={{ gap: 6 }} testID="ai-switching" accessibilityLiveRegion="polite">
             <View

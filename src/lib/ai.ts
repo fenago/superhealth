@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { DEVICE_ANSWER, DEVICE_CONTEXT } from '@/lib/ai-context';
+import { DEVICE_CONTEXT, PHONE_PROMPT_CAP, phoneAnswerFor, phoneWindowFor, setPhoneWindow } from '@/lib/ai-context';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -136,6 +136,8 @@ type State = {
   hold: 'none' | 'cellular' | 'offline' | 'space' | 'memory';
   /** For hold 'memory': this phone's RAM in GB (0 when unknown) and what the chosen size needs. */
   ramGB: number;
+  /** Tokens the on-phone model was loaded with (8K, or more on phones with more memory). */
+  phoneWindow: number;
   needRamGB: number;
   /** GB of free space the download needs, and GB free now (for hold 'space'). */
   needGB: number;
@@ -161,6 +163,7 @@ let state: State = {
   deviceModel: 'e2b',
   hold: 'none',
   ramGB: 0,
+  phoneWindow: DEVICE_CONTEXT,
   needRamGB: 0,
   needGB: 0,
   freeGB: 0,
@@ -422,7 +425,7 @@ export async function startAI() {
     const load = (ctx: number, extra: Record<string, unknown> = {}) =>
       llm.loadModel(
         MODEL.url,
-        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: DEVICE_ANSWER, temperature: 0.4, tools: LITERT_TOOLS, ...extra },
+        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, ...extra },
         {
           sha256: MODEL.sha256,
           onProgress: (p: number) => {
@@ -434,15 +437,16 @@ export async function startAI() {
     // The library refuses a load its memory check thinks won't fit. Before giving up on this size,
     // try lighter settings: half the working space with smaller numbers, then the same on the CPU
     // (which needs less memory than the graphics chip, and is slower).
-    const tries: { ctx: number; extra: Record<string, unknown> }[] = [
-      { ctx: DEVICE_CONTEXT, extra: {} },
-      { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16' } },
-      { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16', backend: 'cpu' } },
-    ];
+    // Bigger phones get a bigger window (ai-context.ts phoneWindowFor); each refusal halves it down to 8K first.
+    const tries: { ctx: number; extra: Record<string, unknown> }[] = [];
+    for (let w = phoneWindowFor(deviceRamGB(), MODEL.id); w >= DEVICE_CONTEXT; w /= 2) tries.push({ ctx: w, extra: {} });
+    tries.push({ ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16' } }, { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16', backend: 'cpu' } });
     for (let i = 0; ; i++) {
       try {
         await load(tries[i].ctx, tries[i].extra);
         phoneContext = tries[i].ctx;
+        setPhoneWindow(phoneContext);
+        set({ phoneWindow: phoneContext });
         break;
       } catch (e1) {
         if (!L.isMemoryError?.(e1) || mine !== gen || i === tries.length - 1) throw e1;
@@ -548,6 +552,8 @@ export type RunOpts = {
    * on-phone translation of the app's own words. Throws if Gemma isn't ready.
    */
   device?: boolean;
+  /** A long structured reply (reading a document into facts): more output room and no randomness on a cloud model. */
+  longOutput?: boolean;
   /** When this call goes to a cloud model, leave private items (sensitive.ts) out of the profile. The lab analysis sets it. */
   noSensitiveToCloud?: boolean;
   /** A shorter system prompt for Gemma on the phone (8,192 tokens). The chat passes chatSystemPhone; the full one goes to cloud models. */
@@ -716,6 +722,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
         [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
         system,
         opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+        opts.longOutput ? { maxOutputTokens: 8192, temperature: 0 } : undefined,
       );
       onToken?.(out);
       return out;
@@ -736,7 +743,8 @@ const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
 
 /** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
 function fitParts(parts: Part[], system: string, shrink: number): { parts: Part[]; system: string } {
-  const budget = phoneBudget(phoneContext, DEVICE_ANSWER, TOOLS_CHARS, shrink);
+  // The window minus the reply, but never more than the cap: a 64K window must not make every answer slow.
+  const budget = phoneBudget(Math.min(phoneContext, PHONE_PROMPT_CAP + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), TOOLS_CHARS, shrink);
   let longest = -1;
   let other = 0;
   parts.forEach((p, i) => {

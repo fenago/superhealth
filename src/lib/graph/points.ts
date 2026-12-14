@@ -4,6 +4,7 @@
  * per kind ('series:<kind>@<person>'). Pure: works on a Snapshot (rows by table), so the same code runs on
  * the phone (snapshot.ts loads it from SQLite) and in the test set (scripts/graph-testset).
  */
+import { isSensitiveName } from '@/lib/sensitive';
 import type { PointKind } from '@/lib/skills';
 
 export type Row = Record<string, any> & { id: string };
@@ -154,7 +155,7 @@ export const POINT_SOURCES: Record<string, Source> = {
   },
   documents: {
     kind: () => 'document',
-    label: (r) => join(`${String(r.subkind || r.kind).replace('_', ' ')}`, iso(r.created_at)),
+    label: (r) => join(docName(r), iso(r.created_at)),
     date: (r) => iso(r.created_at),
     more: (r) => String(r.extracted_text ?? '').slice(0, 400),
   },
@@ -164,6 +165,27 @@ export const POINT_SOURCES: Record<string, Source> = {
 };
 
 /** Names of logged-reading kinds (db.ts logInfo), for series points. */
+/** A document's name in words: its title ("VA Blue Button report"), or what kind it is ("Pasted text"). */
+const DOC_KIND: Record<string, string> = {
+  pasted_text: 'Pasted text',
+  email: 'Email',
+  visit_notes: 'Visit notes',
+  voice_note: 'Voice note',
+  chat: 'Chat',
+  lab_report: 'Lab report',
+  photo: 'Photo',
+  prescription: 'Prescription',
+  bill: 'Bill',
+  insurance_card: 'Insurance card',
+};
+export function docName(r: Row): string {
+  const title = String(r.title ?? '').trim();
+  // A chat's title is its id; any title that looks like an id is not a name.
+  const real = title && !/^[0-9a-f-]{16,}$/i.test(title) && r.subkind !== 'chat' ? title.replace(/,/g, ' ') : '';
+  const kind = String(r.subkind || r.kind || 'document');
+  return real || DOC_KIND[kind] || kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 export const SERIES_NAMES: Record<string, string> = {
   reading: 'Blood pressure and sugar readings',
   dose: 'Doses taken',
@@ -277,7 +299,8 @@ export function buildPoints(snap: Snapshot): Point[] {
         label,
         text: more ? `${label}. ${more}` : label,
         date: src.date?.(r) ?? null,
-        sensitive: !!r.sensitive,
+        // Private by flag, or by name (an STD or HIV result read from a pasted report has no flag yet).
+        sensitive: !!r.sensitive || (table !== 'documents' && table !== 'visit_summaries' && isSensitiveName(label)),
         suggested: r.status === 'suggested',
         row: r,
       });

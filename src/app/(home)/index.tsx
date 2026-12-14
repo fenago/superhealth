@@ -93,13 +93,7 @@ export default function Home() {
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
         <Entrance index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {bigText ? (
-              <View style={{ flex: 1 }} />
-            ) : (
-              <Text accessibilityRole="header" style={{ flex: 1, color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
-                {greeting}
-              </Text>
-            )}
+            <View style={{ flex: 1 }} />
             <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
               {/* Talk and Magic Snap, in the same top-right spot as on every other screen. */}
               <PressableScale testID="home-add" accessibilityRole="button" accessibilityLabel={t('care.addTitle')} accessibilityHint={t('care.addSub')} hitSlop={4} haptic="selection" onPress={() => setAddOpen(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
@@ -123,12 +117,10 @@ export default function Home() {
               <LinearGradient colors={['#61D8FE', '#544AE9', '#FF5CAD']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' }} />
             </PressableScale>
           </View>
-          {/* At large text the greeting gets its own line, so it wraps instead of being cut off. */}
-          {bigText ? (
-            <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
-              {greeting}
-            </Text>
-          ) : null}
+          {/* The greeting has its own full-width line under the buttons, so it never breaks mid-word. */}
+          <Text testID="home-greeting" accessibilityRole="header" style={{ color: OnScene.text, fontSize: 32, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
+            {greeting}
+          </Text>
           <DockedSession />
           <FinishProfileCard />
           <CheckInHomeCard />

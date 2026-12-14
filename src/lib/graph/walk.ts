@@ -18,6 +18,7 @@ import { APPROVED_REF } from '@/lib/graph/links';
 import type { Point, Row } from '@/lib/graph/points';
 import { showEntry } from '@/lib/graph/points';
 import type { Passage } from '@/lib/graph/store';
+import { isSensitiveName } from '@/lib/sensitive';
 import type { VectorIndex } from '@/lib/graph/vectors';
 
 export type WalkInput = {
@@ -99,7 +100,7 @@ const KIND_WORDS: { re: RegExp; kinds: string[]; also?: (p: Point) => boolean }[
 
 /** Health things beyond the approved library: specialists, procedures, scans, devices. */
 const HEALTH_WORDS = new Set(
-  'surgeon surgery operation cardiologist dermatologist dentist dental neurologist oncologist psychiatrist therapist counselor gynecologist obgyn urologist podiatrist chiropractor optometrist ophthalmologist orthopedist endocrinologist nephrologist pulmonologist allergist specialist hospital mri scan ultrasound xray x-ray mammogram colonoscopy biopsy ekg ecg echo cast stitches insulin pump cpap inhaler hearing aid wheelchair pacemaker stent dialysis chemo chemotherapy radiation transplant pregnancy pregnant vaccine physical therapy rehab'.split(' ').map(stem),
+  'surgeon surgery operation cardiologist dermatologist dentist dental neurologist oncologist psychiatrist therapist counselor gynecologist obgyn urologist podiatrist chiropractor optometrist ophthalmologist orthopedist endocrinologist nephrologist pulmonologist allergist specialist hospital mri scan ultrasound xray x-ray mammogram colonoscopy biopsy ekg ecg echo cast stitches insulin pump cpap inhaler hearing aid wheelchair pacemaker stent dialysis chemo chemotherapy radiation transplant pregnancy pregnant vaccine physical therapy rehab chlamydia gonorrhea syphilis herpes hiv hepatitis trichomonas'.split(' ').map(stem),
 );
 let LIB_WORDS: Set<string> | null = null;
 
@@ -226,8 +227,13 @@ export function walk(input: WalkInput): WalkResult {
     if (dated.length) kinded = true;
   }
 
+  // Exact words in their saved documents ("gonorrhea" on page 40 of a VA report), with or without vectors.
+  // A cloud AI never gets a passage that names a private test or medicine.
+  const okPassage = (x: Passage) => x.person === person && allowed(x.parent) && !(input.cloud && isSensitiveName(x.text));
+  const literal = literalPassages(question, (input.passages ?? []).filter(okPassage));
+
   // Meaning: vectors of the person's points and the approved layer.
-  const sure = (input.screen?.length ?? 0) > 0 || named || kinded;
+  const sure = (input.screen?.length ?? 0) > 0 || named || kinded || literal.length > 0;
   const fromWords = starts.size > 0;
   if (input.qvec && input.index) {
     const hits = input.index.search(input.qvec, 6, VEC_FLOOR, (r) => allowed(r.split('#')[0]));
@@ -235,7 +241,7 @@ export function walk(input: WalkInput): WalkResult {
     for (const h of hits.filter((x) => x.score >= top - VEC_NEAR)) start(h.ref.split('#')[0], 0.3 + 4 * (h.score - top + VEC_NEAR), 'meaning');
   }
 
-  if (!sure && !fromWords) return { covered: false, missing: [], starts: [], facts: [], background: [], refs: [], passages: [], prompt: NOT_COVERED };
+  if (!sure && !fromWords) return { covered: false, missing: [], starts: [], facts: [], background: [], refs: [], passages: [], prompt: input.cloud && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
 
   // 2. Walk out. Score flows along links; approved points are bridges that cost little.
   const score = new Map<string, number>();
@@ -266,7 +272,7 @@ export function walk(input: WalkInput): WalkResult {
   // A topic or test they asked about ("my kidneys") counts when it leads to their own records.
   const reached = fromWords && [...score.entries()].some(([r, v]) => v >= 0.3 && !!byRef.get(r)?.person && starts.get(r)?.why !== 'meaning' && !starts.has(r));
   const covered = sure || reached;
-  if (!covered) return { covered, missing: [], starts: [...starts.values()], facts: [], background: [], refs: [], passages: [], prompt: NOT_COVERED };
+  if (!covered) return { covered, missing: [], starts: [...starts.values()], facts: [], background: [], refs: [], passages: [], prompt: input.cloud && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
   // The person's own card (insurance, ZIP) is always there, last.
   const me = mine.find((p) => p.table === 'people');
   if (me && !score.has(me.ref)) score.set(me.ref, 0.13);
@@ -289,10 +295,10 @@ export function walk(input: WalkInput): WalkResult {
     });
 
   // Passages: the best-matching pieces of long texts (visit transcripts, documents) under the chosen points.
-  const ps: Passage[] = [];
+  const ps: Passage[] = [...literal];
   if (input.qvec && input.index && input.passages?.length) {
-    const ok = new Set(input.passages.filter((x) => x.person === person && allowed(x.parent)).map((x) => x.ref));
-    const hits = input.index.search(input.qvec, 3, VEC_FLOOR, (r) => ok.has(r));
+    const ok = new Set(input.passages.filter(okPassage).map((x) => x.ref));
+    const hits = input.index.search(input.qvec, 3, VEC_FLOOR, (r) => ok.has(r) && !ps.some((p) => p.ref === r));
     for (const h of hits) ps.push(input.passages.find((x) => x.ref === h.ref)!);
   }
 
@@ -301,10 +307,40 @@ export function walk(input: WalkInput): WalkResult {
   LIB_WORDS ??= new Set(input.approved.flatMap((p) => words(p.label)));
   const linkedLib = new Set<string>();
   for (const p of mine) for (const l of adj.get(p.ref) ?? []) if (APPROVED_REF.test(l.to)) linkedLib.add(l.to);
-  const theirs = new Set([...mine.flatMap((p) => words(p.text)), ...[...linkedLib].flatMap((r) => words(byRef.get(r)?.text ?? ''))]);
-  const missing = qw.filter((w) => (HEALTH_WORDS.has(w) || LIB_WORDS!.has(w)) && !theirs.has(w));
+  const theirs = new Set([...mine.flatMap((p) => words(p.text)), ...[...linkedLib].flatMap((r) => words(byRef.get(r)?.text ?? '')), ...ps.flatMap((p) => words(p.text))]);
+  const inPassage = (w: string) => ps.some((p) => p.text.toLowerCase().includes(w.slice(0, Math.max(5, w.length - 3))));
+  const missing = qw.filter((w) => (HEALTH_WORDS.has(w) || LIB_WORDS!.has(w)) && !theirs.has(w) && !inPassage(w));
 
-  return { covered, missing, starts: [...starts.values()], facts, background, refs: [...facts, ...background].map((f) => f.ref), passages: ps, prompt: pack(facts, background, ps, missing) };
+  // A cloud AI asked about a private test can't see those results: it must not say "you were never tested".
+  const hidden = !!input.cloud && isSensitiveName(question);
+  return { covered, missing: hidden ? [] : missing, starts: [...starts.values()], facts, background, refs: [...facts, ...background].map((f) => f.ref), passages: ps, prompt: pack(facts, background, ps, hidden ? [] : missing, hidden) };
+}
+
+// ---------- exact words in documents ----------
+
+const LITERAL_STOP = new Set('about after again also being could does doing every first found from have having into just know last like long made make many more most much need never only other over said same should show some still such take tell than that their them then there these they thing this those time told very want were what when where which while will with would your yours ever test tests tested result results record records report reports'.split(' '));
+
+/**
+ * Passages that contain an uncommon word of the question exactly ("gonorrhea", "colonoscopy"),
+ * best first, at most 4. This finds a line deep in a long report even when no vectors exist yet.
+ */
+export function literalPassages(question: string, list: Passage[], max = 4): Passage[] {
+  const terms = [...new Set(String(question ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/))].filter((w) => w.length >= 5 && !LITERAL_STOP.has(w))
+    // The start of the word, so "gonorrhea" finds GONORRHOEAE and "colonoscopy" finds colonoscopies.
+    .map((w) => w.slice(0, Math.max(5, w.length - 3)));
+  if (!terms.length || !list.length) return [];
+  // A word in most passages says nothing (the person's name, "patient").
+  const scored: { p: Passage; n: number }[] = [];
+  const df = new Map<string, number>();
+  const low = list.map((p) => p.text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  for (const t of terms) df.set(t, low.filter((x) => x.includes(t)).length);
+  const useful = terms.filter((t) => (df.get(t) ?? 0) > 0 && (df.get(t) ?? 0) <= Math.max(6, list.length * 0.2));
+  if (!useful.length) return [];
+  low.forEach((x, i) => {
+    const n = useful.reduce((a, t) => a + (x.includes(t) ? 1 / Math.log2(2 + (df.get(t) ?? 0)) : 0), 0);
+    if (n > 0) scored.push({ p: list[i], n });
+  });
+  return scored.sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.p);
 }
 
 // ---------- describing one point ----------
@@ -456,7 +492,11 @@ function sourceOf(p: Point, byRef: Map<string, Point>, adj: Map<string, { to: st
 export const NOT_COVERED =
   'Nothing in their own records matches this question. If they asked about their own care (a doctor, a result, a medicine, a visit), say plainly that it is not in their records, do not guess, and say who can tell them: their doctor, a pharmacist or the lab. A general health question can still get a general answer.';
 
-function pack(facts: Fact[], background: Fact[], ps: Passage[], missing: string[] = []): string {
+/** Said to a cloud AI when the question is about a private test whose results stay on the phone. */
+export const PRIVATE_HIDDEN =
+  'Private results (sexual health, HIV, pregnancy, drug tests) stay on their phone and are not sent to you. Do not say whether they were or were not tested or what a result was. Say their private results stay on their phone, and they can see them on the Lab results screen, in the original document, or by asking the on-phone AI.';
+
+function pack(facts: Fact[], background: Fact[], ps: Passage[], missing: string[] = [], hidden = false): string {
   const lines = facts.map((f) => `[${f.n}] ${f.text}${f.source ? `. Source: ${f.source}` : ''}${f.suggested ? ' (not confirmed by them yet)' : ''}`);
   let text = lines.join('\n');
   // About 2,000 tokens: keep whole facts.
@@ -470,6 +510,7 @@ function pack(facts: Fact[], background: Fact[], ps: Passage[], missing: string[
     text,
     quoted ? `From their notes and visit transcripts:\n${quoted}` : '',
     missing.length ? `Their records have nothing about: ${missing.join(', ')}. Say so plainly for that part of the question, and do not guess.` : '',
+    hidden ? PRIVATE_HIDDEN : '',
     background.length ? `General health information (not about them; cite the same way):\n${background.map((f) => `[${f.n}] ${f.text}`).join('\n')}` : '',
   ]
     .filter(Boolean)

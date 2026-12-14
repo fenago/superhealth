@@ -68,3 +68,26 @@ export async function pickAnyRecord(personId: string): Promise<Picked | null> {
     return { kind: 'unreadable' };
   }
 }
+
+/**
+ * "From your photos": one or more screenshots or pictures (a portal page often takes 3 or 4). Their
+ * words are read on the phone (Apple Vision / ML Kit, nothing uploaded) in the order picked, and each
+ * picture is kept in Documents and photos so it shows as a source. Private ones (HIV, STD, pregnancy,
+ * drug screen) are kept as private.
+ */
+export type PickedPhotos = { kind: 'text'; text: string; count: number } | { kind: 'no_text'; count: number } | { kind: 'no_ocr'; count: number };
+export async function pickScreenshots(personId: string, label: string): Promise<PickedPhotos | null> {
+  const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 10, orderedSelection: true, quality: 0.8, exif: false });
+  if (r.canceled || !r.assets?.length) return null;
+  const uris = r.assets.map((a) => a.uri);
+  const { ocrAvailable, ocrImages } = require('@/lib/ocr') as typeof import('@/lib/ocr');
+  if (!ocrAvailable()) return { kind: 'no_ocr', count: uris.length };
+  const text = ((await ocrImages(uris).catch(() => null)) ?? '').trim();
+  const { isSensitiveName } = require('@/lib/sensitive') as typeof import('@/lib/sensitive');
+  const sensitive = text.split('\n').some((l) => isSensitiveName(l));
+  const { keepPhoto } = require('@/lib/snap-store') as typeof import('@/lib/snap-store');
+  for (const u of uris) await keepPhoto(personId, u, 'other', label.slice(0, 180), sensitive, 'screenshots').catch(() => null);
+  if ((text.match(/[A-Za-z0-9]/g) ?? []).length < 20) return { kind: 'no_text', count: uris.length };
+  return { kind: 'text', text, count: uris.length };
+}

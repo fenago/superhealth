@@ -6,7 +6,7 @@ import { Icon } from '@/components/calm';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { CLOUD_CONTEXT, CONTEXT_PARTS, DEVICE_CONTEXT, setContextShown, short, useContextShown, type ContextPart, type ContextUse } from '@/lib/ai-context';
+import { CLOUD_CONTEXT, CONTEXT_PARTS, phoneWindow, setContextShown, short, useContextShown, type ContextPart, type ContextUse } from '@/lib/ai-context';
 
 const LABEL: Record<ContextPart, 'voice.ctxInstructions' | 'voice.ctxProfile' | 'voice.ctxRecords' | 'voice.ctxConversation' | 'voice.ctxQuestion' | 'voice.ctxAnswer'> = {
   instructions: 'voice.ctxInstructions',
@@ -73,7 +73,7 @@ export function ContextMeter({
       </Pressable>
     );
 
-  const limit = use?.limit ?? (where === 'phone' ? DEVICE_CONTEXT : CLOUD_CONTEXT[where]);
+  const limit = use?.limit ?? (where === 'phone' ? phoneWindow() : CLOUD_CONTEXT[where]);
   const used = use?.used ?? 0;
   const pct = Math.min(100, Math.round((used / limit) * 100));
   const full = pct >= 70;

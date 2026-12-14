@@ -120,7 +120,7 @@ const ACTION: Record<string, Def> = {
   profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
   bodybasics: { reads: ['person'], writes: ['person', 'vital'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
-  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact'] },
+  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact', 'document'] },
   recentlearned: { reads: ['person', 'lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact'], writes: ['lab_report'] },
   family: { reads: ['person'], writes: ['person'] },
   took: { reads: ['medicine'], writes: ['series'] },

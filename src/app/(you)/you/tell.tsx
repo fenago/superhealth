@@ -50,7 +50,7 @@ export default function TellScreen() {
     null,
   );
   /** Paste or talk: what was found, waiting for "Save". */
-  const [found, setFound] = useState<{ items: Found[]; usedAI: boolean } | null>(null);
+  const [found, setFound] = useState<{ items: Found[]; usedAI: boolean; skipped?: number; read?: number; privateLines?: number; failed?: number } | null>(null);
   // The words they pasted or said, kept as a document so every fact can point back to them.
   const [sourceText, setSourceText] = useState("");
   // The pasted text is kept as a document before anything is read from it (store first).
@@ -94,7 +94,7 @@ export default function TellScreen() {
   };
 
   /** Read the whole text and show "I found these. Save?". */
-  const findFacts = async (text: string) => {
+  const findFacts = async (text: string, name?: string) => {
     if (mic.listening) mic.stop();
     const a = text.trim();
     if (!a) return;
@@ -102,7 +102,7 @@ export default function TellScreen() {
     setBusy(true);
     setSavedFree(null);
     setProgress(t("you.tellThinking"));
-    const label = t("you.pasteLabel", { date: new Date().toLocaleDateString(intlLocale(lang), { month: "short", day: "numeric", year: "numeric" }) });
+    const label = name || t("you.pasteLabel", { date: new Date().toLocaleDateString(intlLocale(lang), { month: "short", day: "numeric", year: "numeric" }) });
     const doc = await saveSourceText(active, a, label).catch(() => null);
     setDocId(doc);
     setSourceText(a);
@@ -121,7 +121,7 @@ export default function TellScreen() {
         onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
       });
       await markExtracted(doc, "done");
-      setFound({ items: r.items, usedAI: r.usedAI });
+      setFound({ items: r.items, usedAI: r.usedAI, skipped: r.skippedChunks, read: r.chunks, privateLines: r.privateLines, failed: r.failedChunks });
       announce(r.items.length ? t("you.foundTitle") : t("you.foundEmpty"));
       if (r.items.length) success();
     } catch (e) {
@@ -141,7 +141,7 @@ export default function TellScreen() {
     tookFile.current = true;
     const h = takeHandedText();
     // After this render, not inside it (reading sets state).
-    if (h?.text) setTimeout(() => findFacts(h.text), 0);
+    if (h?.text) setTimeout(() => findFacts(h.text, h.name), 0);
     else
       // Opened without a file (e.g. from the VA screen): open the file picker here.
       setTimeout(async () => {
@@ -296,6 +296,31 @@ export default function TellScreen() {
               <Text style={[Type.footnote, { color: c.textSecondary }]}>
                 {t("you.foundNoAI")}
               </Text>
+            ) : null}
+            {found.skipped ? (
+              <Text style={[Type.footnote, { color: c.textSecondary }]} testID="tell-partial">
+                {t("you.foundPartial", { read: String(found.read ?? 0), rest: String(found.skipped) })}
+              </Text>
+            ) : null}
+            {found.failed ? (
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                {t("you.foundFailed", { n: String(found.failed) })}
+              </Text>
+            ) : null}
+            {found.privateLines ? (
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>
+                {t("you.foundPrivate")}
+              </Text>
+            ) : null}
+            {/* A long list: the same save button at the top, so they don't have to scroll to the end. */}
+            {found.items.length > 3 ? (
+              <GlassButton
+                testID="tell-found-save-top"
+                title={t("you.foundSave", { n: found.items.filter((x) => x.on).length })}
+                onPress={saveFree}
+                loading={busy}
+                disabled={busy || !found.items.some((x) => x.on)}
+              />
             ) : null}
             {found.items.length ? (
               <FoundList items={found.items} onChange={(items) => setFound({ ...found, items })} />

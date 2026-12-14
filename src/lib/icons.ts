@@ -5,6 +5,8 @@
 export const MATERIAL: Record<string, string> = {
   'questionmark.circle': 'help',
   'doc.fill': 'description',
+  'doc.on.clipboard': 'content_paste',
+  'photo.on.rectangle': 'photo_library',
   'plus': 'add',
   'person.2.fill': 'group',
   'camera.fill': 'photo_camera',

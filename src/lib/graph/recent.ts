@@ -17,6 +17,8 @@ const when = (p: Point): number => {
 export function recentlyAdded(points: Point[], n = 8, showPrivate = false): { point: Point; at: number }[] {
   return points
     .filter((p) => p.person && (showPrivate || !p.sensitive))
+    // A chat is a conversation, not a record: what was learned from it shows as its own facts.
+    .filter((p) => p.kind !== 'chat_summary' && p.kind !== 'person' && !(p.kind === 'document' && (p.row?.subkind === 'chat' || p.row?.origin === 'chat')))
     .map((point) => ({ point, at: when(point) }))
     .filter((x) => x.at > 0)
     .sort((a, b) => b.at - a.at)

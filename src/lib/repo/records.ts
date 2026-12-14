@@ -78,6 +78,9 @@ export type SaveDocInput = {
  * extracted from it, so nothing is lost if extraction fails or is wrong. Text-only documents use
  * file_path ''. The same text twice (normalized) returns the first document: `existed` is true.
  */
+/** Keep the whole document (a VA Blue Button report can be hundreds of pages): search and the graph read all of it. */
+export const MAX_DOC_TEXT = 1_500_000;
+
 export async function saveSourceDocument(personId: string, d: SaveDocInput): Promise<{ id: string; existed: boolean }> {
   const text = (d.text ?? '').trim();
   const hash = text && !d.filePath ? textHash(text) : null;
@@ -103,7 +106,7 @@ export async function saveSourceDocument(personId: string, d: SaveDocInput): Pro
       KIND_OF[d.subkind] ?? 'other',
       d.filePath ?? '',
       d.mime ?? (d.subkind === 'email' ? 'message/rfc822' : d.filePath ? null : 'text/plain'),
-      text ? text.slice(0, 20000) : null,
+      text ? text.slice(0, MAX_DOC_TEXT) : null,
       d.keepFile === false || !d.filePath ? 0 : 1,
       src.value,
       src.detail,

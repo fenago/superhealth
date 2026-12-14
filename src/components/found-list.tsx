@@ -18,7 +18,7 @@ export function useFoundText() {
       case "none":
         return { main: t(`you.none_${f.none ?? "allergies"}` as never), sub: "" };
       case "medication":
-        return { main: join(f.name, f.detail), sub: f.how ?? "" };
+        return { main: join(f.name, f.detail), sub: join(f.status === "stopped" ? t("you.foundStopped") : undefined, f.how, f.date) };
       case "allergy":
         return { main: f.name, sub: f.detail ?? "" };
       case "vital":
@@ -28,7 +28,10 @@ export function useFoundText() {
       case "provider":
         return { main: f.name, sub: join(f.detail, f.phone) };
       case "lab":
-        return { main: `${f.name}: ${[f.value, f.detail].filter(Boolean).join(" ")}`, sub: f.date ?? "" };
+        return {
+          main: `${f.name}: ${[f.value, f.detail, f.flag].filter(Boolean).join(" ")}`,
+          sub: join(f.date, f.range ? t("you.foundRange", { range: f.range }) : undefined),
+        };
       case "contact":
         return { main: join(f.name, f.org), sub: join(f.detail, f.phone && (f.ext ? `${f.phone} ext. ${f.ext}` : f.phone), f.email) };
       default:

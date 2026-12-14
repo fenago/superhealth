@@ -9,9 +9,18 @@ import { useSyncExternalStore } from 'react';
 
 import AsyncStorage from '@/lib/store';
 
-/** Gemma 4 on the phone: the window the model is loaded with (ai.ts loadModel). */
+/** Gemma 4 on the phone: the smallest window it is loaded with (every phone gets at least this). */
 export const DEVICE_CONTEXT = 8192;
 export const DEVICE_ANSWER = 1024;
+
+export { phoneWindowFor, phoneAnswerFor, PHONE_PROMPT_CAP } from '@/lib/ai-fit';
+
+let loadedWindow = DEVICE_CONTEXT;
+/** The window the model on this phone was actually loaded with (ai.ts sets it after a load). */
+export const phoneWindow = () => loadedWindow;
+export function setPhoneWindow(n: number) {
+  loadedWindow = Math.max(2048, Math.floor(n));
+}
 /** The person's own cloud models (Gemini: about a million tokens; Claude: 200,000; Ollama varies by model, 128,000 is a safe guess). */
 export const CLOUD_CONTEXT = { google: 1_000_000, anthropic: 200_000, ollama: 128_000 } as const;
 
@@ -28,7 +37,7 @@ export function tokens(s: string | number): number {
 export function contextUse(chars: Partial<Record<ContextPart, number>>, where: ContextUse['where']): ContextUse {
   const parts = Object.fromEntries(CONTEXT_PARTS.map((p) => [p, tokens(Math.max(0, chars[p] ?? 0))])) as Record<ContextPart, number>;
   const used = CONTEXT_PARTS.reduce((a, p) => a + parts[p], 0);
-  return { parts, used, limit: where === 'phone' ? DEVICE_CONTEXT : CLOUD_CONTEXT[where], where };
+  return { parts, used, limit: where === 'phone' ? loadedWindow : CLOUD_CONTEXT[where], where };
 }
 
 /** "2.9k" style short numbers. */
