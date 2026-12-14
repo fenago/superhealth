@@ -1,0 +1,269 @@
+/**
+ * Skills (version 2): every feature the AI can use, described by what it does with the person's
+ * health graph (docs/architecture/graph-core.md). A skill reads points before it acts and writes
+ * its result back. Anything that saves, books or drafts waits for the person's tap, and a message
+ * is only ever drafted for the person to send, never sent.
+ *
+ * Kinds (docs/architecture/skills-map.md):
+ * - answer:  reads the graph and answers, often with a visual. Writes nothing.
+ * - action:  does something and writes the result back, after the person confirms.
+ * - camera:  a photo goes in; suggested points and links come out through the builder.
+ * - measure: runs a check on the phone; the result is saved as a dated reading.
+ * - session: a live screen (visit, interpreter); its transcript or photos feed the builder.
+ *
+ * New features ship as a skill here (AGENTS.md). Pure: no native modules, so
+ * scripts/skills-selftest.ts checks it with bun.
+ */
+import { APP_FEATURES, appFeature, suggestFeatures, type Pillar } from '@/lib/app-features';
+
+export type SkillKind = 'answer' | 'action' | 'camera' | 'measure' | 'session';
+
+/** The point kinds of the graph (graph-core.md §3). 'approved' is the read-only approved layer. */
+export type PointKind =
+  | 'person'
+  | 'condition'
+  | 'symptom'
+  | 'allergy'
+  | 'medicine'
+  | 'supplement'
+  | 'prescription'
+  | 'price'
+  | 'doctor'
+  | 'pharmacy'
+  | 'lab'
+  | 'clinic'
+  | 'visit'
+  | 'visit_summary'
+  | 'lab_report'
+  | 'lab_result'
+  | 'vital'
+  | 'vaccine'
+  | 'procedure'
+  | 'coverage'
+  | 'bill'
+  | 'order'
+  | 'document'
+  | 'fact'
+  | 'chat_summary'
+  | 'series'
+  | 'approved';
+
+export type Skill = {
+  id: string; // the feature id (features.ts, app-features.ts)
+  kind: SkillKind;
+  promise: Pillar;
+  route: string;
+  title: string;
+  when: string; // when it fits, for the picker and the model
+  reads: PointKind[];
+  writes: PointKind[];
+  /** The person taps to confirm before anything is saved, booked or drafted. */
+  confirm: boolean;
+  /** Drafts a letter, email or script for the person to send or say. The app never sends it. */
+  drafts?: boolean;
+  /** The read-only functions it uses (sensor-tools.ts). */
+  tools?: string[];
+  /** Parked: kept, but not offered by the picker. */
+  parked?: boolean;
+};
+
+type Def = { reads: PointKind[]; writes?: PointKind[]; tools?: string[]; drafts?: boolean; parked?: boolean };
+
+const ANSWER: Record<string, Def> = {
+  interactions: { reads: ['medicine', 'supplement', 'allergy', 'condition', 'approved'], tools: ['get_medicines', 'lookup_medicine'] },
+  explain: { reads: ['document', 'coverage', 'bill', 'approved'], tools: ['health_topic'] },
+  lookups: { reads: ['medicine', 'doctor'], tools: ['check_drug_recalls', 'lookup_medicine', 'find_doctor'] },
+  labresults: { reads: ['lab_result', 'lab_report', 'condition', 'supplement', 'approved'], tools: ['explain_lab_test'] },
+  prevention: { reads: ['person', 'vaccine', 'procedure', 'lab_result', 'condition', 'approved'], tools: ['recommended_screenings'] },
+  hometests: { reads: ['condition', 'symptom', 'approved'] },
+  card: { reads: ['coverage', 'document'], tools: ['check_coverage'] },
+  coverage: { reads: ['person', 'coverage'], tools: ['check_coverage'] },
+  triage: { reads: ['person', 'coverage', 'condition', 'symptom', 'clinic', 'doctor'], tools: ['get_location', 'find_care_nearby', 'find_care'] },
+  weekly: { reads: ['medicine', 'prescription', 'lab_result', 'order', 'bill', 'series', 'fact'] },
+  insights: { reads: ['person', 'condition', 'medicine', 'supplement', 'lab_result', 'fact', 'approved'] },
+  brief: { reads: ['medicine', 'order', 'series', 'fact'], tools: ['get_weather', 'get_steps', 'get_reminders'] },
+  wins: { reads: ['price', 'bill', 'series', 'fact'] },
+  history: { reads: ['series', 'document', 'visit'] },
+  week: { reads: ['series', 'fact'], tools: ['get_steps'] },
+  alerts: { reads: ['person', 'condition'], tools: ['get_location', 'get_weather'] },
+  triggers: { reads: ['series', 'symptom'], tools: ['get_weather', 'get_health_trends'] },
+  careteam: { reads: ['doctor', 'pharmacy', 'lab', 'clinic', 'visit'] },
+};
+
+const ACTION: Record<string, Def> = {
+  reminders: { reads: ['medicine', 'supplement', 'order'], writes: ['medicine'], tools: ['get_reminders'] },
+  refills: { reads: ['prescription', 'medicine', 'pharmacy'], writes: ['prescription'], tools: ['get_medicines'] },
+  cheaper: { reads: ['medicine', 'price', 'pharmacy', 'coverage', 'approved'], writes: ['price'], tools: ['price_lookup', 'fair_price', 'cheaper_in_family'] },
+  labtests: { reads: ['lab_result', 'condition', 'order', 'approved'], writes: ['order'] },
+  labday: { reads: ['order', 'lab', 'price'], writes: ['order'] },
+  telehealth: { reads: ['coverage', 'condition', 'symptom', 'price'], writes: ['visit'] },
+  nearby: { reads: ['person', 'coverage'], writes: ['clinic', 'pharmacy', 'doctor'], tools: ['get_location', 'find_care_nearby', 'find_care'] },
+  visitprep: { reads: ['condition', 'symptom', 'medicine', 'supplement', 'lab_result', 'visit_summary', 'order'], writes: ['fact'] },
+  report: { reads: ['person', 'condition', 'allergy', 'medicine', 'supplement', 'lab_result', 'vaccine', 'doctor'], writes: ['document'] },
+  emergency: { reads: ['person', 'allergy', 'medicine', 'condition', 'doctor'], writes: ['document'] },
+  call: { reads: ['bill', 'coverage', 'doctor', 'pharmacy'], writes: ['visit'], drafts: true },
+  bill: { reads: ['bill', 'coverage', 'visit', 'document'], writes: ['bill'], drafts: true },
+  appeal: { reads: ['coverage', 'bill', 'order', 'condition', 'document'], writes: ['document'], drafts: true },
+  aid: { reads: ['person', 'bill'], writes: ['bill'], drafts: true },
+  memory: { reads: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'fact'], writes: ['condition', 'medicine', 'supplement', 'allergy', 'fact'] },
+  interview: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'coverage', 'fact'] },
+  profilecheck: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact'] },
+  family: { reads: ['person'], writes: ['person'] },
+  took: { reads: ['medicine'], writes: ['series'] },
+  meter: { reads: ['series'], writes: ['series', 'vital'], tools: ['get_saved_readings'] },
+  pharmacy: { reads: ['pharmacy', 'medicine', 'price'], writes: ['pharmacy'] },
+  requestlabs: { reads: ['doctor', 'lab', 'lab_report'], writes: ['order'], drafts: true },
+  adddoctor: { reads: ['doctor'], writes: ['doctor'], tools: ['find_doctor'] },
+};
+
+const CAMERA: Record<string, Def> = {
+  snap: { reads: ['person'], writes: ['document', 'medicine', 'supplement', 'lab_result', 'bill', 'coverage'] },
+  scan: { reads: ['medicine', 'supplement'], writes: ['medicine', 'supplement', 'document'] },
+  label: { reads: ['medicine'], writes: ['medicine', 'prescription', 'document'] },
+  pillscan: { reads: ['medicine', 'pharmacy', 'doctor'], writes: ['medicine', 'prescription', 'pharmacy', 'doctor', 'document'] },
+  cabinet: { reads: ['medicine', 'supplement'], writes: ['medicine', 'supplement', 'document'] },
+  receipt: { reads: ['medicine', 'price'], writes: ['price', 'pharmacy', 'document'] },
+  labphoto: { reads: ['lab_result', 'lab', 'doctor'], writes: ['lab_report', 'lab_result', 'lab', 'doctor', 'document'] },
+  plate: { reads: ['condition', 'allergy'], writes: ['fact'], parked: true },
+  menu: { reads: ['condition', 'allergy'], parked: true },
+};
+
+const MEASURE: Record<string, Def> = {
+  pulse: { reads: ['series'], writes: ['series'] },
+  vitalskit: { reads: ['series', 'visit'], writes: ['series', 'vital', 'document'] },
+  walktest: { reads: ['series'], writes: ['series'] },
+  steady: { reads: ['series'], writes: ['series'] },
+  hearing: { reads: ['series'], writes: ['series'] },
+  vision: { reads: ['series'], writes: ['series'] },
+  night: { reads: ['series'], writes: ['series'] },
+  mood: { reads: ['series'], writes: ['series'] },
+  fast: { reads: ['person'], writes: ['series'] },
+  fall: { reads: ['person'], writes: ['series'], tools: ['get_motion'] },
+  technique: { reads: ['medicine'], writes: ['series'] },
+  steps: { reads: ['series'], writes: ['series'], tools: ['get_steps'] },
+  checkin: { reads: ['series', 'symptom'], writes: ['series'] },
+};
+
+const SESSION: Record<string, Def> = {
+  visit: { reads: ['doctor', 'condition', 'medicine'], writes: ['visit', 'visit_summary', 'order', 'document'] },
+  translate: { reads: ['person'], writes: ['document'] },
+  skin: { reads: ['document'], writes: ['document', 'series'] },
+  journal: { reads: ['document'], writes: ['document', 'series'] },
+  handsfree: { reads: ['person'] },
+  voice: { reads: ['medicine'], writes: ['medicine', 'supplement'] },
+};
+
+/** Settings and displays: they stay screens, not skills. The Deep memory screen becomes the health map. */
+export const NOT_SKILLS = [
+  'lock',
+  'simple',
+  'motion',
+  'widgets',
+  'aisettings',
+  'persona',
+  'chat',
+  'ask',
+  'graph',
+  'headsup',
+  'sensors',
+  'progress',
+  'wrapped',
+  'health',
+  'premiumsearch',
+] as const;
+
+const KINDS: [SkillKind, Record<string, Def>][] = [
+  ['answer', ANSWER],
+  ['action', ACTION],
+  ['camera', CAMERA],
+  ['measure', MEASURE],
+  ['session', SESSION],
+];
+
+export const SKILLS: Skill[] = KINDS.flatMap(([kind, defs]) =>
+  Object.entries(defs).flatMap(([id, d]) => {
+    const f = appFeature(id);
+    if (!f) return [];
+    const writes = d.writes ?? [];
+    return [
+      {
+        id,
+        kind,
+        promise: f.promise,
+        route: f.route,
+        title: f.title,
+        when: f.when,
+        reads: d.reads,
+        writes,
+        // A check the person just ran is saved by its own Save step; everything else waits for a tap.
+        confirm: writes.length > 0 && kind !== 'measure',
+        ...(d.drafts ? { drafts: true } : {}),
+        ...(d.tools ? { tools: d.tools } : {}),
+        ...(d.parked ? { parked: true } : {}),
+      },
+    ];
+  }),
+);
+
+const BY_ID = new Map(SKILLS.map((s) => [s.id, s]));
+export const getSkill = (id: string) => BY_ID.get(id);
+
+/** Every feature the AI knows, as skill or not (the self-test checks nothing is missed). */
+export const SKILL_IDS_EXPECTED = APP_FEATURES.map((f) => f.id);
+
+// ---------- Picking the 1 to 3 skills a question needs ----------
+// Phase 0: the code-side intent rules (suggestFeatures) plus word overlap with each skill's
+// "when" line. Phase 3 adds EmbeddingGemma 2: the question's vector against each skill's.
+
+const STOP = new Set(
+  'a an and are can do does for from get has have how i in is it me my need not of on or so that the their they this to want wants what when where which who why will with you your about would like'.split(' '),
+);
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñüè ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP.has(w));
+
+const WHEN_WORDS = new Map(SKILLS.map((s) => [s.id, new Set(words(`${s.title} ${s.when}`))]));
+
+export type PickOptions = { screen?: string; hub?: Pillar; lang?: string; meds?: string[]; uninsured?: boolean; max?: number };
+
+/** The best 1 to 3 skills for a question, best first. Empty when nothing fits. */
+export function pickSkills(text: string, o: PickOptions = {}): Skill[] {
+  const score = new Map<string, number>();
+  const add = (id: string, n: number) => {
+    const s = getSkill(id);
+    if (s && !s.parked) score.set(id, (score.get(id) ?? 0) + n);
+  };
+  suggestFeatures(text, { lang: o.lang, meds: o.meds, uninsured: o.uninsured }).forEach((id, i) => add(id, 10 - i));
+  const qw = words(text);
+  for (const [id, ws] of WHEN_WORDS) {
+    const hits = qw.filter((w) => ws.has(w) || [...ws].some((x) => x.length >= 5 && w.length >= 5 && (x.startsWith(w) || w.startsWith(x)))).length;
+    if (hits) add(id, hits);
+  }
+  if (o.screen && score.has(o.screen)) add(o.screen, 2);
+  if (o.hub) for (const id of score.keys()) if (getSkill(id)?.promise === o.hub) add(id, 1);
+  return [...score.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, o.max ?? 3)
+    .map(([id]) => getSkill(id)!);
+}
+
+const NAMES: Partial<Record<PointKind, string>> = { approved: 'approved health pages', series: 'saved readings', visit_summary: 'visit notes', lab_result: 'lab results', lab_report: 'lab reports', order: 'orders and referrals', fact: 'notes' };
+const pointName = (k: PointKind) => NAMES[k] ?? k.replace('_', ' ');
+
+/** A few lines telling the model what the picked skills do with the person's records. */
+export function skillsPrompt(skills: Skill[]): string {
+  if (!skills.length) return '';
+  return (
+    'Skills that fit this question (offer them by id in the actions block):\n' +
+    skills
+      .map((s) => {
+        const saves = s.writes.length ? ` Saves ${s.writes.map(pointName).join(', ')}${s.confirm ? ' after the person taps to confirm' : ''}.` : '';
+        const draft = s.drafts ? ' Drafts the words for the person to send; never sends.' : '';
+        return `- ${s.id} (${s.kind}): ${s.title}. Uses ${s.reads.map(pointName).join(', ')}.${saves}${draft}`;
+      })
+      .join('\n')
+  );
+}

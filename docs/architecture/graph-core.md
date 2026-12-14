@@ -1,0 +1,329 @@
+# Graph core: the architecture of Super Health version 2
+
+Status: Phase 0 design, December 13, 2026. This document comes first; Phase 1 code follows it.
+Read with: [docs/v2-plan.md](../v2-plan.md), [skills-map.md](skills-map.md), the test set in [scripts/graph-testset/](../../scripts/graph-testset/).
+
+## 1. The idea in one paragraph
+
+A person's health is a set of things (medicines, doctors, tests, conditions, bills, visits) and the ties between them. Super Health already stores those things as rows in an encrypted SQLite database, and many rows already point at each other. Version 2 treats the database as a **knowledge graph**:
+- Every input adds points and links.
+- Every question starts by finding the right points with the full **EmbeddingGemma 2**, then walks 1 to 2 links out.
+- Every action writes its result back.
+
+Gemma 4 then answers from that small, exact set of facts and shows where each fact came from.
+
+## 2. Rules that do not bend
+
+1. **One source of truth.** The graph is the SQLite tables plus three new tables (section 5). There is no second copy. The v1 JSON graph blob (`src/lib/graph.ts`, key `graph-<person>`) is migrated in and retired.
+2. **On the phone.** Points, links and vectors live in the SQLCipher database. No graph server, and no AI on a Super Health server.
+3. **Suggested until confirmed.** Anything the AI adds has `status = 'suggested'` and a provenance row (which photo, which words). The person confirms with a tap. This is the pattern v1 already uses.
+4. **Approved content is read-only.** Meaning ("what does A1c measure", "biotin can throw off thyroid tests") comes only from the approved layer, which a clinician reviews. The person's points link to it but never change it. The AI may not invent a health link (treats, monitors, can affect) on its own.
+5. **One person at a time.** Every query has a `person_id`. A walk never crosses into another family member's graph.
+6. **Sensitive stays put.** Rows marked `sensitive = 1` (HIV, STD, pregnancy and drug-screen results) are left out of every walk that feeds a cloud AI, every notification and the Home card.
+7. **Math in code.** Dates due, prices, savings, ranges and trends are worked out in TypeScript and handed to the model as facts. The model never does arithmetic.
+
+## 3. Points: every row is a point
+
+A point is a row, addressed by a **ref**: `<table>:<id>`, for example `medications:7f3a…`. A registry in code (`POINT_SOURCES`) says, for each table, its kind, how to write its one-line label, its date and its searchable text. It's a TypeScript registry rather than a SQL view, so it can be type-checked and tested, and so labels can use the app's own formatting.
+
+| Table | Point kind | Label example | Date |
+|---|---|---|---|
+| people | person | "Maria, 54" | — |
+| conditions (category = condition / symptom / family_history / diet / about) | condition, symptom, family history, diet, about | "Type 2 diabetes" | since |
+| allergies | allergy | "Penicillin: hives" | created |
+| medications, `kind` = rx / otc / **supplement** / herbal / device_supply | medicine, supplement | "Metformin 500 mg, twice a day" | started_on |
+| med_doses | (attribute of the medicine, not a point) | — | — |
+| med_prices | price | "Metformin, Cost Plus, $4.20 for 60" | checked_at |
+| prescriptions | prescription | "Rx 1234567, 2 refills left" | written_on |
+| care_contacts (doctor, clinic, chc, pharmacy, lab, urgent care, hospital, telehealth…) | doctor, clinic, pharmacy, lab… | "Dr. Anita Patel, family medicine" | — |
+| contact_events | visit, call, fill, lab draw, ER | "Visit, Jan 5" | at |
+| visit_summaries | visit summary | "Jan 5: A1c up, add walking" | visited_on |
+| lab_reports | lab report | "Labcorp report, Jan 3" | collected_on |
+| lab_results | lab result | "A1c 7.4% (range 4.8–5.6)" | observed_on |
+| vitals | vital | "Blood pressure 138/86" | measured_on |
+| vaccines, procedures | vaccine, procedure | "Flu shot, Oct 2026" | given_on, done_on |
+| coverages | coverage | "Medicaid, member ID on file" | start_on |
+| bills | bill | "Hospital bill, $1,240 owed" | statement_on |
+| care_orders | order or referral | "Referral to eye doctor, due by Mar 1" | ordered_on |
+| documents | document (photo, PDF, letter, voice note) | "Pill bottle photo, Mar 2" | created_at |
+| facts, loose_facts | goal, worry, money, life… | "Wants to stop insulin" | created_at |
+| chat_summaries | chat summary | "Week of Dec 1: asked about cheaper inhalers" | period_end |
+| entries (logs) | **one series point per kind**, not one per entry | "Blood pressure readings: 42, last Dec 12" | last entry |
+
+The `entries` table holds thousands of logged readings, so each reading is not a point. Each (person, kind) series is one point, and its numbers are read by code when the walk reaches it (trend, last value, count).
+
+**Not points:** kv (settings), provenance, field_history, conflicts, answered_none and record_none. They are bookkeeping, but the walk reads provenance for evidence (section 8).
+
+## 4. Links
+
+### 4a. Links the database already has (read live, never copied)
+
+A second registry, `FK_LINKS`, names each foreign key as a link with a plain verb:
+
+| From | Column | Link | To |
+|---|---|---|---|
+| medications | prescriber_id | prescribed by | care_contacts |
+| medications | pharmacy_id | filled at | care_contacts |
+| med_prices | medication_id | price of | medications |
+| prescriptions | medication_id | prescription for | medications |
+| prescriptions | prescriber_id / pharmacy_id | written by / filled at | care_contacts |
+| contact_events | contact_id | with | care_contacts |
+| visit_summaries | event_id | summary of | contact_events |
+| lab_results | lab_id | tested at | care_contacts |
+| lab_results | report_id | in report | lab_reports |
+| care_orders | from_contact_id / to_contact_id | ordered by / sent to | care_contacts |
+| bills | from_contact_id | billed by | care_contacts |
+| bills | event_id / coverage_id | for visit / under coverage | contact_events / coverages |
+| coverages | card_front_doc_id / card_back_doc_id | card photo | documents |
+| any row with document_id, or a provenance row | — | came from | documents |
+| every row | person_id | belongs to | people |
+
+Some rows hold a name as text instead of an id: `visit_summaries.doctor`, `lab_reports.ordering_doctor`, `prescriptions.prescriber_text` and `bills.from_text`. The builder resolves these to a care_contacts row (section 7). Until then the walk matches them by name.
+
+### 4b. The new `graph_links` table: links the columns can't hold
+
+```sql
+CREATE TABLE IF NOT EXISTS graph_links (
+  id TEXT PRIMARY KEY NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  a_ref TEXT NOT NULL, rel TEXT NOT NULL, b_ref TEXT NOT NULL,
+  made_by TEXT NOT NULL,        -- person | builder | approved | rule | migrated
+  confidence REAL,              -- 0..1, for builder links
+  provenance_id TEXT,           -- the words or photo it came from
+  status TEXT NOT NULL DEFAULT 'suggested', source TEXT NOT NULL DEFAULT 'ai',
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS gl_a ON graph_links (person_id, a_ref) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS gl_b ON graph_links (person_id, b_ref) WHERE deleted_at IS NULL;
+```
+
+**A closed list of links.** Anything else is dropped.
+
+| Link | Example | Who may make it |
+|---|---|---|
+| for (reason) | metformin, for, type 2 diabetes | the person; the builder (suggested) when the bottle or visit says so |
+| mentions | visit summary, mentions, cholesterol | builder |
+| same as | "Dr. Patel" (text), same as, care_contacts:Anita Patel | builder (suggested), the person |
+| follow up for | care order, follow up for, condition | builder (suggested) |
+| monitors | A1c test, monitors, diabetes | **approved content only** |
+| can affect test | biotin, can affect test, TSH | **approved content only** |
+| interacts with | warfarin, interacts with, ibuprofen | **approved content only** (from the existing interactions data) |
+| about (approved page) | lab result A1c, about, `lab:a1c` | rule (by test key or code) |
+
+Health-meaning links (monitors, can affect test, interacts with) are never made by the AI. The builder may only point a person's rows at approved pages and at each other with "for", "mentions", "same as" and "follow up for".
+
+## 5. The approved layer
+
+These are read-only points with their own refs. They ship in the app or arrive with the weekly files.
+
+| Ref | Source today | Count |
+|---|---|---|
+| `lab:<id>` | `src/data/lab-tests.ts` plus the lab catalog's plain-word pages | 143 tests |
+| `drug:<rxcui>` | drug data (Cost Plus, NADAC, shortages, FDA labels by lookup) | by lookup |
+| `topic:<id>` | care content and condition explanations | ~100 |
+| `price:<seller>:<item>` | `public-data/prices.json` (weekly) | 32+ |
+| `place:<npi or id>` | clinics, pharmacies, testing sites (Phase 4 library) | grows |
+
+**Sources: the app, and a GitHub repository.** Approved content comes from two places:
+1. what ships inside the app (the lab catalog, care content);
+2. **a GitHub repository**, `public-data/` in `fenago/superhealth`, the same place the weekly price file lives.
+
+The phone downloads the repository's files over HTTPS (`raw.githubusercontent.com`), with no account, and keeps the last good copy.
+
+Using a repository gives us:
+- every change as a commit, with its history and its date;
+- a pull request for anything a clinician must review (approved links, plain-word pages);
+- a scheduled GitHub Action that can grow the library each week, as the price file does now;
+- a public record of exactly what the app tells people.
+
+A file is accepted only if it passes the same kind of checks as `price-file.ts`: version, https links only, known kinds, sane numbers. Each downloaded point records the commit or date it came from, so answers can say "from Super Health's library, updated Dec 14".
+
+Planned files in `public-data/`:
+
+| File | What |
+|---|---|
+| `prices.json` | prices (exists) |
+| `library.json` | clinics, coupons, testing sites, telehealth (Phase 4) |
+| `approved-links.json` | monitors, can affect test, interacts with (clinician-reviewed) |
+| `topics/*.json` | plain-word pages |
+
+ (`lab:a1c` monitors `topic:diabetes`, `drug:biotin` can affect test `lab:tsh`) live in one new file, `src/data/approved-links.ts`. A clinician reviews every line before it ships. A person's rows reach the approved layer through the rule-made "about" link. For example, a lab result with `test_key = 'a1c'` is about `lab:a1c`, and a medicine with an rxcui is about `drug:<rxcui>`.
+
+## 6. Vectors: the full EmbeddingGemma 2
+
+**Model**
+- `EMBEDDING_GEMMA_2_740M` from react-native-litert-lm 0.9.0: text, images and audio in one vector space.
+- Files: 485 MB general, 490 MB in the build labeled "coreai", and chip-tuned Android builds of about 545–900 MB.
+- **Fallback:** `EMBEDDING_GEMMA_2_TEXT_270M` (165 MB), only on phones that can't hold the full model (measured in the Phase 1 spike).
+- A vector made by one model is never compared with a vector from the other. Each vector row records its model.
+
+**Task prompts.** The library's `EmbeddingTask.document(...)` is used for points and passages, and `EmbeddingTask.searchQuery(...)` for questions. This replaces the hand-written `title: | text:` strings in v1.
+
+**What gets a vector**
+
+| Part | Input |
+|---|---|
+| row | the point's label plus its key fields, for example "Medicine: metformin 500 mg twice a day, for diabetes, from Dr. Patel" |
+| passage | 500–800 character pieces of long text: visit transcripts, letters, extracted document text, chat summaries |
+| image | the stored photo of a pill bottle, lab report, bill or card (`documents.file_path`, when `keep_file = 1`) |
+| audio | a kept voice note or visit recording |
+| approved | every `lab:` and `topic:` page, embedded on the phone the first time (cheap: a few hundred) |
+
+**Storage.** A new table:
+
+```sql
+CREATE TABLE IF NOT EXISTS graph_vectors (
+  person_id TEXT,               -- NULL for approved points (shared by everyone on the phone)
+  ref TEXT NOT NULL,            -- 'medications:7f3a', 'documents:9c1e#p3', 'lab:a1c'
+  part TEXT NOT NULL,           -- row | passage | image | audio | approved
+  text TEXT,                    -- the passage text (passages only), so the walk can quote it
+  model TEXT NOT NULL, dim INTEGER NOT NULL,
+  text_hash TEXT NOT NULL,      -- re-embed when the row's text changes
+  vec BLOB NOT NULL,            -- Float32, normalized
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (ref, part, model)
+);
+CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
+```
+
+**Size and speed.** The model can return vectors of 768, 512, 256 or 128 numbers.
+- The Phase 1 spike picks the size with the test set; it starts at 256.
+- A heavy user has about 3,000 vectors: 3,000 × 256 × 4 bytes = about 3 MB.
+- Searching all of them in plain TypeScript is about 0.8 million multiplications, which takes well under 20 ms.
+- expo-sqlite has a `withSQLiteVecExtension` option. We adopt it only if the spike shows it works together with SQLCipher and the person has more than about 20,000 vectors.
+
+**When indexing runs**
+- On every save, the changed row is queued and embedded in the background, and the model is freed 60 s later (as v1 does).
+- A full rebuild runs on Wi-Fi when the model or vector size changes.
+- Old vectors stay in use until the new ones are ready.
+
+**Memory rule.** Gemma 4 E4B and the 740M embedder are separate engines.
+- On phones with 6 GB of memory or less, the walk embeds the question, frees the embedder, then loads Gemma to answer.
+- On larger phones both may stay loaded.
+- The spike measures both on a 4 GB Android phone, an iPhone 12 class phone and the iPhone 17 Pro.
+
+## 7. The builder: inputs become points and links
+
+v1 already has extractors that write rows:
+- `snap-parse.ts` and `snap-store.ts` (Magic Snap);
+- `extract.ts`;
+- `lab-parse-*.ts` (lab reports);
+- the pill bottle and insurance card readers;
+- `tell.ts` ("Tell me about you");
+- the visit notetaker;
+- chat memory suggestions.
+
+They stay. The builder is one shared last step after each of them:
+
+1. **Resolve names to rows.**
+   1. Exact key first: rxcui, NPI, test_key or LOINC, normalized name.
+   2. Then by meaning: the EmbeddingGemma similarity between the new label and existing points of the same kind. At or above the merge line (starting at 0.88, tuned on the test set), it is the same thing. Between 0.75 and that line, the app asks: "Is this the same as Dr. Anita Patel?"
+2. **Fill in the FK columns** it can (prescriber_id, pharmacy_id, lab_id…) and add `graph_links` rows for "for", "mentions", "same as" and "follow up for". All of these are suggested, with confidence and provenance.
+3. **Add "about" links** to approved pages by code (test key, rxcui), not by AI.
+4. **Queue vectors** for the new rows, passages and the photo itself.
+
+For inputs that have no extractor (a pasted letter, a voice note, a chat), Gemma 4 is asked for points and links in **our exact schema**: JSON with the point kinds of section 3 and the link list of section 4b. The doc notes that a Gemma fine-tune on this exact output is the most valuable one (Phase 5); Phase 1 first measures the plain model.
+
+## 8. The walk: how a question is answered
+
+Budget: Gemma 4 runs with `maxContextTokens: 8192` and `maxOutputTokens: 1024` (`src/lib/ai.ts`). After the system prompt, the profile summary and history, **the evidence gets about 2,000 tokens**: roughly 20 short facts and 3 quoted passages.
+
+1. **Start points.**
+   - Names in the question are matched to point labels and aliases (the "same as" links). This is fast and exact.
+   - The question is embedded and the person's vectors are ranked, along with the approved vectors (top 8, above a floor tuned on the test set).
+   - The screen the person is on adds its own points: the medicine page adds that medicine; the Labs hub adds recent lab results.
+2. **Walk out 1 to 2 steps** through `FK_LINKS` and confirmed `graph_links`. Suggested links count at half weight and are marked "not confirmed". Each fact is scored by link weight × how recent it is × the start point's score, with at most 25 facts.
+3. **Facts from code.** For the points reached, the walk adds computed facts:
+   - next fill date (`prescriptions.next_fill_on`, or `days_supply` from the last fill);
+   - next lab due (lab day and screenings);
+   - the lowest known price, and savings against what they pay now;
+   - the result against **the range printed on their own report**;
+   - the trend of a series (last value, change over 90 days).
+4. **Evidence.** For each fact, its source: the provenance quote, the document and its date ("from your pill bottle photo, Mar 2"). For passages, the best-matching 500–800 characters.
+5. **Pack the facts** as a numbered list:
+
+   ```
+   [1] Metformin 500 mg twice a day. Prescribed by Dr. Anita Patel. Source: pill bottle photo, Mar 2.
+   [2] A1c 7.4% on Jan 3 (their report's range 4.8–5.6). Source: Labcorp report.
+   [3] Next A1c due about Apr 3 (every 3 months, from the visit on Jan 5).
+   ```
+
+   The model must cite `[n]`, and the app turns each citation into a tappable "from your…" chip.
+6. **Not covered.** If no start point clears the floor and no name matched, the app doesn't guess. It says it doesn't know that from their records, and offers the right place: a doctor (video visit or clinic), the pharmacist, or the lab test page.
+7. **Safety comes first.** The 911 and 988 red-flag check runs on the raw question before the walk (`detectRedFlags`, unchanged).
+
+**Cloud paths.** When the person uses their own Google or Anthropic key, the walk:
+- leaves out sensitive rows;
+- obeys the existing consent switches (`cloudAllows('list')` and `cloudAllows('notes')`);
+- sends only the packed facts, never the database or the vectors.
+
+The walk replaces `graphContext()` in all three places that call it today:
+- `ai-ask.ts`;
+- `sensor-tools.ts` (`search_health_history`);
+- the Deep memory screen.
+
+## 9. Moving v1 data in
+
+Run once per person, at the first start of the version 2 build:
+- Each v1 **chunk** becomes a `documents` row (`subkind = 'note'`, the text in `extracted_text`) and its passages.
+- Each v1 **node** is matched to an existing row (section 7, step 1). If nothing matches, it becomes a suggested `loose_facts` row.
+- Each v1 **edge** whose verb is on the closed list becomes a suggested `graph_links` row (`made_by = 'migrated'`). Other edges become "mentions" links.
+- The old blob is deleted only after the copy is written and counted, the same way v1 moved AsyncStorage into SQLite.
+
+## 10. Delete and forget
+
+- `graph_links` and `graph_vectors` join `HEALTH_TABLES`, so "delete this person" and "delete all my data" (`repo/forget.ts`) remove them.
+- Soft-deleting a row hides its links and vectors at once (the walk filters on `deleted_at`). The weekly purge removes them.
+- Deleting a document also deletes its image, audio and passage vectors.
+
+## 11. Speed targets (measured on an iPhone 12 class phone)
+
+| Step | Target |
+|---|---|
+| Embedding a question (embedder already loaded) | under 150 ms |
+| Loading the embedder from cold | under 2 s |
+| Start points, walk and packing (no model) | under 200 ms |
+| Indexing one saved row in the background | under 300 ms, never on the main thread |
+| Full re-index of 3,000 parts | under 10 minutes, on Wi-Fi, and it can resume |
+
+## 12. How we measure "smarter"
+
+The test set (`scripts/graph-testset/`) is a made-up person with records in every table, plus questions with known answers. Each question lists the refs the answer needs. Kinds:
+- one-step;
+- multi-step;
+- with the screen the person is on;
+- not covered;
+- sensitive (must not leave the phone);
+- family (must not cross people).
+
+| Measure | Target, end of Phase 2 |
+|---|---|
+| Finding the right points: needed refs in the packed facts | 90% or more |
+| Multi-step questions with every needed ref | 80% or more |
+| Not-covered questions answered "not from your records" | 100% |
+| Sensitive or other-person facts packed for a cloud call | 0 |
+| Answer has the right key fact, judged on the phone with E4B | 80% or more |
+
+The retrieval measures run in `bun` on a laptop with a stand-in embedder, on every change. The answer measures run on a phone with the real models, once a phase.
+
+## 13. Phase 1 build list
+
+| File | What |
+|---|---|
+| `src/lib/repo/schema.ts` | `graph_links` and `graph_vectors` in `NEW_TABLES_DDL`, indexes in `INDEX_DDL`, added to `HEALTH_TABLES` |
+| `src/lib/graph/points.ts` | `POINT_SOURCES`: kind, label, date and text per table |
+| `src/lib/graph/links.ts` | `FK_LINKS`, the closed link list, reading and writing `graph_links` |
+| `src/lib/graph/vectors.ts` | the embedder lifecycle (740M, then the 270M fallback), the index queue, search |
+| `src/lib/graph/builder.ts` | resolve, link, about-links, queue vectors |
+| `src/lib/graph/walk.ts` | start points, walk, code facts, evidence, packing, not covered |
+| `src/lib/graph/migrate.ts` | moving the v1 blob in |
+| `src/data/approved-links.ts` | the built-in approved links; `public-data/approved-links.json` in the GitHub repository adds to them weekly |
+| `src/lib/graph.ts` | becomes a thin shim over `graph/*` until the screens move |
+| Profile | the vitamins and supplements question: first questions, "Tell me about you", a section on You; uses the `medications.kind = 'supplement'` that already exists |
+
+## 14. Settled in the Phase 1 spike (measure, then write here)
+
+1. The memory of the 740M embedder next to E4B on 4 GB, 6 GB and 8 GB phones, and on which phones to fall back to 270M.
+2. The vector size (768, 512, 256 or 128) by the test set's retrieval score against storage.
+3. The merge line and the ask line for "same as", and the floor for "not covered".
+4. Whether sqlite-vec works with SQLCipher in expo-sqlite (only needed above about 20,000 vectors).
+5. Whether image vectors of photos help answers on the test set enough to be worth their indexing time.

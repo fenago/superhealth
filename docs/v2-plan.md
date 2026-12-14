@@ -13,7 +13,7 @@ Every phase serves the three promises: talk to a doctor, affordable medicine, af
 - Both iPhone and Android.
 - Searches send only names, codes or a ZIP. Never health details.
 
-We build one phase at a time. Each phase ends with checks, a simulator walk-through and a TestFlight build.
+We build one phase at a time, in this order: 0, 1, 2, 3, 4, 6, 7. Phases 5 (fine-tuning) and 8 (MCP server) come last, after the owner has tested the rest. Each phase ends with checks, a simulator walk-through and a TestFlight build.
 
 ---
 
@@ -84,7 +84,13 @@ We build one phase at a time. Each phase ends with checks, a simulator walk-thro
    
    Every phase is scored on it, before and after.
 
-### Deliverable 2: the skills map (see "Skills analysis" below)
+### Deliverable 2: the skills, made (done in Phase 0)
+
+Every feature is now a skill in `src/lib/skills.ts`: 69 skills (23 action, 18 answer, 9 camera, 13 measurement, 6 live sessions) and 15 screens that stay as they are. Each skill says what it reads from the graph, what it writes back, whether the person confirms first, and whether it drafts a message (never sends). The Ask boxes, the mic and chat already pick the 1 to 3 skills a question needs. The full table is [docs/architecture/skills-map.md](architecture/skills-map.md), generated from the code. **From now on, new features ship as skills.**
+
+### Deliverable 2b: the graph architecture and the test set
+
+[docs/architecture/graph-core.md](architecture/graph-core.md) and [scripts/graph-testset/](../scripts/graph-testset/).
 
 ### Deliverable 3: finish version 1
 
@@ -142,6 +148,7 @@ The graph makes answers grounded and lets the app answer questions that need sev
   2. Rewrite in plain words.
   3. Check against the rules: no medical advice, a checked date, a real link.
   4. Publish.
+- **Source: a GitHub repository** (`public-data/` in `fenago/superhealth`). The library, the prices and the approved links are files there. A weekly Action updates them, a clinician reviews health links by pull request, and the phone downloads them over HTTPS and keeps the last good copy.
 - **On the phone,** library items become approved-layer points: a clinic, a coupon, a price with its date. So the brain remembers them and links them to the person's medicines and tests.
 
 ## Phase 5: Exact camera reading and a builder that's exact (fine-tune only where needed)

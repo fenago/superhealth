@@ -30,6 +30,7 @@ import { runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
 import { graphContext } from '@/lib/graph';
+import { pickSkills, skillsPrompt } from '@/lib/skills';
 import type { Lang } from '@/lib/i18n';
 import { chatSystem } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
@@ -92,9 +93,12 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   // Related notes from deep memory (visits, scans). graphContext checks cloud consent itself.
   const graph = useProfile && (!usingCloud(aiState()) || cloudAllows('list')) ? await graphContext(text).catch(() => '') : '';
   const note = safetyNoteForAI(flag);
+  // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
+  const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang }));
   const prompt =
     (graph ? `Related notes from their health memory (private):\n${graph}\n\n` : '') +
     (history ? `Conversation so far:\n${history}\n\nPerson: ${text}` : text) +
+    (skills ? `\n\n${skills}` : '') +
     (note ? `\n\n${note}` : '');
   const checked: string[] = [];
   const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {

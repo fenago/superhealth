@@ -40,6 +40,11 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
+## Version 2: graph and skills
+
+- The person's health graph is the center (`docs/architecture/graph-core.md`). New inputs write points and links; answers walk the graph.
+- Every feature the AI can use is a skill in `src/lib/skills.ts`. A new feature ships with its skill entry (kind, reads, writes, confirm). Run `bun scripts/skills-selftest.ts` and regenerate the map with `bun scripts/skills-map.ts`.
+
 ## Agent team
 
 Super Health has a team of agents in `.claude/agents/` and shared skills in `.claude/skills/`. Start with `.claude/team-brief.md`: it holds the three promises (talk to a doctor, affordable medicine, affordable lab tests), the user types, the finding format, and the "show, don't just tell" rule for AI answers. Use the `orchestrate` skill to run several agents together (audits, multi-part features, releases).
