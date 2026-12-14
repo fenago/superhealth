@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
+import { PriceCompare, RangeGauge } from '@/components/charts';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -14,8 +15,17 @@ export function CiteChips({ cites }: { cites: Cite[] }) {
   const c = useTheme();
   const t = useT();
   if (!cites.length) return null;
+  // Cards from the records themselves (a result on its report's range, prices side by side): at most 2.
+  const cards = cites.filter((x) => x.card).slice(0, 2);
   return (
     <View testID="cite-chips" style={{ gap: 6 }}>
+      {cards.map((x) =>
+        x.card!.type === 'range' ? (
+          <RangeGauge key={`card-${x.n}`} testID={`cite-card-${x.n}`} title={x.card!.title} value={x.card!.value} unit={x.card!.unit} usual={x.card!.usual} source={t('care.yourReport')} />
+        ) : (
+          <PriceCompare key={`card-${x.n}`} testID={`cite-card-${x.n}`} title={x.card!.title} items={x.card!.items.map((i) => ({ label: i.label, low: i.dollars }))} />
+        ),
+      )}
       <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.fromRecords')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {cites.map((x) => (

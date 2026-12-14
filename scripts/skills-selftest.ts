@@ -40,6 +40,7 @@ for (const s of SKILLS) {
   if (s.kind === 'action') ok(s.writes.length > 0 && s.confirm, `${s.id}: action skills write back, after a tap`);
   if (s.kind === 'camera' && !s.parked) ok(s.writes.includes('document') || s.writes.length > 0, `${s.id}: camera skills write`);
   if (s.kind === 'measure') ok(s.writes.includes('series') && !s.confirm, `${s.id}: measurements save a reading`);
+  if (s.autoSaves) ok(s.autoSaves.every((k) => k === 'price') && s.autoSaves.every((k) => s.writes.includes(k)), `${s.id}: only public prices are saved without a tap`);
   if (s.drafts) ok(s.kind === 'action' && s.confirm, `${s.id}: only confirmed actions draft messages`);
   for (const t of s.tools ?? []) ok(toolNames.has(t), `${s.id}: tool ${t} exists in sensor-tools.ts`);
   ok(s.route.startsWith('/'), `${s.id}: has a route`);

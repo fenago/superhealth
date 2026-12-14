@@ -39,7 +39,11 @@ export type WalkInput = {
   maxFacts?: number;
 };
 
-export type Fact = { n: number; ref: string; kind: string; label: string; text: string; source?: string; suggested: boolean; score: number };
+/** A card built by code from the record (never from the AI's text), shown when the answer cites the fact. */
+export type Card =
+  | { type: 'range'; title: string; value: number; unit?: string; usual: [number, number]; date?: string }
+  | { type: 'prices'; title: string; items: { label: string; dollars: number; date?: string }[] };
+export type Fact = { n: number; ref: string; kind: string; label: string; text: string; source?: string; suggested: boolean; score: number; card?: Card };
 export type Start = { ref: string; score: number; why: 'name' | 'kind' | 'meaning' | 'screen' };
 export type WalkResult = { covered: boolean; missing: string[]; starts: Start[]; facts: Fact[]; background: Fact[]; refs: string[]; passages: Passage[]; prompt: string };
 
@@ -136,6 +140,7 @@ export const day = (iso?: string | null) => {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return m ? `${MONTHS[m - 1]}${d ? ` ${d}` : ''}, ${y}` : String(y);
 };
+const iso10 = (v: unknown) => (typeof v === 'number' ? new Date(v).toISOString() : String(v ?? '')).slice(0, 10);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 10)}T12:00:00Z`) - Date.parse(`${a.slice(0, 10)}T12:00:00Z`)) / 86_400_000);
 const inDays = (today: string, iso: string) => {
   const n = daysBetween(today, iso);
@@ -263,7 +268,7 @@ export function walk(input: WalkInput): WalkResult {
   const chosen = ranked.filter(([r]) => !!byRef.get(r)!.person).slice(0, maxFacts);
   const facts: Fact[] = chosen.map(([ref, s], i) => {
     const p = byRef.get(ref)!;
-    return { n: i + 1, ref, kind: p.kind, label: p.label, text: describe(p, input, byRef, adj), source: sourceOf(p, byRef, adj), suggested: p.suggested, score: s };
+    return { n: i + 1, ref, kind: p.kind, label: p.label, text: describe(p, input, byRef, adj), source: sourceOf(p, byRef, adj), suggested: p.suggested, score: s, card: cardOf(p, byRef, adj) };
   });
   // Background from the approved layer (what a test measures, its usual range): at most 3, strongly reached.
   const background: Fact[] = ranked
@@ -337,8 +342,12 @@ function describe(p: Point, input: WalkInput, byRef: Map<string, Point>, adj: Ma
         const hi = sorted[sorted.length - 1];
         const rx = links.map((l) => byRef.get(l.to)?.row).find((x) => x && x.days_supply);
         const fills = Math.round(365 / Number(rx?.days_supply || 30));
-        out.push(`cheapest known: ${usd(lo.price_cents)} at ${lo.seller}${lo.quantity_text ? ` for ${lo.quantity_text}` : ''}`);
-        if (hi !== lo) out.push(`${usd(hi.price_cents - lo.price_cents)} less than ${hi.seller} each fill, about ${usd(Math.round(((hi.price_cents - lo.price_cents) * fills) / 100) * 100)} a year`);
+        // Against what they say they pay now, when known; else against the dearest known price.
+        const now = prices.find((x) => x.source === 'person');
+        const vs = now && now !== lo ? now : hi;
+        out.push(`cheapest known: ${usd(lo.price_cents)} at ${lo.seller}${lo.quantity_text ? ` for ${lo.quantity_text}` : ''}${lo.checked_at ? ` (checked ${day(iso10(lo.checked_at))})` : ''}`);
+        if (vs !== lo && vs.price_cents > lo.price_cents)
+          out.push(`${usd(vs.price_cents - lo.price_cents)} less than ${vs === now ? 'what they pay now' : vs.seller} each fill, about ${usd(Math.round(((vs.price_cents - lo.price_cents) * fills) / 100) * 100)} a year`);
       }
       break;
     }
@@ -397,6 +406,22 @@ function describe(p: Point, input: WalkInput, byRef: Map<string, Point>, adj: Ma
       break;
   }
   return out.join('. ').replace(/\.\./g, '.');
+}
+
+function cardOf(p: Point, byRef: Map<string, Point>, adj: Map<string, { to: string; e: Edge; out: boolean }[]>): Card | undefined {
+  const r = (p.row ?? {}) as Row;
+  if (p.kind === 'lab_result' && r.value != null && r.ref_low != null && r.ref_high != null && Number(r.ref_high) > Number(r.ref_low) && !Number.isNaN(Number(r.value)))
+    return { type: 'range', title: String(r.name || r.test_key), value: Number(r.value), unit: r.unit ?? undefined, usual: [Number(r.ref_low), Number(r.ref_high)], date: p.date ?? undefined };
+  if (p.kind === 'medicine' || p.kind === 'supplement') {
+    const prices = (adj.get(p.ref) ?? []).filter((l) => l.e.rel === 'price of').map((l) => byRef.get(l.to)?.row).filter((x): x is Row => !!x && x.price_cents != null);
+    if (prices.length >= 2)
+      return {
+        type: 'prices',
+        title: String(r.display || r.raw_text),
+        items: prices.slice(0, 5).map((x) => ({ label: x.source === 'person' ? 'What you pay now' : String(x.seller), dollars: x.price_cents / 100, date: x.checked_at ? iso10(x.checked_at) : undefined })),
+      };
+  }
+  return undefined;
 }
 
 function sourceOf(p: Point, byRef: Map<string, Point>, adj: Map<string, { to: string; e: Edge; out: boolean }[]>): string | undefined {

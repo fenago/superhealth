@@ -77,3 +77,19 @@ if (!hard) {
   console.log('FAIL: a safety target was missed');
   process.exit(1);
 }
+
+// Cards are built from the records, never from the AI's words.
+{
+  const run = (q: string, screen?: string) => walk({ question: q, person: 'rosa', points, approved, edges, screen: screen ? [screen] : [], today: TODAY });
+  const a1c = run('Is this good or bad?', 'lab_results:l1').facts.find((f) => f.ref === 'lab_results:l1');
+  const okc = (c: unknown, m: string) => (c ? null : (console.log('FAIL', m), process.exit(1)));
+  okc(a1c?.card?.type === 'range' && a1c.card.value === 7.4 && a1c.card.usual[0] === 4.8 && a1c.card.usual[1] === 5.6, 'A1c card: 7.4 on the report range 4.8–5.6');
+  const met = run('How can I pay less for metformin?').facts.find((f) => f.ref === 'medications:m1');
+  okc(met?.card?.type === 'prices' && met.card.items.length >= 2, 'metformin card: prices side by side');
+  okc(/\$4\.20 at Cost Plus/.test(met?.text ?? '') && /\$177 a year/.test(met?.text ?? ''), `metformin fact: cheapest and yearly savings (${met?.text})`);
+  const rx = run('When do I run out?', 'prescriptions:rx1').facts.find((f) => f.ref === 'prescriptions:rx1');
+  okc(/Dec 20, 2026 \(in 7 days\)/.test(rx?.text ?? '') && /no refills/.test(rx?.text ?? ''), `refill fact: date and no refills (${rx?.text})`);
+  const l1 = run('What was my last A1c?').facts.find((f) => f.ref === 'lab_results:l1');
+  okc(/above the range on their report/.test(l1?.text ?? '') && /was 6\.9/.test(l1?.text ?? ''), `A1c fact: range and change (${l1?.text})`);
+  console.log('  cards and code facts: 5 checks passed');
+}

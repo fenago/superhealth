@@ -2241,5 +2241,6 @@
   "toolsa.graphSmarterHint": "Tìm theo ý nghĩa, không chỉ theo từ (“thuốc tim” tìm ra lisinopril), trong hồ sơ, ghi chú và ảnh của bạn. Dùng EmbeddingGemma 2 của Google trên điện thoại này: tải một lần khoảng 490 MB, qua Wi-Fi.",
   "toolsa.graphErase": "Xóa ghi chú và liên kết được gợi ý của người này (hồ sơ vẫn giữ)",
   "care.fromRecords": "Từ hồ sơ của bạn",
-  "care.openRecord": "Mở: {label}"
+  "care.openRecord": "Mở: {label}",
+  "care.yourReport": "khoảng tham chiếu trên phiếu xét nghiệm của bạn"
 }

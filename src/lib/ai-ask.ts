@@ -97,7 +97,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const graph = walked?.prompt ?? '';
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
-  const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang }));
+  const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills }));
   const prompt =
     (graph ? `${graph}\n\n` : '') +
     (history ? `Conversation so far:\n${history}\n\nPerson: ${text}` : text) +

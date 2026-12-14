@@ -2241,5 +2241,6 @@
   "toolsa.graphSmarterHint": "يجد الأشياء حسب معناها، لا كلماتها فقط («حبوب القلب» تجد ليسينوبريل)، في سجلاتك وملاحظاتك وصورك. يستخدم EmbeddingGemma 2 من Google على هذا الهاتف: تنزيل واحد بحجم نحو 490 ميغابايت عبر Wi-Fi.",
   "toolsa.graphErase": "مسح الملاحظات والروابط المقترحة لهذا الشخص (تبقى السجلات)",
   "care.fromRecords": "من سجلاتك",
-  "care.openRecord": "فتح: {label}"
+  "care.openRecord": "فتح: {label}",
+  "care.yourReport": "النطاق المذكور في تقرير تحاليلك"
 }

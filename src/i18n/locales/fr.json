@@ -2241,5 +2241,6 @@
   "toolsa.graphSmarterHint": "Trouve par le sens, pas seulement par les mots (« pilules pour le cœur » trouve le lisinopril), dans vos dossiers, notes et photos. Utilise EmbeddingGemma 2 de Google sur ce téléphone : un seul téléchargement d’environ 490 Mo, en Wi-Fi.",
   "toolsa.graphErase": "Effacer les notes et liens suggérés de cette personne (les dossiers restent)",
   "care.fromRecords": "D’après votre dossier",
-  "care.openRecord": "Ouvrir : {label}"
+  "care.openRecord": "Ouvrir : {label}",
+  "care.yourReport": "l’intervalle indiqué sur votre compte rendu"
 }

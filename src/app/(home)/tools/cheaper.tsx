@@ -22,6 +22,7 @@ import { usePromise } from '@/lib/promises';
 import { genericStatus, isNTI, normalize, splitMeds, type Generic, type Med, type Normalized, type Product } from '@/lib/rx';
 import AsyncStorage from '@/lib/store';
 import { addWin } from '@/lib/wins';
+import { RememberPrices, type FoundPrice } from '@/lib/graph/write-back';
 
 // NADAC prices are cached on the phone, with their date, for a week.
 setPriceStore(AsyncStorage);
@@ -147,6 +148,13 @@ function MedResult({ raw }: { raw: string }) {
   if (real.length) items.splice(0, items.length, ...real);
   if (before && items.length) items.unshift({ label: t('medicine.youPayNow'), low: before });
 
+  // Remember real prices on their own medicine (a dated price point the super brain answers from).
+  const qtyText = card?.perPack ? `1 ${item}` : t('medicine.pills', { n });
+  const found: FoundPrice[] = [];
+  if (pick && cpTotal != null) found.push({ seller: 'Mark Cuban Cost Plus Drugs', kind: 'mail_order', dollars: cpTotal, quantity: qtyText, url: retail.costPlus?.url, source: 'cost_plus' });
+  if (pick && storePrice != null) found.push({ seller: STORE_LIST.store, kind: 'cash', dollars: storePrice, quantity: qtyText, source: 'store_list' });
+  if (pick && before) found.push({ seller: 'What they pay now', kind: 'other', dollars: before, quantity: qtyText, source: 'person' });
+
   const saveWin = async () => {
     const paid = dollars(got);
     if (!paid) return setWinErr(t('medicine.winTypePrice'));
@@ -163,6 +171,7 @@ function MedResult({ raw }: { raw: string }) {
   return (
     <Card>
       {title}
+      <RememberPrices ingredient={ing} found={found} />
       {med.typedBrand || !med.typedGeneric ? <Muted>{t('medicine.isGenericOf', { g: ing })}</Muted> : null}
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{genericLine}</Text>
       {gen?.status === 'yes' && med.typedBrand ? <Muted>{t('medicine.genericWhat')}</Muted> : null}

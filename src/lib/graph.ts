@@ -15,7 +15,7 @@ import { embedderDownloaded, embedderSupported, onEmbedProgress } from '@/lib/gr
 import type { Point } from '@/lib/graph/points';
 import { loadGraph as loadDbGraph, refreshIndex } from '@/lib/graph/store';
 import { fit, queryText } from '@/lib/graph/vectors';
-import { walk } from '@/lib/graph/walk';
+import { walk, type Card } from '@/lib/graph/walk';
 import { db, now, write } from '@/lib/repo/base';
 
 export type NodeType = 'condition' | 'medicine' | 'lab' | 'doctor' | 'visit' | 'bill' | 'symptom' | 'goal' | 'insurance' | 'test' | 'place' | 'other';
@@ -175,14 +175,14 @@ const SCREEN_OF: Record<string, string> = {
   vitals: 'vitals',
   facts: 'notes',
 };
-export type Cite = { n: number; ref: string; label: string; source?: string; route?: string };
+export type Cite = { n: number; ref: string; label: string; source?: string; route?: string; card?: Card };
 
 /**
  * The super brain: walk the person's graph for one question (graph/walk.ts) and return the packed,
  * numbered facts for the AI plus the citations for the chips. Sensitive rows never go to a cloud AI;
  * notes and chat summaries go only with the "notes" consent.
  */
-export async function graphAsk(query: string, opts: { id?: string; screen?: string[] } = {}): Promise<{ prompt: string; cites: Cite[]; covered: boolean }> {
+export async function graphAsk(query: string, opts: { id?: string; screen?: string[] } = {}): Promise<{ prompt: string; cites: Cite[]; covered: boolean; skills: { id: string; score: number }[] }> {
   const id = opts.id ?? activeId();
   const cloud = usingCloud(aiState());
   const g = await loadDbGraph(id, state.vectors);
@@ -204,9 +204,11 @@ export async function graphAsk(query: string, opts: { id?: string; screen?: stri
   });
   const cites: Cite[] = [...r.facts, ...r.background].map((f) => {
     const table = f.ref.split(':')[0];
-    return { n: f.n, ref: f.ref, label: f.label, source: f.source, route: SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined };
+    return { n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined };
   });
-  return { prompt: r.prompt, cites, covered: r.covered };
+  // The skills closest in meaning (their vectors are in the same index), for pickSkills.
+  const skills = qvec && g.index ? g.index.search(qvec, 5, 0.5, (ref) => ref.startsWith('skill:')).map((h) => ({ id: h.ref.slice(6), score: h.score })) : [];
+  return { prompt: r.prompt, cites, covered: r.covered, skills };
 }
 
 /** The walk's packed facts as text, for tools (sensor-tools search_health_history). '' when off. */

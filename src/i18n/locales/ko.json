@@ -2241,5 +2241,6 @@
   "toolsa.graphSmarterHint": "단어만이 아니라 뜻으로 찾아요(“심장 약”으로 리시노프릴을 찾음). 기록, 메모, 사진 모두에서요. 이 휴대폰에서 Google의 EmbeddingGemma 2를 사용해요. Wi-Fi에서 약 490MB를 한 번만 내려받아요.",
   "toolsa.graphErase": "이 사람의 메모와 제안된 연결 지우기 (기록은 그대로)",
   "care.fromRecords": "내 기록에서",
-  "care.openRecord": "열기: {label}"
+  "care.openRecord": "열기: {label}",
+  "care.yourReport": "내 검사 결과지의 기준 범위"
 }

@@ -3,6 +3,7 @@
  * Snapshot, keeps their vectors in graph_vectors, and brings the index up to date in the background.
  * Everything stays in the encrypted database.
  */
+import { SKILLS } from '@/lib/skills';
 import { query } from '@/lib/db';
 import { db, now, uuid, write } from '@/lib/repo/base';
 import { approvedPoints, buildEdges, STORED_RELS, type Edge } from '@/lib/graph/links';
@@ -66,6 +67,8 @@ export async function refreshIndex(personId: string, opts: { download?: boolean 
     const want = new Map<string, { person: string | null; part: string; doc: string; text: string | null }>();
     for (const p of buildPoints(snap)) want.set(p.ref, { person: personId, part: 'row', doc: pointDoc(p), text: null });
     for (const p of approvedPoints()) want.set(p.ref, { person: null, part: 'approved', doc: pointDoc(p), text: null });
+    // Skills, so EmbeddingGemma 2 can pick the 1–3 a question needs (skills.ts pickSkills).
+    for (const k of SKILLS) if (!k.parked) want.set(`skill:${k.id}`, { person: null, part: 'skill', doc: docText(k.title, k.when), text: null });
     for (const p of snapshotPassages(snap)) want.set(p.ref, { person: personId, part: 'passage', doc: docText('passage', p.text), text: p.text });
     const have = new Map(
       (await query<{ ref: string; text_hash: string }>('SELECT ref, text_hash FROM graph_vectors WHERE (person_id = ? OR person_id IS NULL) AND model = ? AND part != ?', personId, emb.model, 'image')).map((r) => [r.ref, r.text_hash]),

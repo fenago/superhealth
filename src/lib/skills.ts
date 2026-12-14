@@ -59,6 +59,11 @@ export type Skill = {
   writes: PointKind[];
   /** The person taps to confirm before anything is saved, booked or drafted. */
   confirm: boolean;
+  /**
+   * Public facts saved without a tap because they are not about the person: only 'price' (what a
+   * store charges for their medicine, dated). Never a health fact, never a message.
+   */
+  autoSaves?: PointKind[];
   /** Drafts a letter, email or script for the person to send or say. The app never sends it. */
   drafts?: boolean;
   /** The read-only functions it uses (sensor-tools.ts). */
@@ -67,7 +72,7 @@ export type Skill = {
   parked?: boolean;
 };
 
-type Def = { reads: PointKind[]; writes?: PointKind[]; tools?: string[]; drafts?: boolean; parked?: boolean };
+type Def = { reads: PointKind[]; writes?: PointKind[]; autoSaves?: PointKind[]; tools?: string[]; drafts?: boolean; parked?: boolean };
 
 const ANSWER: Record<string, Def> = {
   interactions: { reads: ['medicine', 'supplement', 'allergy', 'condition', 'approved'], tools: ['get_medicines', 'lookup_medicine'] },
@@ -93,7 +98,7 @@ const ANSWER: Record<string, Def> = {
 const ACTION: Record<string, Def> = {
   reminders: { reads: ['medicine', 'supplement', 'order'], writes: ['medicine'], tools: ['get_reminders'] },
   refills: { reads: ['prescription', 'medicine', 'pharmacy'], writes: ['prescription'], tools: ['get_medicines'] },
-  cheaper: { reads: ['medicine', 'price', 'pharmacy', 'coverage', 'approved'], writes: ['price'], tools: ['price_lookup', 'fair_price', 'cheaper_in_family'] },
+  cheaper: { reads: ['medicine', 'price', 'pharmacy', 'coverage', 'approved'], writes: ['price'], autoSaves: ['price'], tools: ['price_lookup', 'fair_price', 'cheaper_in_family'] },
   labtests: { reads: ['lab_result', 'condition', 'order', 'approved'], writes: ['order'] },
   labday: { reads: ['order', 'lab', 'price'], writes: ['order'] },
   telehealth: { reads: ['coverage', 'condition', 'symptom', 'price'], writes: ['visit'] },
@@ -198,6 +203,7 @@ export const SKILLS: Skill[] = KINDS.flatMap(([kind, defs]) =>
         // A check the person just ran is saved by its own Save step; everything else waits for a tap.
         confirm: writes.length > 0 && kind !== 'measure',
         ...(d.drafts ? { drafts: true } : {}),
+        ...(d.autoSaves ? { autoSaves: d.autoSaves } : {}),
         ...(d.tools ? { tools: d.tools } : {}),
         ...(d.parked ? { parked: true } : {}),
       },
@@ -227,7 +233,9 @@ const words = (s: string) =>
 
 const WHEN_WORDS = new Map(SKILLS.map((s) => [s.id, new Set(words(`${s.title} ${s.when}`))]));
 
-export type PickOptions = { screen?: string; hub?: Pillar; lang?: string; meds?: string[]; uninsured?: boolean; max?: number };
+export type PickOptions = {
+  /** Skills close in meaning to the question (EmbeddingGemma 2 on the phone), best first. */
+  meaning?: { id: string; score: number }[]; screen?: string; hub?: Pillar; lang?: string; meds?: string[]; uninsured?: boolean; max?: number };
 
 /** The best 1 to 3 skills for a question, best first. Empty when nothing fits. */
 export function pickSkills(text: string, o: PickOptions = {}): Skill[] {
@@ -242,6 +250,10 @@ export function pickSkills(text: string, o: PickOptions = {}): Skill[] {
     const hits = qw.filter((w) => ws.has(w) || [...ws].some((x) => x.length >= 5 && w.length >= 5 && (x.startsWith(w) || w.startsWith(x)))).length;
     if (hits) add(id, hits);
   }
+  // Meaning (measured: useful only when confident). When the best skill scores 0.74 or more, the ones
+  // within 0.03 of it add 3, 2, 1. Below that (e.g. chest pain → "night checks") meaning adds nothing.
+  const top = o.meaning?.[0]?.score ?? 0;
+  if (top >= 0.74) (o.meaning ?? []).filter((m) => m.score >= top - 0.03).slice(0, 3).forEach((m, i) => add(m.id, 3 - i));
   if (o.screen && score.has(o.screen)) add(o.screen, 2);
   if (o.hub) for (const id of score.keys()) if (getSkill(id)?.promise === o.hub) add(id, 1);
   return [...score.entries()]

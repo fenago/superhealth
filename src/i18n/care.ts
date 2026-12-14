@@ -292,6 +292,7 @@ const en = {
   supplements: 'Vitamins and supplements',
   fromRecords: 'From your records',
   openRecord: 'Open: {label}',
+  yourReport: 'the range on your lab report',
 };
 
 const es: Partial<typeof en> = {
@@ -558,6 +559,7 @@ const es: Partial<typeof en> = {
   supplements: 'Vitaminas y suplementos',
   fromRecords: 'De sus registros',
   openRecord: 'Abrir: {label}',
+  yourReport: 'el rango de su informe de laboratorio',
 };
 
 const ht: Partial<typeof en> = {
@@ -824,6 +826,7 @@ const ht: Partial<typeof en> = {
   supplements: 'Vitamin ak sipleman',
   fromRecords: 'Nan dosye ou',
   openRecord: 'Louvri: {label}',
+  yourReport: 'limit ki sou rapò laboratwa ou',
 };
 
 export default { en, es, ht };
