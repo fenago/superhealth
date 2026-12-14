@@ -29,7 +29,7 @@ import { loadProfileSnapshot } from '@/lib/ai-profile';
 import { runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
-import { graphContext } from '@/lib/graph';
+import { graphAsk, graphOn, type Cite } from '@/lib/graph';
 import { pickSkills, skillsPrompt } from '@/lib/skills';
 import type { Lang } from '@/lib/i18n';
 import { chatSystem } from '@/lib/persona';
@@ -44,11 +44,13 @@ export type AskAIInput = {
   history?: { role: 'me' | 'ai'; text: string }[];
   lang?: Lang;
   useProfile?: boolean;
+  /** Refs of what is on screen (a medicine, a lab result), so "this one" means it. */
+  screen?: string[];
   tools?: boolean;
   onToken?: (soFar: string) => void;
   onTool?: (label: string) => void;
 };
-export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[] };
+export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[] };
 
 /** Specialist focus and hub facts added to the system prompt for a hub. */
 export const HUB_FOCUS: Record<Hub, string> = {
@@ -90,13 +92,14 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     .slice(-6)
     .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
     .join('\n');
-  // Related notes from deep memory (visits, scans). graphContext checks cloud consent itself.
-  const graph = useProfile && (!usingCloud(aiState()) || cloudAllows('list')) ? await graphContext(text).catch(() => '') : '';
+  // The super brain: their own records, walked for this question (graph/walk.ts), as numbered facts.
+  const walked = useProfile && graphOn() && (!usingCloud(aiState()) || cloudAllows('list')) ? await graphAsk(text, { screen: input.screen }).catch(() => null) : null;
+  const graph = walked?.prompt ?? '';
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
   const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang }));
   const prompt =
-    (graph ? `Related notes from their health memory (private):\n${graph}\n\n` : '') +
+    (graph ? `${graph}\n\n` : '') +
     (history ? `Conversation so far:\n${history}\n\nPerson: ${text}` : text) +
     (skills ? `\n\n${skills}` : '') +
     (note ? `\n\n${note}` : '');
@@ -120,7 +123,10 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     if (input.hub) ids.push(HUB_START[input.hub]);
     actions = mergeActions(r.actions, ids);
   }
-  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked };
+  // Chips for the facts the answer cited ([2] → "from your pill bottle photo").
+  const used = new Set([...r.text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+  const cites = (walked?.cites ?? []).filter((c) => used.has(c.n));
+  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites };
 }
 
 export { describeSuggestion };

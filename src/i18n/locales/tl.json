@@ -2239,5 +2239,7 @@
   "care.q_supplementsHelp": "Ang ilan, tulad ng biotin, ay puwedeng magpabago ng resulta ng lab. Sabihin ang “wala” kung wala.",
   "care.supplements": "Mga bitamina at supplement",
   "toolsa.graphSmarterHint": "Hinahanap ayon sa kahulugan, hindi lang sa salita (“gamot sa puso” ay nakakahanap ng lisinopril), sa iyong mga record, tala at larawan. Gumagamit ng EmbeddingGemma 2 ng Google sa phone na ito: isang beses na download na mga 490 MB, sa Wi-Fi.",
-  "toolsa.graphErase": "Burahin ang mga tala at iminungkahing link ng taong ito (mananatili ang mga record)"
+  "toolsa.graphErase": "Burahin ang mga tala at iminungkahing link ng taong ito (mananatili ang mga record)",
+  "care.fromRecords": "Mula sa iyong mga record",
+  "care.openRecord": "Buksan: {label}"
 }

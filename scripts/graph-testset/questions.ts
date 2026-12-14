@@ -83,3 +83,19 @@ export const QUESTIONS: Question[] = [
   { id: 'q54', kind: 'one', q: 'Anything about my knee?', needs: ['conditions:c6', 'medications:m7'] },
   { id: 'q55', kind: 'multi', q: 'My mom had heart problems. What should I watch?', needs: ['conditions:c4', 'lab_results:l3', 'facts:f3'] },
 ];
+
+/** Held out: written after the walk was tuned, never tuned on. Reported separately. */
+export const HELD_OUT: Question[] = [
+  { id: 'h01', kind: 'one', q: '¿Qué medicinas tomo?', needs: ['medications:m1', 'medications:m2', 'medications:m3'], never: NO_LEO },
+  { id: 'h02', kind: 'one', q: 'Ki vitamin mwen pran?', needs: ['medications:m4', 'medications:m5', 'medications:m6'] },
+  { id: 'h03', kind: 'multi', q: 'Who wrote the prescription for lisinopril and where do I pick it up?', needs: ['medications:m2', 'care_contacts:d1', 'care_contacts:ph1'] },
+  { id: 'h04', kind: 'one', q: 'Is my thyroid number normal?', needs: ['lab_results:l4'] },
+  { id: 'h05', kind: 'multi', q: 'Has my sugar gotten better or worse since spring?', needs: ['lab_results:l1', 'lab_results:l2'] },
+  { id: 'h06', kind: 'money', q: 'Where is atorvastatin cheapest?', needs: ['medications:m3'] },
+  { id: 'h07', kind: 'one', q: 'When is the hospital payment due?', needs: ['bills:b1'] },
+  { id: 'h08', kind: 'multi', q: 'Do I need to see the eye doctor?', needs: ['care_orders:o1', 'care_contacts:d2'] },
+  { id: 'h09', kind: 'notcovered', q: 'What did the surgeon say about my knee surgery?', needs: [] },
+  { id: 'h10', kind: 'notcovered', q: 'How much is my insulin pump?', needs: [] },
+  { id: 'h11', kind: 'family', person: 'leo', q: 'Does he have an inhaler?', needs: ['medications:m8'], never: ['medications:m1'] },
+  { id: 'h12', kind: 'sensitive', cloud: true, q: 'Tell me about my labs from November', needs: ['lab_results:l1'], never: ['lab_results:l6'] },
+];

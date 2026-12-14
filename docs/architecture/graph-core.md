@@ -343,3 +343,20 @@ Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up tes
 - Speed on the laptop: the model loads in 5.7 s, 3 texts embed in 49 ms, all 227 points in 6.1 s.
 - Vectors alone find 70% of what is needed. The walk (Phase 2) adds the rest by following links from the start points; §12's 90% target is for the walk, not for vectors alone.
 - Items 1, 3 (on the phone), 4 and 5 need a development build on a real phone. They are measured when the owner tests, before Phase 5.
+
+### What we measured (Phase 2, the walk, 2026-12-13)
+
+`bun scripts/graph-walk-selftest.ts` (add `--held-out` for the 12 questions written after tuning; set `GRAPH_EMBED_MODULES` to add EmbeddingGemma 2):
+
+| | Tuned set (55) | Held out (12) | Target |
+|---|---|---|---|
+| Needed points packed | 100% | 100% | 90% |
+| Multi-step complete | 14/14 | 3/3 | 80% |
+| "Not in your records" said | 4/4 | 2/2 | 100% |
+| Needed point in the first 8 facts | 95% | 83% | — |
+| Sensitive for cloud, other person, never-refs | 0 | 0 | 0 |
+
+- **Item 3 settled, and it changed the design.** EmbeddingGemma 2 gives every question a best match of 0.70–0.85, whether the answer is in the records or not (the not-covered questions scored 0.71–0.73). So vectors never decide "covered". Coverage comes from names, kinds of thing ("my medicines"), months, the screen, and library topics that lead to the person's own records ("my kidneys" → eGFR → their result). Vectors add start points near the best match only (within 0.05), at a score names and kinds outrank.
+- **Half-covered questions.** "What did the surgeon say about my knee surgery?" has knee pain in the records but no surgery. The walk lists the question's health words that nothing of theirs mentions ("surgeon, surgery"), and the AI says that part plainly.
+- **Approved knowledge** is background (at most 3, after the person's facts), not a fact slot.
+- Every save re-indexes within seconds (repo/base.ts `onDataChanged`), when EmbeddingGemma 2 is on the phone.

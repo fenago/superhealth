@@ -75,7 +75,26 @@ export function transaction<T>(f: () => Promise<T>): Promise<T> {
   });
 }
 /** Queue a single write, or run it directly inside a transaction(). */
-export const write = <T>(f: () => Promise<T>): Promise<T> => (inTx ? f() : serialWrite(f));
+export const write = <T>(f: () => Promise<T>): Promise<T> => {
+  changed();
+  return inTx ? f() : serialWrite(f);
+};
+
+/** Told (at most every few seconds) that rows changed: the health graph re-indexes new things. */
+const listeners = new Set<() => void>();
+let changeTimer: ReturnType<typeof setTimeout> | null = null;
+function changed() {
+  if (!listeners.size) return;
+  if (changeTimer) clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => {
+    changeTimer = null;
+    listeners.forEach((f) => f());
+  }, 4000);
+}
+export function onDataChanged(f: () => void): () => void {
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
 
 /**
  * Provenance written with a row (docs/schema-edge-cases.md §1b). Pass these extra keys in add()'s

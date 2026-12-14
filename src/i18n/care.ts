@@ -290,6 +290,8 @@ const en = {
   q_supplements: 'Do you take any vitamins or supplements? Which ones?',
   q_supplementsHelp: 'Some, like biotin, can change lab results. Say “none” if you don’t take any.',
   supplements: 'Vitamins and supplements',
+  fromRecords: 'From your records',
+  openRecord: 'Open: {label}',
 };
 
 const es: Partial<typeof en> = {
@@ -554,6 +556,8 @@ const es: Partial<typeof en> = {
   q_supplements: '¿Toma vitaminas o suplementos? ¿Cuáles?',
   q_supplementsHelp: 'Algunos, como la biotina, pueden cambiar los resultados de laboratorio. Diga “ninguno” si no toma.',
   supplements: 'Vitaminas y suplementos',
+  fromRecords: 'De sus registros',
+  openRecord: 'Abrir: {label}',
 };
 
 const ht: Partial<typeof en> = {
@@ -818,6 +822,8 @@ const ht: Partial<typeof en> = {
   q_supplements: 'Èske ou pran vitamin oswa sipleman? Kiyès?',
   q_supplementsHelp: 'Gen ladan yo, tankou byotin, ki ka chanje rezilta laboratwa. Di “okenn” si ou pa pran.',
   supplements: 'Vitamin ak sipleman',
+  fromRecords: 'Nan dosye ou',
+  openRecord: 'Louvri: {label}',
 };
 
 export default { en, es, ht };

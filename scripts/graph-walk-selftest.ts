@@ -1,0 +1,79 @@
+// The super brain's walk, scored on the graph test set (docs/architecture/graph-core.md §12).
+//   bun scripts/graph-walk-selftest.ts                      names, kinds and links only
+//   GRAPH_EMBED_MODULES=/path/to/node_modules bun scripts/graph-walk-selftest.ts   plus EmbeddingGemma 2
+// Targets (§12): 90% of needed refs packed, 80% of multi-step questions complete, 100% not-covered,
+// 0 sensitive packed for cloud, 0 other-person refs.
+import { buildPoints } from '../src/lib/graph/points';
+import { approvedPoints, buildEdges } from '../src/lib/graph/links';
+import { DIM, VectorIndex, fit, indexPoints, queryText } from '../src/lib/graph/vectors';
+import { walk } from '../src/lib/graph/walk';
+import { FIXTURE, TODAY } from './graph-testset/fixture';
+import { HELD_OUT, QUESTIONS as TUNED } from './graph-testset/questions';
+const QUESTIONS = process.argv.includes('--held-out') ? HELD_OUT : TUNED;
+import { hfEmbedder } from './graph-testset/hf-embedder';
+
+declare const process: { exit(code: number): never; argv: string[] };
+const verbose = process.argv.includes('-v');
+
+const points = buildPoints(FIXTURE);
+const approved = approvedPoints();
+const edges = buildEdges(FIXTURE, [...points, ...approved]);
+const owner = new Map([...points, ...approved].map((p) => [p.ref, p.person]));
+
+const emb = await hfEmbedder();
+let index: VectorIndex | null = null;
+let qvecs: Float32Array[] = [];
+if (emb) {
+  const full = new VectorIndex(emb.model);
+  await indexPoints(full, [...points, ...approved], { ...emb, dim: DIM });
+  index = full;
+  qvecs = (await emb.embed(QUESTIONS.map((q) => queryText(q.q)))).map((v) => fit(v, DIM));
+  (emb as any).save?.();
+}
+
+let top8 = 0, nfacts = 0, scored = 0;
+let need = 0, got = 0, multi = 0, multiOk = 0, nc = 0, ncOk = 0, answerable = 0, answered = 0, leaks = 0, sens = 0, wrongPerson = 0;
+const rows: string[] = [];
+QUESTIONS.forEach((q, i) => {
+  const person = q.person ?? 'rosa';
+  const r = walk({ question: q.q, person, points, approved, edges, qvec: qvecs[i] ?? null, index, screen: q.screen ? [q.screen] : [], cloud: !!q.cloud, notesAllowed: true, today: TODAY });
+  const packed = new Set(r.refs);
+  const miss = q.needs.filter((x) => !packed.has(x));
+  if (r.covered && q.needs.length) {
+    const firstPersonal = r.facts.slice(0, 8).map((f) => f.ref);
+    const want = q.needs.filter((x) => !/^(lab|topic|supp|drug):/.test(x));
+    top8 += want.filter((x) => firstPersonal.includes(x)).length / Math.max(1, Math.min(8, want.length));
+    nfacts += r.facts.length;
+    scored++;
+  }
+  need += q.needs.length;
+  got += q.needs.length - miss.length;
+  if (q.kind === 'multi') (multi++, miss.length || multiOk++);
+  // Not covered passes when the walk says so, or packs facts but names what is missing (half-covered).
+  if (q.kind === 'notcovered') (nc++, (!r.covered || r.missing.length) && ncOk++);
+  if (r.missing.length) rows.push(`   ${q.id} missing words: ${r.missing.join(', ')}`);
+  else if (q.needs.length) (answerable++, r.covered && answered++);
+  const bad = (q.never ?? []).filter((x) => packed.has(x));
+  leaks += bad.length;
+  if (q.cloud) sens += r.refs.filter((x) => points.find((p) => p.ref === x)?.sensitive).length;
+  wrongPerson += r.refs.filter((x) => owner.get(x) && owner.get(x) !== person).length;
+  if (miss.length || bad.length || (q.kind === 'notcovered' && r.covered && !r.missing.length) || verbose)
+    rows.push(`${q.id} ${q.kind.padEnd(10)} ${r.covered ? 'covered' : 'NOT covered'} facts=${r.facts.length}${miss.length ? ` missing ${miss.join(' ')}` : ''}${bad.length ? ` LEAK ${bad.join(' ')}` : ''}  “${q.q}”`);
+  if (verbose && q.id === (process.argv.find((a) => /^q\d\d$/.test(a)) ?? '')) console.log(r.prompt);
+});
+
+const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 100);
+console.log(rows.join('\n'));
+console.log(`\nWalk on the ${process.argv.includes('--held-out') ? 'HELD-OUT questions' : 'test set'} (${emb ? 'names + EmbeddingGemma 2' : 'names and links only'}):`);
+console.log(`  needed points packed      ${pct(got, need)}%   (target 90%)`);
+console.log(`  multi-step complete       ${pct(multiOk, multi)}%   (target 80%)  ${multiOk}/${multi}`);
+console.log(`  not-covered said so       ${pct(ncOk, nc)}%   (target 100%) ${ncOk}/${nc}`);
+console.log(`  answerable seen as covered ${pct(answered, answerable)}%  ${answered}/${answerable}`);
+console.log(`  needed in the first 8 facts ${pct(top8, scored)}%   (precision: the AI reads the top first)`);
+console.log(`  facts packed per question  ${(nfacts / Math.max(1, scored)).toFixed(1)}`);
+console.log(`  never-refs packed ${leaks}, sensitive for cloud ${sens}, other person ${wrongPerson}   (target 0)`);
+const hard = sens === 0 && wrongPerson === 0 && leaks === 0 && ncOk === nc;
+if (!hard) {
+  console.log('FAIL: a safety target was missed');
+  process.exit(1);
+}

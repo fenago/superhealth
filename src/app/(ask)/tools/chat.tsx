@@ -16,6 +16,8 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiReady, cloudProvider, DEVICE_MODELS, useAI, usingCloud } from '@/lib/ai';
 import { askAI } from '@/lib/ai-ask';
+import { CiteChips } from '@/components/cite-chips';
+import type { Cite } from '@/lib/graph';
 import { forgetProfileBlock } from '@/lib/ai-profile';
 import { useChatLearning } from '@/lib/ai-learn';
 import { cloudAllows } from '@/lib/consent';
@@ -34,7 +36,7 @@ import { useLang } from '@/lib/i18n';
 import { useT } from '@/i18n';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
-type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[]; learned?: number; at?: number };
+type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[]; learned?: number; at?: number; cites?: Cite[] };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
 export default function Chat({ asTab }: { asTab?: boolean } = {}) {
@@ -89,7 +91,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     try {
       const r = await askAI({ text: t, history, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
       const at = Date.now();
-      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked, at }]);
+      setMsgs((m) => [...m, { role: 'ai', text: r.text, actions: r.actions, memory: r.memory, checked: r.checked, cites: r.cites, at }]);
       // Learn from the exchange: profile facts go to the "I noticed" inbox (never saved silently). Not in a private chat.
       if (useProfile && !flag.level)
         (async () => {
@@ -172,6 +174,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
                 </Text>
               ) : null}
               <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
+              {m.cites?.length ? <CiteChips cites={m.cites} /> : null}
               {m.actions?.length ? <FeatureChips features={m.actions} /> : null}
               {m.learned ? <LearnedChip count={m.learned} personId={person.id} /> : null}
               {m.memory && !m.saved ? (

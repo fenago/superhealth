@@ -2239,5 +2239,7 @@
   "care.q_supplementsHelp": "Alguns, como a biotina, podem mudar resultados de exames. Diga “nenhum” se não toma.",
   "care.supplements": "Vitaminas e suplementos",
   "toolsa.graphSmarterHint": "Encontra pelo sentido, não só pelas palavras (“remédio do coração” encontra lisinopril), em seus registros, notas e fotos. Usa o EmbeddingGemma 2 do Google neste celular: um único download de cerca de 490 MB, no Wi-Fi.",
-  "toolsa.graphErase": "Apagar notas e ligações sugeridas desta pessoa (os registros ficam)"
+  "toolsa.graphErase": "Apagar notas e ligações sugeridas desta pessoa (os registros ficam)",
+  "care.fromRecords": "Dos seus registros",
+  "care.openRecord": "Abrir: {label}"
 }

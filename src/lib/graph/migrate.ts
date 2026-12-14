@@ -13,6 +13,8 @@ import { embedderDownloaded, embedderSupported } from '@/lib/graph/device-embedd
 import { matchPoint } from '@/lib/graph/builder';
 import { addLink, loadGraph, refreshIndex } from '@/lib/graph/store';
 import { documents, people } from '@/lib/repo';
+import { onDataChanged } from '@/lib/repo/base';
+import { activeId } from '@/lib/people';
 
 type V1 = { nodes?: { id: string; type: string; name: string }[]; chunks?: { t: number; source: string; title: string; text: string; nodes: string[] }[] };
 
@@ -65,7 +67,35 @@ async function onWifi(): Promise<boolean> {
   }
 }
 
+/**
+ * After any save (a photo read, a scan, a note, a typed medicine), index what is new within seconds,
+ * for whoever is active. Only when EmbeddingGemma 2 is already on the phone; never downloads.
+ * The index's own writes don't start another round.
+ */
+let indexing = false;
+function watchSaves() {
+  onDataChanged(() => {
+    if (indexing) return;
+    if (!embedderSupported()) return;
+    (async () => {
+      if ((await AsyncStorage.getItem('hsl-graph-vectors').catch(() => null)) === '0') return;
+      if (!(await embedderDownloaded())) return;
+      indexing = true;
+      try {
+        await refreshIndex(activeId());
+      } finally {
+        // Let the index's own writes settle before listening again.
+        setTimeout(() => (indexing = false), 5000);
+      }
+    })().catch((e) => {
+      indexing = false;
+      console.warn('graph index', e);
+    });
+  });
+}
+
 export async function graphAtStartup(): Promise<void> {
+  watchSaves();
   const everyone = await people.list().catch(() => []);
   // Search by meaning is on by default: once Gemma is set up on the phone, fetch EmbeddingGemma 2
   // (about 490 MB) the first time the phone is on Wi-Fi. Never on cellular data.

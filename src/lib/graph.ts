@@ -15,6 +15,7 @@ import { embedderDownloaded, embedderSupported, onEmbedProgress } from '@/lib/gr
 import type { Point } from '@/lib/graph/points';
 import { loadGraph as loadDbGraph, refreshIndex } from '@/lib/graph/store';
 import { fit, queryText } from '@/lib/graph/vectors';
+import { walk } from '@/lib/graph/walk';
 import { db, now, write } from '@/lib/repo/base';
 
 export type NodeType = 'condition' | 'medicine' | 'lab' | 'doctor' | 'visit' | 'bill' | 'symptom' | 'goal' | 'insurance' | 'test' | 'place' | 'other';
@@ -159,43 +160,60 @@ export async function ingestFacts(_facts: { kind: string; text: string }[], _sou
   if (state.on && state.vectors) refreshIndex(id).catch(() => {});
 }
 
+/** Where a cited fact lives in the app, for the "from your records" chips. */
+const SCREEN_OF: Record<string, string> = {
+  medications: 'meds',
+  conditions: 'conditions',
+  allergies: 'allergies',
+  lab_results: 'labs',
+  lab_reports: 'labs',
+  care_contacts: 'contacts',
+  documents: 'documents',
+  visit_summaries: 'visits',
+  procedures: 'procedures',
+  vaccines: 'vaccines',
+  vitals: 'vitals',
+  facts: 'notes',
+};
+export type Cite = { n: number; ref: string; label: string; source?: string; route?: string };
+
 /**
- * What the graph knows that bears on a question, as a few lines for the AI ('' when nothing fits).
- * Phase 2 replaces this with the full walk (graph/walk.ts).
+ * The super brain: walk the person's graph for one question (graph/walk.ts) and return the packed,
+ * numbered facts for the AI plus the citations for the chips. Sensitive rows never go to a cloud AI;
+ * notes and chat summaries go only with the "notes" consent.
  */
+export async function graphAsk(query: string, opts: { id?: string; screen?: string[] } = {}): Promise<{ prompt: string; cites: Cite[]; covered: boolean }> {
+  const id = opts.id ?? activeId();
+  const cloud = usingCloud(aiState());
+  const g = await loadDbGraph(id, state.vectors);
+  let qvec: Float32Array | null = null;
+  if (g.index && g.embedder) qvec = fit((await g.embedder.embed([queryText(query)]))[0], g.embedder.dim);
+  const r = walk({
+    question: query,
+    person: id,
+    points: g.points,
+    approved: g.approved,
+    edges: g.edges,
+    passages: g.passages,
+    qvec,
+    index: g.index,
+    screen: opts.screen,
+    cloud,
+    notesAllowed: !cloud || cloudAllows('notes'),
+    today: new Date().toISOString().slice(0, 10),
+  });
+  const cites: Cite[] = [...r.facts, ...r.background].map((f) => {
+    const table = f.ref.split(':')[0];
+    return { n: f.n, ref: f.ref, label: f.label, source: f.source, route: SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined };
+  });
+  return { prompt: r.prompt, cites, covered: r.covered };
+}
+
+/** The walk's packed facts as text, for tools (sensor-tools search_health_history). '' when off. */
 export async function graphContext(query: string, id = activeId()): Promise<string> {
   if (!state.on) return '';
-  const cloud = usingCloud(aiState());
-  if (cloud && !cloudAllows('notes')) return '';
-  const g = await loadDbGraph(id, state.vectors);
-  const keep = (p: Point) => !(cloud && p.sensitive);
-  const pool = g.points.filter(keep);
-  let top: Point[] = [];
-  if (g.index && g.embedder) {
-    const [v] = await g.embedder.embed([queryText(query)]);
-    const by = new Map(pool.map((p) => [p.ref, p]));
-    top = g.index
-      .search(fit(v, g.embedder.dim), 8, 0.35, (r) => by.has(r))
-      .map((h) => by.get(h.ref)!)
-      .filter(Boolean);
-  } else {
-    const qw = new Set(
-      query
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 4),
-    );
-    top = pool.filter((p) => p.label.toLowerCase().split(/[^a-z0-9]+/).some((w) => qw.has(w))).slice(0, 8);
-  }
-  if (!top.length) return '';
-  const refs = new Set(top.map((p) => p.ref));
-  const name = new Map([...g.points, ...g.approved].map((p) => [p.ref, p.label]));
-  const links = g.edges.filter((e) => (refs.has(e.a) || refs.has(e.b)) && name.has(e.a) && name.has(e.b)).slice(0, 20);
-  return [
-    'From their health records:',
-    ...top.map((p) => `- ${p.label}`),
-    ...(links.length ? ['How these connect:', ...links.map((e) => `- ${name.get(e.a)} ${e.rel} ${name.get(e.b)}`)] : []),
-  ].join('\n');
+  const r = await graphAsk(query, { id });
+  return r.covered ? r.prompt : '';
 }
 
 /** Everything linked to one thing, for the Deep memory screen. */

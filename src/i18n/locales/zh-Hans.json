@@ -2239,5 +2239,7 @@
   "care.q_supplementsHelp": "有些（如生物素）会影响化验结果。如果没有，请说“没有”。",
   "care.supplements": "维生素和保健品",
   "toolsa.graphSmarterHint": "按意思查找，而不只是按字词（“心脏药”能找到赖诺普利），覆盖您的记录、笔记和照片。在本机使用 Google 的 EmbeddingGemma 2：仅需在 Wi-Fi 下一次性下载约 490 MB。",
-  "toolsa.graphErase": "清除此人的笔记和建议的关联（记录保留）"
+  "toolsa.graphErase": "清除此人的笔记和建议的关联（记录保留）",
+  "care.fromRecords": "来自您的记录",
+  "care.openRecord": "打开：{label}"
 }

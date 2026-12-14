@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
+import { CiteChips } from '@/components/cite-chips';
+import type { Cite } from '@/lib/graph';
 import { AIAnswer, FeatureChips } from '@/components/ai-ui';
 import { Icon } from '@/components/calm';
 import { GlassCard } from '@/components/glass';
@@ -84,6 +86,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
   const ready = aiReady(ai);
   const [q, setQ] = useState('');
   const [asked, setAsked] = useState('');
+  const [cites, setCites] = useState<Cite[]>([]);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -99,6 +102,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
     setErr('');
     setAsked(said);
     setAnswer('');
+    setCites([]);
     setActions([]);
     setLearned(0);
     const f = detectRedFlags(said);
@@ -108,6 +112,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
       // askAI adds the person's profile, this hub's specialist focus, app features and visuals.
       const out = await askAI({ text: said, hub, lang, onToken: setAnswer });
       setAnswer(out.text);
+      setCites(out.cites);
       setActions(out.actions);
       // Profile facts from this exchange wait in the "I noticed" inbox for a yes.
       if (!f.level) learnFromExchange(active, said, out.text, { ref: `hub:${hub}` }).then(setLearned);
@@ -165,6 +170,7 @@ export function HubAgent({ hub }: { hub: HubId }) {
           )}
           {flag ? <RedFlagCard flag={flag} /> : null}
           {asked ? <AIAnswer text={answer} busy={busy} /> : null}
+          {asked && !busy ? <CiteChips cites={cites} /> : null}
           {!busy && actions.length ? <FeatureChips features={actions} /> : null}
           {!busy && learned ? <LearnedChip count={learned} personId={active} /> : null}
           {err ? <Text style={[Type.subheadline, { color: c.danger }]}>{err}</Text> : null}
