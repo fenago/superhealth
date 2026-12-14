@@ -2351,5 +2351,8 @@
   "care.mapAsking": "正在思考…",
   "care.mapAskHint": "回答用到的记录会在下方地图上亮起。",
   "care.mapAskMore": "在聊天中继续",
-  "care.mapAskErr": "AI 现在无法回答。请试试聊天。"
+  "care.mapAskErr": "AI 现在无法回答。请试试聊天。",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "拖动可旋转，双指捏合可缩放。前面的点更大更亮。",
+  "care.mapGlobeReset": "重置"
 }

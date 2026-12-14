@@ -2351,5 +2351,8 @@
   "care.mapAsking": "Pensando…",
   "care.mapAskHint": "Os registros que a resposta usa acendem no mapa abaixo.",
   "care.mapAskMore": "Continuar no chat",
-  "care.mapAskErr": "A IA não conseguiu responder agora. Tente o chat."
+  "care.mapAskErr": "A IA não conseguiu responder agora. Tente o chat.",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "Arraste para girar e faça pinça para aproximar. Os pontos da frente ficam maiores e mais brilhantes.",
+  "care.mapGlobeReset": "Redefinir"
 }

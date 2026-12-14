@@ -2351,5 +2351,8 @@
   "care.mapAsking": "Đang suy nghĩ…",
   "care.mapAskHint": "Các hồ sơ câu trả lời dùng sẽ sáng lên trên bản đồ bên dưới.",
   "care.mapAskMore": "Tiếp tục trong trò chuyện",
-  "care.mapAskErr": "AI chưa trả lời được lúc này. Hãy thử trò chuyện."
+  "care.mapAskErr": "AI chưa trả lời được lúc này. Hãy thử trò chuyện.",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "Kéo để xoay, chụm hai ngón để phóng to. Các chấm phía trước to và sáng hơn.",
+  "care.mapGlobeReset": "Đặt lại"
 }

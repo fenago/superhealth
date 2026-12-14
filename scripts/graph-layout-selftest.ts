@@ -2,7 +2,7 @@
 // Run: bun scripts/graph-layout-selftest.ts
 import { approvedPoints, buildEdges } from '../src/lib/graph/links';
 import { buildMap } from '../src/lib/graph/map';
-import { layeredLayout, webLayout } from '../src/lib/graph/map-layout';
+import { layeredLayout, web3dLayout, webLayout } from '../src/lib/graph/map-layout';
 import { buildPoints } from '../src/lib/graph/points';
 import { FIXTURE, TODAY } from './graph-testset/fixture';
 
@@ -52,6 +52,17 @@ ok(rosaGap > 0.055, `web: Rosa's dots a finger apart (closest ${rosaGap.toFixed(
 const ml = layeredLayout(m.nodes.slice(1).map((n) => n.ref), m.links);
 ok(ml.pos.size === m.nodes.length - 1 && inBox(ml.pos), `layered: Rosa's map in ${Math.max(...ml.layer.values()) + 1} columns`);
 
+// The 3D web: in a ball of radius 1, islands apart, same shape every time, the person in the middle.
+const g = web3dLayout(refs, links, { pinned: 'me' });
+const d3 = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+ok(g.size === refs.length && [...g.values()].every((p) => Number.isFinite(p.x + p.y + p.z) && Math.hypot(p.x, p.y, p.z) <= 1.1 + 1e-9), '3d: every dot in the ball');
+ok(Object.values(g.get('me')!).every((v) => v === 0), '3d: the person in the middle');
+const in3 = mean([...A.flatMap((p) => A.filter((q) => q > p).map((q) => d3(g.get(p)!, g.get(q)!))), ...B.flatMap((p) => B.filter((q) => q > p).map((q) => d3(g.get(p)!, g.get(q)!)))]);
+const out3 = mean(A.flatMap((p) => B.map((q) => d3(g.get(p)!, g.get(q)!))));
+ok(in3 < out3 * 0.7, `3d: linked dots cluster (within ${in3.toFixed(2)} vs across ${out3.toFixed(2)})`);
+const g2 = web3dLayout([...refs].reverse(), [...links].reverse(), { pinned: 'me' });
+ok([...g].every(([k, v]) => d3(v, g2.get(k)!) < 1e-9), '3d: same graph, same shape');
+
 // Speed: a few hundred dots.
 const big = Array.from({ length: 300 }, (_, i) => `n${String(i).padStart(3, '0')}`);
 const bigLinks = big.slice(1).map((r, i) => ({ a: r, b: big[Math.floor((i * 7) % (i + 1))] }));
@@ -62,7 +73,11 @@ ok(inBox(bw) && ms < 1500, `web: 300 dots in ${ms.toFixed(0)} ms`);
 t0 = performance.now();
 layeredLayout(big, bigLinks);
 ok(performance.now() - t0 < 500, 'layered: 300 dots fast');
-console.log(`web 300 dots: ${ms.toFixed(0)} ms`);
+t0 = performance.now();
+web3dLayout(big, bigLinks);
+const ms3 = performance.now() - t0;
+ok(ms3 < 2000, `3d: 300 dots in ${ms3.toFixed(0)} ms`);
+console.log(`web 300 dots: ${ms.toFixed(0)} ms; 3d: ${ms3.toFixed(0)} ms`);
 
 console.log(`graph-layout-selftest: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

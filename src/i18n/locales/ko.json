@@ -2351,5 +2351,8 @@
   "care.mapAsking": "생각 중…",
   "care.mapAskHint": "답변에 쓰인 기록이 아래 지도에서 빛납니다.",
   "care.mapAskMore": "채팅에서 계속하기",
-  "care.mapAskErr": "지금은 AI가 답할 수 없습니다. 채팅을 사용해 보세요."
+  "care.mapAskErr": "지금은 AI가 답할 수 없습니다. 채팅을 사용해 보세요.",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "끌어서 돌리고, 두 손가락으로 확대하세요. 앞쪽 점이 더 크고 밝습니다.",
+  "care.mapGlobeReset": "처음대로"
 }

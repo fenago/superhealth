@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { BADGE_KEY, GROUP_KEY, HealthMapView, useMapColors, useWhy } from '@/components/health-map';
+import { HealthMap3D } from '@/components/health-map-3d';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { Field } from '@/components/tool-ui';
 import { askAI } from '@/lib/ai-ask';
@@ -45,6 +46,8 @@ export default function GraphScreen() {
   const [q, setQ] = useState('');
   const [found, setFound] = useState('');
   const view = useMapView();
+  // While a finger turns the 3D map, the page holds still.
+  const [spinning, setSpinning] = useState(false);
   // Ask right here and watch the dots light up (askAI sets the last walk, the map reads it).
   const [ask, setAsk] = useState('');
   const [asking, setAsking] = useState(false);
@@ -98,15 +101,15 @@ export default function GraphScreen() {
       setAsking(false);
     }
   };
-  const VIEW_KEY = { web: 'care.mapViewWeb', layered: 'care.mapViewLayered', groups: 'care.mapViewGroups' } as const;
-  const VIEW_HINT = { web: 'care.mapViewWebHint', layered: 'care.mapViewLayeredHint', groups: 'care.mapViewGroupsHint' } as const;
+  const VIEW_KEY = { web: 'care.mapViewWeb', layered: 'care.mapViewLayered', globe: 'care.mapViewGlobe', groups: 'care.mapViewGroups' } as const;
+  const VIEW_HINT = { web: 'care.mapViewWebHint', layered: 'care.mapViewLayeredHint', globe: 'care.mapViewGlobeHint', groups: 'care.mapViewGroupsHint' } as const;
   const togglePrivate = async (on: boolean) => {
     if (on && !(await unlockPerson(tr('care.mapPrivateAsk')))) return;
     setPrivateFor(on ? active : null);
   };
 
   return (
-    <Screen noTopInset>
+    <Screen noTopInset scrollEnabled={!spinning}>
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {who && who.id !== 'me' ? tr('care.mapTitleFor', { name: who.name }) : tr('care.mapTitle')}
@@ -202,7 +205,7 @@ export default function GraphScreen() {
 
           <GlassCard gap={8}>
             {/* Two (three) drawings of the same graph. */}
-            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
+            <View accessibilityRole="tablist" accessibilityLabel={tr('care.mapViewA11y')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', padding: 3, borderRadius: Radius.pill, backgroundColor: c.backgroundElement, gap: 2 }}>
               {MAP_VIEWS.map((v: MapView) => {
                 const on = view === v;
                 return (
@@ -221,7 +224,11 @@ export default function GraphScreen() {
               })}
             </View>
             <Muted style={{ fontSize: 12.5 }}>{tr(VIEW_HINT[view])}</Muted>
-            <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} />
+            {view === 'globe' ? (
+              <HealthMap3D map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} />
+            ) : (
+              <HealthMapView map={map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} />
+            )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
               {GROUPS.filter((x) => map.groups.some((y) => y.group === x)).map((x) => (
                 <View key={x} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>

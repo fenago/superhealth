@@ -2351,5 +2351,8 @@
   "care.mapAsking": "Réflexion…",
   "care.mapAskHint": "Les dossiers utilisés par la réponse s’allument sur la carte ci-dessous.",
   "care.mapAskMore": "Continuer dans le chat",
-  "care.mapAskErr": "L’IA n’a pas pu répondre pour le moment. Essayez le chat."
+  "care.mapAskErr": "L’IA n’a pas pu répondre pour le moment. Essayez le chat.",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "Faites glisser pour la faire tourner, pincez pour zoomer. Les points devant sont plus grands et plus vifs.",
+  "care.mapGlobeReset": "Réinitialiser"
 }

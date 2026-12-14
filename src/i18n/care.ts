@@ -366,6 +366,9 @@ const en = {
   mapAskHint: "The records the answer uses light up on the map below.",
   mapAskMore: "Keep talking in the chat",
   mapAskErr: "The AI couldn’t answer right now. Try the chat.",
+  mapViewGlobe: "3D",
+  mapViewGlobeHint: "Drag to spin it, pinch to zoom. Dots in front are bigger and brighter.",
+  mapGlobeReset: "Reset",
 };
 
 const es: Partial<typeof en> = {
@@ -706,6 +709,9 @@ const es: Partial<typeof en> = {
   mapAskHint: "Los registros que usa la respuesta se iluminan en el mapa de abajo.",
   mapAskMore: "Seguir hablando en el chat",
   mapAskErr: "La IA no pudo responder ahora. Pruebe el chat.",
+  mapViewGlobe: "3D",
+  mapViewGlobeHint: "Arrastre para girarlo y pellizque para acercar. Los puntos de adelante se ven más grandes y brillantes.",
+  mapGlobeReset: "Restablecer",
 };
 
 const ht: Partial<typeof en> = {
@@ -1046,6 +1052,9 @@ const ht: Partial<typeof en> = {
   mapAskHint: "Dosye repons lan itilize yo limen sou kat ki anba a.",
   mapAskMore: "Kontinye pale nan chat la",
   mapAskErr: "AI a pa t ka reponn kounye a. Eseye chat la.",
+  mapViewGlobe: "3D",
+  mapViewGlobeHint: "Glise dwèt ou pou fè l vire, pens pou rapwoche. Pwen ki devan yo pi gwo e pi klere.",
+  mapGlobeReset: "Remete",
 };
 
 export default { en, es, ht };

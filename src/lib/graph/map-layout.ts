@@ -11,8 +11,8 @@
  * start, a fixed number of steps). Positions are 0..1 like map.ts. scripts/graph-layout-selftest.ts checks it.
  */
 
-export type MapView = 'web' | 'layered' | 'groups';
-export const MAP_VIEWS: MapView[] = ['web', 'layered', 'groups'];
+export type MapView = 'web' | 'layered' | 'groups' | 'globe';
+export const MAP_VIEWS: MapView[] = ['web', 'layered', 'globe', 'groups'];
 export type XY = { x: number; y: number };
 type L = { a: string; b: string };
 
@@ -230,4 +230,103 @@ export function layeredLayout(refs: string[], links: L[], opts: { order?: (ref: 
     });
   });
   return { pos, layer };
+}
+
+export type XYZ = { x: number; y: number; z: number };
+
+/**
+ * The web in three dimensions, for the 3D view you can spin: the same springs, push and gravity as
+ * webLayout, with a depth. The result fills a ball of radius 1 (loners at most 1.1) around `pinned` (the person) or the
+ * middle. Seeded and a fixed number of steps, so the same graph is always the same shape.
+ */
+export function web3dLayout(refs: string[], links: L[], opts: { pinned?: string; steps?: number } = {}): Map<string, XYZ> {
+  const ids = [...new Set(refs)].sort();
+  const n = ids.length;
+  const idx = new Map(ids.map((r, i) => [r, i]));
+  const r = rng(hash(`3d|${ids.join('|')}`) ^ links.length);
+  const P = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  for (let i = 0; i < n; i++) {
+    // Seeded start inside a ball.
+    let v: number[];
+    do v = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1];
+    while (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 1);
+    for (let a = 0; a < 3; a++) P[a][i] = v[a];
+  }
+  const pin = opts.pinned != null ? (idx.get(opts.pinned) ?? -1) : -1;
+  if (pin >= 0) for (let a = 0; a < 3; a++) P[a][pin] = 0;
+  const seen = new Set<string>();
+  const E: [number, number][] = [];
+  for (const l of links) {
+    const i = idx.get(l.a);
+    const j = idx.get(l.b);
+    if (i == null || j == null || i === j || i === pin || j === pin) continue;
+    const key = i < j ? `${i}|${j}` : `${j}|${i}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    E.push(i < j ? [i, j] : [j, i]);
+  }
+  E.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const k = Math.cbrt(4 / Math.max(n, 1)) * 0.9;
+  const k2 = k * k;
+  const steps = opts.steps ?? (n > 200 ? 160 : 260);
+  const D = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
+  const e = [0, 0, 0];
+  let temp = 0.25;
+  const cool = Math.pow(0.004 / temp, 1 / steps);
+  for (let s = 0; s < steps; s++) {
+    for (const d of D) d.fill(0);
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++) {
+        let d2 = 0;
+        for (let a = 0; a < 3; a++) {
+          e[a] = P[a][i] - P[a][j];
+          d2 += e[a] * e[a];
+        }
+        if (d2 < 1e-9) {
+          e[0] = (i - j) * 1e-3;
+          e[1] = 1e-3;
+          e[2] = 0;
+          d2 = e[0] * e[0] + 1e-6;
+        }
+        const f = k2 / d2;
+        for (let a = 0; a < 3; a++) {
+          D[a][i] += e[a] * f;
+          D[a][j] -= e[a] * f;
+        }
+      }
+    for (const [i, j] of E) {
+      let d2 = 0;
+      for (let a = 0; a < 3; a++) {
+        e[a] = P[a][i] - P[a][j];
+        d2 += e[a] * e[a];
+      }
+      const f = (Math.sqrt(d2) || 1e-6) / k;
+      for (let a = 0; a < 3; a++) {
+        D[a][i] -= e[a] * f;
+        D[a][j] += e[a] * f;
+      }
+    }
+    for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) D[a][i] -= P[a][i] * 0.3 * k;
+    for (let i = 0; i < n; i++) {
+      if (i === pin) continue;
+      const d = Math.hypot(D[0][i], D[1][i], D[2][i]) || 1e-9;
+      const m = Math.min(d, temp);
+      for (let a = 0; a < 3; a++) P[a][i] += (D[a][i] / d) * m;
+    }
+    temp *= cool;
+  }
+  // Centre on the person (or the middle) and fit in a ball of radius 1.
+  const c = [0, 1, 2].map((a) => (pin >= 0 ? P[a][pin] : P[a].reduce((t, v) => t + v, 0) / Math.max(n, 1)));
+  // Most dots fill the ball (radius 1); the few far-out loners are pulled in to its edge (at most 1.1).
+  const radii = ids.map((_, i) => Math.hypot(P[0][i] - c[0], P[1][i] - c[1], P[2][i] - c[2])).sort((a, b) => a - b);
+  const R = Math.max(1e-9, radii[Math.floor((n - 1) * 0.85)] ?? 1);
+  const out = new Map<string, XYZ>();
+  ids.forEach((id, i) => {
+    if (n === 1) return out.set(id, { x: 0, y: 0, z: 0 });
+    const v = [0, 1, 2].map((a) => (P[a][i] - c[a]) / R);
+    const len = Math.hypot(v[0], v[1], v[2]);
+    const f = len > 1.1 ? 1.1 / len : 1;
+    out.set(id, { x: v[0] * f, y: v[1] * f, z: v[2] * f });
+  });
+  return out;
 }

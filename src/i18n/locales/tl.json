@@ -2351,5 +2351,8 @@
   "care.mapAsking": "Nag-iisip…",
   "care.mapAskHint": "Iilaw sa mapa sa ibaba ang mga rekord na ginamit ng sagot.",
   "care.mapAskMore": "Ituloy sa chat",
-  "care.mapAskErr": "Hindi makasagot ang AI ngayon. Subukan ang chat."
+  "care.mapAskErr": "Hindi makasagot ang AI ngayon. Subukan ang chat.",
+  "care.mapViewGlobe": "3D",
+  "care.mapViewGlobeHint": "I-drag para paikutin, i-pinch para mag-zoom. Mas malaki at mas maliwanag ang mga tuldok sa harap.",
+  "care.mapGlobeReset": "I-reset"
 }

@@ -54,6 +54,16 @@ export function useWhy() {
   };
 }
 
+/** What VoiceOver says for a dot: its group and name, whether the last answer used or read it, its badge. */
+export function useDotLabel() {
+  const t = useT();
+  const why = useWhy();
+  return (n: MapNode, me: boolean, used: boolean, read: boolean) =>
+    [me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : '']
+      .filter(Boolean)
+      .join('. ');
+}
+
 function Line({ x1, y1, x2, y2, color, width = 1.5, opacity = 0.45 }: { x1: number; y1: number; x2: number; y2: number; color: string; width?: number; opacity?: number }) {
   const len = Math.hypot(x2 - x1, y2 - y1);
   if (len < 1) return null;
@@ -109,7 +119,7 @@ export function HealthMapView({
 }) {
   const c = useTheme();
   const t = useT();
-  const why = useWhy();
+  const dotLabel = useDotLabel();
   const col = useMapColors();
   const [w, setW] = useState(0);
   const h = w * 1.05;
@@ -199,7 +209,7 @@ export function HealthMapView({
               <Pressable
                 key={n.ref}
                 accessibilityRole="button"
-                accessibilityLabel={[me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : ''].filter(Boolean).join('. ')}
+                accessibilityLabel={dotLabel(n, me, used, read)}
                 accessibilityState={{ selected: on }}
                 hitSlop={10}
                 onPress={() => onSelect(me ? null : on ? null : n.ref)}
