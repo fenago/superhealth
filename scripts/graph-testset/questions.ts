@@ -82,6 +82,10 @@ export const QUESTIONS: Question[] = [
   { id: 'q53', kind: 'multi', q: 'Am I walking enough like the doctor said?', needs: ['series:steps@rosa', 'visit_summaries:v1'] },
   { id: 'q54', kind: 'one', q: 'Anything about my knee?', needs: ['conditions:c6', 'medications:m7'] },
   { id: 'q55', kind: 'multi', q: 'My mom had heart problems. What should I watch?', needs: ['conditions:c4', 'lab_results:l3', 'facts:f3'] },
+  // Phase 6: readings from devices (one series point per reading) and hospital records.
+  { id: 'q56', kind: 'one', q: 'What does my scale say about my weight?', needs: ['series:vital.weight@rosa'], expect: ['182.4'] },
+  { id: 'q57', kind: 'family', person: 'leo', q: "What is his oxygen level on the watch?", needs: ['series:vital.oxygen-level@leo'], expect: ['95'], never: ['series:vital.weight@rosa'] },
+  { id: 'q58', kind: 'family', person: 'leo', q: 'Has he had the Tdap shot?', needs: ['vaccines:vx2'], never: ['vaccines:vx1'] },
 ];
 
 /** Held out: written after the walk was tuned, never tuned on. Reported separately. */

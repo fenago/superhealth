@@ -91,5 +91,11 @@ if (!hard) {
   okc(/Dec 20, 2026 \(in 7 days\)/.test(rx?.text ?? '') && /no refills/.test(rx?.text ?? ''), `refill fact: date and no refills (${rx?.text})`);
   const l1 = run('What was my last A1c?').facts.find((f) => f.ref === 'lab_results:l1');
   okc(/above the range on their report/.test(l1?.text ?? '') && /was 6\.9/.test(l1?.text ?? ''), `A1c fact: range and change (${l1?.text})`);
-  console.log('  cards and code facts: 5 checks passed');
+  // Phase 6: a device series reads as a trend; a hospital record says where it came from.
+  const wt = run('What does my scale say about my weight?').facts.find((f) => f.ref === 'series:vital.weight@rosa');
+  okc(/186 lb on Oct 1, 2026, now 182\.4 lb on Dec 12, 2026/.test(wt?.text ?? '') && /watch, cuff, scale or meter/.test(wt?.source ?? ''), `weight series: trend and source (${wt?.text} | ${wt?.source})`);
+  const tdap = walk({ question: 'Has he had the Tdap shot?', person: 'leo', points, approved, edges, today: TODAY }).facts.find((f) => f.ref === 'vaccines:vx2');
+  okc(tdap?.source === 'their hospital record', `Tdap fact: from their hospital record (${tdap?.source})`);
+  okc(!points.some((p) => p.table === 'vitals' && p.row?.external_source), 'device readings are series points, not one point each');
+  console.log('  cards and code facts: 8 checks passed');
 }

@@ -7,16 +7,16 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-69 skills and 15 screens that stay as they are.
+70 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 23 |
+| Action skills | 24 |
 | Answer skills | 18 |
 | Camera skills | 9 |
 | Measurement skills | 13 |
 | Live sessions | 6 |
-| Settings and displays (not skills) | 15 |
+| Settings and displays (not skills) | 14 |
 
 ## Action skills
 
@@ -47,6 +47,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **pharmacy**: Pharmacy arrival tip | medicine | pharmacy, medicine, price | pharmacy | yes | — |
 | **requestlabs**: Request my lab results (drafts, never sends) | labs | doctor, lab, lab_report | order | yes | — |
 | **adddoctor**: Add my doctor | doctor | doctor | doctor | yes | find_doctor |
+| **health**: Connect Apple Health | foundation | person, series, vital | series, vital, lab_result, medicine, condition, allergy, vaccine, procedure | yes | get_health_trends |
 
 ## Answer skills
 
@@ -124,7 +125,7 @@ Stay screens; their transcript or photos feed the builder.
 
 ## Settings and displays (not skills)
 
-lock, simple, motion, widgets, aisettings, persona, chat, ask, graph, headsup, sensors, progress, wrapped, health, premiumsearch. The Deep memory screen (graph) becomes the health map in Phase 7.
+lock, simple, motion, widgets, aisettings, persona, chat, ask, graph, headsup, sensors, progress, wrapped, premiumsearch. The Deep memory screen (graph) becomes the health map in Phase 7.
 
 ## Build order
 

@@ -31,6 +31,16 @@ async function check(prompt: string) {
   }
 }
 
+/**
+ * Family profiles stay behind the lock (version 2, Phase 6): with the app lock on, opening another
+ * person's health asks for Face ID or a fingerprint first. True when it may open (or the lock is off).
+ */
+export async function unlockPerson(prompt: string): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
+  if ((await AsyncStorage.getItem(KEY).catch(() => null)) !== '1') return true;
+  return check(prompt);
+}
+
 /** Optional Face ID / Touch ID / fingerprint / passcode lock over the whole app. */
 export function LockProvider({ children }: PropsWithChildren) {
   const c = useTheme();

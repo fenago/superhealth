@@ -2266,5 +2266,16 @@
   "voice.soundOff": "Tắt âm thanh",
   "voice.soundHint": "Khi tắt âm thanh, câu trả lời chỉ hiện chữ.",
   "voice.typePlaceholder": "Hoặc gõ ở đây",
-  "voice.sendBtn": "Gửi"
+  "voice.sendBtn": "Gửi",
+  "care.recTitle": "Hồ sơ bệnh viện",
+  "care.recWhat": "Cổng thông tin bệnh nhân có thể cho bạn một tệp hồ sơ (tìm \"tải hồ sơ của tôi\"). Chọn tệp đó và kết quả xét nghiệm, thuốc, bệnh, dị ứng và tiêm chủng sẽ được đưa vào để bạn kiểm tra. Tệp vẫn ở trên điện thoại của bạn.",
+  "care.recFor": "Chúng được lưu vào hồ sơ của {name}.",
+  "care.recPick": "Chọn tệp hồ sơ",
+  "care.recReading": "Đang đọc…",
+  "care.recBad": "Tệp này có vẻ không phải tệp hồ sơ. Hãy xin cổng bệnh nhân hồ sơ của bạn dưới dạng tệp FHIR hoặc \"hồ sơ sức khỏe\".",
+  "care.recAdded": "{n} mục mới cần kiểm tra. Xem trong mục Tôi để ý.",
+  "care.recNone": "Không có gì mới: mọi thứ trong tệp đã có trong hồ sơ của bạn.",
+  "care.recReview": "Kiểm tra ngay",
+  "care.lockOpenPerson": "Mở thông tin sức khỏe của {name}",
+  "care.lockYou": "bạn"
 }

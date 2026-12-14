@@ -2266,5 +2266,16 @@
   "voice.soundOff": "Naka-off ang tunog",
   "voice.soundHint": "Kapag naka-off ang tunog, teksto lang ang sagot.",
   "voice.typePlaceholder": "O i-type dito",
-  "voice.sendBtn": "Ipadala"
+  "voice.sendBtn": "Ipadala",
+  "care.recTitle": "Mga rekord ng ospital",
+  "care.recWhat": "Maaaring bigyan ka ng patient portal ng file ng iyong mga rekord (hanapin ang \"i-download ang aking rekord\"). Piliin ang file na iyon at papasok ang iyong lab results, gamot, kondisyon, allergy at bakuna para masuri mo. Nananatili ito sa iyong telepono.",
+  "care.recFor": "Mapupunta ito sa mga rekord ni {name}.",
+  "care.recPick": "Pumili ng file ng rekord",
+  "care.recReading": "Binabasa…",
+  "care.recBad": "Mukhang hindi file ng rekord iyan. Hingin sa patient portal ang iyong rekord bilang FHIR o \"health record\" na file.",
+  "care.recAdded": "{n} bagong bagay na susuriin. Hanapin sa Napansin ko.",
+  "care.recNone": "Walang bago: nasa iyong mga rekord na ang lahat ng nasa file.",
+  "care.recReview": "Suriin ngayon",
+  "care.lockOpenPerson": "Buksan ang kalusugan ni {name}",
+  "care.lockYou": "ikaw"
 }

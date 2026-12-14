@@ -2266,5 +2266,16 @@
   "voice.soundOff": "声音关",
   "voice.soundHint": "关闭声音时，回答只显示文字。",
   "voice.typePlaceholder": "或在这里输入",
-  "voice.sendBtn": "发送"
+  "voice.sendBtn": "发送",
+  "care.recTitle": "医院记录",
+  "care.recWhat": "患者门户可以给您一份记录文件（找“下载我的记录”）。选择该文件，您的化验结果、药物、病症、过敏和疫苗就会进来供您核对。数据只留在您的手机上。",
+  "care.recFor": "它们会存入{name}的记录。",
+  "care.recPick": "选择记录文件",
+  "care.recReading": "正在读取…",
+  "care.recBad": "这个文件看起来不是记录文件。请向患者门户索取 FHIR 或“健康记录”格式的文件。",
+  "care.recAdded": "有 {n} 项新内容待核对。请在“我注意到”中查看。",
+  "care.recNone": "没有新内容：文件里的一切都已在您的记录中。",
+  "care.recReview": "现在核对",
+  "care.lockOpenPerson": "打开{name}的健康信息",
+  "care.lockYou": "您自己"
 }

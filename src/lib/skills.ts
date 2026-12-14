@@ -119,6 +119,9 @@ const ACTION: Record<string, Def> = {
   pharmacy: { reads: ['pharmacy', 'medicine', 'price'], writes: ['pharmacy'] },
   requestlabs: { reads: ['doctor', 'lab', 'lab_report'], writes: ['order'], drafts: true },
   adddoctor: { reads: ['doctor'], writes: ['doctor'], tools: ['find_doctor'] },
+  // Devices and hospital records (Phase 6): watch, cuff, scale and meter readings become series points;
+  // a hospital records file (FHIR) comes in as suggestions to confirm, with where each came from.
+  health: { reads: ['person', 'series', 'vital'], writes: ['series', 'vital', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'], tools: ['get_health_trends'] },
 };
 
 const CAMERA: Record<string, Def> = {
@@ -173,7 +176,6 @@ export const NOT_SKILLS = [
   'sensors',
   'progress',
   'wrapped',
-  'health',
   'premiumsearch',
 ] as const;
 

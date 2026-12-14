@@ -2266,5 +2266,16 @@
   "voice.soundOff": "Son coupé",
   "voice.soundHint": "Son coupé : les réponses s’affichent en texte seulement.",
   "voice.typePlaceholder": "Ou écrivez ici",
-  "voice.sendBtn": "Envoyer"
+  "voice.sendBtn": "Envoyer",
+  "care.recTitle": "Dossiers de l'hôpital",
+  "care.recWhat": "Votre portail patient peut vous donner un fichier de votre dossier (cherchez « télécharger mon dossier »). Choisissez ce fichier : vos résultats d'analyses, médicaments, maladies, allergies et vaccins arrivent pour que vous les vérifiiez. Tout reste sur votre téléphone.",
+  "care.recFor": "Ils vont dans le dossier de {name}.",
+  "care.recPick": "Choisir un fichier de dossier",
+  "care.recReading": "Lecture…",
+  "care.recBad": "Ce fichier ne ressemble pas à un dossier médical. Demandez à votre portail patient votre dossier au format FHIR ou « dossier de santé ».",
+  "care.recAdded": "{n} nouvelles choses à vérifier. Regardez sous J'ai remarqué.",
+  "care.recNone": "Rien de nouveau : tout ce fichier est déjà dans votre dossier.",
+  "care.recReview": "Les vérifier maintenant",
+  "care.lockOpenPerson": "Ouvrir la santé de {name}",
+  "care.lockYou": "vous"
 }

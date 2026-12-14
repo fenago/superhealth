@@ -177,6 +177,20 @@ export const SERIES_NAMES: Record<string, string> = {
   steps: 'Steps',
 };
 
+/**
+ * Readings from a watch, cuff, scale or meter (Apple Health, Health Connect) come in every day, so like
+ * entries they make one series point per (person, reading), not a point each: 'series:vital.<name>@<person>'.
+ * A reading typed by the person, or from a hospital record, stays its own point.
+ */
+export const DEVICE_SOURCES = new Set(['healthkit', 'health_connect']);
+export const isDeviceVital = (r: Row) => DEVICE_SOURCES.has(String(r.external_source ?? '')) || DEVICE_SOURCES.has(String(r.source_detail ?? r.source ?? ''));
+const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reading';
+function vitalRows(rows: Row[]): Row[] {
+  return rows
+    .filter((r) => ACTIVE(r) && isDeviceVital(r) && r.measured_on)
+    .map((r) => ({ id: r.id, person: r.person_id, kind: `vital.${slug(String(r.name))}`, name: r.name, day: iso(r.measured_on), value_text: r.value_text, unit: r.unit }));
+}
+
 /** One series point per (person, kind) of entries, with its last few values in the text. */
 function seriesPoints(rows: Row[]): Point[] {
   const by = new Map<string, Row[]>();
@@ -188,7 +202,7 @@ function seriesPoints(rows: Row[]): Point[] {
     const [person, kind] = k.split('|');
     rs.sort((a, b) => String(a.day).localeCompare(String(b.day)));
     const last = rs[rs.length - 1];
-    const name = SERIES_NAMES[kind] ?? kind;
+    const name = SERIES_NAMES[kind] ?? (kind.startsWith('vital.') ? `${last.name} from their watch, cuff, scale or meter` : kind);
     const recent = rs
       .slice(-5)
       .map((r) => `${r.day}: ${showEntry(kind, r)}`)
@@ -204,6 +218,7 @@ export function showEntry(kind: string, r: Row): string {
   } catch {}
   if (kind === 'reading' && d.sys) return `${d.sys}/${d.dia ?? '?'}`;
   if (kind === 'reading' && d.mgdl) return `sugar ${d.mgdl}`;
+  if (r.value_text != null) return `${r.value_text}${r.unit ? `${r.unit === '%' ? '' : ' '}${r.unit}` : ''}`;
   return r.value != null ? String(r.value) : '';
 }
 
@@ -222,6 +237,7 @@ export function buildPoints(snap: Snapshot): Point[] {
   for (const [table, src] of Object.entries(POINT_SOURCES)) {
     for (const r of snap[table] ?? []) {
       if (!ACTIVE(r)) continue;
+      if (table === 'vitals' && isDeviceVital(r)) continue;
       const kind = src.kind(r);
       if (!kind) continue;
       const label = String(src.label(r, look) ?? '').trim();
@@ -241,6 +257,6 @@ export function buildPoints(snap: Snapshot): Point[] {
       });
     }
   }
-  out.push(...seriesPoints((snap.entries ?? []).filter((r) => !r.deleted_at)));
+  out.push(...seriesPoints([...(snap.entries ?? []).filter((r) => !r.deleted_at), ...vitalRows(snap.vitals ?? [])]));
   return out;
 }

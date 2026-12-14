@@ -84,8 +84,20 @@ export const FIXTURE: Fixture = {
     { id: 'l5', person_id: P, test_key: 'egfr', name: 'eGFR', value: 88, unit: 'mL/min/1.73', ref_text: '>59', ref_low: 60, observed_on: '2026-11-03', report_id: 'r1', lab_id: 'lab1' },
     { id: 'l6', person_id: P, test_key: 'hiv', name: 'HIV Ag/Ab Screen', value_text: 'Non Reactive', observed_on: '2026-11-03', report_id: 'r1', lab_id: 'lab1', sensitive: 1 },
   ],
-  vitals: [{ id: 'vt1', person_id: P, name: 'Blood pressure', value_text: '138/86', unit: 'mmHg', measured_on: '2026-12-01' }],
-  vaccines: [{ id: 'vx1', person_id: P, name: 'Flu shot', given_on: '2025-10-15' }],
+  vitals: [
+    { id: 'vt1', person_id: P, name: 'Blood pressure', value_text: '138/86', unit: 'mmHg', measured_on: '2026-12-01' },
+    // From devices (Apple Health, Health Connect): one series point per reading, not a point each (Phase 6).
+    { id: 'vw1', person_id: P, name: 'Weight', value_text: '186', unit: 'lb', measured_on: '2026-10-01', source: 'healthkit', external_source: 'healthkit', external_id: 'hk-w1' },
+    { id: 'vw2', person_id: P, name: 'Weight', value_text: '184.2', unit: 'lb', measured_on: '2026-11-15', source: 'healthkit', external_source: 'healthkit', external_id: 'hk-w2' },
+    { id: 'vw3', person_id: P, name: 'Weight', value_text: '182.4', unit: 'lb', measured_on: '2026-12-12', source: 'healthkit', external_source: 'healthkit', external_id: 'hk-w3' },
+    { id: 'vo1', person_id: K, name: 'Oxygen level', value_text: '97', unit: '%', measured_on: '2026-12-11', source: 'other', source_detail: 'health_connect', external_source: 'health_connect', external_id: 'hc-o1' },
+    { id: 'vo2', person_id: K, name: 'Oxygen level', value_text: '95', unit: '%', measured_on: '2026-12-12', source: 'other', source_detail: 'health_connect', external_source: 'health_connect', external_id: 'hc-o2' },
+  ],
+  vaccines: [
+    { id: 'vx1', person_id: P, name: 'Flu shot', given_on: '2025-10-15' },
+    // From a hospital record (FHIR), with where it came from (Phase 6).
+    { id: 'vx2', person_id: K, name: 'Tdap vaccine', given_on: '2026-08-20', source: 'other', source_detail: 'health_records', source_ref: 'fhir:Immunization/imm-77' },
+  ],
   procedures: [{ id: 'pc1', person_id: P, name: 'Colonoscopy', done_on: '2019-06-01', notes: 'normal' }],
   bills: [{ id: 'b1', person_id: P, from_text: 'Palms West Hospital ER', service_on: '2026-09-14', due_on: '2027-01-01', billed_cents: 240000, you_owe_cents: 240000, state: 'owed' }],
   care_orders: [

@@ -2266,5 +2266,16 @@
   "voice.soundOff": "Som desligado",
   "voice.soundHint": "Sem som, as respostas aparecem só em texto.",
   "voice.typePlaceholder": "Ou digite aqui",
-  "voice.sendBtn": "Enviar"
+  "voice.sendBtn": "Enviar",
+  "care.recTitle": "Registros do hospital",
+  "care.recWhat": "O portal do paciente pode lhe dar um arquivo com seus registros (procure \"baixar meu registro\"). Escolha esse arquivo e seus exames, remédios, condições, alergias e vacinas chegam para você conferir. Fica no seu telefone.",
+  "care.recFor": "Eles vão para os registros de {name}.",
+  "care.recPick": "Escolher um arquivo de registros",
+  "care.recReading": "Lendo…",
+  "care.recBad": "Esse arquivo não parece de registros. Peça ao portal do paciente seu registro como arquivo FHIR ou \"registro de saúde\".",
+  "care.recAdded": "{n} coisas novas para conferir. Veja em Eu notei.",
+  "care.recNone": "Nada novo: tudo nesse arquivo já está nos seus registros.",
+  "care.recReview": "Conferir agora",
+  "care.lockOpenPerson": "Abrir a saúde de {name}",
+  "care.lockYou": "você"
 }

@@ -6,6 +6,7 @@ import { Chip } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { unlockPerson } from '@/lib/lock';
 import { addPerson, RELATIONS, relationEmoji, removePerson, renamePerson, setActive, usePeople, type Relation } from '@/lib/people';
 
 /** "Whose health?" Pills for each family member, plus add, rename and remove. */
@@ -63,7 +64,7 @@ export function PersonSwitcher({ compact }: { compact?: boolean }) {
               accessibilityState={{ selected: on }}
               accessibilityLabel={p.name}
               haptic="selection"
-              onPress={() => (on ? manage() : setActive(p.id))}
+              onPress={async () => (on ? manage() : (await unlockPerson(t('care.lockOpenPerson', { name: p.id === 'me' ? t('care.lockYou') : p.name }))) && setActive(p.id))}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',

@@ -12,6 +12,9 @@ const owner = new Map<string, string>();
 for (const [table, rows] of Object.entries(FIXTURE))
   for (const r of rows) {
     if (table === 'entries') owner.set(`series:${r.kind}@${r.person}`, String(r.person));
+    else if (table === 'vitals' && r.external_source)
+      // Device readings are one series point per reading (points.ts vitalRows).
+      owner.set(`series:vital.${String(r.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}@${r.person_id}`, String(r.person_id));
     else owner.set(`${table}:${r.id}`, String(table === 'people' ? r.id : r.person_id));
   }
 const APPROVED = /^(lab|topic|supp|drug):[a-z0-9-]+$/;

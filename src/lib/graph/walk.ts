@@ -83,7 +83,13 @@ const KIND_WORDS: { re: RegExp; kinds: string[]; also?: (p: Point) => boolean }[
   { re: /\b(conditions?|diagnos\w*|condiciones|kondisyon)\b/i, kinds: ['condition'] },
   { re: /\b(bills?|owe|debt|facturas?|deuda|bòdwo)\b/i, kinds: ['bill'] },
   { re: /\b(shots?|vaccines?|vaccinations?|vacunas?|vaksen)\b/i, kinds: ['vaccine'] },
-  { re: /\b(blood pressure|presi[oó]n|tansyon)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:reading') },
+  { re: /\b(blood pressure|presi[oó]n|tansyon)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:reading') || p.ref.startsWith('series:vital.blood-pressure') },
+  // Device readings (Apple Health, Health Connect): one series point per reading (points.ts vitalRows).
+  { re: /\b(blood sugar|sugar|glucose|az[uú]car|glucosa|sik)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:vital.blood-sugar') || p.ref.startsWith('series:reading') },
+  { re: /\b(weight|weigh|peso|pwa)\b/i, kinds: ['series', 'vital'], also: (p) => p.ref.startsWith('series:vital.weight') || /weight/i.test(String(p.row?.name ?? '')) },
+  { re: /\b(heart rate|pulse|pulso|frecuencia card[ií]aca|batman k[eè])\b/i, kinds: ['series', 'vital'], also: (p) => /^series:vital\.(resting-)?heart-rate/.test(p.ref) || /heart rate/i.test(String(p.row?.name ?? '')) },
+  { re: /\b(oxygen|ox[ií]geno|oksij[eè]n|spo2)\b/i, kinds: ['series', 'vital'], also: (p) => p.ref.startsWith('series:vital.oxygen') || /oxygen/i.test(String(p.row?.name ?? '')) },
+  { re: /\b(watch|smartwatch|cuff|scale|reloj|b[aá]scula|mont)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:vital.') },
   { re: /\b(due|coming up|next two months|this month|pending|open|vence|pendiente)\b/i, kinds: ['prescription', 'order', 'bill'] },
   { re: /\b(main|primary) doctor\b|\b(my|his|her|their) (doctor|pediatrician)\b|\bpcp\b|\bm[eé]dico\b|\bdokt[eè]\b/i, kinds: ['doctor'], also: (p) => !!p.row?.is_primary || p.row?.role === 'primary' },
   { re: /\b(walk(ing)?|steps|exercise|caminar|pasos|mache)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:steps') },
@@ -436,6 +442,11 @@ function sourceOf(p: Point, byRef: Map<string, Point>, adj: Map<string, { to: st
   const r = (p.row ?? {}) as Row;
   if (r.source === 'photo' || r.source === 'scan') return `a photo${p.date ? `, ${day(p.date)}` : ''}`;
   if (r.source === 'interview' || r.source === 'manual') return 'what they told the app';
+  const real = String(r.source_detail || r.source || '');
+  if (real === 'health_records') return 'their hospital record';
+  if (p.kind === 'series' && String(r.kind ?? '').startsWith('vital.')) return 'their watch, cuff, scale or meter';
+  if (real === 'healthkit') return 'Apple Health';
+  if (real === 'health_connect') return 'Health Connect';
   return undefined;
 }
 

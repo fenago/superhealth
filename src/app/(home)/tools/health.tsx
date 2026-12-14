@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { RecordsCard } from '@/components/records-card';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -110,6 +111,7 @@ export default function Health() {
           <H level={3}>{name}</H>
           <Muted>{inExpoGo ? fullAppNote : `${name} isn’t available on this device.`}</Muted>
         </Card>
+        <RecordsCard />
       </Screen>
     );
   }
@@ -159,6 +161,7 @@ export default function Health() {
           ? 'You can change what Super Health can read any time in Health Connect: App permissions › Super Health.'
           : 'You can change what Super Health can read any time in the Health app: Sharing › Apps › Super Health.'}
       </Muted>
+      <RecordsCard />
       <NextSteps id="health" />
     </Screen>
   );

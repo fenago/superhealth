@@ -293,6 +293,17 @@ const en = {
   fromRecords: 'From your records',
   openRecord: 'Open: {label}',
   yourReport: 'the range on your lab report',
+  recTitle: 'Hospital records',
+  recWhat: 'Your patient portal can give you a file of your records (look for "download my record"). Pick that file and your lab results, medicines, conditions, allergies and shots come in for you to check. It stays on your phone.',
+  recFor: 'They go into {name}’s records.',
+  recPick: 'Pick a records file',
+  recReading: 'Reading…',
+  recBad: 'That file doesn’t look like a records file. Ask your patient portal for your record as a FHIR or "health record" file.',
+  recAdded: '{n} new things to check. Look for them under I noticed.',
+  recNone: 'Nothing new: everything in that file is already in your records.',
+  recReview: 'Check them now',
+  lockOpenPerson: 'Open {name}’s health',
+  lockYou: 'your own',
 };
 
 const es: Partial<typeof en> = {
@@ -560,6 +571,17 @@ const es: Partial<typeof en> = {
   fromRecords: 'De sus registros',
   openRecord: 'Abrir: {label}',
   yourReport: 'el rango de su informe de laboratorio',
+  recTitle: 'Registros del hospital',
+  recWhat: 'El portal de pacientes le puede dar un archivo con sus registros (busque "descargar mi registro"). Elija ese archivo y sus resultados de laboratorio, medicinas, condiciones, alergias y vacunas llegan para que los revise. Se queda en su teléfono.',
+  recFor: 'Se guardan en los registros de {name}.',
+  recPick: 'Elegir un archivo de registros',
+  recReading: 'Leyendo…',
+  recBad: 'Ese archivo no parece un archivo de registros. Pida a su portal de pacientes su registro como archivo FHIR o "registro de salud".',
+  recAdded: '{n} cosas nuevas para revisar. Búsquelas en Noté.',
+  recNone: 'Nada nuevo: todo lo de ese archivo ya está en sus registros.',
+  recReview: 'Revisarlos ahora',
+  lockOpenPerson: 'Abrir la salud de {name}',
+  lockYou: 'usted',
 };
 
 const ht: Partial<typeof en> = {
@@ -827,6 +849,17 @@ const ht: Partial<typeof en> = {
   fromRecords: 'Nan dosye ou',
   openRecord: 'Louvri: {label}',
   yourReport: 'limit ki sou rapò laboratwa ou',
+  recTitle: 'Dosye lopital',
+  recWhat: 'Pòtay pasyan ou ka ba ou yon fichye ak dosye ou (chèche "telechaje dosye mwen"). Chwazi fichye sa a epi rezilta laboratwa, medikaman, kondisyon, alèji ak vaksen ou yo antre pou ou tcheke yo. Li rete sou telefòn ou.',
+  recFor: 'Yo ale nan dosye {name}.',
+  recPick: 'Chwazi yon fichye dosye',
+  recReading: 'N ap li…',
+  recBad: 'Fichye sa a pa sanble yon fichye dosye. Mande pòtay pasyan ou dosye ou kòm fichye FHIR oswa "dosye sante".',
+  recAdded: '{n} nouvo bagay pou tcheke. Chèche yo nan M remake.',
+  recNone: 'Anyen nouvo: tout sa ki nan fichye a deja nan dosye ou.',
+  recReview: 'Tcheke yo kounye a',
+  lockOpenPerson: 'Louvri sante {name}',
+  lockYou: 'ou menm',
 };
 
 export default { en, es, ht };
