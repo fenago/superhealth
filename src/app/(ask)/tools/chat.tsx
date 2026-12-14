@@ -191,6 +191,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           use={ctx}
           where={provider ?? 'phone'}
           canCompact={msgs.length - from >= 2 && !ai.busy}
+          canClear={msgs.length > 0}
           compacting={compacting}
           summary={summary}
           onCompact={compact}

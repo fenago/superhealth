@@ -23,6 +23,7 @@ export function ContextMeter({
   use,
   where,
   canCompact,
+  canClear,
   compacting,
   summary,
   onCompact,
@@ -31,6 +32,8 @@ export function ContextMeter({
   use: ContextUse | null;
   where: ContextUse['where'];
   canCompact: boolean;
+  /** There is a conversation to clear (even one that never used the AI). */
+  canClear?: boolean;
   compacting?: boolean;
   summary?: string;
   onCompact: () => void;
@@ -109,7 +112,7 @@ export function ContextMeter({
       ) : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <MeterButton testID="ctx-compact" label={compacting ? t('voice.ctxCompacting') : t('voice.ctxCompact')} a11y={t('voice.ctxCompactLabel')} onPress={onCompact} disabled={!canCompact || compacting} busy={compacting} />
-        <MeterButton testID="ctx-clear" label={t('voice.ctxClear')} a11y={t('voice.ctxClearLabel')} onPress={onClear} disabled={!use && !summary} />
+        <MeterButton testID="ctx-clear" label={t('voice.ctxClear')} a11y={t('voice.ctxClearLabel')} onPress={onClear} disabled={!canClear && !use && !summary} />
         <MeterButton testID="ctx-hide" label={t('voice.ctxHide')} onPress={() => setContextShown(false)} />
       </View>
     </View>

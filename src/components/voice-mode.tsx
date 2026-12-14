@@ -427,6 +427,7 @@ function VoiceSheet() {
           use={ctx}
           where={cloudProvider(ai) ?? 'phone'}
           canCompact={turns.length - from >= 3 && phase !== 'thinking'}
+          canClear={turns.length > 1}
           compacting={compacting}
           summary={summary}
           onCompact={compact}
