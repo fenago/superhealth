@@ -2,16 +2,27 @@ import type { MessageKey } from '@/i18n';
 import { learningAllowed, learningAllowedNow, learnPrefs } from '@/lib/learn-prefs';
 
 /**
- * Periodic check-in: every ~2 weeks, "6 quick questions to fine-tune your profile" (Home card, an
- * optional notification). Questions come from gaps and staleness in the profile (a doctor without a
- * phone, a medicine with no dose time, an A1C over a year old, no primary doctor, blood type…), and
- * never the same six as last time (asked history is kept per person).
+ * Check-ins after the first profile: every couple of days, 2 to 6 quick questions (Home card, an
+ * optional notification), mostly answered with a tap. Never more than 6, and none when there's
+ * nothing worth asking.
+ *
+ * What's asked, in this order:
+ *  1. What's new in the record: a result out of range saved lately, a medicine or condition just
+ *     added, a recent visit. Each is asked once (never about sensitive results).
+ *  2. Gaps and staleness: a doctor without a phone, a medicine with no dose time, an A1C over a year
+ *     old, no primary doctor, blood type… Asked again after a month at the soonest.
+ *  3. A small bank of tap-only questions about daily life (sleep, exercise, smoking, checkups),
+ *     each asked again after about 4 months.
+ * With the AI on, the screen adds up to 2 of its own clarifying questions from the same recent
+ * records (checkin-ai.ts), still with tap answers and still within the 6.
  *
  * This part is pure (scripts/care-selftest.ts): buildCandidates + pickQuestions. It works with no AI.
- * The screen (src/app/(you)/you/checkin.tsx) can ask the AI to word them more personally, and saves
- * answers through the same confirm list as "Tell us" (nothing saved until the person says yes).
+ * The screen (src/app/(you)/you/checkin.tsx) saves answers through a confirm list (nothing saved
+ * until the person says yes).
  */
-export type QKind = 'text' | 'phone' | 'yesno' | 'doctor' | 'blood' | 'role';
+export type QKind = 'text' | 'phone' | 'yesno' | 'doctor' | 'blood' | 'role' | 'choice' | 'yesmore' | 'talk';
+/** A tap answer: its label, and the fact it saves about the person (in their words), if any. */
+export type QOption = { label: MessageKey | string; fact?: MessageKey | string; stop?: boolean };
 export type CheckQ = {
   /** Stable id: same gap → same id, so "not the same six" can be checked. */
   id: string;
@@ -24,6 +35,16 @@ export type CheckQ = {
   target?: { doctorId?: string; medId?: string; name?: string; test?: string };
   /** Lower first. */
   priority: number;
+  /** Tap answers ('choice'). Labels and facts are message keys, or plain text from the AI. */
+  options?: QOption[];
+  /** Where a fact from this question goes on the profile. */
+  category?: 'lifestyle' | 'preference' | 'access' | 'other';
+  /** From something new in the record: asked once, before anything else. */
+  fresh?: boolean;
+  /** Days before it may be asked again (fresh ones: never). */
+  again?: number;
+  /** Written by the AI (its text is plain words, not message keys). */
+  ai?: boolean;
 };
 
 export type CheckInInput = {
@@ -44,7 +65,86 @@ export type CheckInInput = {
   insuranceKnown: boolean;
   /** Confirmed personal facts (fears, preferences, access…), to confirm or refresh when stale. */
   personal?: { id: string; text: string; date: string }[];
+  /** New in the record lately (days = how long ago it was added). Sensitive results left out. */
+  recent?: {
+    flagged?: { id: string; label: string; flag: 'H' | 'L' | 'A'; date: string; days: number }[];
+    meds?: { id: string; name: string; days: number }[];
+    conditions?: { id: string; name: string; days: number }[];
+    visits?: { id: string; date: string; days: number; hasFollowUp: boolean }[];
+  };
 };
+
+const opt = (label: MessageKey, fact?: MessageKey, stop?: boolean): QOption => ({ label, ...(fact ? { fact } : {}), ...(stop ? { stop } : {}) });
+
+/** Daily life, tap answers only, asked again after about 4 months. */
+export const LIFE_BANK: CheckQ[] = (
+  [
+  { id: 'life:sleep', kind: 'choice', text: 'care.q_sleep', vars: {}, options: [opt('care.o_sleep1', 'care.f_sleep1'), opt('care.o_sleep2', 'care.f_sleep2'), opt('care.o_sleep3', 'care.f_sleep3')] },
+  { id: 'life:move', kind: 'choice', text: 'care.q_move', vars: {}, options: [opt('care.o_move1', 'care.f_move1'), opt('care.o_move2', 'care.f_move2'), opt('care.o_move3', 'care.f_move3')] },
+  { id: 'life:smoke', kind: 'choice', text: 'care.q_smoke', vars: {}, options: [opt('care.o_smoke1', 'care.f_smoke1'), opt('care.o_smoke2', 'care.f_smoke2'), opt('care.o_smoke3', 'care.f_smoke3')] },
+  { id: 'life:drink', kind: 'choice', text: 'care.q_drink', vars: {}, options: [opt('care.o_drink1', 'care.f_drink1'), opt('care.o_drink2', 'care.f_drink2'), opt('care.o_drink3', 'care.f_drink3')] },
+  { id: 'life:stress', kind: 'choice', text: 'care.q_stress', vars: {}, options: [opt('care.o_stress1', 'care.f_stress1'), opt('care.o_stress2', 'care.f_stress2'), opt('care.o_stress3', 'care.f_stress3')] },
+  { id: 'life:dentist', kind: 'choice', text: 'care.q_dentist', vars: {}, options: [opt('care.o_when1', 'care.f_dentist1'), opt('care.o_when2', 'care.f_dentist2'), opt('care.o_when3', 'care.f_dentist3')] },
+  { id: 'life:eyes', kind: 'choice', text: 'care.q_eyes', vars: {}, options: [opt('care.o_when1', 'care.f_eyes1'), opt('care.o_when2', 'care.f_eyes2'), opt('care.o_when3', 'care.f_eyes3')] },
+  { id: 'life:flu', kind: 'choice', text: 'care.q_flu', vars: {}, options: [opt('care.ciYes', 'care.f_flu1'), opt('care.ciNo', 'care.f_flu2'), opt('care.o_notSure')] },
+  ] as Omit<CheckQ, 'priority'>[]
+).map((q, i) => ({ ...q, category: 'lifestyle' as const, again: 120, priority: 70 + i }));
+
+/** The open question: tap the mic and just talk. In about every other check-in (talking says a lot). */
+export const TALK_Q: CheckQ = { id: 'talk', kind: 'talk', text: 'care.q_talk', vars: {}, help: 'care.ciTalkHint', again: 4, priority: 90 };
+
+/** Questions about what's new in the record. Asked once each. */
+export function freshQuestions(r: NonNullable<CheckInInput['recent']>): CheckQ[] {
+  const q: CheckQ[] = [];
+  for (const l of (r.flagged ?? []).filter((x) => x.days <= 21).slice(0, 2)) {
+    const how: MessageKey = l.flag === 'H' ? 'care.ciHigh' : l.flag === 'L' ? 'care.ciLow' : 'care.ciOut';
+    q.push({
+      id: `lab:${l.id}`,
+      kind: 'choice',
+      text: 'care.q_labTalk',
+      vars: { test: l.label, date: l.date, how },
+      options: [opt('care.o_talked', 'care.f_talked'), opt('care.o_notYet', 'care.f_notYet'), opt('care.o_noDoc')],
+      category: 'other',
+      fresh: true,
+      priority: 2,
+    });
+  }
+  for (const m of (r.meds ?? []).filter((x) => x.days >= 3 && x.days <= 30).slice(0, 2))
+    q.push({
+      id: `newMed:${m.id}`,
+      kind: 'choice',
+      text: 'care.q_medGoing',
+      vars: { med: m.name },
+      target: { medId: m.id, name: m.name },
+      options: [opt('care.o_medFine'), opt('care.o_medSide', 'care.f_medSide'), opt('care.o_medStopped', undefined, true), opt('care.o_medNotYet')],
+      category: 'other',
+      fresh: true,
+      priority: 3,
+    });
+  for (const c of (r.conditions ?? []).filter((x) => x.days <= 30).slice(0, 1))
+    q.push({
+      id: `newDx:${c.id}`,
+      kind: 'choice',
+      text: 'care.q_dxWho',
+      vars: { name: c.name },
+      options: [opt('care.o_dxDoctor', 'care.f_dxDoctor'), opt('care.o_dxThink', 'care.f_dxThink')],
+      category: 'other',
+      fresh: true,
+      priority: 4,
+    });
+  for (const v of (r.visits ?? []).filter((x) => x.days <= 30 && !x.hasFollowUp).slice(0, 1))
+    q.push({
+      id: `visit:${v.id}`,
+      kind: 'choice',
+      text: 'care.q_visitAgain',
+      vars: { date: v.date },
+      options: [opt('care.ciYes', 'care.f_visitAgain'), opt('care.ciNo'), opt('care.o_notSure')],
+      category: 'other',
+      fresh: true,
+      priority: 5,
+    });
+  return q;
+}
 
 const ageDays = (date: string, today: string) => Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${date}T12:00:00`)) / 86_400_000);
 
@@ -78,35 +178,59 @@ export function buildCandidates(i: CheckInInput): CheckQ[] {
   // Personal facts older than 3 months: still true?
   for (const f of (i.personal ?? []).filter((x) => ageDays(x.date, i.today) > 90).slice(0, 2))
     q.push({ id: `fact:${f.id}`, kind: 'yesno', text: 'care.q_factStill', vars: { text: f.text }, target: { name: f.text }, priority: 48 });
-  // Always worth asking now and then.
-  q.push({ id: 'symptoms', kind: 'text', text: 'care.q_symptoms', vars: {}, priority: 52 });
-  q.push({ id: 'newDx', kind: 'text', text: 'care.q_newDx', vars: {}, priority: 58 });
-  q.push({ id: 'newMeds', kind: 'text', text: 'care.q_newMeds', vars: {}, priority: 59 });
+  // Always worth asking now and then: Yes / No, and "Yes" opens a box to say more.
+  // Fill in the blank: new people on the care team (read for names, confirmed before saving).
+  q.push({ id: 'newProvider', kind: 'text', text: 'care.q_newProvider', vars: {}, help: 'care.q_newProviderHelp', priority: 54, again: 30 });
+  q.push({ id: 'symptoms', kind: 'yesmore', text: 'care.q_symptoms', vars: {}, priority: 52, again: 14 });
+  q.push({ id: 'newDx', kind: 'yesmore', text: 'care.q_newDx', vars: {}, priority: 58, again: 30 });
+  q.push({ id: 'newMeds', kind: 'yesmore', text: 'care.q_newMeds', vars: {}, priority: 59, again: 30 });
+  if (i.recent) q.push(...freshQuestions(i.recent));
+  q.push(...LIFE_BANK, TALK_Q);
   return q.sort((a, b) => a.priority - b.priority);
 }
 
+/** Days a gap question waits before it is asked again. */
+export const GAP_AGAIN_DAYS = 30;
+
 /**
- * Pick `n` questions, never exactly the set asked last time: questions not asked last time come
- * first; last time's are used only to fill up, and at least one is swapped when there are enough.
+ * 2 to 6 questions: everything new first (up to 6), then gaps and daily life to make a short set.
+ * A question asked before waits its turn (fresh ones are never asked twice). Fewer than 2 worth
+ * asking: none at all.
  */
-export function pickQuestions(cands: CheckQ[], lastIds: string[], n = 6): CheckQ[] {
-  const last = new Set(lastIds);
-  const fresh = cands.filter((c) => !last.has(c.id));
-  const old = cands.filter((c) => last.has(c.id));
-  let out = [...fresh.slice(0, n), ...old].slice(0, n);
-  const same = out.length === last.size && out.every((c) => last.has(c.id));
-  if (same && out.length > 1) out = out.slice(0, -1);
-  return out.sort((a, b) => a.priority - b.priority);
+export function pickQuestions(cands: CheckQ[], asked: Record<string, number> = {}, now = Date.now(), max = 6): CheckQ[] {
+  const ok = (c: CheckQ) => {
+    const at = asked[c.id];
+    if (!at) return true;
+    if (c.fresh) return false;
+    return now - at >= (c.again ?? GAP_AGAIN_DAYS) * 86_400_000;
+  };
+  const open = cands.filter(ok).sort((a, b) => a.priority - b.priority);
+  const talk = open.find((c) => c.kind === 'talk');
+  const fresh = open.filter((c) => c.fresh).slice(0, max);
+  // A mix, not all typing: profile gaps and daily-life taps take turns.
+  const gaps = open.filter((c) => !c.fresh && c.kind !== 'talk' && c.category !== 'lifestyle');
+  const life = open.filter((c) => !c.fresh && c.category === 'lifestyle');
+  const rest: CheckQ[] = [];
+  for (let k = 0; k < Math.max(gaps.length, life.length); k++) rest.push(...(gaps[k] ? [gaps[k]] : []), ...(life[k] ? [life[k]] : []));
+  // Something new: ask about it, plus one more. Nothing new: a short set of 3.
+  const total = Math.min(max, fresh.length ? Math.max(2, fresh.length + 1) : 3);
+  // The talk question, when it's due, takes the last place (so it's never more than the 2 to 6).
+  const taps = [...fresh, ...rest].slice(0, talk ? total - 1 : total);
+  const out = talk && taps.length ? [...taps, talk] : taps;
+  return out.length >= 2 ? out : [];
 }
 
 /* ---------------- when to offer it (storage loaded lazily, so the above stays pure) ---------------- */
 
-export const CHECKIN_EVERY_DAYS = 14;
-export type CheckInState = { lastAt: number; lastIds: string[]; snoozeUntil: number; remind: boolean; notifId?: string };
-const EMPTY: CheckInState = { lastAt: 0, lastIds: [], snoozeUntil: 0, remind: false };
+/** A check-in every couple of days, when there's something worth asking. */
+export const CHECKIN_EVERY_DAYS = 2;
+/** The reminder notification is rarer than the Home card: once a week at most. */
+export const REMIND_EVERY_DAYS = 7;
+export type CheckInState = { lastAt: number; lastIds: string[]; snoozeUntil: number; remind: boolean; notifId?: string; asked: Record<string, number> };
+const EMPTY: CheckInState = { lastAt: 0, lastIds: [], snoozeUntil: 0, remind: false, asked: {} };
 const key = (pid: string) => `hsl-profile-checkin-v1-${pid}`;
 
-/** Due again (every 2 weeks), and only while "Learn about me" allows two-week check-ins. */
+/** Due again (every couple of days), and only while "Learn about me" allows check-ins. */
 export function isDue(s: CheckInState, now = Date.now()): boolean {
   if (!learningAllowed('checkins', learnPrefs(), now)) return false;
   return now >= s.snoozeUntil && now - s.lastAt >= CHECKIN_EVERY_DAYS * 86_400_000;
@@ -116,7 +240,11 @@ export async function loadCheckIn(personId: string): Promise<CheckInState> {
   try {
     const AsyncStorage = (await import('@/lib/store')).default;
     const v = await AsyncStorage.getItem(key(personId));
-    return v ? { ...EMPTY, ...JSON.parse(v) } : { ...EMPTY };
+    if (!v) return { ...EMPTY };
+    const s = { ...EMPTY, ...JSON.parse(v) } as CheckInState;
+    // Saved before the asked history existed: last time's questions count as asked then.
+    if (!Object.keys(s.asked ?? {}).length && s.lastIds.length) s.asked = Object.fromEntries(s.lastIds.map((id) => [id, s.lastAt]));
+    return s;
   } catch {
     return { ...EMPTY };
   }
@@ -126,26 +254,29 @@ async function saveState(personId: string, s: CheckInState) {
   await AsyncStorage.setItem(key(personId), JSON.stringify(s)).catch(() => {});
 }
 
-/** "Not now": ask again in 3 days. */
+/** "Not now": ask again in 2 days. */
 export async function snoozeCheckIn(personId: string) {
   const s = await loadCheckIn(personId);
-  await saveState(personId, { ...s, snoozeUntil: Date.now() + 3 * 86_400_000 });
+  await saveState(personId, { ...s, snoozeUntil: Date.now() + CHECKIN_EVERY_DAYS * 86_400_000 });
 }
 
 /** After a check-in: remember which questions were asked, and set the next reminder if wanted. */
 export async function finishCheckIn(personId: string, askedIds: string[], title: string, body: string) {
   const s = await loadCheckIn(personId);
-  const next: CheckInState = { ...s, lastAt: Date.now(), lastIds: askedIds, snoozeUntil: 0 };
+  const now = Date.now();
+  // Remember when each was asked (a year back is plenty).
+  const asked = Object.fromEntries(Object.entries({ ...s.asked, ...Object.fromEntries(askedIds.map((id) => [id, now])) }).filter(([, at]) => now - at < 365 * 86_400_000));
+  const next: CheckInState = { ...s, lastAt: now, lastIds: askedIds, snoozeUntil: 0, asked };
   await saveState(personId, next);
   if (next.remind) await scheduleReminder(personId, true, title, body);
 }
 
-/** Turn the every-2-weeks notification on or off. Returns false when notifications aren't allowed. */
+/** Turn the check-in notification (once a week at most) on or off. Returns false when notifications aren't allowed. */
 export async function scheduleReminder(personId: string, on: boolean, title: string, body: string): Promise<boolean> {
   const s = await loadCheckIn(personId);
   try {
-    const { Platform } = await import('react-native');
-    if (Platform.OS === 'web') {
+    // Not `await import('react-native')`: that loads every module in it, and an old one throws.
+    if (process.env.EXPO_OS === 'web') {
       await saveState(personId, { ...s, remind: on });
       return true;
     }
@@ -159,7 +290,7 @@ export async function scheduleReminder(personId: string, on: boolean, title: str
     if (!(await learningAllowedNow('checkins'))) return false;
     const { askPermission } = await import('@/lib/reminders');
     if (!(await askPermission())) return false;
-    const at = Math.max(Date.now() + 60_000, (s.lastAt || Date.now()) + CHECKIN_EVERY_DAYS * 86_400_000);
+    const at = Math.max(Date.now() + 60_000, (s.lastAt || Date.now()) + REMIND_EVERY_DAYS * 86_400_000);
     const notifId = await Notifications.scheduleNotificationAsync({
       content: { title, body, data: { url: '/you/checkin' } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },

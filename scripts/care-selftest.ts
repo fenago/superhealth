@@ -10,6 +10,7 @@ import { draftLabRequest } from '@/lib/lab-request';
 import { labKeyOrSlug, matchLabName } from '@/lib/lab-name';
 import { parseNppes } from '@/lib/npi';
 import { contactsByRules, labsByRules } from '@/lib/said-rules';
+import { fromAI } from '@/lib/checkin-ai-parse';
 import { buildCandidates, isDue, pickQuestions } from '@/lib/profile-checkin';
 import { exchangeGate } from '@/lib/learn-gate';
 import { DEFAULT_LEARN, learningAllowed, learnSourceOf, setLearnCache } from '@/lib/learn-prefs';
@@ -70,12 +71,56 @@ const cues = buildCues(base).map((c) => c.id);
 check('no doctor → telehealth cue', cues.includes('noDoctor'), cues);
 check('no pharmacy → cue', cues.includes('pharmacy'), cues);
 
-// Check-in: never the same six twice
-const cands = buildCandidates({ today: '2026-12-13', bloodType: null, doctors: [], followUpsDue: [], meds: [], labs: [], hasPharmacy: false, allergiesKnown: false, lastVisitOn: null, insuranceKnown: false } as never);
-const first = pickQuestions(cands, []);
-const second = pickQuestions(cands, first.map((q) => q.id));
-check('6 questions', first.length === 6, first.length);
-check('not the same six', second.map((q) => q.id).sort().join() !== first.map((q) => q.id).sort().join(), second.map((q) => q.id));
+// Check-in: 2 to 6 questions, what's new first, never the same ones back to back
+const NOW = Date.parse('2026-12-13T12:00:00');
+const plain = { today: '2026-12-13', bloodType: null, doctors: [], followUpsDue: [], meds: [], labs: [], hasPharmacy: false, allergiesKnown: false, lastVisitOn: null, insuranceKnown: false };
+const cands = buildCandidates(plain as never);
+const first = pickQuestions(cands, {}, NOW);
+check('nothing new → a short set (3)', first.length === 3, first.map((q) => q.id));
+check('a mix: at least one tap question', first.some((q) => q.kind === 'choice' || q.kind === 'yesno'), first.map((q) => q.kind));
+const askedOnce = Object.fromEntries(first.map((q) => [q.id, NOW]));
+const second = pickQuestions(cands, askedOnce, NOW + 2 * 86_400_000);
+check('next time: different questions', second.length >= 2 && !second.some((q) => askedOnce[q.id]), second.map((q) => q.id));
+const recent = {
+  flagged: [
+    { id: 'l1', label: 'Glucose', flag: 'H', date: '2026-12-10', days: 3 },
+    { id: 'l2', label: 'LDL', flag: 'H', date: '2026-12-10', days: 3 },
+    { id: 'l3', label: 'TSH', flag: 'L', date: '2026-12-10', days: 3 },
+  ],
+  meds: [{ id: 'm1', name: 'Lisinopril', days: 7 }],
+  conditions: [{ id: 'c1', name: 'High blood pressure', days: 5 }],
+  visits: [{ id: 'v1', date: '2026-12-01', days: 12, hasFollowUp: false }],
+};
+const busy = pickQuestions(buildCandidates({ ...plain, recent } as never), {}, NOW);
+check('something new → asked first', busy[0]?.fresh === true && busy[0].id.startsWith('lab:'), busy.map((q) => q.id));
+check('never more than 6', busy.length <= 6 && busy.length >= 2, busy.length);
+check('at most 2 lab questions', busy.filter((q) => q.id.startsWith('lab:')).length <= 2);
+check('new medicine asked with taps', busy.some((q) => q.id === 'newMed:m1' && q.kind === 'choice' && (q.options?.length ?? 0) >= 3), busy.map((q) => q.id));
+const stopOpt = busy.find((q) => q.id === 'newMed:m1')?.options?.find((o) => o.stop);
+check('"I stopped taking it" marks the medicine stopped', !!stopOpt);
+const doneFresh = Object.fromEntries(busy.map((q) => [q.id, NOW]));
+const later = pickQuestions(buildCandidates({ ...plain, recent } as never), doneFresh, NOW + 400 * 86_400_000);
+check('a question about something new is never asked twice', !later.some((q) => q.fresh && doneFresh[q.id]), later.map((q) => q.id));
+const life = cands.find((q) => q.id === 'life:sleep' || q.category === 'lifestyle')!;
+const lifeAgain = (days: number) => pickQuestions(cands.filter((q) => q.id === life.id || q.kind === 'text'), { [life.id]: NOW }, NOW + days * 86_400_000).some((q) => q.id === life.id);
+check('daily-life question waits ~4 months', !lifeAgain(30) && lifeAgain(121));
+const talkPick = pickQuestions(cands, Object.fromEntries(cands.filter((q) => q.kind !== 'talk').slice(0, 3).map((q) => [q.id, NOW])), NOW);
+check('talk question takes the last place when due', talkPick.at(-1)?.kind === 'talk' && talkPick.length <= 6, talkPick.map((q) => q.id));
+check('fill-in-the-blank: new care providers', cands.some((q) => q.id === 'newProvider' && q.kind === 'text'));
+
+// The AI's questions: tap answers only, nothing sensitive, at most 2
+const ai = fromAI({ questions: [
+  { q: 'Have you felt more thirsty than usual lately?', options: [{ label: 'Yes', fact: 'Feels more thirsty than usual' }, { label: 'No', fact: '' }] },
+  { q: 'Did you get an HIV test recently?', options: [{ label: 'Yes' }, { label: 'No' }] },
+  { q: 'No question mark here', options: [{ label: 'a' }, { label: 'b' }] },
+  { q: 'Only one answer?', options: [{ label: 'a' }] },
+  { q: 'Has the cough gotten better since your visit?', options: [{ label: 'Better' }, { label: 'Same' }, { label: 'Worse', fact: 'Cough is worse since the visit' }] },
+  { q: 'A third good one, should be cut?', options: [{ label: 'a' }, { label: 'b' }] },
+] });
+check('AI: 2 kept (thirst, cough)', ai.length === 2 && ai.every((q) => q.ai && q.kind === 'choice'), ai.map((q) => q.text));
+check('AI: sensitive question dropped', !ai.some((q) => /hiv/i.test(q.text)));
+check('AI: empty fact left out', ai[0].options?.[1]?.fact === undefined);
+check('AI: junk → none', fromAI('nope').length === 0 && fromAI(null).length === 0);
 
 // Lab names said in words
 check('A1c', matchLabName('my A1c') === 'a1c');
@@ -113,9 +158,9 @@ check('learn: pause ends', exchangeGate(personal, {}, { ...ON, pausedUntil: Date
 check('learn: crisis never read', exchangeGate('I want to kill myself, my doctor is Dr. Patel', {}, ON) === 'flagged');
 check('learn: photo source → photos switch', learnSourceOf('photo') === 'photos' && !learningAllowed('photos', { ...ON, photos: false }));
 setLearnCache({ checkins: false });
-check('learn: check-ins off → never due', !isDue({ lastAt: 0, lastIds: [], snoozeUntil: 0, remind: true }));
+check('learn: check-ins off → never due', !isDue({ lastAt: 0, lastIds: [], asked: {}, snoozeUntil: 0, remind: true }));
 setLearnCache({ checkins: true });
-check('learn: check-ins on → due', isDue({ lastAt: 0, lastIds: [], snoozeUntil: 0, remind: true }));
+check('learn: check-ins on → due', isDue({ lastAt: 0, lastIds: [], asked: {}, snoozeUntil: 0, remind: true }));
 
 // Fact editor: a found item → fields → back, keeping what it said
 const med = { key: 'm', type: 'medication' as const, name: 'Metformin', detail: '50 mg', how: 'twice a day', on: true };

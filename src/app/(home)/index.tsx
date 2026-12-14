@@ -11,7 +11,7 @@ import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run
 import { ForYou } from '@/components/for-you';
 import { toolName } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
-import { FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
+import { CheckInHomeCard, FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
@@ -125,6 +125,7 @@ export default function Home() {
           ) : null}
           <DockedSession />
           <FinishProfileCard />
+          <CheckInHomeCard />
         </Entrance>
 
         <View style={{ flex: 1, minHeight: 28 }} />

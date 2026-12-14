@@ -7,7 +7,7 @@ import { CostPlusLine, FamilyOptions, ShortageNote } from '@/components/rx-price
 import { GlassButton, GlassCard } from '@/components/glass';
 import { openLink } from '@/components/rich-text';
 import { Field } from '@/components/tool-ui';
-import { Type } from '@/constants/theme';
+import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { isNight } from '@/lib/care-costs';
@@ -193,6 +193,31 @@ export function CouponLinks({ ingredient, product, qty, costPlus }: { ingredient
       <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>
         {t('medicine.couponHow')} {t('rxprices.compareMoreNote')} {t('rxprices.costcoNote')}
       </Text>
+      <CouponCallSteps />
+    </View>
+  );
+}
+
+/**
+ * The step that trips people up: a coupon price is only real once the pharmacy says yes. Call first,
+ * say you have the coupon, and confirm the price; if they won't honor it, try the next pharmacy. Then
+ * have the doctor (or telehealth) send the prescription there.
+ */
+export function CouponCallSteps() {
+  const c = useTheme();
+  const t = useT();
+  const steps = [t('medicine.couponCall1'), t('medicine.couponCall2'), t('medicine.couponCall3'), t('medicine.couponCall4')];
+  return (
+    <View testID="coupon-call-steps" style={{ gap: 8, marginTop: 6, padding: 12, borderRadius: Radius.control, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}>
+      <Text accessibilityRole="header" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>
+        {t('medicine.couponCallTitle')}
+      </Text>
+      {steps.map((x, n) => (
+        <Text key={n} style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
+          {n + 1}. {x}
+        </Text>
+      ))}
+      <Text style={{ color: c.textSecondary, fontSize: 14, lineHeight: 20, fontStyle: 'italic' }}>{t('medicine.couponCallSay')}</Text>
     </View>
   );
 }

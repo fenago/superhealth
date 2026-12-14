@@ -40,7 +40,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **aid**: Ask the hospital to lower your bill (drafts, never sends) | doctor | person, bill | bill | yes | — |
 | **memory**: Your health memory | foundation | person, condition, medicine, supplement, allergy, fact | condition, medicine, supplement, allergy, fact | yes | — |
 | **interview**: Get-to-know-you questions | foundation | person | person, condition, medicine, supplement, allergy, coverage, fact | yes | — |
-| **profilecheck**: Quick questions | foundation | person | person, condition, medicine, supplement, fact | yes | — |
+| **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |
 | **meter**: Save a blood pressure or sugar reading | extra | series | series, vital | yes | get_saved_readings |

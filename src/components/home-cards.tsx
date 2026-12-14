@@ -12,7 +12,10 @@ import { getFeature, mainTools, type Feature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 import { useMemory } from '@/lib/memory';
 import { startProgress, START_STEPS, usePlan, useStart, type StartStep } from '@/lib/onboarding';
+import { usePeople } from '@/lib/people';
 import { usePins } from '@/lib/pins';
+import { snoozeCheckIn } from '@/lib/profile-checkin';
+import { useCare } from '@/lib/use-care';
 
 const STEP_NAME: Record<StartStep, MessageKey> = {
   lang: 'home.finishLang',
@@ -100,6 +103,70 @@ export function FinishProfileCard() {
           </PressableScale>
           <View style={{ flex: 1 }} />
           <PressableScale testID="finish-later" accessibilityRole="button" hitSlop={6} haptic="selection" onPress={hideFinish} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('home.finishLater')}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </Frost>
+  );
+}
+
+/**
+ * Home's check-in card, once the first profile is done: "3 quick questions for you", every couple
+ * of days when there's something worth asking (profile-checkin.ts). Start, Just tell me, or Not now
+ * (back in 2 days).
+ */
+export function CheckInHomeCard() {
+  const t = useT();
+  const { lang } = useLang();
+  const mem = useMemory();
+  const start = useStart();
+  const { active } = usePeople();
+  const { care, reload } = useCare(active);
+  const [later, setLater] = useState(false);
+  if (later || !start.loaded || !start.done || !mem.loaded || !care?.checkInDue || !care.questions.length) return null;
+  // The first profile comes first: this waits until "Finish your profile" is done.
+  if (startProgress(mem, start, lang).missing.length) return null;
+  return (
+    <Frost radius={24} style={{ padding: 16, gap: 12 }}>
+      <View testID="home-checkin" style={{ gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon sf="checklist" size={22} color={OnScene.text} />
+          <Text accessibilityRole="header" style={{ flex: 1, color: OnScene.text, fontSize: 18, fontWeight: '700', ...sceneShadow }}>
+            {t('care.ciHomeTitle', { count: care.questions.length })}
+          </Text>
+        </View>
+        <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('care.ciHomeSub')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <PressableScale
+            testID="home-checkin-start"
+            accessibilityRole="button"
+            haptic="selection"
+            onPress={() => router.push('/you/checkin' as never)}
+            style={{ minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+            <Text style={{ color: '#14161F', fontSize: 16, fontWeight: '700' }}>{t('care.ciStart')}</Text>
+          </PressableScale>
+          <PressableScale
+            testID="home-checkin-talk"
+            accessibilityRole="button"
+            accessibilityHint={t('home.finishTalkHint')}
+            haptic="selection"
+            onPress={() => router.push('/you/tell' as never)}
+            style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' }}>
+            <Icon sf="mic.fill" size={15} color={OnScene.text} />
+            <Text style={{ color: OnScene.text, fontSize: 16, fontWeight: '600', ...sceneShadow }}>{t('home.finishTalk')}</Text>
+          </PressableScale>
+          <View style={{ flex: 1 }} />
+          <PressableScale
+            testID="home-checkin-later"
+            accessibilityRole="button"
+            hitSlop={6}
+            haptic="selection"
+            onPress={() => {
+              setLater(true);
+              snoozeCheckIn(active).then(reload);
+            }}
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
             <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('home.finishLater')}</Text>
           </PressableScale>
         </View>

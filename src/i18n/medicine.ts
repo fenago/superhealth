@@ -157,6 +157,12 @@ const en = {
   agentFact1: 'Ask for the generic. It works the same and often costs much less.',
   agentFact2: 'A free discount card (like GoodRx) or Cost Plus Drugs online can cut the cash price a lot.',
   agentFact3: 'Big stores sell many common generics for about $4 for 30 days.',
+  couponCallTitle: 'Before you go: call the pharmacy',
+  couponCall1: 'Pick the pharmacy with the best coupon price and open its coupon on your phone.',
+  couponCall2: 'Call that pharmacy. Say you have a coupon (like GoodRx) and ask if they\'ll take it and what you\'ll pay. They may ask for the numbers on the coupon (BIN, PCN, Group, Member ID).',
+  couponCall3: 'If they won\'t honor the coupon price, call the next pharmacy on the list.',
+  couponCall4: 'Ask your doctor or telehealth service to send the prescription to the pharmacy that said yes. If it already went somewhere else, the new pharmacy can usually move it over.',
+  couponCallSay: 'What to say: “Hi, I have a GoodRx coupon for my prescription. Will you honor it, and what will my price be?”',
 };
 
 // NEEDS NATIVE REVIEW
@@ -303,6 +309,12 @@ const es: Partial<typeof en> = {
   ranOut4Insulin: 'Insulina: mucho sueño o confusión, vómitos y no puede tomar agua, respira hondo y rápido, o el azúcar baja y no mejora después de comer azúcar.',
   labelOftenUsed: 'Se usa a menudo para (su médico puede usarla para otra cosa):',
   labelAsNeeded: 'La etiqueta dice que la tome solo cuando la necesite, así que no pondremos un recordatorio diario. Siga la etiqueta y pregunte en la farmacia.',
+  couponCallTitle: 'Antes de ir: llame a la farmacia',
+  couponCall1: 'Elija la farmacia con el mejor precio de cupón y abra el cupón en su teléfono.',
+  couponCall2: 'Llame a esa farmacia. Diga que tiene un cupón (como GoodRx) y pregunte si lo aceptan y cuánto pagará. Pueden pedirle los números del cupón (BIN, PCN, Group, Member ID).',
+  couponCall3: 'Si no respetan el precio del cupón, llame a la siguiente farmacia de la lista.',
+  couponCall4: 'Pida a su médico o servicio de telemedicina que envíe la receta a la farmacia que dijo que sí. Si ya se envió a otra, la nueva farmacia normalmente puede pedirla.',
+  couponCallSay: 'Qué decir: “Hola, tengo un cupón de GoodRx para mi receta. ¿Lo aceptan y cuánto me costaría?”',
 };
 
 // NEEDS NATIVE REVIEW
@@ -449,6 +461,12 @@ const ht: Partial<typeof en> = {
   ranOut4Insulin: 'Ensilin: anpil dòmi oswa konfizyon, w ap vomi epi ou pa ka kenbe dlo, w ap respire fon e vit, oswa sik ba ki pa amelyore apre w manje sik.',
   labelOftenUsed: 'Yo souvan itilize l pou (doktè w ka itilize l pou yon lòt bagay):',
   labelAsNeeded: 'Etikèt la di pou pran l sèlman lè w bezwen l, kidonk nou p ap mete yon rapèl chak jou. Swiv etikèt la epi mande famasyen an.',
+  couponCallTitle: 'Anvan ou ale: rele famasi a',
+  couponCall1: 'Chwazi famasi ki gen pi bon pri koupon an epi louvri koupon an sou telefòn ou.',
+  couponCall2: 'Rele famasi sa a. Di yo ou gen yon koupon (tankou GoodRx) epi mande si yo pran l ak konbyen w ap peye. Yo ka mande nimewo ki sou koupon an (BIN, PCN, Group, Member ID).',
+  couponCall3: 'Si yo pa vle respekte pri koupon an, rele pwochen famasi ki sou lis la.',
+  couponCall4: 'Mande doktè w oswa sèvis telemedsin nan voye preskripsyon an bay famasi ki te di wi a. Si li te deja ale yon lòt kote, nouvo famasi a ka transfere l pi souvan.',
+  couponCallSay: 'Sa pou di: “Bonjou, mwen gen yon koupon GoodRx pou preskripsyon m. Èske nou pran l, epi konbyen m ap peye?”',
 };
 
 export default { en, es, ht };

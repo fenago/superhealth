@@ -210,7 +210,7 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 /** Columns copied into YouRow.values besides the editable FIELDS (care-team.ts, cues.ts). */
 const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   contacts: ["role", "is_primary", "hours", "reviews_summary", "reviews_url", "maps_url", "links", "looked_up_at", "organization", "department", "phone_ext", "related_ref"],
-  labs: ["flag", "name", "ref_text", "catalog_id", "source_detail"],
+  labs: ["flag", "name", "ref_text", "catalog_id", "source_detail", "sensitive"],
   documents: ["extracted_text", "mime", "subkind", "origin", "title", "sender_name", "sender_email", "received_at", "extract_state"],
   visits: ["follow_up", "follow_up_on"],
   meds: ["kind"],

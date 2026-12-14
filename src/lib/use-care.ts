@@ -6,6 +6,7 @@ import { CARE_COSTS } from '@/lib/care-costs';
 import { careTeamOf, lastVisit, pharmaciesOf, type CareMember } from '@/lib/care-team';
 import { buildCues, OUT_FLAG, type Cue, type CueInput } from '@/lib/cues';
 import { loadPharmacy, type Pharmacy } from '@/lib/pharmacy';
+import { isSensitiveName } from '@/lib/sensitive';
 import { buildCandidates, isDue, loadCheckIn, pickQuestions, type CheckInInput, type CheckInState, type CheckQ } from '@/lib/profile-checkin';
 import AsyncStorage from '@/lib/store';
 import { doseOf, loadYou, useYou, type YouData } from '@/lib/you';
@@ -52,6 +53,8 @@ export type CareSummary = {
   blood: BloodAnswer | null;
   questions: CheckQ[];
   checkInDue: boolean;
+  /** Short lines about what's new (no sensitive results), for the check-in's AI questions. */
+  recentText: string[];
 };
 
 function followUps(d: YouData) {
@@ -72,6 +75,42 @@ export function cueInputFrom(d: YouData, x: Extras, today = todayLocal()): CueIn
     lowMeds: x.lowMeds,
     tele: { low: CARE_COSTS.tele.low, high: CARE_COSTS.tele.high },
   };
+}
+
+const daysSince = (ms: number, today: string) => Math.max(0, Math.round((Date.parse(`${today}T12:00:00`) - ms) / 86_400_000));
+
+/** What's new in the record lately, for the check-in. Sensitive results (HIV, STI, pregnancy, drug tests) never. */
+export function recentOf(d: YouData, today = todayLocal()): NonNullable<CheckInInput['recent']> {
+  const recent = (ms: number, n: number) => daysSince(ms, today) <= n;
+  return {
+    flagged: d.labs
+      .filter((l) => recent(l.createdAt, 21) && OUT_FLAG.test((l.values.flag ?? '').trim()) && l.values.sensitive !== '1' && !isSensitiveName(l.values.name || l.title))
+      .map((l) => {
+        const f = (l.values.flag ?? '').trim().toUpperCase();
+        return { id: l.id, label: l.values.name || l.title, flag: (f.startsWith('H') ? 'H' : f.startsWith('L') ? 'L' : 'A') as 'H' | 'L' | 'A', date: l.values.observed_on ?? '', days: daysSince(l.createdAt, today) };
+      }),
+    meds: d.meds.filter((m) => !m.stoppedOn && recent(m.createdAt, 30)).map((m) => ({ id: m.ids[0], name: shortName(m.title), days: daysSince(m.createdAt, today) })),
+    conditions: d.conditions.filter((c) => recent(c.createdAt, 30) && !isSensitiveName(c.title)).map((c) => ({ id: c.id, name: shortName(c.title), days: daysSince(c.createdAt, today) })),
+    visits: d.visits
+      .filter((v) => recent(v.createdAt, 30))
+      .map((v) => ({ id: v.id, date: v.values.visited_on || new Date(v.createdAt).toISOString().slice(0, 10), days: daysSince(v.createdAt, today), hasFollowUp: !!(v.values.follow_up_on || v.values.follow_up) })),
+  };
+}
+
+/** What's new lately, in short lines for the AI (sensitive results and facts left out). */
+/** A saved name as a question can say it: the first part only ("Type 2 diabetes. Allergic to…" → "Type 2 diabetes"). */
+const shortName = (s: string) => s.split(/[.;\n]\s/)[0].replace(/[.;\s]+$/, '').slice(0, 60);
+
+export function recentLines(d: YouData, today = todayLocal()): string[] {
+  const r = recentOf(d, today);
+  const value = new Map(d.labs.map((l) => [l.id, `${l.values.value_text ?? ''} ${l.values.unit ?? ''}`.trim()]));
+  return [
+    ...(r.flagged ?? []).map((l) => `Lab result ${l.label} ${value.get(l.id) ?? ''} (${l.flag === 'H' ? 'high' : l.flag === 'L' ? 'low' : 'out of range'}) on ${l.date}`),
+    ...(r.meds ?? []).map((m) => `Added the medicine ${m.name} ${m.days} days ago`),
+    ...(r.conditions ?? []).map((c) => `Added the condition ${c.name} ${c.days} days ago`),
+    ...d.visits.filter((v) => (r.visits ?? []).some((x) => x.id === v.id)).map((v) => `Doctor visit on ${v.values.visited_on || ''}: ${v.title.slice(0, 120)}`),
+    ...d.loose.filter((f) => daysSince(f.createdAt, today) <= 30 && !isSensitiveName(f.title)).slice(0, 5).map((f) => `Said: ${f.title.slice(0, 120)}`),
+  ];
 }
 
 export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): CheckInInput {
@@ -97,6 +136,7 @@ export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): C
       .filter((f) => f.on < today && (!visit || visit < f.on))
       .map((f) => f.on),
     insuranceKnown: !!d.person?.insurance && d.person.insurance !== 'unknown',
+    recent: recentOf(d, today),
     personal: d.loose
       .filter((f) => (f.values.category ?? 'other') !== 'other')
       .map((f) => ({ id: f.id, text: f.title, date: f.values.happened_on && /^\d{4}-\d{2}-\d{2}$/.test(f.values.happened_on) ? f.values.happened_on : new Date(f.createdAt).toISOString().slice(0, 10) })),
@@ -106,7 +146,7 @@ export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): C
 export function summarize(d: YouData | null, x: Extras): CareSummary | null {
   if (!d) return null;
   const pharmacies = pharmaciesOf(d);
-  const qs = pickQuestions(buildCandidates(checkInInputFrom(d, x)), x.checkIn?.lastIds ?? []);
+  const qs = pickQuestions(buildCandidates(checkInInputFrom(d, x)), x.checkIn?.asked ?? {});
   return {
     doctors: careTeamOf(d),
     pharmacy: pharmacies[0] ?? null,
@@ -115,7 +155,8 @@ export function summarize(d: YouData | null, x: Extras): CareSummary | null {
     cues: buildCues(cueInputFrom(d, x)),
     blood: x.blood,
     questions: qs,
-    checkInDue: !!x.checkIn && isDue(x.checkIn) && qs.length >= 3,
+    checkInDue: !!x.checkIn && isDue(x.checkIn) && qs.length >= 2,
+    recentText: recentLines(d),
   };
 }
 

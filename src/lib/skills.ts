@@ -112,7 +112,7 @@ const ACTION: Record<string, Def> = {
   aid: { reads: ['person', 'bill'], writes: ['bill'], drafts: true },
   memory: { reads: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'fact'], writes: ['condition', 'medicine', 'supplement', 'allergy', 'fact'] },
   interview: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'coverage', 'fact'] },
-  profilecheck: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact'] },
+  profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
   family: { reads: ['person'], writes: ['person'] },
   took: { reads: ['medicine'], writes: ['series'] },
   meter: { reads: ['series'], writes: ['series', 'vital'], tools: ['get_saved_readings'] },

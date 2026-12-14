@@ -107,7 +107,7 @@ const CARE_FEATURES: AppFeature[] = [
   { id: 'requestlabs', route: '/you/request-labs', title: 'Request my lab results', what: 'A ready message asking the doctor’s office for all past results, with the full PDF reports', when: 'has had blood work before, or asks about past results, or their results aren’t in the app yet', promise: 'labs' },
   { id: 'careteam', route: '/you/care-team', title: 'My care team', what: 'Doctors, pharmacy and other contacts with call, email and directions', when: 'mentions their doctor, a specialist, a pharmacy, or a lab or billing contact', promise: 'doctor' },
   { id: 'adddoctor', route: '/you/doctor-add', title: 'Add my doctor', what: 'Find your doctor in the free NPI Registry and save their details', when: 'names a doctor who isn’t saved yet, or wants a doctor’s phone, fax or address', promise: 'doctor' },
-  { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'A few questions to keep the profile up to date', when: 'wants answers that fit them better, or their profile looks out of date', promise: 'foundation' },
+  { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'Every few days, 2 to 6 quick questions about what is new (tap, fill in, or just talk) to keep the profile up to date', when: 'wants answers that fit them better, their profile looks out of date, or they just added labs, a medicine, a condition or a visit', promise: 'foundation' },
   { id: 'premiumsearch', route: '/you/premium-search', title: 'Premium search', what: 'Use your own Firecrawl key for doctor reviews, hours and price ranges', when: 'wants doctor reviews, a website or hours, or a specialist nearby', promise: 'foundation' },
 ];
 
