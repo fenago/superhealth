@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "items": [
     {
       "id": "maker-ozempic",
@@ -62,7 +62,7 @@
       "name": "Hemoglobin A1c at Jason Health",
       "what": "Hemoglobin A1c: $33 cash at Jason Health, no doctor’s order needed. Other labs: Quest $39, Labcorp $39.",
       "url": "https://www.jasonhealth.com/test/496-hemoglobin-a1c",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:hemoglobin-a1c"
       ],
@@ -78,7 +78,7 @@
       "name": "Lipid Panel, Standard at Jason Health",
       "what": "Lipid Panel, Standard: $28 cash at Jason Health, no doctor’s order needed. Other labs: Quest $59, Labcorp $59.",
       "url": "https://www.jasonhealth.com/test/7600-lipid-panel-standard",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:total-cholesterol",
         "lab:triglycerides",
@@ -97,7 +97,7 @@
       "name": "Comprehensive Metabolic Panel at Jason Health",
       "what": "Comprehensive Metabolic Panel: $26 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
       "url": "https://www.jasonhealth.com/test/10231-comprehensive-metabolic-panel",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:glucose",
         "lab:egfr",
@@ -116,7 +116,7 @@
       "name": "CBC (includes Differential and Platelets) at Jason Health",
       "what": "CBC (includes Differential and Platelets): $23 cash at Jason Health, no doctor’s order needed. Other labs: Quest $29, Labcorp $29.",
       "url": "https://www.jasonhealth.com/test/6399-cbc-includes-differential-and-platelets",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:hemoglobin"
       ],
@@ -132,7 +132,7 @@
       "name": "TSH at Jason Health",
       "what": "TSH: $28 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
       "url": "https://www.jasonhealth.com/test/899-tsh",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:tsh"
       ],
@@ -148,7 +148,7 @@
       "name": "Vitamin D, 25-Hydroxy, Total at Jason Health",
       "what": "Vitamin D, 25-Hydroxy, Total: $63 cash at Jason Health, no doctor’s order needed. Other labs: Quest $75, Labcorp $99.",
       "url": "https://www.jasonhealth.com/test/17306-vitamin-d-25-hydroxy-total-immunoassay",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:vitamin-d-25-hydroxy"
       ],
@@ -164,7 +164,7 @@
       "name": "Vitamin B12 (Cobalamin) at Jason Health",
       "what": "Vitamin B12 (Cobalamin): $33 cash at Jason Health, no doctor’s order needed. Other labs: Quest $49, Labcorp $49.",
       "url": "https://www.jasonhealth.com/test/927-vitamin-b12-cobalamin",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [
         "lab:vitamin-b12"
       ],
@@ -180,7 +180,7 @@
       "name": "Circle Medical video visit",
       "what": "Circle Medical video visit: about $120 without insurance.",
       "url": "https://www.circlemedical.com/",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [],
       "for": "uninsured",
       "price": {
@@ -194,7 +194,7 @@
       "name": "Sesame video visit",
       "what": "Sesame video visit: about $39 without insurance.",
       "url": "https://sesamecare.com/complaint/online-urgent-care",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [],
       "for": "uninsured",
       "price": {
@@ -208,7 +208,7 @@
       "name": "MDLIVE urgent care video visit",
       "what": "MDLIVE urgent care video visit: about $89 without insurance.",
       "url": "https://www.mdlive.com/urgent-care",
-      "checked": "2026-12-13",
+      "checked": "2026-12-15",
       "about": [],
       "for": "uninsured",
       "price": {
