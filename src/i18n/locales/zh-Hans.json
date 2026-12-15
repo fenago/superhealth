@@ -2921,5 +2921,9 @@
   "imports.homeHint": "打开正在添加的文件列表",
   "imports.fileA11y": "{name}。{state}",
   "imports.progressA11y": "{name} 的进度",
-  "imports.started": "正在添加 {n} 个文件。读取时你可以继续使用应用。"
+  "imports.started": "正在添加 {n} 个文件。读取时你可以继续使用应用。",
+  "share.docMoreBefore": "显示前一部分",
+  "share.docMoreAfter": "显示下一部分",
+  "share.docMoreLoading": "正在打开文件的更多内容…",
+  "share.docMoreShown": "已显示更多文件内容。"
 }

@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DocumentPartsView } from '@/components/document-parts-view';
 import { PdfView, pdfSupported } from '@/components/pdf-view';
 import { ZoomImage } from '@/components/zoom-image';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { loadViewDoc, type ViewDoc } from '@/lib/open-document';
+import { documentTextFile, loadViewDoc, type ViewDoc } from '@/lib/open-document';
 import { kbPassage } from '@/lib/kb/phone';
 
 type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; why: 'gone' | 'broken' | 'update' };
@@ -73,6 +74,15 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
           return;
         }
       }
+      if (doc.parts && doc.text) {
+        // A long document: all of its words, as a text file written part by part.
+        const Sharing = require('expo-sharing') as typeof import('expo-sharing');
+        const file = await documentTextFile(id, name);
+        if (file && (await Sharing.isAvailableAsync())) {
+          await Sharing.shareAsync(file, { mimeType: 'text/plain', UTI: 'public.plain-text', dialogTitle: name });
+          return;
+        }
+      }
       if (doc.text) await Share.share({ message: doc.text, title: name });
     } catch (e) {
       console.warn('share document', e);
@@ -82,6 +92,7 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
   const failed = (why: 'gone' | 'broken' | 'update') => setPhase({ k: 'failed', why });
   const showFile = !!doc?.uri && phase.k !== 'failed' && (doc.shape === 'pdf' || doc.shape === 'image');
   const showText = !!doc && !showFile && !!doc.text;
+  const parted = showText && !!doc?.parts;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }} testID="document-viewer">
@@ -105,7 +116,7 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
         }}
       />
 
-      {cited && !(showText && doc?.text?.slice(cited.start, cited.end) === cited.text) ? (
+      {cited && !parted && !(showText && doc?.text?.slice(cited.start, cited.end) === cited.text) ? (
         <View testID="document-cited" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 12, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4, maxHeight: 220 }}>
           <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
             {t('share.citedPassage')}
@@ -140,7 +151,16 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
         </View>
       ) : null}
 
-      {showText ? (
+      {parted && doc?.parts && doc.text ? (
+        <DocumentPartsView
+          id={id}
+          parts={doc.parts}
+          first={doc.text}
+          cited={cited}
+          bottomInset={insets.bottom}
+          note={doc.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
+        />
+      ) : showText ? (
         <ScrollView ref={scroller as never} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
           {doc?.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc?.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
           {cited && doc?.text?.slice(cited.start, cited.end) === cited.text ? (

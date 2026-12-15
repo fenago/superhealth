@@ -2921,5 +2921,9 @@
   "imports.homeHint": "추가 중인 파일 목록을 열어요",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "{name} 진행 상황",
-  "imports.started": "파일 {n}개를 추가하고 있어요. 읽는 동안 앱을 계속 쓸 수 있어요."
+  "imports.started": "파일 {n}개를 추가하고 있어요. 읽는 동안 앱을 계속 쓸 수 있어요.",
+  "share.docMoreBefore": "앞부분 보기",
+  "share.docMoreAfter": "다음 부분 보기",
+  "share.docMoreLoading": "문서를 더 여는 중…",
+  "share.docMoreShown": "문서를 더 보여 드려요."
 }

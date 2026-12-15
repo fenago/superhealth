@@ -2921,5 +2921,9 @@
   "imports.homeHint": "Binubuksan ang listahan ng mga file na idinadagdag",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "Progreso ng {name}",
-  "imports.started": "Nagdaragdag ng {n} file. Puwede mong gamitin ang app habang binabasa ang mga ito."
+  "imports.started": "Nagdaragdag ng {n} file. Puwede mong gamitin ang app habang binabasa ang mga ito.",
+  "share.docMoreBefore": "Ipakita ang naunang bahagi",
+  "share.docMoreAfter": "Ipakita ang susunod na bahagi",
+  "share.docMoreLoading": "Binubuksan pa ang dokumento…",
+  "share.docMoreShown": "Mas marami na sa dokumento ang ipinapakita."
 }

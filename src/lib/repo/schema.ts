@@ -967,6 +967,16 @@ export const NEW_TABLES_DDL = `
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (ref, part, model)
   );
+  -- A long document's words after the first part (repo/doc-parts.ts). The documents row keeps part 0 in
+  -- extracted_text; the whole text is part 0 + these in order. Hard-deleting the document deletes them.
+  CREATE TABLE IF NOT EXISTS document_parts (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    part_no INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    char_start INTEGER NOT NULL,
+    page_from INTEGER, page_to INTEGER,
+    PRIMARY KEY (document_id, part_no)
+  );
 `;
 
 /** Indexes, made after every table and column exists (some are on new columns). */

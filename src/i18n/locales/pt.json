@@ -2921,5 +2921,9 @@
   "imports.homeHint": "Abre a lista de arquivos sendo adicionados",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "Progresso de {name}",
-  "imports.started": "Adicionando {n} arquivos. Você pode continuar usando o app enquanto são lidos."
+  "imports.started": "Adicionando {n} arquivos. Você pode continuar usando o app enquanto são lidos.",
+  "share.docMoreBefore": "Mostrar a parte anterior",
+  "share.docMoreAfter": "Mostrar a próxima parte",
+  "share.docMoreLoading": "Abrindo mais do documento…",
+  "share.docMoreShown": "Mais do documento está aparecendo."
 }

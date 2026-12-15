@@ -2921,5 +2921,9 @@
   "imports.homeHint": "Mở danh sách tệp đang được thêm",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "Tiến độ của {name}",
-  "imports.started": "Đang thêm {n} tệp. Bạn vẫn dùng ứng dụng được trong lúc đọc."
+  "imports.started": "Đang thêm {n} tệp. Bạn vẫn dùng ứng dụng được trong lúc đọc.",
+  "share.docMoreBefore": "Xem phần trước",
+  "share.docMoreAfter": "Xem phần tiếp theo",
+  "share.docMoreLoading": "Đang mở thêm tài liệu…",
+  "share.docMoreShown": "Đã hiện thêm tài liệu."
 }

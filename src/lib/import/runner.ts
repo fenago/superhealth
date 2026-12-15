@@ -7,8 +7,8 @@
  *   the next page (status stays 'reading' / 'reading_pages' / 'saving' in the database).
  * - PDFs: pages with a text layer are read directly; pages with none are read with OCR afterwards (a
  *   mixed PDF reads only its scanned pages as pictures), up to the per-file limit.
- * - Each file becomes one document (a very long one becomes parts), with '\f' between pages so the
- *   knowledge base knows each passage's page. Lab reports are saved and offered to the lab reader.
+ * - Each file becomes ONE document (a very long one keeps its words in parts inside it), with '\f'
+ *   between pages so the knowledge base knows each passage's page. Lab reports are saved and offered to the lab reader.
  * - Stop: one file or all, at the next page. Nothing of a stopped file is saved.
  * - Progress: subscribe() gets a fresh snapshot after each page (at most every 150 ms).
  *
@@ -41,9 +41,12 @@ import {
   type Sql,
 } from './store';
 
+/** A piece of a long file's words, at most docChars long, with the pages it covers (PDFs). */
+export type SavePart = { text: string; pageFrom: number | null; pageTo: number | null };
 export type SaveDocInput = {
   personId: string;
-  text: string;
+  /** The file's words in order, one part at a time; joined they are the whole text. */
+  parts: AsyncIterable<SavePart>;
   title: string;
   subkind: 'pdf' | 'lab_report' | 'other';
   mime: string | null;
@@ -56,7 +59,7 @@ export type RunnerDeps = {
   readers: Readers;
   limits?: ImportLimits;
   now: () => number;
-  /** A documents row the way pasted and picked files are saved (same words twice → the first one). */
+  /** ONE documents row for the file, the way pasted and picked files are saved (same words twice → the first one); long words kept in parts. */
   saveDocument: (d: SaveDocInput) => Promise<{ id: string; existed: boolean }>;
   /** A hospital record file (FHIR): records as suggestions. */
   importRecords: (personId: string, json: unknown) => Promise<{ added: number; known: number }>;
@@ -556,16 +559,17 @@ export class ImportRunner {
   }
 
   /**
-   * Save the pages as one document (parts when longer than docChars). PDF pages are joined with a
-   * form feed, so the knowledge base's passages keep their page numbers; part 2 onward starts with
-   * "--- Page N ---" so its numbering goes on from the last part.
+   * Save the pages as ONE document. PDF pages are joined with a form feed, so the knowledge base's
+   * passages keep their page numbers. A long file's words are handed over in parts of at most
+   * docChars (read from import_pages a few pages at a time, never all at once); joined, the parts are
+   * the whole text. Over docMaxChars in all, the file is refused as too big.
    */
   private async save(j: ImportJob, join: 'pdf' | 'text'): Promise<ImportResult> {
     const { sql } = this.d;
     await updateJob(sql, j.id, { status: 'saving' }, this.d.now());
     this.live = { jobId: j.id, phase: 'save', page: 0, total: 0 };
     this.emit(true);
-    // Where the parts end, from page lengths only.
+    // Sizes only, from page lengths.
     const lens = await sql.all<{ page: number; n: number; w: number }>(
       "SELECT page, length(text) AS n, CASE WHEN length(trim(text)) > 0 THEN 1 ELSE 0 END AS w FROM import_pages WHERE job_id = ? ORDER BY page",
       j.id,
@@ -573,62 +577,107 @@ export class ImportRunner {
     if (!lens.some((r) => r.w)) throw new Fail('empty');
     const cur = await getJob(sql, j.id);
     if (!cur?.healthy && !cur?.force) throw new Fail('not_health');
-    const parts: { from: number; to: number }[] = [];
-    let size = 0;
-    for (const r of lens) {
-      const add = r.n + 2;
-      if (!parts.length || (size + add > this.L.docChars && size > 0)) {
-        parts.push({ from: r.page, to: r.page });
-        size = 0;
-      }
-      parts[parts.length - 1].to = r.page;
-      size += add;
-    }
+    const chars = lens.reduce((a, r) => a + r.n + 2, 0);
+    if (chars > this.L.docMaxChars) throw new Fail('too_big', String(this.L.docMaxChars));
     const sensitive = !!cur.sensitive || this.d.isSensitive(j.name);
-    const ids: string[] = [];
-    let existed = 0;
-    let lab = false;
     const title = j.name.replace(/\.[a-z0-9]{2,5}$/i, '');
-    for (let k = 0; k < parts.length; k++) {
-      const { from, to } = parts[k];
-      let text = '';
-      let first = true;
-      for await (const p of pageTexts(sql, j.id, 100, from - 1)) {
-        if (p.page > to) break;
-        // A page with no words keeps its place with a page line (a bare form feed at the start or end would be trimmed away).
-        const body = p.text.trim() ? p.text : `--- Page ${p.page + 1} ---`;
-        if (join === 'pdf') text += first ? (k > 0 && p.text.trim() ? `--- Page ${p.page + 1} ---\n` : '') + body : '\n\f' + body;
-        else text += p.text;
-        first = false;
-      }
-      text = text.trim();
-      if (!text) continue;
-      if (k === 0 && parts.length === 1) lab = this.d.isLab(text.slice(0, 200_000));
-      this.live = { jobId: j.id, phase: 'save', page: k + 1, total: parts.length };
-      let r: { id: string; existed: boolean };
-      try {
-        r = await this.d.saveDocument({
-          personId: j.person_id,
-          text,
-          title: parts.length > 1 ? `${title} (${k + 1}/${parts.length})` : title,
-          subkind: lab ? 'lab_report' : j.kind === 'pdf' ? 'pdf' : 'other',
-          mime: j.mime,
-          pageCount: join === 'pdf' ? to - from + 1 : null,
-          sensitive,
-        });
-      } catch (e) {
-        throw new Fail('save_failed', e instanceof Error ? e.message.slice(0, 120) : undefined);
-      }
-      ids.push(r.id);
-      if (r.existed) existed++;
-      else this.touched.add(j.person_id);
-      // Saving is not stopped half-way (a stopped file saves nothing); only let the UI draw.
-      await this.d.pause(0);
+    const N = lens.length ? lens[lens.length - 1].page + 1 : 0;
+    // A lab report is short: look at it whole when it fits in one part.
+    let lab = false;
+    if (chars <= this.L.docChars) {
+      let head = '';
+      for await (const p of this.pieces(j.id, join, 50)) head += p.text;
+      lab = this.d.isLab(head.trim().slice(0, 200_000));
     }
-    const out: ImportResult = { docIds: ids };
-    if (ids.length && existed === ids.length) out.sameText = true;
+    let r: { id: string; existed: boolean };
+    try {
+      r = await this.d.saveDocument({
+        personId: j.person_id,
+        parts: this.parts(j.id, join, N),
+        title,
+        subkind: lab ? 'lab_report' : j.kind === 'pdf' ? 'pdf' : 'other',
+        mime: j.mime,
+        pageCount: join === 'pdf' ? N : null,
+        sensitive,
+      });
+    } catch (e) {
+      if (e instanceof Fail) throw e;
+      throw new Fail('save_failed', e instanceof Error ? e.message.slice(0, 120) : undefined);
+    }
+    if (!r.existed) this.touched.add(j.person_id);
+    const out: ImportResult = { docIds: [r.id] };
+    if (r.existed) out.sameText = true;
     if (lab) out.lab = true;
     return out;
+  }
+
+  /** The file's words page by page, as they are joined into the document (no trimming). */
+  private async *pieces(jobId: string, join: 'pdf' | 'text', batch: number): AsyncGenerator<{ page: number; text: string }> {
+    let first = true;
+    for await (const p of pageTexts(this.d.sql, jobId, batch)) {
+      if (join === 'pdf') {
+        // A page with no words keeps its place with a page line (a bare form feed at the start or end would be trimmed away).
+        const body = p.text.trim() ? p.text : `--- Page ${p.page + 1} ---`;
+        yield { page: p.page + 1, text: first ? body : '\n\f' + body };
+      } else yield { page: p.page + 1, text: p.text };
+      first = false;
+    }
+  }
+
+  /**
+   * The whole text in parts of at most docChars, cut at a line end where there is one. The start of
+   * the first part and the end of the last are trimmed (as a single saved text is). Pages (PDFs) say
+   * where each part starts and ends.
+   */
+  private async *parts(jobId: string, join: 'pdf' | 'text', total: number): AsyncGenerator<SavePart> {
+    const max = Math.max(1, this.L.docChars);
+    const pdf = join === 'pdf';
+    let buf = '';
+    // Where each page starts inside buf.
+    let marks: { at: number; page: number }[] = [];
+    let held: SavePart | null = null;
+    let started = false;
+    let done = 0;
+    const pageAt = (at: number) => {
+      let pg = marks[0]?.page ?? null;
+      for (const m of marks) if (m.at <= at) pg = m.page;
+      return pg;
+    };
+    const cut = (n: number): SavePart => {
+      const part = { text: buf.slice(0, n), pageFrom: pdf ? pageAt(0) : null, pageTo: pdf ? pageAt(Math.max(0, n - 1)) : null };
+      buf = buf.slice(n);
+      marks = marks.filter((m) => m.at >= n).map((m) => ({ at: m.at - n, page: m.page }));
+      if (pdf && part.pageTo != null && (!marks.length || marks[0].at > 0)) marks.unshift({ at: 0, page: part.pageTo });
+      return part;
+    };
+    for await (const p of this.pieces(jobId, join, pdf ? 50 : 2)) {
+      let text = p.text;
+      if (!started) {
+        text = text.trimStart();
+        if (!text) continue;
+        started = true;
+      }
+      marks.push({ at: buf.length, page: p.page });
+      buf += text;
+      while (buf.length > max) {
+        const nl = buf.lastIndexOf('\n', max);
+        const part = cut(nl > max / 2 ? nl + 1 : max);
+        if (held) yield held;
+        held = part;
+      }
+      done++;
+      this.live = { jobId, phase: 'save', page: Math.min(done, total), total };
+      this.emit();
+    }
+    if (buf) {
+      const part = cut(buf.length);
+      if (held) yield held;
+      held = part;
+    }
+    if (held) {
+      held.text = held.text.trimEnd();
+      if (held.text) yield held;
+    }
   }
 
   private deleteFile(uri: string) {

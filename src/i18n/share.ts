@@ -125,6 +125,10 @@ const en = {
   docBack: 'Go back',
   citedPassage: 'The part the answer came from',
   citedPage: 'Page {page}',
+  docMoreBefore: 'Show the part before',
+  docMoreAfter: 'Show the next part',
+  docMoreLoading: 'Opening more of the document…',
+  docMoreShown: 'More of the document is shown.',
 };
 
 const es: Partial<typeof en> = {
@@ -237,6 +241,10 @@ const es: Partial<typeof en> = {
   docBack: 'Volver',
   citedPassage: 'La parte de donde salió la respuesta',
   citedPage: 'Página {page}',
+  docMoreBefore: 'Mostrar la parte anterior',
+  docMoreAfter: 'Mostrar la parte siguiente',
+  docMoreLoading: 'Abriendo más del documento…',
+  docMoreShown: 'Se muestra más del documento.',
 };
 
 const ht: Partial<typeof en> = {
@@ -349,6 +357,10 @@ const ht: Partial<typeof en> = {
   docBack: 'Tounen',
   citedPassage: 'Pati repons lan soti ladan l',
   citedPage: 'Paj {page}',
+  docMoreBefore: 'Montre pati ki anvan an',
+  docMoreAfter: 'Montre pati ki vin apre a',
+  docMoreLoading: 'N ap louvri plis nan dokiman an…',
+  docMoreShown: 'Nou montre plis nan dokiman an.',
 };
 
 export default { en, es, ht };

@@ -16,6 +16,7 @@
 import { getDB } from '@/lib/db';
 import { transaction } from '@/lib/repo/base';
 import { loadSnapshot } from '@/lib/graph/store';
+import { fullDocumentTexts } from '@/lib/repo/records';
 import { deviceEmbedder, embedderDownloaded } from '@/lib/graph/device-embedder';
 import { DIM, docText, fit, queryText } from '@/lib/graph/vectors';
 import type { KbCache } from './build';
@@ -148,6 +149,8 @@ export function ensurePersonKb(person: string): Promise<boolean> {
     const sig = snapshotSig(snap);
     if (have[0]?.sig !== sig || have[0]?.state !== 'ok') {
       const t0 = Date.now();
+      // A long file keeps its text in parts; the knowledge base reads all of it (part by part), only when rebuilding.
+      await fullDocumentTexts(person, (snap.documents ?? []) as { id?: unknown; extracted_text?: unknown }[]);
       try {
         const r = await syncKb(sql, snap, person, {
           sig,

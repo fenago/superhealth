@@ -266,3 +266,30 @@ Q('lookup', 'What did I pay for losartan?', { records: [price('med-losartan', 'm
 Q('isolation', 'Did I ever use Sunbelt Pharmacy?', { records: ['care_contacts:cc-sunbelt'], never: ['care_contacts:cc-leo-sunbelt'] });
 
 export const KB_QUESTIONS: KbQ[] = out;
+
+/* ===================================================================== held-out (multi-step and trend)
+ * Written before tuning search for multi-step and trend questions (2026-12-15), in the same style, and
+ * never tuned on: scripts/kb-selftest.ts reports them on their own, apart from KB_QUESTIONS. Do not add
+ * a question here after looking at how search answers it; add it to the sections above instead. */
+const held: KbQ[] = [];
+function H(cat: 'trend' | 'multihop', q: string, o: Omit<KbQ, 'id' | 'q' | 'cat'>) {
+  held.push({ id: `ho${String(held.length + 1).padStart(2, '0')}`, q, cat, person: o.person ?? 'rosa', ...o });
+}
+H('trend', 'How has my HDL changed since 2022?', { records: [lr('hdl', '2022-01-11'), lr('hdl', '2026-07-14')] });
+H('trend', 'Has my urine microalbumin gone up over the years?', { records: [lr('uacr', '2022-01-11'), lr('uacr', '2026-01-13')] });
+H('trend', '¿Cómo ha cambiado mi A1c desde 2023?', { records: [lr('a1c', '2023-01-10'), lr('a1c', lastA1c)] });
+H('trend', 'how has my wieght changed since 2024', { records: ['vitals:vt-wt-2024-01-16', 'vitals:vt-wt-2026-11-10'] });
+H('trend', 'Did my eGFR go down after I started insulin?', { records: [lr('egfr', '2025-07-08'), lr('egfr', lastA1c), 'medications:med-glargine'] });
+H('trend', 'How has my blood pressure at the doctor changed since 2022?', { records: ['vitals:vt-bp-2022-01-18', 'vitals:vt-bp-2026-11-10'] });
+H('trend', 'How did my LDL change in 2025?', { records: [lr('ldl', '2025-01-14'), lr('ldl', '2025-07-08')] });
+H('trend', 'How has my A1c at the VA changed since 2024?', { records: [`lab_results:lr-va-a1c-${VA_DRAWS[2][0]}`, `lab_results:lr-va-a1c-${VA_DRAWS[4][0]}`] });
+H('multihop', 'Which doctor started my Januvia, and why?', { records: ['medications:med-sitagliptin', 'care_contacts:cc-okafor', 'visit_summaries:vs-endo-2024-02-06'], passages: [{ doc: D('doc-visit-endo-2024-02-06'), has: 'Start Januvia (sitagliptin) 100 mg once daily.' }] });
+H('multihop', 'Who stopped my lisinopril and what did they start instead?', { records: ['medications:med-lisinopril', 'care_contacts:cc-patel', 'medications:med-losartan', 'visit_summaries:vs-pcp-2024-04-16'] });
+H('multihop', '¿Quién me recetó la atorvastatina y para qué?', { records: ['medications:med-atorvastatin', 'care_contacts:cc-ruiz', 'conditions:cond-hld'] });
+H('multihop', 'which pharmacy fills my lantis and how much does it cost', { records: ['medications:med-glargine', 'care_contacts:cc-medpost', price('med-glargine', 'medpost', 10500)] });
+H('multihop', 'Who sends my pen needles, and who prescribed them?', { records: ['medications:med-pen-needles', 'care_contacts:cc-medpost', 'care_contacts:cc-okafor'] });
+H('multihop', 'What did the eye doctor find in 2025, and is it on my problem list?', { records: ['visit_summaries:vs-eye-2025-06-03', 'conditions:cond-npdr'] });
+H('multihop', 'Who ordered my HbA1c recheck and when is it due?', { records: ['care_orders:ord-a1c-2027', 'care_contacts:cc-patel'] });
+H('multihop', '¿Qué médico me mandó al endocrinólogo y cuándo fue la primera cita?', { records: ['care_orders:ord-endo', 'care_contacts:cc-patel', 'visit_summaries:vs-endo-2024-02-06'] });
+export const KB_HELDOUT: KbQ[] = held;
+

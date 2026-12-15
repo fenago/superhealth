@@ -127,7 +127,9 @@ export const CLASS_WORDS: Record<string, string[]> = {
 };
 
 /** Health words a question may use that are not names of a thing (used by the misspelling fixer). */
-const COMMON = new Set(SAME_WORDS.flat().flatMap(toks));
+// Everyday question words that are close to a health word but never mean one ("starting" is not "statin").
+const EVERYDAY = 'start starts starting started stopped stopping change changed changes changing causing caused instead recheck sends sending switch switched switching better worse lately going'.split(' ');
+const COMMON = new Set([...SAME_WORDS.flat().flatMap(toks), ...EVERYDAY]);
 
 /** word or phrase (normalized) → every word or phrase that means the same. */
 const SAME = new Map<string, string[]>();

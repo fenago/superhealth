@@ -78,8 +78,7 @@ export function importRunner(): ImportRunner | null {
     },
     async saveDocument(d) {
       const repo = require('@/lib/repo') as typeof import('@/lib/repo');
-      return repo.saveSourceDocument(d.personId, {
-        text: d.text,
+      return repo.saveLongDocument(d.personId, {
         subkind: d.subkind,
         origin: 'files',
         title: d.title,
@@ -88,7 +87,7 @@ export function importRunner(): ImportRunner | null {
         sensitive: d.sensitive,
         source: 'other',
         extractState: 'pending',
-      });
+      }, d.parts);
     },
     importRecords: async (personId, json) => {
       const { importRecords } = require('@/lib/records-import') as typeof import('@/lib/records-import');

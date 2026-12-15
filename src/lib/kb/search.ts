@@ -50,6 +50,8 @@ const STOP = new Set(
 /** Words that only say "when", handled by the time rules, not searched. */
 const TIME = /^(last|latest|recent|most|newest|first|earliest|since|before|after|ago|now|current|currently|today|ultimo|ultima|denye|year|years|month|months)$/;
 const RRF_K = 60;
+/** At most this many of the first hits are kept for the parts of a multi-step question or a trend. */
+const PIN_MAX = 6;
 
 export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   const t0 = Date.now();
@@ -72,6 +74,8 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   const inYear = !since && years.length === 1 ? years[0] : null;
   // The asked time as [from, to] prefixes of ISO days ('2022', '2022-06').
   let period: [string, string] | null = inMonth ? [inMonth, inMonth] : inYear ? [inYear, inYear] : since ? [since, '9'] : null;
+  // "This year" is today's year.
+  if (!period && /\b(this year|este ano)\b/.test(norm(q.question))) period = [q.today.slice(0, 4), q.today.slice(0, 4)];
   const within = (d: string | null) => !period || (!!d && d.slice(0, period[0].length) >= period[0] && d.slice(0, period[1].length) <= period[1]);
   // A row true over a span (a medicine taken, a doctor seen) is in the time when the spans overlap.
   const overlaps = (start: string | null, ended: string | null) => !period || ((!start || start.slice(0, period[1].length) <= period[1]) && (ended == null || ended === '' || ended.slice(0, period[0].length) >= period[0]));
@@ -79,7 +83,7 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   const history = raw.some((w) => /^(stop|stopped|stopping|why|before|used|first|old|former|previous|past|start|started|history|ever|change|changed|switch|switched|was|were|did)$/.test(w));
   const wantNext = raw.some((w) => /^(next|upcoming|coming|proxima|proximo|pwochen)$/.test(w));
   const wantFirst = raw.some((w) => /^(first|earliest|primera|primer|premye)$/.test(w)) && !wantNewest;
-  const wantTrend = raw.some((w) => /^(change|changed|changes|trend|trends|better|worse|improve|improved|improving|over|history)$/.test(w));
+  const wantTrend = raw.some((w) => /^(change|changed|changes|trend|trends|better|worse|improve|improved|improving|over|history)$/.test(w)) || /\bhow (have|has) (my|the)\b.*\bbeen\b/.test(norm(q.question));
   const wantKind = askedKind(raw);
   const answers: { id: string; kind: string; name: string }[] = [];
 
@@ -109,7 +113,9 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
       if ([...Array(n).keys()].some((j) => used.has(i + j))) continue;
       const phrase = words.slice(i, i + n).join(' ');
       if (n === 1 && (STOP.has(phrase) || TIME.test(phrase))) continue;
-      const cands = [phrase, canon(phrase), ...sameAs(phrase), BRANDS[phrase] ?? ''].filter(Boolean);
+      // A plural ("sugars", "exams") is looked up as the word too.
+      const one = n === 1 && phrase.length >= 5 && /[^s]s$/.test(phrase) ? phrase.slice(0, -1) : '';
+      const cands = [phrase, canon(phrase), ...sameAs(phrase), BRANDS[phrase] ?? '', ...(one ? [one, ...sameAs(one)] : [])].filter(Boolean);
       let hit = false;
       for (const c of cands)
         for (const id of names.get(norm(c)) ?? []) {
@@ -124,6 +130,30 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
       }
       if (hit) for (let j = 0; j < n; j++) used.add(i + j);
     }
+  // Part of a thing's name, for words nothing else took: two words of a medicine's name ("test strips"
+  // of "Glucose Test Strips Accu-Chek"), or the last word of a short symptom or condition ("cough" of
+  // "Dry cough").
+  const free = (i: number) => i < words.length && !used.has(i) && !STOP.has(words[i]) && !TIME.test(words[i]) && !/\d/.test(words[i]);
+  const part = new Map<string, { idx: number[]; one: boolean }>();
+  for (const [nm, ids] of names) {
+    const nt = nm.split(' ');
+    for (let i = 0; i < words.length; i++) {
+      if (!free(i)) continue;
+      if (free(i + 1) && words[i].length >= 4 && words[i + 1].length >= 4 && ` ${nm} `.includes(` ${words[i]} ${words[i + 1]} `)) for (const id of ids) part.set(id, { idx: [i, i + 1], one: false });
+      const w = words[i].length >= 6 && /[^s]s$/.test(words[i]) ? words[i].slice(0, -1) : words[i];
+      if (w.length >= 5 && nt.length >= 2 && nt.length <= 3 && nt[nt.length - 1] === w) for (const id of ids) if (!part.has(id)) part.set(id, { idx: [i], one: true });
+    }
+  }
+  if (part.size) {
+    const ks = await sql.all<{ id: string; kind: string }>(`SELECT id, kind FROM kb_things WHERE person_id = ? AND state <> 'mentioned' AND id IN (${[...part.keys()].map(() => '?').join(',')})`, q.person, ...part.keys());
+    for (const { id, kind } of ks) {
+      const p = part.get(id)!;
+      if (p.one ? !['symptom', 'condition'].includes(kind) : !['medicine', 'supplement'].includes(kind)) continue;
+      if (p.idx.some((i) => used.has(i) && ![...matched.entries()].some(([x, ph]) => ph === p.idx.map((j) => words[j]).join(' ') && x !== id))) continue;
+      matched.set(id, p.idx.map((j) => words[j]).join(' '));
+    }
+    for (const p of part.values()) if ([...matched.values()].includes(p.idx.map((j) => words[j]).join(' '))) p.idx.forEach((i) => used.add(i));
+  }
   const thingRows = matched.size
     ? await sql.all<{ id: string; kind: string; name: string; state: string; first_on: string | null; last_on: string | null }>(`SELECT id, kind, name, state, first_on, last_on FROM kb_things WHERE person_id = ? AND id IN (${[...matched.keys()].map(() => '?').join(',')})`, q.person, ...matched.keys())
     : [];
@@ -131,10 +161,12 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   const things: KbThingHit[] = thingRows.map((t) => ({ ...t, matched: matched.get(t.id)! }));
   const real = things.filter((t) => t.kind !== 'topic');
   // "Since I started atorvastatin", "when I started Januvia": the time is the day that medicine started.
-  const startMed = !years.length && /\b(since|after|when)\b/.test(norm(q.question)) && real.length > 1 ? real.find((t) => (t.kind === 'medicine' || t.kind === 'supplement') && t.first_on) : undefined;
+  const startMed = !years.length && /\b(since|after|when|before|antes)\b/.test(norm(q.question)) && real.length > 1 ? real.find((t) => (t.kind === 'medicine' || t.kind === 'supplement') && t.first_on) : undefined;
   const anchor = startMed?.first_on ?? null;
   const nearAnchor = !!anchor && /\bwhen\b/.test(norm(q.question));
-  if (anchor && !nearAnchor && !period) period = [anchor.slice(0, 7), '9'];
+  // "Right before I started insulin": the values before that day (the last one is pinned below).
+  const beforeAnchor = !!anchor && !nearAnchor && /\b(before|antes)\b/.test(norm(q.question));
+  if (anchor && !nearAnchor && !beforeAnchor && !period) period = [anchor.slice(0, 7), '9'];
   timing.things = Date.now() - t0;
 
   const lists: { name: KbHit['why'][number]; ids: string[]; weight?: number }[] = [];
@@ -146,17 +178,19 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   // 1b. Records of the named things (their own rows, then rows about them: a price, a visit, a refill),
   // newest first or within the asked time, and the passages that name them.
   let inTimeFound = !period;
+  type R = { pid: string; on_date: string | null; ended: string | null; kind: string; role: string; thing_id: string; text: string };
+  let recs: R[] = [];
+  let ment: { pid: string; on_date: string | null; text: string }[] = [];
   if (things.length) {
     const ids = (real.length ? real : things).map((t) => t.id);
     const marks = ids.map(() => '?').join(',');
-    type R = { pid: string; on_date: string | null; ended: string | null; kind: string; role: string; thing_id: string; text: string };
-    const recs = await sql.all<R>(
+    recs = await sql.all<R>(
       `SELECT s.id || '#0' AS pid, r.on_date, s.ended, s.kind, r.role, r.thing_id, p.text FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id JOIN kb_passages p ON p.id = s.id || '#0'
         WHERE r.person_id = ? AND r.thing_id IN (${marks}) ORDER BY r.on_date DESC, r.ref, r.thing_id LIMIT 400`,
       q.person,
       ...ids,
     );
-    const ment = await sql.all<{ pid: string; on_date: string | null; text: string }>(
+    ment = await sql.all<{ pid: string; on_date: string | null; text: string }>(
       // The 200 newest document passages naming them, picked from the mentions' own index, then their words.
       `SELECT x.pid, x.on_date, p.text FROM (
          SELECT m.passage_id AS pid, m.day AS on_date, m.thing_id AS t FROM kb_mentions m
@@ -371,6 +405,289 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
     else if (period) inTimeFound = false;
     answers.push(...order.map((t) => ({ id: t.id, kind: t.kind, name: t.name })));
   }
+  // 5. Multi-step questions and trends. Fusion favors passages found many ways (a bill that names the
+  // doctor and the medicine), which can push out the very rows a multi-step answer needs. So, after the
+  // ranking, each part the question asks (who, where, why, when, what it costs, which medicine) and each
+  // named thing keeps a place in the first few hits, and a trend keeps its oldest, newest, highest,
+  // lowest and middle values. `pins` are groups of passage ids, one group per part: the group's passage
+  // the ranking already put near the top, else its first, goes first (at most PIN_MAX), then the rest.
+  const pins: string[][] = [];
+  const qn = norm(q.question);
+  const ROLE = Object.fromEntries(Object.entries(ROLE_RE).map(([r, re]) => [r, re.test(qn)])) as Record<keyof typeof ROLE_RE, boolean>;
+  // "Who fills it" asks where, not who (unless who is asked again: "who prescribed them").
+  if (/\bwho (fills?|filled|sends?|ships?)\b/.test(qn) && !/\b(prescribed|prescribes|prescriber|ordered|which doctor|what doctor)\b/.test(qn)) ROLE.who = false;
+  const ROLE_KINDS: Record<string, string[]> = { who: ['doctor', 'clinic'], where: ['pharmacy', 'lab', 'clinic'], why: ['condition', 'symptom', 'allergy'], med: ['medicine', 'supplement'] };
+  const stopAsked = /\b(stop|stopped|quit|deje|dejar|switch|switched|instead)\b/.test(qn);
+  const firstAsked = wantFirst || /\b(started|start|began|begin|empece|primera|primer)\b/.test(qn);
+  type T = KbThingHit;
+  const isMed = (t: T) => t.kind === 'medicine' || t.kind === 'supplement';
+  const medFirst = (t: T) => (isMed(t) ? 0 : 1);
+  const subjects: T[] = real.filter((t) => t.kind !== 'lab_test' && t.kind !== 'vital').sort((a, b) => medFirst(a) - medFirst(b));
+  // "The medicine I take for cholesterol": "cholesterol" named the test and the topic, but the condition
+  // with that word is what holds the medicines.
+  if (ROLE.med && !subjects.some(isMed) && content.length) {
+    const words = new Set(content);
+    const have = new Set(subjects.map((t) => t.id));
+    for (const c of await sql.all<Omit<T, 'matched'>>("SELECT id, kind, name, state, first_on, last_on FROM kb_things WHERE person_id = ? AND kind IN ('condition', 'symptom') AND state <> 'mentioned'", q.person))
+      if (!have.has(c.id) && toks(c.name).some((w) => w.length >= 5 && words.has(w))) subjects.push({ ...c, matched: '' });
+  }
+  // Of two named medicines, the one whose own row has the question's other words ("controller inhaler").
+  const saysExtra = (id: string) => recs.some((r) => r.thing_id === id && r.role === 'own' && hasExtra(r.text));
+  subjects.sort((a, b) => medFirst(a) - medFirst(b) || Number(saysExtra(b.id)) - Number(saysExtra(a.id)));
+  const subjKinds = new Set(subjects.map((t) => t.kind));
+  // "What did Dr. Patel change": a change asked of a doctor or a clinic is about their visits.
+  if (!subjKinds.has('doctor') && !subjKinds.has('clinic')) ROLE.visit = false;
+  const asked = (Object.keys(ROLE) as (keyof typeof ROLE_RE)[]).filter((r) => ROLE[r]);
+  // Multi-step: two parts asked, or one part that is not the named thing itself ("who prescribed Januvia").
+  // (The kind that counts is the main named thing's: "Allergy: Lisinopril" does not answer why lisinopril stopped.)
+  const multi = subjects.length > 0 && asked.length > 0 && (asked.length >= 2 || asked.some((r) => !(ROLE_KINDS[r] ?? []).includes(subjects[0].kind)));
+  if (multi) {
+    // A condition or symptom with a medicine part ("the medicine for my blood pressure", "which medicine
+    // was causing my cough"): the medicines for it (or named with it) are what the rest is about.
+    let chain = subjects;
+    const conds = subjects.filter((t) => t.kind === 'condition' || t.kind === 'symptom');
+    if (!subjects.some(isMed) && conds.length && (ROLE.med || ROLE.who || ROLE.where || ROLE.cost)) {
+      const m = conds.map(() => '?').join(',');
+      const fl = await sql.all<{ a: string; valid_until: string | null }>(`SELECT a, valid_until FROM kb_links WHERE person_id = ? AND rel = 'for' AND b IN (${m}) ORDER BY (valid_until IS NULL) DESC, confidence DESC`, q.person, ...conds.map((c) => c.id));
+      let meds = fl.filter((l) => history || years.length || l.valid_until == null).map((l) => l.a);
+      // No "for" link: the medicines named in the condition's own rows ("Dry cough … from lisinopril").
+      if (!meds.length)
+        meds = (
+          await sql.all<{ thing_id: string }>(
+            `SELECT DISTINCT m.thing_id FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id JOIN kb_mentions m ON m.passage_id = s.id || '#0' JOIN kb_things t ON t.id = m.thing_id
+              WHERE r.person_id = ? AND r.role = 'own' AND r.thing_id IN (${m}) AND t.kind IN ('medicine', 'supplement')`,
+            q.person,
+            ...conds.map((c) => c.id),
+          )
+        ).map((x) => x.thing_id);
+      if (meds.length) {
+        const ts = await sql.all<Omit<T, 'matched'>>(`SELECT id, kind, name, state, first_on, last_on FROM kb_things WHERE id IN (${meds.map(() => '?').join(',')})`, ...meds);
+        chain = [...meds.map((id) => ts.find((t) => t.id === id)).filter((t): t is Omit<T, 'matched'> => !!t).slice(0, 3).map((t) => ({ ...t, matched: '' })), ...conds];
+      }
+    }
+    const chainIds = chain.map((t) => t.id);
+    const mk = chainIds.map(() => '?').join(',');
+    // Links of these things, and the own rows of everything at their other end.
+    const ls = await sql.all<{ a: string; rel: string; b: string; valid_until: string | null; confidence: number }>(
+      `SELECT a, rel, b, valid_until, confidence FROM kb_links WHERE person_id = ? AND rel NOT IN ('mentioned with', 'about') AND (a IN (${mk}) OR b IN (${mk}))`,
+      q.person,
+      ...chainIds,
+      ...chainIds,
+    );
+    const ends = [...new Set(ls.flatMap((l) => [l.a, l.b]))];
+    const all = [...new Set([...ends, ...chainIds])];
+    const kinds = new Map((await sql.all<{ id: string; kind: string }>(`SELECT id, kind FROM kb_things WHERE id IN (${all.map(() => '?').join(',')})`, ...all)).map((t) => [t.id, t.kind]));
+    type O = { thing_id: string; pid: string; on_date: string | null; ended: string | null; kind: string; role: string; text: string };
+    const rows = await sql.all<O>(
+      `SELECT r.thing_id, s.id || '#0' AS pid, r.on_date, s.ended, s.kind, r.role, p.text FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id JOIN kb_passages p ON p.id = s.id || '#0'
+        WHERE r.person_id = ? AND r.thing_id IN (${all.map(() => '?').join(',')}) ORDER BY r.on_date DESC, r.ref LIMIT 1500`,
+      q.person,
+      ...all,
+    );
+    const ownOf = (id: string) => {
+      const os = rows.filter((r) => r.thing_id === id && r.role === 'own' && !(wantCurrent && r.ended != null));
+      // The row still true first, unless the question looks back.
+      return history ? os : [...os.filter((r) => r.ended == null), ...os.filter((r) => r.ended != null)];
+    };
+    const ended = (l: { valid_until: string | null }) => !!l.valid_until && l.valid_until < q.today;
+    // The things of these kinds at the other end of a link: links of the main thing first, then links of
+    // the part's own kind ("filled at" for where), then the link still true (the first one, when the
+    // question asks who first prescribed it).
+    const REL: Record<string, string[]> = { who: ['prescribed by', 'ordered by'], where: ['filled at', 'tested at'], why: ['for'] };
+    const across = (want: string[], rels: string[] = []) =>
+      ls
+        .map((l) => ({ l, end: chainIds.includes(l.a) ? l.b : l.a }))
+        .filter((x) => want.includes(kinds.get(x.end) ?? '') && !chainIds.includes(x.end))
+        .sort(
+          (x, y) =>
+            Number(y.l.a === chainIds[0] || y.l.b === chainIds[0]) - Number(x.l.a === chainIds[0] || x.l.b === chainIds[0]) ||
+            Number(rels.includes(y.l.rel)) - Number(rels.includes(x.l.rel)) ||
+            (wantFirst ? Number(ended(y.l)) - Number(ended(x.l)) : Number(ended(x.l)) - Number(ended(y.l))) ||
+            y.l.confidence - x.l.confidence,
+        )
+        .map((x) => x.end);
+    // The visit when a medicine started (or stopped, when asked): the visit note of that day says why.
+    const names = new Map<string, string[]>();
+    for (const r of nameRows) names.set(r.thing_id, [...(names.get(r.thing_id) ?? []), r.name]);
+    let visit: { pid: string; doctor: string; day: string } | null = null;
+    const med = chain.find(isMed);
+    if (med && (ROLE.why || ROLE.when || ROLE.who || stopAsked)) {
+      const os = rows.filter((r) => r.thing_id === med.id && r.role === 'own' && r.on_date);
+      const day = stopAsked ? os.map((r) => r.ended).filter((d): d is string => !!d).sort()[0] : os.map((r) => r.on_date!).sort()[0];
+      if (day && day.length >= 7) {
+        const at = Date.parse(day.length === 7 ? `${day}-15` : day);
+        const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+        const vs = await sql.all<{ pid: string; thing_id: string; on_date: string; text: string }>(
+          `SELECT s.id || '#0' AS pid, r.thing_id, r.on_date, p.text FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id JOIN kb_passages p ON p.id = s.id || '#0'
+            WHERE r.person_id = ? AND r.role = 'about' AND s.kind = 'visit_summary' AND r.on_date BETWEEN ? AND ? LIMIT 50`,
+          q.person,
+          iso(at - 21 * 864e5),
+          iso(at + 21 * 864e5),
+        );
+        const said = (t: string) => (names.get(med.id) ?? [med.name]).some((n) => ` ${norm(t)} `.includes(` ${norm(n)} `));
+        const best = vs.sort((x, y) => Number(said(y.text)) - Number(said(x.text)) || Math.abs(Date.parse(x.on_date) - at) - Math.abs(Date.parse(y.on_date) - at))[0];
+        if (best && said(best.text)) visit = { pid: best.pid, doctor: best.thing_id, day: best.on_date };
+      }
+    }
+    // Words that are neither the named things nor the parts asked ("why was my Lantus order delayed"):
+    // the why is about them, not about what the medicine is for.
+    const otherWords = extraWords.filter((w) => !/^(start|started|starting|stop|stopped|first|instead|why|when|who|which|doctor|medicine|deje|primera)$/.test(w) && !Object.values(ROLE_RE).some((re) => re.test(w)));
+    const first = (id: string | undefined) => (id ? ownOf(id).map((r) => r.pid) : []);
+    // Each part, in the order the question asks it.
+    const order = asked.slice().sort((x, y) => qn.search(ROLE_RE[x]) - qn.search(ROLE_RE[y]));
+    for (const r of order) {
+      if (r === 'who') {
+        const docs = across(ROLE_KINDS.who, REL.who);
+        const ids = stopAsked && visit ? [visit.doctor, ...docs] : visit && firstAsked && !docs.length ? [visit.doctor] : docs;
+        if (ids.length) pins.push(first(ids[0]));
+        if (visit && stopAsked) pins.push([visit.pid]);
+      } else if (r === 'where') {
+        const ids = across(ROLE_KINDS.where, REL.where);
+        if (ids.length) pins.push(first(ids[0]));
+      } else if (r === 'why') {
+        // Why it stopped: the visit that stopped it and its own row (with the reason); else what it is for.
+        if (stopAsked && visit) pins.push(first(med?.id), [visit.pid]);
+        else if (!otherWords.length) {
+          const ids = across(ROLE_KINDS.why, REL.why);
+          if (ids.length) pins.push(first(ids[0]));
+          if (visit) pins.push([visit.pid]);
+        }
+      } else if (r === 'when') {
+        // "When is my next refill due": its prescription or order, the one still open first.
+        if (wantNext || /\bdue\b/.test(qn)) {
+          const due = rows.filter((x) => chain.some((t) => t.id === x.thing_id && isMed(t)) && x.role === 'about' && (x.kind === 'prescription' || x.kind === 'order') && x.ended == null);
+          if (due.length) pins.push(due.map((x) => x.pid));
+        }
+        // The named thing's own row holds its dates ("when did I stop lisinopril"); the visit says more.
+        for (const t of chain.slice(0, 2)) pins.push(first(t.id));
+        if (visit && (firstAsked || stopAsked)) pins.push([visit.pid]);
+      } else if (r === 'med') {
+        for (const t of chain.filter(isMed).slice(0, 2)) pins.push(first(t.id));
+        // "What did they start instead": the medicine started the day this one stopped.
+        if (stopAsked && visit) {
+          const day = visit.day;
+          const st = await sql.all<{ pid: string }>(
+            `SELECT s.id || '#0' AS pid FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id JOIN kb_things t ON t.id = r.thing_id
+              WHERE r.person_id = ? AND r.role = 'own' AND r.on_date = ? AND t.kind IN ('medicine', 'supplement') AND r.thing_id <> ? LIMIT 3`,
+            q.person,
+            day,
+            med!.id,
+          );
+          if (st.length) pins.push(st.map((x) => x.pid));
+        }
+      } else if (r === 'cost') {
+        // Its prices or bills, the ones with the question's other words first; two for a visit's bills.
+        for (const t of chain.slice(0, 3)) {
+          const ps = rows.filter((x) => x.thing_id === t.id && x.role === 'about' && (x.kind === 'price' || x.kind === 'bill') && x.ended == null && within(x.on_date));
+          const best = [...ps.filter((x) => hasExtra(x.text)), ...ps.filter((x) => !hasExtra(x.text))].map((x) => x.pid);
+          if (best.length) pins.push(best);
+          if (best.length > 1 && !isMed(t)) pins.push(best.slice(1));
+        }
+      }
+      if (r === 'visit' || r === 'med' || r === 'when') {
+        // A doctor's or a clinic's visit (the first, when asked; else the newest in the asked time), and
+        // the medicines its note names, each by its row nearest that day.
+        for (const t of chain.filter((t) => t.kind === 'doctor' || t.kind === 'clinic').slice(0, 1)) {
+          const vs = rows.filter((x) => x.thing_id === t.id && x.role === 'about' && x.kind === 'visit_summary' && within(x.on_date)).sort((a, b) => ((a.on_date ?? '') < (b.on_date ?? '') ? -1 : 1));
+          const v = wantFirst ? vs[0] : vs[vs.length - 1];
+          if (!v) continue;
+          pins.push([v.pid]);
+          const named = await sql.all<{ thing_id: string }>("SELECT m.thing_id FROM kb_mentions m JOIN kb_things t ON t.id = m.thing_id WHERE m.passage_id = ? AND m.person_id = ? AND t.kind IN ('medicine', 'supplement')", v.pid, q.person);
+          const own = named.length
+            ? await sql.all<{ thing_id: string; pid: string; on_date: string | null }>(
+                `SELECT r.thing_id, s.id || '#0' AS pid, r.on_date FROM kb_records r CROSS JOIN kb_sources s ON s.ref = r.ref AND s.person_id = r.person_id WHERE r.person_id = ? AND r.role = 'own' AND r.thing_id IN (${named.map(() => '?').join(',')})`,
+                q.person,
+                ...named.map((x) => x.thing_id),
+              )
+            : [];
+          const at = Date.parse(v.on_date ?? q.today);
+          const dist = (d: string | null) => (d ? Math.abs(Date.parse(d.length === 7 ? `${d}-15` : d) - at) : 9e15);
+          for (const m of named.slice(0, 2)) pins.push(own.filter((o) => o.thing_id === m.thing_id).sort((a, b) => dist(a.on_date) - dist(b.on_date)).map((o) => o.pid));
+          // Medicines this doctor or clinic gave.
+          for (const id of across(['medicine', 'supplement']).slice(0, 1)) pins.push(first(id));
+        }
+      }
+    }
+    // Rows about them of the kinds the words ask for ("Rx number" → its prescription, "bill" → its bills).
+    const wantAbout = new Set(raw.flatMap((w) => ABOUT_KINDS.find(([re]) => re.test(w))?.[1] ?? []));
+    for (const t of chain.slice(0, 2)) {
+      const ab = rows.filter((x) => x.thing_id === t.id && x.role === 'about' && wantAbout.has(x.kind) && x.ended == null && within(x.on_date));
+      if (ab.length) pins.push([...ab.filter((x) => hasExtra(x.text)), ...ab.filter((x) => !hasExtra(x.text))].map((x) => x.pid));
+    }
+    // The named things themselves (the medicine, the condition) after the parts asked.
+    for (const t of chain.slice(0, 3)) pins.push(first(t.id));
+  }
+
+  // The kind asked is the kind named ("what blood pressure medicine do I take now" names losartan
+  // through its class): those things' own rows, the ones true at the asked time.
+  if (!multi && wantKind && !wantTrend && real.some((t) => wantKind.includes(t.kind))) {
+    for (const t of real.filter((t) => wantKind.includes(t.kind)).slice(0, 3)) {
+      // (A stopped one only when the question looks back or names a time.)
+      const os = recs.filter((r) => r.thing_id === t.id && r.role === 'own' && inTimeRow(r.kind, r.on_date, r.ended) && (r.ended == null || ((history || !!period) && !wantCurrent)));
+      if (os.length) pins.push(os.map((r) => r.pid));
+    }
+  }
+  // A trend ("how has my A1c changed since 2022"): the series' newest and oldest values in the asked
+  // time, the newest and oldest documents that show it, its highest and lowest, then evenly spaced
+  // middle values. "First under 7": the first value past the line. "Highest": the highest.
+  const series = real.filter((t) => t.kind === 'lab_test' || t.kind === 'vital');
+  const extreme = /\b(highest|lowest|peak|max|maximum|minimum|mas alto|mas bajo)\b/.exec(qn);
+  // (A line only with a time asked: "what do I do if my sugar goes under 70" is not about a date.)
+  const line = wantFirst || /\b(when|cuando)\b/.test(qn) ? /\b(under|below|less than|over|above|more than|menos de|mas de)\s+(\d+(?:\.\d+)?)\b/.exec(qn) : null;
+  if (!multi && series.length && beforeAnchor) {
+    const before = recs.filter((r) => r.role === 'own' && series.some((t) => t.id === r.thing_id) && r.on_date && r.on_date < anchor!).sort((a, b) => (a.on_date! < b.on_date! ? 1 : -1));
+    if (before.length) pins.push([before[0].pid], recs.filter((r) => r.thing_id === startMed!.id && r.role === 'own').map((r) => r.pid));
+  } else if (!multi && series.length && (wantTrend || extreme || line)) {
+    const sIds = new Set(series.map((t) => t.id));
+    let every = recs.filter((r) => r.role === 'own' && sIds.has(r.thing_id) && r.on_date);
+    // "A1c at the VA": the rows that also say VA, or else the rows of the days that place has a report.
+    if (extraWords.length && every.some((r) => hasExtra(r.text))) every = every.filter((r) => hasExtra(r.text));
+    else if (extraWords.length) {
+      const places = (await sql.all<{ id: string; name: string }>("SELECT id, name FROM kb_things WHERE person_id = ? AND kind IN ('lab', 'clinic', 'doctor', 'pharmacy')", q.person)).filter((t) => hasExtra(t.name));
+      if (places.length) {
+        const days = new Set((await sql.all<{ on_date: string }>(`SELECT DISTINCT on_date FROM kb_records WHERE person_id = ? AND thing_id IN (${places.map(() => '?').join(',')}) AND on_date IS NOT NULL`, q.person, ...places.map((t) => t.id))).map((d) => d.on_date));
+        if (every.some((r) => days.has(r.on_date!))) every = every.filter((r) => days.has(r.on_date!));
+      }
+    }
+    every.sort((a, b) => (a.on_date! < b.on_date! ? -1 : a.on_date! > b.on_date! ? 1 : 0));
+    const rs = every.filter((r) => inTimeRow(r.kind, r.on_date, r.ended));
+    const val = (r: R) => Number(/:\s*(-?\d+(?:\.\d+)?)/.exec(r.text)?.[1] ?? NaN);
+    const byVal = rs.filter((r) => Number.isFinite(val(r))).sort((a, b) => val(a) - val(b));
+    if (line) {
+      const n = Number(line[2]);
+      const below = /under|below|less|menos/.test(line[1]);
+      const past = rs.filter((r) => (below ? val(r) < n : val(r) > n));
+      if (past.length) pins.push([(wantFirst ? past[0] : past[past.length - 1]).pid]);
+    } else if (extreme && !wantTrend) {
+      const hi = /highest|peak|max|alto/.test(extreme[1]);
+      if (byVal.length) pins.push([(hi ? byVal[byVal.length - 1] : byVal[0]).pid]);
+    } else if (rs.length >= 2) {
+      pins.push([rs[rs.length - 1].pid]);
+      // "Since I started losartan": the last value before it, then the first after it.
+      const before = anchor ? every.filter((r) => r.on_date! < anchor) : [];
+      if (before.length) pins.push([before[before.length - 1].pid]);
+      pins.push([rs[0].pid]);
+      let ds = ment.filter((m) => m.on_date && within(m.on_date));
+      if (extraWords.length && ds.some((m) => hasExtra(m.text))) ds = ds.filter((m) => hasExtra(m.text));
+      else if (extraWords.length) {
+        // "Home blood pressure readings": passages with the other words and a name of the series ("Home
+        // BP log"), even when the series' name in them was too short to be found as a mention.
+        const alt = (ws: string[]) => [...new Set(ws.flatMap((w) => [w, ...sameAs(w)]).map(norm).filter((w) => w.length >= 2))].map((w) => `"${w}"`).join(' OR ');
+        const nm = series.flatMap((t) => [t.name, t.matched]);
+        const found = await sql.all<{ pid: string; on_date: string | null; text: string }>(
+          `SELECT f.ref AS pid, COALESCE(p.on_date, s.on_date) AS on_date, p.text FROM kb_fts f JOIN kb_passages p ON p.id = f.ref JOIN kb_sources s ON s.id = p.source_id WHERE kb_fts MATCH ? AND f.person = ? LIMIT 200`,
+          `(${alt(extraWords)}) AND (${alt(nm)})`,
+          q.person,
+        );
+        if (found.length) ds = found.filter((m) => m.on_date && within(m.on_date));
+      }
+      ds = [...ds].sort((a, b) => (a.on_date! < b.on_date! ? -1 : 1));
+      if (ds.length) pins.push([ds[ds.length - 1].pid], [ds[0].pid]);
+      if (byVal.length) pins.push([byVal[byVal.length - 1].pid], [byVal[0].pid]);
+      for (const f of [1 / 3, 2 / 3]) pins.push([rs[Math.round(f * (rs.length - 1))].pid]);
+    }
+    if (startMed) pins.push(recs.filter((r) => r.thing_id === startMed.id && r.role === 'own').map((r) => r.pid));
+  }
   timing.graph = Date.now() - t0;
 
   // Fuse: reciprocal rank fusion over every list.
@@ -384,7 +701,9 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, Math.max(k * 4, 40));
   if (!ranked.length) timing.total = Date.now() - t0;
   if (!ranked.length) return { hits: [], things, links, answers, covered: false, missing: content.length ? content : raw, fixed, timing };
-  const ids = ranked.map(([id]) => id);
+  // The pinned passages (at most five tried per part) are read too, even when fusion ranked them low.
+  const pinIds = [...new Set(pins.flatMap((g) => g.slice(0, 8)))].filter((id) => !score.has(id) || !ranked.some(([x]) => x === id));
+  const ids = [...ranked.map(([id]) => id), ...pinIds];
   const rows = await sql.all<{ id: string; text: string; page: number | null; pos_start: number; pos_end: number; sensitive: number; ref: string; title: string; kind: string; on_date: string | null; ended: string | null }>(
     `SELECT p.id, p.text, p.page, p.pos_start, p.pos_end, p.sensitive, s.ref, s.title, s.kind, COALESCE(p.on_date, s.on_date) AS on_date, s.ended
        FROM kb_passages p JOIN kb_sources s ON s.id = p.source_id
@@ -394,7 +713,7 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
   let hits: KbHit[] = [];
-  for (const [id, s] of ranked) {
+  for (const [id, s] of [...ranked, ...pinIds.map((id) => [id, score.get(id) ?? 0] as [string, number])]) {
     const r = byId.get(id);
     if (!r) continue;
     if (q.cloud && r.sensitive) continue;
@@ -410,6 +729,22 @@ export async function searchKb(sql: Sql, q: KbQuery): Promise<KbResult> {
     hits.push({ id, source: r.ref, title: r.title, kind: r.kind, date: r.on_date, page: r.page, start: r.pos_start, end: r.pos_end, text: r.text, score: sc, why: [...(why.get(id) ?? [])], sensitive: !!r.sensitive, quote: quoteIn(r.text, [...terms, ...things.map((t) => t.matched)]) });
   }
   hits.sort((a, b) => b.score - a.score);
+  if (pins.length) {
+    // Each part's first usable passage goes first, in the order of the parts; then the rest by score.
+    // A part already answered near the top keeps the passage ranking chose for it ("what did I pay for
+    // losartan": the price it ranked first, not the newest price).
+    const at = new Map(hits.map((h, i) => [h.id, i]));
+    const byHit = new Map(hits.map((h) => [h.id, h]));
+    const placed = new Set<KbHit>();
+    for (const g of pins) {
+      if (placed.size >= PIN_MAX) break;
+      const cands = g.slice(0, 8).map((id) => byHit.get(id)).filter((x): x is KbHit => !!x && !placed.has(x));
+      const near = cands.filter((x) => at.get(x.id)! < k).sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+      const h = near[0] ?? cands[0];
+      if (h) placed.add(h);
+    }
+    hits = [...placed, ...hits.filter((h) => !placed.has(h))];
+  }
   hits = hits.slice(0, k);
   // Covered: a named thing, or passages found by words or meaning for every content word.
   // An asked time with nothing in it ("my A1c in 2019") is not covered.
@@ -491,6 +826,16 @@ const ABOUT_KINDS: [RegExp, string[]][] = [
   [/^(visit|visits|say|said|appointment|note|notes|find|found|cita|consulta|exam|exams)$/, ['visit_summary', 'visit']],
   [/^(order|ordered|request|requested|referral|referred|refer|authorization|denied|approved)$/, ['order']],
 ];
+/** The parts of a multi-step question: who, where, why, when, what it costs, which medicine. */
+const ROLE_RE = {
+  who: /\b(who|whom|whose|quien|ki|prescribed|prescribes|prescriber|receto|recetaron|ordered|mando)\b|\b(which|what|que|cual) (doctor|medico|doctora|dokte|provider)\b/,
+  where: /\b(where|donde|kote|pharmacy|farmacia|famasi|fills?|filled|sends?|ships?)\b|\bcome from\b/,
+  why: /\b(why|reason|causing|caused)\b|\bpor que\b|\bpara que\b|\bfor what\b/,
+  when: /\b(when|cuando|due)\b/,
+  cost: /\b(cost|costs|pay|paid|price|prices|owe|cuesta|precio|copay)\b|\b(how much|cuanto)\b(?!.*\b(take|taking|took|units?|dose|unidades|tomo|weigh)\b)/,
+  med: /\b(medicine|medicines|medication|medications|meds|drugs?|instead|medicina|medicamento)\b/,
+  visit: /\b(change|changed|changes|cambio|cambiaron)\b/,
+};
 /** Kinds of doctor: asking for one nobody in the records is → "not in your records". */
 const SPECIALTY = /(dentist|dental|dentista|logist|logo|iatrist|podiatr|chiropract|therapist|surgeon|optometr|dermat|cardio|neuro|ortho|pediatr|gyn|urolog|obstetr|midwife|audiolog)/;
 

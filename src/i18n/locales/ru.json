@@ -2921,5 +2921,9 @@
   "imports.homeHint": "Открывает список добавляемых файлов",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "Ход чтения: {name}",
-  "imports.started": "Добавляю файлов: {n}. Пока они читаются, можно пользоваться приложением."
+  "imports.started": "Добавляю файлов: {n}. Пока они читаются, можно пользоваться приложением.",
+  "share.docMoreBefore": "Показать предыдущую часть",
+  "share.docMoreAfter": "Показать следующую часть",
+  "share.docMoreLoading": "Открываю дальше…",
+  "share.docMoreShown": "Показана следующая часть документа."
 }

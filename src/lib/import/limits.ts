@@ -29,8 +29,10 @@ export const IMPORT_LIMITS = {
   photoBytes: 50 * 1024 * 1024,
   /** A big text file is read in pieces of this many bytes (one "page" of progress each). */
   textPieceBytes: 512 * 1024,
-  /** Most characters in one saved document; a bigger file is saved as parts ("part 2 of 3"). Same as repo MAX_DOC_TEXT. */
+  /** Most characters in one part of a saved document; a bigger file is still ONE document, its words kept in parts. Same as repo MAX_DOC_TEXT. */
   docChars: 1_500_000,
+  /** Most characters in one saved document in all (an absurd file is refused as too big). */
+  docMaxChars: 200 * 1024 * 1024,
   /** Finished jobs are cleared from the list (and their kept copies deleted) after this many days. */
   keepFinishedDays: 7,
 } as const;

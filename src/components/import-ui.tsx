@@ -44,7 +44,8 @@ export function jobWords(j: ImportJob, snap: ImportSnapshot, t: T): { line: stri
       return { line: t('imports.scanPage', { page: Math.min(total, j.scanned_done + 1), total }), warn, pct: pct(j.scanned_done, total) };
     }
     case 'saving':
-      return live && live.phase === 'save' && live.total > 1 ? { line: t('imports.savingPart', { page: live.page, total: live.total }), pct: pct(live.page - 1, live.total) } : { line: t('imports.saving'), pct: null };
+      // One document per file: a long one shows how far saving is, never "part 2 of 3".
+      return live && live.phase === 'save' && live.total > 1 ? { line: t('imports.saving'), pct: pct(live.page, live.total) } : { line: t('imports.saving'), pct: null };
     case 'done': {
       const extra = res.ocrCapped ? t('imports.ocrCapped', { n: res.ocrCapped, limit: IMPORT_LIMITS.scannedPagesPerFile }) : res.noOcrPages ? t('imports.noOcrPages', { n: res.noOcrPages }) : undefined;
       if (res.added != null) return { line: res.added ? t('imports.doneFhir', { n: res.added }) : t('imports.doneFhirNone'), pct: null };

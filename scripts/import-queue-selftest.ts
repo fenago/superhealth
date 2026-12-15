@@ -8,7 +8,7 @@ import { chunk } from '@/lib/kb/chunk';
 import { IMPORT_LIMITS, type ImportLimits } from '@/lib/import/limits';
 import { importKind, looksHealth } from '@/lib/import/detect';
 import type { PdfDoc, Readers } from '@/lib/import/readers';
-import { ImportRunner, type AddItem, type ImportSnapshot, type RunnerDeps, type SaveDocInput } from '@/lib/import/runner';
+import { ImportRunner, type AddItem, type ImportSnapshot, type RunnerDeps, type SaveDocInput, type SavePart } from '@/lib/import/runner';
 import { getJob, listJobs, parseResult, type ImportKind } from '@/lib/import/store';
 import { bunSql } from './kb/bun-sql';
 
@@ -85,10 +85,12 @@ function fakeReaders(log: Log, opts: { ocr?: boolean; gone?: Set<string> } = {})
   };
 }
 
-type Harness = { r: ImportRunner; saved: SaveDocInput[]; log: Log; idle: string[][]; deleted: string[]; deps: RunnerDeps; records: unknown[] };
+/** What the fake saved: the document's details, its parts and their whole text joined. */
+type Saved = Omit<SaveDocInput, 'parts'> & { text: string; parts: SavePart[] };
+type Harness = { r: ImportRunner; saved: Saved[]; log: Log; idle: string[][]; deleted: string[]; deps: RunnerDeps; records: unknown[] };
 function harness(sql = bunSql(), o: { ocr?: boolean; limits?: Partial<ImportLimits>; pause?: RunnerDeps['pause']; busy?: () => boolean; gone?: Set<string> } = {}): Harness {
   const log: Log = { text: [], ocr: [], photo: [], calls: [] };
-  const saved: SaveDocInput[] = [];
+  const saved: Saved[] = [];
   const idle: string[][] = [];
   const deleted: string[] = [];
   const records: unknown[] = [];
@@ -100,11 +102,16 @@ function harness(sql = bunSql(), o: { ocr?: boolean; limits?: Partial<ImportLimi
     limits: { ...IMPORT_LIMITS, ...o.limits },
     now: () => ++clock,
     async saveDocument(d) {
-      const hit = byText.get(d.text);
+      const parts: SavePart[] = [];
+      for await (const p of d.parts) parts.push(p);
+      const text = parts.map((p) => p.text).join('');
+      const hit = byText.get(text);
       if (hit) return { id: hit, existed: true };
       const id = `doc${saved.length + 1}`;
-      byText.set(d.text, id);
-      saved.push(d);
+      byText.set(text, id);
+      const { parts: _drop, ...rest } = d;
+      void _drop;
+      saved.push({ ...rest, text, parts });
       return { id, existed: false };
     },
     async importRecords(_p, json) {
@@ -338,10 +345,37 @@ ok(looksHealth('Resultado de laboratorio: glucosa') && looksHealth('Rezilta tès
   const h3 = harness(bunSql(), { limits: { docChars: 300 } });
   await h3.r.add(P, 'b1', [item('parts.pdf', 'pdf')]);
   await h3.r.start();
-  ok(h3.saved.length > 1 && h3.saved[0].title.endsWith(`(1/${h3.saved.length})`), 'a very long file becomes numbered parts');
-  const second = h3.saved[1]?.text ?? '';
-  const startPage = Number(/^--- Page (\d+) ---/.exec(second)?.[1]);
-  ok(startPage > 1 && chunk(second).some((c) => c.text.includes(`P${startPage}`) && c.page === startPage), 'part 2 keeps its real page numbers');
+  const pj3 = (await listJobs(h3.deps.sql))[0];
+  const doc3 = h3.saved[0];
+  ok(h3.saved.length === 1 && doc3.title === 'parts' && parseResult(pj3).docIds?.length === 1, 'a very long file is saved as ONE document (no "(1/N)" titles)');
+  ok(doc3.parts.length > 1 && doc3.parts.every((p) => p.text.length <= 300), 'its words are handed over in parts of at most docChars');
+  ok(doc3.pageCount === 10 && doc3.parts[0].pageFrom === 1 && doc3.parts[doc3.parts.length - 1].pageTo === 10, 'parts know their pages; the document has all 10');
+  const whole = chunk(doc3.text);
+  ok([1, 5, 10].every((n) => whole.some((c) => c.text.includes(`P${n}`) && c.page === n)), 'joined, the parts keep every real page number for the knowledge base');
+  ok(doc3.text.split('\f').length === 10 && doc3.text === doc3.text.trim(), 'the joined parts are exactly the whole text (pages split by a form feed, trimmed)');
+  // A part never splits a passage's page numbering: each part's pages follow the last.
+  ok(doc3.parts.every((p, i) => i === 0 || (p.pageFrom ?? 0) >= (doc3.parts[i - 1].pageTo ?? 0)), 'part pages go in order');
+
+  // A long plain text file: one document; one giant page (a .docx) is cut too.
+  TEXTS.set('long.txt', Array.from({ length: 40 }, (_, i) => `Visit ${i + 1}: blood pressure 120/80, glucose 99 mg/dL.`).join('\n') + '\n');
+  BYTES.set('big.docx', enc.encode('Lab result hemoglobin 13.5 g/dL. '.repeat(40)));
+  const h3b = harness(bunSql(), { limits: { docChars: 250, textPieceBytes: 300 } });
+  await h3b.r.add(P, 'b1', [item('long.txt', 'text', { bytes: TEXTS.get('long.txt')!.length }), item('big.docx', 'docx')]);
+  await h3b.r.start();
+  const lt = h3b.saved.find((d) => d.title === 'long');
+  const bd = h3b.saved.find((d) => d.title === 'big');
+  ok(h3b.saved.length === 2 && !!lt && lt.parts.length > 1 && lt.text === TEXTS.get('long.txt')!.trim(), 'a long text file: one document, its parts join to the whole file');
+  ok(!!lt && lt.parts.slice(0, -1).every((p) => p.text.endsWith('\n')), 'parts are cut at line ends');
+  ok(!!bd && bd.parts.length > 1 && bd.parts.every((p) => p.text.length <= 250), 'one giant page (a Word file) is cut into parts too, nothing lost');
+  const h3c = harness(bunSql(), { limits: { docChars: 250, textPieceBytes: 300 } });
+  await h3c.r.add(P, 'b1', [item('long.txt', 'text', { bytes: TEXTS.get('long.txt')!.length, hash: 'other-hash' })]);
+  await h3c.r.start();
+  ok(h3c.saved.length === 1 && h3c.saved[0].parts.length === lt?.parts.length, 'the same file cut the same way every time (so the same file twice is one document)');
+  const h3d = harness(bunSql(), { limits: { docMaxChars: 500 } });
+  const { jobs: abs } = await h3d.r.add(P, 'b1', [item('long.txt', 'text', { bytes: TEXTS.get('long.txt')!.length, hash: 'abs' })]);
+  await h3d.r.start();
+  const aj = await getJob(h3d.deps.sql, abs[0].id);
+  ok(aj?.error === 'too_big' && aj.error_detail === '500' && !h3d.saved.length, 'over the total limit: "too_big", nothing saved');
 
   PDFS.set('lab.pdf', { pages: [line(1, 'LABCORP'), line(2, 'HIV screen negative')] });
   const h4 = harness();

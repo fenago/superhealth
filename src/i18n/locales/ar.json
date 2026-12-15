@@ -2921,5 +2921,9 @@
   "imports.homeHint": "يفتح قائمة الملفات التي تتم إضافتها",
   "imports.fileA11y": "{name}. {state}",
   "imports.progressA11y": "تقدّم {name}",
-  "imports.started": "جارٍ إضافة {n} ملفات. يمكنك متابعة استخدام التطبيق أثناء قراءتها."
+  "imports.started": "جارٍ إضافة {n} ملفات. يمكنك متابعة استخدام التطبيق أثناء قراءتها.",
+  "share.docMoreBefore": "عرض الجزء السابق",
+  "share.docMoreAfter": "عرض الجزء التالي",
+  "share.docMoreLoading": "جارٍ فتح المزيد من المستند…",
+  "share.docMoreShown": "يظهر المزيد من المستند الآن."
 }

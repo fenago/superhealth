@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 
 import { dbAvailable } from '@/lib/db';
-import type { DocumentRow } from '@/lib/repo';
+import type { DocumentRow, PartInfo } from '@/lib/repo';
 
 /**
  * Open a saved document inside the app (src/app/(home,you,map,more)/document/[id].tsx): PDFs, photos
@@ -42,8 +42,10 @@ export type ViewDoc = {
   shape: DocShape | null;
   /** A file was saved but it isn't on the phone any more. */
   missing: boolean;
-  /** The words saved from it (DOCX, email, OCR), shown when the file itself can't be drawn. */
+  /** The words saved from it (DOCX, email, OCR), shown when the file itself can't be drawn. For a long document: its first part only. */
   text: string | null;
+  /** A long document's words are kept in parts (more than one): where each sits. The viewer reads them as the person scrolls. */
+  parts?: PartInfo[] | null;
 };
 
 const fileAt = (uri: string): { exists: boolean; uri: string; text(): Promise<string> } | null => {
@@ -110,7 +112,18 @@ export async function loadViewDoc(id: string, loose?: { uri?: string; mime?: str
   const uri = rowUri(row);
   const shape = docShape(row.mime, row.file_path);
   const fileText = uri && shape === 'text' ? await readText(uri) : null;
+  let parts: PartInfo[] | null = null;
+  if (!fileText) {
+    try {
+      const { documentParts } = require('@/lib/repo') as typeof import('@/lib/repo');
+      const ps = await documentParts(id);
+      parts = ps.length > 1 ? ps : null;
+    } catch {
+      parts = null;
+    }
+  }
   return {
+    parts,
     title: row.title || null,
     uri,
     mime: row.mime,
@@ -118,4 +131,26 @@ export async function loadViewDoc(id: string, loose?: { uri?: string; mime?: str
     missing: !!row.file_path && !uri,
     text: fileText ?? row.extracted_text ?? null,
   };
+}
+
+/**
+ * The whole text of a long document (kept in parts) as a .txt file in the phone's cache, for the share
+ * sheet: written one part at a time, so all of it goes but never all in memory. Null if it can't be made.
+ */
+export async function documentTextFile(id: string, title: string | null): Promise<string | null> {
+  if (!dbAvailable) return null;
+  try {
+    const F = require('expo-file-system') as typeof import('expo-file-system');
+    const { documentTextPieces } = require('@/lib/repo') as typeof import('@/lib/repo');
+    const name = `${(title || 'document').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().slice(0, 80) || 'document'}.txt`;
+    const dir = new F.Directory(F.Paths.cache, 'share');
+    dir.create({ intermediates: true, idempotent: true });
+    const f = new F.File(dir, name);
+    if (f.exists) f.delete();
+    f.create();
+    for await (const t of documentTextPieces(id)) await f.write(t, { append: true });
+    return f.uri;
+  } catch {
+    return null;
+  }
 }
