@@ -23,6 +23,8 @@ import { usePeople } from '@/lib/people';
 import { money } from '@/lib/prices';
 import { track } from '@/lib/progress';
 import { medKey } from '@/lib/repo';
+import { ocrAvailable, ocrImages } from '@/lib/ocr';
+import { crossCheckBottles, itemBottle } from '@/lib/reader/bottles';
 import { bottleAge, normalizeBottles, type Bottle } from '@/lib/snap-parse';
 import { keepPhoto } from '@/lib/snap-store';
 import { loadYou, saveFound } from '@/lib/you';
@@ -44,7 +46,8 @@ Reply with ONLY a JSON object, no other text:
  "quantity": number of pills, "text": every word on that label, line by line}]}
 Use null for anything you cannot read. Do not guess a name you cannot read. Leave out bottles with no readable name.`;
 
-type Item = Bottle & { key: string; already: boolean };
+/** check: the label's text says something else ("" = the AI's bottle isn't in the text the phone read). */
+type Item = Bottle & { key: string; already: boolean; check?: string };
 type Dup = { generic: string; names: string[] };
 type Ix = { a: string; b: string; text: string; serious: boolean };
 type Summary = { dups: Dup[]; old: { b: Item; why: 'expired' | 'old' }[]; ix: Ix[] | null; prices: Record<string, Cheapest | null | undefined> };
@@ -92,15 +95,26 @@ export default function Cabinet() {
     setBusy(true);
     setErr('');
     setItems(null);
-    const all: Bottle[] = [];
+    const all: (Bottle & { check?: string })[] = [];
+    const ocrOk = ocrAvailable();
     for (let i = 0; i < photos.length; i++) {
       setProgress(t('cabinet.reading', { n: i + 1, total: photos.length }));
+      let read: Bottle[] = [];
       try {
         const out = await runAI([{ type: 'image', path: photos[i].uri, base64: photos[i].base64 }, { type: 'text', text: PROMPT }]);
-        all.push(...normalizeBottles(parseJSON(out)));
+        read = normalizeBottles(parseJSON(out));
       } catch {
-        // One unreadable photo shouldn't stop the rest.
+        // One unreadable photo shouldn't stop the rest (the label rules below may still read it).
       }
+      // Second reader: the phone's own text recognition of the same photo, read by the label rules
+      // (reader/bottles.ts). A value the two read differently keeps the label's and is marked; a bottle
+      // the AI named that isn't in that text is kept, marked to check against the label.
+      const text = ocrOk ? await ocrImages([photos[i].uri]).catch(() => null) : null;
+      if (text && text.trim().length >= 20) {
+        const c = crossCheckBottles(text, read);
+        all.push(...c.bottles.map((b) => ({ ...b, ...(b.status === 'review' && b.ai ? { check: Object.values(b.ai).join(' ') } : {}) })));
+        all.push(...c.result.dropped.map((d) => ({ ...itemBottle(d.item), check: '' })));
+      } else all.push(...read);
     }
     setProgress('');
     // The same bottle in two photos: same medicine, strength and Rx number.
@@ -113,7 +127,7 @@ export default function Cabinet() {
     });
     const you = await loadYou(active).catch(() => null);
     const mine = new Set((you?.meds ?? []).filter((r) => !r.stoppedOn).map((r) => medKey(r.title)));
-    const list: Item[] = unique.map((b, i) => ({ ...b, key: `b${i}`, already: mine.has(medKey(b.drug)) }));
+    const list: Item[] = unique.map((b, i) => ({ drug: b.drug, strength: b.strength, directions: b.directions, rxNumber: b.rxNumber, pharmacy: b.pharmacy, prescriber: b.prescriber, filled: b.filled, expires: b.expires, quantity: b.quantity, check: b.check, key: `b${i}`, already: mine.has(medKey(b.drug)) }));
     setItems(list);
     setFound(
       list.map((b) => ({
@@ -123,6 +137,7 @@ export default function Cabinet() {
         detail: b.strength,
         how: [b.directions, b.already ? t('cabinet.already') : ''].filter(Boolean).join(' · ') || undefined,
         on: !b.already,
+        ...(b.check != null ? { check: b.check } : {}),
       })),
     );
     setBusy(false);

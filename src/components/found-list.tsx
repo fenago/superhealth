@@ -93,7 +93,8 @@ export function FoundList({
           </Text>
           {g.rows.map((f) => {
             const w = text(f);
-            const label = `${t(`you.ft_${f.type}` as never)}: ${w.main}${w.sub ? `, ${w.sub}` : ""}`;
+            const note = f.check ? t("you.foundCheck", { value: f.check }) : f.check === "" ? t("you.foundNotSeen") : f.suggested && (f.type === "lab" || f.type === "vital") ? t("you.foundSuggested") : "";
+            const label = `${t(`you.ft_${f.type}` as never)}: ${w.main}${w.sub ? `, ${w.sub}` : ""}${note ? `. ${note}` : ""}`;
             return (
               <View
                 key={f.key}
@@ -128,6 +129,8 @@ export function FoundList({
                       {w.sub}
                     </Text>
                   ) : null}
+                  {/* The second reader (reader/*.ts): a value read two ways, or found only by the AI. */}
+                  {note ? <Text style={[Type.footnote, { color: c.modest, fontWeight: "700" }]}>{note}</Text> : null}
                   {foundKind(f) ? (
                     <Text style={[Type.footnote, { color: c.link }]} importantForAccessibility="no">
                       {f.quote ? t("learn.edit") : t("learn.tapToFix")}

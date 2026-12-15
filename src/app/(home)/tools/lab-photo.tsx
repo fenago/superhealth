@@ -19,6 +19,7 @@ import { chunkText, docKind, DocTextError, docxText, pdfText } from '@/lib/doc-t
 import { announce, press, success } from '@/lib/haptics';
 import { cleanRow, extractPrompt, mergeParsed, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { parseLabReports, type ParsedReport } from '@/lib/lab-parse';
+import { checkLabText, crossCheckLabs, genericLabRows, withoutSensitive } from '@/lib/reader/labs';
 import { saveLabReport, zipState, type SaveChoices, type SaveResult, type Source } from '@/lib/lab-store';
 import { ocrAvailable, ocrImages, ocrPdf } from '@/lib/ocr';
 import { activeId } from '@/lib/people';
@@ -62,6 +63,36 @@ export default function LabImport() {
   // Read from a scan or photo by the phone's OCR (Apple Vision / Google ML Kit): worth a closer check.
   const [scanned, setScanned] = useState(false);
   const ocrOk = useMemo(() => ocrAvailable(), []);
+  // The second reader (reader/labs.ts): after an exact read shows, the AI reads the same text in the
+  // background and only adds what it found that is on the report, and marks values the two read differently.
+  // The person can save at any time; nothing they see is changed under them.
+  const [aiCheck, setAiCheck] = useState<{ state: 'running' | 'done' | 'failed'; found: ReviewRow[]; review: Record<string, string>; dropped: number } | null>(null);
+  const checkStop = useRef<AbortController | null>(null);
+  const stopCheck = () => {
+    checkStop.current?.abort();
+    checkStop.current = null;
+  };
+  useEffect(() => stopCheck, []);
+  /** Start the background AI check of rows the rules read exactly from `text`. */
+  const startCheck = (text: string, rs: ReviewRow[]) => {
+    stopCheck();
+    if (!aiReady(aiState()) || !text.trim() || !rs.length) return setAiCheck(null);
+    const ctl = new AbortController();
+    checkStop.current = ctl;
+    setAiCheck({ state: 'running', found: [], review: {}, dropped: 0 });
+    // Low priority: it waits for a quiet moment and stops the moment the person asks the AI something (ai.ts).
+    const ask = (system: string, user: string, signal?: AbortSignal) => runAI([{ type: 'text', text: user }], undefined, undefined, system, { tools: false, low: true, signal });
+    checkLabText(text, rs, ask, { signal: ctl.signal, cloud: usingCloud(aiState()) })
+      .then((c) => {
+        if (ctl.signal.aborted) return;
+        if (c.noAnswer) return setAiCheck({ state: 'failed', found: [], review: {}, dropped: 0 });
+        const review = Object.fromEntries(Object.entries(c.review).map(([id, v]) => [id, v.value]));
+        setAiCheck({ state: 'done', found: c.suggestions, review, dropped: c.result.counts.hallucinated });
+        const n = c.suggestions.length + Object.keys(review).length;
+        announce(n ? t('labres.aiCheckDone', { count: n }) : t('labres.aiCheckClean'));
+      })
+      .catch(() => !ctl.signal.aborted && setAiCheck({ state: 'failed', found: [], review: {}, dropped: 0 }));
+  };
   const [choices, setChoices] = useState<SaveChoices>({ addDoctor: true });
 
   // From Magic Snap: start with the photo it already took (adjusted during render, once per photo).
@@ -93,6 +124,8 @@ export default function LabImport() {
     setScanned(false);
     setChoices({ addDoctor: true });
     setMore([]);
+    stopCheck();
+    setAiCheck(null);
   };
 
   // The next report in the same file: the same reading, so the same notes (exact, scanned) apply.
@@ -106,6 +139,7 @@ export default function LabImport() {
     setChoices({ addDoctor: true });
     setParsed(n.report);
     toReview(n.report.meta, n.report.rows, possiblyMissed(n.text, n.report.rows));
+    startCheck(n.text, n.report.rows);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
@@ -199,6 +233,7 @@ export default function LabImport() {
         setExact(true);
         setMore(rest.filter((x) => x.report.confidence >= 1));
         toReview(p.meta, p.rows, possiblyMissed(first.text, p.rows));
+        startCheck(first.text, p.rows);
         return;
       }
       announce(t('labres.impFileReady', { name: a.name }));
@@ -230,6 +265,8 @@ export default function LabImport() {
     setErr('');
     setStage('reading');
     const answers: (RawReport | null)[] = [];
+    // The text the phone read off the photos, kept to check the AI's rows against.
+    let ocrText = '';
     // Photos and screenshots: read them on the phone first (OCR). A report in a known layout needs no AI after that.
     if (!file && pages.length && ocrOk) {
       try {
@@ -242,8 +279,10 @@ export default function LabImport() {
           setScanned(true);
           setMore(rest.filter((x) => x.report.confidence >= 1));
           toReview(p.meta, p.rows, possiblyMissed(first.text, p.rows));
+          startCheck(first.text, p.rows);
           return;
         }
+        ocrText = text ?? '';
       } catch (e) {
         console.warn('lab import OCR failed', e);
       }
@@ -256,7 +295,8 @@ export default function LabImport() {
     try {
       const cloud = usingCloud(aiState());
       const jobs: Part[][] = file
-        ? chunkText(file.text, 4000).map((chunk, i, all) => [
+        ? // A cloud AI (their own key) never sees a private test's line (HIV, STD, pregnancy, drug screens).
+          chunkText(cloud ? withoutSensitive(file.text) : file.text, 4000).map((chunk, i, all) => [
             { type: 'text', text: `${extractPrompt(i + 1, all.length)}\n\nThe report's text (columns may be run together):\n"""\n${chunk}\n"""` },
           ])
         : pages.map((p, i) => [{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: extractPrompt(i + 1, pages.length) }]);
@@ -276,12 +316,47 @@ export default function LabImport() {
       const fromAI = mergeReports(answers);
       // A partial read keeps its exact rows; the AI adds only what it missed.
       const merged = parsed && file ? mergeParsed(parsed, fromAI) : fromAI;
+      // Check the AI's rows against the words on the report (reader/labs.ts): from a file's own text, a row
+      // that isn't there is left out (and counted); from a photo, it is kept and marked to check against the photo.
+      const source = file?.text ?? ocrText;
+      let review: Record<string, string> = {};
+      let dropped = 0;
+      if (source.trim()) {
+        const exactRows = parsed && file ? parsed.rows : null;
+        const rules = exactRows ?? genericLabRows(source);
+        const c = crossCheckLabs(source, rules, fromAI.rows);
+        const off = new Set(c.result.dropped.map((d) => d.item.ref).filter((id): id is string => !!id));
+        const paired = new Map(Object.entries(c.pairs).map(([ruleId, aiId]) => [aiId, ruleId]));
+        const ruleById = new Map(rules.map((r) => [r.id, r]));
+        // A row both read: the exact reader's row as is; a row-by-row read keeps the AI's panel and notes with the rules' value.
+        const out: ReviewRow[] = exactRows ? [...exactRows] : [];
+        for (const r of merged.rows) {
+          if (exactRows && exactRows.some((x) => x.id === r.id)) continue;
+          const ruleId = paired.get(r.id);
+          if (ruleId) {
+            if (exactRows) continue;
+            out.push({ ...r, value: ruleById.get(ruleId)?.value ?? r.value });
+            if (c.review[ruleId]) review[r.id] = c.review[ruleId].value;
+          } else if (!off.has(r.id)) out.push(r);
+          else if (file) dropped++;
+          else {
+            // From a photo: the phone's reading of it may have missed the words, so keep it, marked to check.
+            out.push(r);
+            review[r.id] = '';
+          }
+        }
+        // Rows only the rules read (the AI skipped them).
+        if (!exactRows) for (const r of rules) if (!Object.prototype.hasOwnProperty.call(c.pairs, r.id)) out.push(r);
+        if (exactRows) for (const [id, v] of Object.entries(c.review)) review[id] = v.value;
+        merged.rows = out;
+      }
       if (!merged.rows.length) {
         setErr(t('labres.impNoneFound'));
         setStage('pick');
         return;
       }
       toReview(merged.meta, merged.rows, file ? possiblyMissed(file.text, merged.rows) : []);
+      setAiCheck(source.trim() ? { state: 'done', found: [], review, dropped } : null);
     } catch (e) {
       console.warn('lab import read failed', e);
       setErr(t('labres.impFailed'));
@@ -314,6 +389,7 @@ export default function LabImport() {
     if (!iso) return setDateErr(t('labres.revDateBad'));
     setDateErr('');
     if (!ready.length) return;
+    stopCheck();
     setSaving(true);
     try {
       const sources: Source[] = file ? [{ uri: file.uri, name: file.name, mime: file.mime, kind: file.kind, text: file.text }] : pages.map((p) => ({ uri: p.uri, kind: 'photo' as const }));
@@ -441,6 +517,18 @@ export default function LabImport() {
             {exact ? <Text style={{ color: c.text, fontSize: 15.5, fontWeight: '700' }}>✓ {t(scanned ? 'labres.revReadScan' : 'labres.revReadExact', { lab: parsed?.meta.lab || (parsed?.meta.details?.format === 'mychart' ? 'MyChart' : 'lab') })}</Text> : null}
             {more.length ? <Muted>{t('labres.revMoreNote', { count: more.length })}</Muted> : null}
             {scanned ? <Text style={{ color: c.modest, fontSize: 15, fontWeight: '600' }}>{t('labres.revScanCheck')}</Text> : null}
+            {aiCheck ? (
+              <Text accessibilityLiveRegion="polite" testID="lab-import-ai-check" style={{ color: aiCheck.state === 'failed' ? c.modest : c.textSecondary, fontSize: 14.5, lineHeight: 20 }}>
+                {aiCheck.state === 'running'
+                  ? t('labres.aiChecking')
+                  : aiCheck.state === 'failed'
+                    ? t('labres.aiCheckFailed')
+                    : aiCheck.found.length + Object.keys(aiCheck.review).length
+                      ? t('labres.aiCheckDone', { count: aiCheck.found.length + Object.keys(aiCheck.review).length })
+                      : t('labres.aiCheckClean')}
+                {aiCheck.dropped ? ` ${t('labres.aiDropped', { count: aiCheck.dropped })}` : ''}
+              </Text>
+            ) : null}
             <Card>
               <Label>{t('labres.revDate')}</Label>
               <Field
@@ -490,15 +578,32 @@ export default function LabImport() {
                   {g.panel || t('labres.revOther')}
                 </Text>
                 {g.rows.map((r) => (
-                  <ReviewRowCard key={r.id} r={r} onEdit={(p) => edit(r.id, p)} onDelete={() => remove(r.id)} />
+                  <ReviewRowCard key={r.id} r={r} aiSaw={aiCheck?.review[r.id]} onEdit={(p) => edit(r.id, p)} onDelete={() => remove(r.id)} />
                 ))}
               </View>
             ))}
 
             <Button testID="lab-import-add-row" title={t('labres.revAdd')} variant="ghost" onPress={() => addRow()} />
 
-            {missed.length ? (
-              <Disclosure title={t('labres.revMissed')} sub={<Muted style={{ fontSize: 13 }}>{t('labres.revMissedSub')}</Muted>} count={missed.length}>
+            {missed.length || aiCheck?.found.length ? (
+              <Disclosure title={t('labres.revMissed')} sub={<Muted style={{ fontSize: 13 }}>{t(aiCheck?.found.length ? 'labres.aiFoundSub' : 'labres.revMissedSub')}</Muted>} count={missed.length + (aiCheck?.found.length ?? 0)}>
+                {(aiCheck?.found ?? []).map((r) => {
+                  const line = `${r.name}: ${[r.value, r.unit, r.flag].filter(Boolean).join(' ')}`;
+                  return (
+                    <Pressable
+                      key={r.id}
+                      testID={`lab-import-ai-found-${r.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('labres.revAdd')}: ${line}`}
+                      onPress={() => {
+                        setRows((rs) => [...rs, { ...r, panel: r.panel || (rs[rs.length - 1]?.panel ?? '') }]);
+                        setAiCheck((a) => (a ? { ...a, found: a.found.filter((x) => x.id !== r.id) } : a));
+                      }}
+                      style={{ paddingVertical: 10, minHeight: 44 }}>
+                      <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>＋ {line}</Text>
+                    </Pressable>
+                  );
+                })}
                 {missed.map((l) => (
                   <Pressable
                     key={l}
@@ -563,7 +668,7 @@ export default function LabImport() {
   );
 }
 
-function ReviewRowCard({ r, onEdit, onDelete }: { r: ReviewRow; onEdit: (p: Partial<ReviewRow>) => void; onDelete: () => void }) {
+function ReviewRowCard({ r, aiSaw, onEdit, onDelete }: { r: ReviewRow; aiSaw?: string; onEdit: (p: Partial<ReviewRow>) => void; onDelete: () => void }) {
   const c = useTheme();
   const t = useT();
   const name = r.name || t('labres.revNewTest');
@@ -612,6 +717,9 @@ function ReviewRowCard({ r, onEdit, onDelete }: { r: ReviewRow; onEdit: (p: Part
         style={{ paddingVertical: 8 }}
       />
       {r.flag ? <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{t('labres.revFlag', { flag: r.flagText || r.flag })}</Text> : null}
+      {aiSaw != null ? (
+        <Text style={{ color: c.modest, fontSize: 14, fontWeight: '700' }}>{aiSaw && aiSaw !== r.value ? t('labres.aiSaw', { value: aiSaw }) : t('labres.aiNotFound')}</Text>
+      ) : null}
       <RowExtras prev={r.prev} prevDate={r.prevDate} prevRange={r.prevStar ? r.prevRange : undefined} calculated={r.calculated} note={r.note} />
     </View>
   );

@@ -71,4 +71,11 @@ export const SAID_CASES: SaidCase[] = [
     want: [lab('vitamin d', { value: '18', unit: 'ng/ml' }, ['vit d']), lab('LDL', { value: '3.4', unit: 'mmol/L' }, ['ldl cholesterol'])],
   },
   { id: 'said: a result with a flag word', text: 'Testosterone 250 ng/dL L', want: [lab('Testosterone', { value: '250', unit: 'ng/dL', flag: 'L' })] },
+  // Harder: a previous value next to the current one, and tests named with no value at all (nothing to invent).
+  {
+    id: 'pasted: current value with the previous one beside it',
+    text: 'Glucose 104 mg/dL (prior 98) H\nHemoglobin A1c 6.1 % (prior 5.9)',
+    want: [lab('Glucose', { value: '104', unit: 'mg/dL' }, ['fasting glucose']), lab('Hemoglobin A1c', { value: '6.1', unit: '%' }, A1C)],
+  },
+  { id: 'said: tests named, no results', text: 'My doctor wants to recheck my A1c and cholesterol next month.', want: [] },
 ];

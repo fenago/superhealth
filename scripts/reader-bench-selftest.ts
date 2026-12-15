@@ -10,6 +10,10 @@
  *
  * AI readers (lab-import.ts, snap-parse.ts, extract.ts) run only against a model on this computer
  * (READER_BENCH_MODEL, see scripts/reader-testset/README.md); otherwise they are skipped. No cloud AI.
+ * With a model, each reader is scored three ways on the same cases: the rules alone, the AI alone, and
+ * the two cross-checked (src/lib/reader/crosscheck.ts: the AI kept only where its words are on the
+ * source), with the hallucinations the grounding check caught, the review flags, and time per case.
+ * AI floors (AI_FLOORS) apply only when the model is set.
  * Synthetic data only.
  */
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -17,9 +21,10 @@ import { BOTTLE_CASES } from './reader-testset/bottles';
 import { FHIR_CASES } from './reader-testset/fhir';
 import { HEALTH_CASES } from './reader-testset/health';
 import { LAB_CASES, type Layout } from './reader-testset/lab-reports';
+import { PHOTO_CASES } from './reader-testset/lab-photos';
 import { localModel, type LocalModel } from './reader-testset/local-model';
 import { SAID_CASES } from './reader-testset/said';
-import { emptyScore, metrics, scoreCase, type Rec, type Score } from './reader-testset/score';
+import { emptyScore, metrics, normField, normName, scoreCase, type Rec, type Score, type Want } from './reader-testset/score';
 import type { HealthSample, HealthType } from '@/lib/health-types';
 
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
@@ -71,8 +76,12 @@ const { readFhir } = require('@/lib/graph/fhir') as typeof import('@/lib/graph/f
 const { importHealthReadings } = require('@/lib/health-import') as typeof import('@/lib/health-import');
 const { extractFacts, chunkText } = require('@/lib/extract') as typeof import('@/lib/extract');
 const { parseLabelText, normalizeBottles } = require('@/lib/snap-parse') as typeof import('@/lib/snap-parse');
-const { extractPrompt, mergeReports } = require('@/lib/lab-import') as typeof import('@/lib/lab-import');
+const { readLabRules, readLabAI, crossCheckLabs, rowItem } = require('@/lib/reader/labs') as typeof import('@/lib/reader/labs');
+const { crossCheckBottles, readBottleAI } = require('@/lib/reader/bottles') as typeof import('@/lib/reader/bottles');
+const { checkSaid } = require('@/lib/reader/said') as typeof import('@/lib/reader/said');
 type ReviewRow = import('@/lib/lab-import').ReviewRow;
+type ReaderItem = import('@/lib/reader/types').ReaderItem;
+type CrossResult = import('@/lib/reader/types').CrossResult;
 type Found = import('@/lib/extract').Found;
 type Bottle = import('@/lib/snap-parse').Bottle;
 
@@ -112,6 +121,8 @@ function foundRecs(items: Found[]): Rec[] {
   }
   return out;
 }
+
+const itemLabRec = (it: ReaderItem): Rec => ({ kind: 'lab', name: it.name, fields: { value: it.fields.value, unit: it.fields.unit, range: it.fields.range, flag: it.fields.flag, date: it.fields.date ?? '' } });
 
 const bottleRecs = (bs: Bottle[]): Rec[] =>
   bs.map((b) => ({
@@ -182,7 +193,97 @@ const FLOORS: Record<string, { precision: number; recall: number; value: number;
   // 17/18: "Fasting glucose this week was 5.8 mmol/L" (words between the test and the number) is left to the AI.
   'said-rules + extract (said or pasted, no AI)': { precision: 1, recall: 17 / 18, value: 1 },
   'snap-parse parseLabelText (pill bottle text)': { precision: 1, recall: 1, value: 1 },
+  // New on 2026-12-15 (lab-photos.ts): scan slips undone (reader/ocr-fix.ts), unknown layouts read row by row.
+  // 28/34 found: the split-column photo (5 rows) has no row the rules can read, and "K 3.2 L" (a one-letter name).
+  'readLabRules (lab photos, unknown layouts)': { precision: 1, recall: 28 / 34, value: 1 },
 };
+
+/**
+ * Floors for the AI and the cross-check, set from the run with Gemma 4 E4B (LiteRT-LM, the phone's model
+ * file) on 2026-12-15. Checked only when READER_BENCH_MODEL is set. The rule that matters most: the
+ * cross-checked reader is never worse than the rules alone (same precision and value accuracy, more recall).
+ */
+// Measured with Gemma 4 E4B (gemma4-e4b) on 2026-12-15, set a little under the measured numbers because the
+// model's answers move a little run to run. The cross-checked cards are the ones the app shows.
+const AI_FLOORS: Record<string, { precision: number; recall: number; value: number }> = {
+  'labs, known layouts: cross-checked': { precision: 0.9, recall: 1, value: 1 }, // measured 94.4 / 100 / 100
+  'labs, photos and unknown layouts: cross-checked': { precision: 0.95, recall: 0.94, value: 0.8 }, // 100 / 100 / 85.3
+  'pill bottles: cross-checked': { precision: 1, recall: 1, value: 1 }, // 100 / 100 / 100
+  'said or pasted: cross-checked': { precision: 0.95, recall: 0.9, value: 0.95 }, // 100 / 100 / 100
+};
+
+/* ------------------------------ the cross-check's own numbers ------------------------------ */
+type Check = {
+  group: string;
+  cases: number;
+  ms: { rules: number; ai: number; check: number };
+  agree: number;
+  /** AI items the grounding check dropped that were really wrong (made up or misread) / that were right. */
+  caught: number;
+  wronglyDropped: number;
+  fieldsDropped: number;
+  /** Review flags: the rules' value was wrong and the AI's right / the rules were right / neither. */
+  flagsRight: number;
+  flagsNoise: number;
+  flagsOther: number;
+  /** AI-only suggestions that are right / wrong. */
+  suggestRight: number;
+  suggestWrong: number;
+  notes: string[];
+};
+const check = (group: string): Check => {
+  const c: Check = { group, cases: 0, ms: { rules: 0, ai: 0, check: 0 }, agree: 0, caught: 0, wronglyDropped: 0, fieldsDropped: 0, flagsRight: 0, flagsNoise: 0, flagsOther: 0, suggestRight: 0, suggestWrong: 0, notes: [] };
+  checks.push(c);
+  return c;
+};
+const checks: Check[] = [];
+const started = Date.now();
+/** A line on stderr per AI case, so a long run on the Mac shows it is moving. */
+const progress = (group: string, kase: string) => console.error(`  … ${((Date.now() - started) / 1000).toFixed(0)}s ${group}: ${kase}`);
+
+/** Does a record match a wanted one: 'exact' (name and every stated field), 'name', or 'none'. */
+function judge(rec: Rec | null, want: Want[]): 'exact' | 'name' | 'none' {
+  if (!rec) return 'none';
+  let best: 'exact' | 'name' | 'none' = 'none';
+  for (const w of want) {
+    if (w.kind !== rec.kind || ![w.name, ...(w.aliases ?? [])].map(normName).includes(normName(rec.name))) continue;
+    if (Object.keys(w.fields).every((f) => normField(f, rec.fields[f]) === normField(f, w.fields[f]))) return 'exact';
+    best = 'name';
+  }
+  return best;
+}
+
+function tally(c: Check, kase: string, r: CrossResult, want: Want[], toRec: (it: ReaderItem) => Rec | null) {
+  c.agree += r.counts.agree;
+  c.fieldsDropped += r.counts.fieldsDropped;
+  for (const d of r.dropped) {
+    const j = judge(toRec(d.item), want);
+    if (j === 'exact') {
+      c.wronglyDropped++;
+      c.notes.push(`${kase}: dropped a RIGHT item ${d.item.name}=${d.item.fields.value ?? d.item.fields.strength ?? ''} (${d.reason})`);
+    } else {
+      c.caught++;
+      c.notes.push(`${kase}: caught ${d.item.kind} "${d.item.name}" ${JSON.stringify(Object.fromEntries(Object.entries(d.item.fields).filter(([, v]) => v)))} (${d.reason}${j === 'name' ? ', a misread value' : ', not on the source'})`);
+    }
+  }
+  for (const it of r.items) {
+    if (it.status === 'review' && it.ai) {
+      const rules = judge(toRec(it), want);
+      const aiSide = judge(toRec({ ...it, name: it.ai.name ?? it.name, fields: { ...it.fields, ...it.ai } }), want);
+      if (rules !== 'exact' && aiSide === 'exact') c.flagsRight++;
+      else if (rules === 'exact') c.flagsNoise++;
+      else c.flagsOther++;
+      c.notes.push(`${kase}: review ${it.name}: rules ${JSON.stringify(Object.fromEntries(Object.keys(it.ai).map((k) => [k, k === 'name' ? it.name : it.fields[k]])))} vs AI ${JSON.stringify(it.ai)}`);
+    }
+    if (it.status === 'suggested') {
+      if (judge(toRec(it), want) === 'exact') c.suggestRight++;
+      else {
+        c.suggestWrong++;
+        c.notes.push(`${kase}: wrong suggestion ${it.kind} "${it.name}" ${JSON.stringify(Object.fromEntries(Object.entries(it.fields).filter(([, v]) => v)))}`);
+      }
+    }
+  }
+}
 
 async function main() {
   /* ---------- no-AI readers ---------- */
@@ -211,61 +312,98 @@ async function main() {
     const b = parseLabelText(k.text);
     scoreCase(card('snap-parse parseLabelText (pill bottle text)').score, k.id, bottleRecs(b ? [b] : []), k.want);
   }
+  for (const k of PHOTO_CASES) {
+    const r = readLabRules(k.text);
+    scoreCase(card('readLabRules (lab photos, unknown layouts)').score, k.id, r.rows.map((row) => itemLabRec({ ...rowItem(row, 'rules'), fields: { ...rowItem(row, 'rules').fields, date: r.dates[row.id] ?? '' } })), k.want);
+  }
   const ruleCards = [...cards];
 
-  /* ---------- AI readers, on a model on this computer ---------- */
+  /* ---------- AI readers and the cross-check, on a model on this computer ---------- */
   const lm = await localModel();
   let aiNote = '';
   if ('skip' in lm) aiNote = `AI readers: skipped (${lm.skip})`;
   else {
     ai = lm;
     aiNote = `AI readers: ${lm.model} at ${lm.url}`;
-    // Lab reports as text (tools/lab-photo.tsx sends the same prompt with the file's text).
-    const LAB_SYSTEM = 'You copy lab results into JSON exactly as printed. You reply with JSON only.';
-    for (const k of LAB_CASES) {
-      const chunks = chunkText(k.text, 4000);
-      const answers = [];
-      for (let i = 0; i < chunks.length; i++) {
-        const out = await lm.ask(LAB_SYSTEM, `${extractPrompt(i + 1, chunks.length)}\n\nThe report's text (columns may be run together):\n"""\n${chunks[i]}\n"""`).catch(() => '');
-        const m = out.match(/\{[\s\S]*\}/);
-        try {
-          answers.push(m ? JSON.parse(m[0]) : null);
-        } catch {
-          answers.push(null);
-        }
+    const ask = (system: string, user: string) => lm.ask(system, user);
+
+    // Lab report text, known layouts and photos/unknown layouts: rules (lab-parse*.ts, else row by row), the AI
+    // (lab-import.ts's prompt, as tools/lab-photo.tsx sends a file's text), and the two cross-checked.
+    const labGroup = async (group: string, cases: { id: string; text: string; want: Want[] }[]) => {
+      const ck = check(group);
+      for (const k of cases) {
+        let t = Date.now();
+        const rules = readLabRules(k.text);
+        const rulesDate = rules.meta?.collected ?? '';
+        ck.ms.rules += Date.now() - t;
+        t = Date.now();
+        const read = await readLabAI(k.text, ask);
+        ck.ms.ai += Date.now() - t;
+        t = Date.now();
+        const crossed = crossCheckLabs(k.text, rules.rows, read.rows, rules.dates, rulesDate || read.meta.collected);
+        ck.ms.check += Date.now() - t;
+        ck.cases++;
+        progress(group, k.id);
+        scoreCase(card(`${group}: rules`).score, k.id, rules.rows.map((row) => itemLabRec({ ...rowItem(row, 'rules'), fields: { ...rowItem(row, 'rules').fields, date: rules.dates[row.id] ?? '' } })), k.want);
+        scoreCase(card(`${group}: AI`).score, k.id, labRecs(read.rows, read.meta.collected), k.want);
+        scoreCase(card(`${group}: cross-checked`).score, k.id, crossed.result.items.map(itemLabRec), k.want);
+        tally(ck, k.id, crossed.result, k.want, itemLabRec);
       }
-      const merged = mergeReports(answers);
-      scoreCase(card('lab-import (AI, lab report text)').score, k.id, labRecs(merged.rows, merged.meta.collected), k.want);
-    }
-    // Pill bottles: the label's text in place of the photo, same JSON shape as tools/cabinet.tsx.
-    const BOTTLE_PROMPT = (text: string) => `Below is the text read off a pharmacy pill-bottle label.
-Reply with ONLY a JSON object, no other text:
-{"bottles":[{"drug": medicine name as printed, "strength": like "20 mg", "directions": the directions word for word,
- "rx_number": the Rx number, "pharmacy": pharmacy name, "prescriber": the doctor's name,
- "filled": fill date as YYYY-MM-DD, "expires": the "discard after" or expiration date as YYYY-MM-DD or MM/YYYY,
- "quantity": number of pills, "text": every word on that label, line by line}]}
-Use null for anything you cannot read. Do not guess a name you cannot read.
-Label text:
-"""
-${text}
-"""`;
-    for (const k of BOTTLE_CASES) {
-      const out = await lm.ask('You read pharmacy labels into JSON. JSON only.', BOTTLE_PROMPT(k.text)).catch(() => '');
-      const m = out.match(/\{[\s\S]*\}/);
-      let j: unknown = null;
-      try {
-        j = m ? JSON.parse(m[0]) : null;
-      } catch {
-        j = null;
+    };
+    await labGroup('labs, known layouts', LAB_CASES);
+    await labGroup('labs, photos and unknown layouts', PHOTO_CASES);
+
+    // Pill bottles: the label's text in place of the photo (same JSON shape as tools/cabinet.tsx).
+    {
+      const ck = check('pill bottles');
+      for (const k of BOTTLE_CASES) {
+        let t = Date.now();
+        const rule = parseLabelText(k.text);
+        ck.ms.rules += Date.now() - t;
+        t = Date.now();
+        const aiB = await readBottleAI(k.text, ask);
+        ck.ms.ai += Date.now() - t;
+        t = Date.now();
+        const crossed = crossCheckBottles(k.text, aiB);
+        ck.ms.check += Date.now() - t;
+        ck.cases++;
+        progress('pill bottles', k.id);
+        scoreCase(card('pill bottles: rules').score, k.id, bottleRecs(rule ? [rule] : []), k.want);
+        scoreCase(card('pill bottles: AI').score, k.id, bottleRecs(aiB), k.want);
+        scoreCase(card('pill bottles: cross-checked').score, k.id, bottleRecs(crossed.bottles), k.want);
+        tally(ck, k.id, crossed.result, k.want, (it) => bottleRecs([{ drug: it.name, strength: it.fields.strength || undefined, directions: it.fields.directions || undefined, rxNumber: it.fields.rx || undefined, quantity: it.fields.quantity ? Number(it.fields.quantity) : undefined, prescriber: it.fields.prescriber || undefined, filled: it.fields.filled || undefined, expires: it.fields.expires || undefined, pharmacy: it.fields.pharmacy || undefined }])[0]);
       }
-      scoreCase(card('snap-parse (AI, pill bottle text)').score, k.id, bottleRecs(normalizeBottles(j)), k.want);
     }
-    // Said and pasted text: the app's own extractFacts, with the local model as its AI.
-    for (const k of SAID_CASES) {
-      const r = await extractFacts(k.text).catch(() => ({ items: [] as Found[] }));
-      scoreCase(card('extract (AI, said or pasted text)').score, k.id, foundRecs(r.items), k.want);
+
+    // Said and pasted text: the app's own extractFacts, with no AI and with the local model, then checkSaid.
+    {
+      const ck = check('said or pasted');
+      for (const k of SAID_CASES) {
+        let t = Date.now();
+        const saved: LocalModel | null = ai;
+        ai = null;
+        const rules = await extractFacts(k.text);
+        ai = saved;
+        ck.ms.rules += Date.now() - t;
+        t = Date.now();
+        const aiR = await extractFacts(k.text).catch(() => ({ items: [] as Found[] }));
+        ck.ms.ai += Date.now() - t;
+        t = Date.now();
+        const crossed = checkSaid(k.text, rules.items, aiR.items);
+        ck.ms.check += Date.now() - t;
+        ck.cases++;
+        progress('said or pasted', k.id);
+        scoreCase(card('said or pasted: rules').score, k.id, foundRecs(rules.items), k.want);
+        scoreCase(card('said or pasted: AI').score, k.id, foundRecs(aiR.items), k.want);
+        scoreCase(card('said or pasted: cross-checked').score, k.id, foundRecs(crossed.items), k.want);
+        tally(ck, k.id, crossed.result, k.want, (it) => {
+          const f = foundRecs([{ key: '', on: true, type: ({ lab: 'lab', vital: 'vital', med: 'medication', allergy: 'allergy', condition: 'condition', vaccine: 'vaccine', procedure: 'procedure', none: 'none' } as Record<string, Found['type']>)[it.kind] ?? 'fact', name: it.name, none: it.kind === 'none' ? (it.name as Found['none']) : undefined, value: it.fields.value, detail: it.fields.unit ?? it.fields.dose ?? it.fields.reaction, range: it.fields.range, flag: it.fields.flag, date: it.fields.date, how: it.fields.how, status: (it.fields.status || undefined) as Found['status'] }]);
+          return f[0] ?? null;
+        });
+      }
     }
   }
+
 
   /* ---------- print ---------- */
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`.padStart(7);
@@ -286,13 +424,32 @@ ${text}
     }
   }
   console.log(aiNote);
+  for (const c of cards) {
+    const f = AI_FLOORS[c.reader];
+    if (!f || !checks.length) continue;
+    const m = metrics(c.score);
+    if (m.precision < f.precision - 1e-9) failures.push(`${c.reader}: precision ${pct(m.precision).trim()} < AI floor ${pct(f.precision).trim()}`);
+    if (m.recall < f.recall - 1e-9) failures.push(`${c.reader}: recall ${pct(m.recall).trim()} < AI floor ${pct(f.recall).trim()}`);
+    if (m.value < f.value - 1e-9) failures.push(`${c.reader}: value accuracy ${pct(m.value).trim()} < AI floor ${pct(f.value).trim()}`);
+  }
+  if (checks.length) {
+    const per = (ms: number, n: number) => `${(ms / Math.max(1, n) / 1000).toFixed(ms / Math.max(1, n) < 100 ? 3 : 1)}s`.padStart(8);
+    console.log('\nCross-check (time per case: rules / AI / check; then what the check did)');
+    console.log(`${'reader'.padEnd(36)}cases    rules       AI    check  agree  caught  wrongly-dropped  fields-dropped  flags(right/noise/other)  suggestions(right/wrong)`);
+    for (const c of checks)
+      console.log(
+        `${c.group.padEnd(36)}${String(c.cases).padStart(5)} ${per(c.ms.rules, c.cases)} ${per(c.ms.ai, c.cases)} ${per(c.ms.check, c.cases)}  ${String(c.agree).padStart(5)}  ${String(c.caught).padStart(6)}  ${String(c.wronglyDropped).padStart(15)}  ${String(c.fieldsDropped).padStart(14)}  ${`${c.flagsRight}/${c.flagsNoise}/${c.flagsOther}`.padStart(24)}  ${`${c.suggestRight}/${c.suggestWrong}`.padStart(24)}`,
+      );
+    const notes = checks.flatMap((c) => c.notes.map((n) => `  [${c.group}] ${n}`));
+    if (notes.length) console.log(`\nWhat the check did (${notes.length}):\n${notes.join('\n')}`);
+  }
   const misses = cards.flatMap((c) => [...c.score.misses.map((x) => `  [${c.reader}] ${x.what.toUpperCase()} ${x.name} (${x.kase})${x.detail ? `: ${x.detail}` : ''}`), ...c.meta.misses.map((x) => `  [${c.reader}] META ${x}`)]);
   if (misses.length) console.log(`\nMisses (${misses.length}):\n${misses.join('\n')}`);
   if (failures.length) {
     console.error(`\n✗ Reader bench: below the floor\n  ${failures.join('\n  ')}`);
     process.exit(1);
   }
-  console.log('\n✓ Reader bench: every no-AI reader at or above its floor');
+  console.log(checks.length ? '\n✓ Reader bench: every reader at or above its floor (no-AI and AI)' : '\n✓ Reader bench: every no-AI reader at or above its floor');
 }
 
 main().catch((e) => {

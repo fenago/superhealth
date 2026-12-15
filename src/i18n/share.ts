@@ -123,6 +123,8 @@ const en = {
   docOnPhone: 'This stays on your phone. Nothing is uploaded.',
   docShareHint: 'Send or print a copy. You pick where it goes.',
   docBack: 'Go back',
+  citedPassage: 'The part the answer came from',
+  citedPage: 'Page {page}',
 };
 
 const es: Partial<typeof en> = {
@@ -233,6 +235,8 @@ const es: Partial<typeof en> = {
   docOnPhone: 'Esto se queda en su teléfono. No se sube nada.',
   docShareHint: 'Enviar o imprimir una copia. Usted elige a dónde va.',
   docBack: 'Volver',
+  citedPassage: 'La parte de donde salió la respuesta',
+  citedPage: 'Página {page}',
 };
 
 const ht: Partial<typeof en> = {
@@ -343,6 +347,8 @@ const ht: Partial<typeof en> = {
   docOnPhone: 'Sa rete sou telefòn ou. Anyen pa monte sou entènèt.',
   docShareHint: 'Voye oswa enprime yon kopi. Se ou ki chwazi ki kote li ale.',
   docBack: 'Tounen',
+  citedPassage: 'Pati repons lan soti ladan l',
+  citedPage: 'Paj {page}',
 };
 
 export default { en, es, ht };

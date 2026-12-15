@@ -51,7 +51,26 @@ A **reader** is the code that turns something you add into records. Some readers
 | Pasted text, voice, visit notes, chat | `extract.ts` | **Yes** | A confirm list: nothing is saved until you switch it on and tap Save |
 | Matching a new name to something you already have | `graph/builder.ts`: by name first, then by meaning | Meaning numbers only | Anything unsure becomes a suggested "same as" link for you to confirm |
 
-**The weak spot:** the AI readers (lab photos, pill bottles, pasted text) have no accuracy test today, because the simulator can't run Gemma. They are protected by your review step, not by measurement. The fix is a fixed test set of photos and texts with known right answers, run against Gemma 4 on a Mac before any change to these readers ships (the same bench as for Ask answers).
+**Readers that check each other (2026-12-15).** Where a no-AI reader and the AI can both read the same thing, they now check each other (`src/lib/reader/`):
+
+1. **Rules first, at once.** The no-AI reader's rows show right away, and the person can act on them.
+2. **The AI reads after, in the background,** at a quiet moment (`low`), and the person can stop it. On Gemma it takes about 10 s for said text, 15 s for a bottle and 35–40 s for a lab page on a Mac.
+3. **Grounding** (`ground.ts`). An AI row is kept only if its words and its value are really on the page. The check allows for scan slips (O/0, l/1, S/5, "4,1"), and a value must stand alone (7.4 is not found inside 17.4). An AI field that is not on the page is emptied.
+4. **Cross-check** (`crosscheck.ts`). If both readers found a row and they agree, it is marked high confidence. A row only the rules found is kept. A row only the AI found, and grounded, becomes a "possibly missed" suggestion that is off until the person turns it on. If the two disagree, the rules value is kept and the row is marked for review with both values shown. The AI never silently overwrites anything.
+5. **Privacy.** With a cloud key, lines naming private tests (HIV, STD, pregnancy, drug screens; `isSensitiveName`) are taken out of the text before it is sent, and those rows are not checked. Gemma on the phone sees everything.
+
+Where it runs: lab PDFs and photos (`lab-photo.tsx`: after an exact read, plus grounding of the AI's own reads against the file or OCR text), pill bottles (`cabinet.tsx`: the label OCR text checks the AI's photo read), and said or pasted text (`tell.tsx`: rules list at once, then the AI merge).
+
+Measured on the made-up test set with Gemma 4 E4B (`reader-bench-selftest`, precision / recall / value right):
+
+| Reader | Rules only | AI only | Cross-checked |
+|---|---|---|---|
+| Labs, known layouts (17 cases) | 100 / 100 / 100 | 90.3 / 91.2 / 73.1 | 94.4 / 100 / 100 |
+| Labs, photos and unknown layouts (5) | 100 / 82.4 / 100 | 100 / 100 / 79.4 | 100 / 100 / 85.3 |
+| Pill bottles (7) | 100 / 100 / 100 | 100 / 100 / 57.1 | 100 / 100 / 100 |
+| Said or pasted (17) | 100 / 79.2 / 100 | 100 / 100 / 87.5 | 100 / 100 / 100 |
+
+The check caught 2 AI values that were not on the page and emptied 18 made-up AI fields. It wrongly dropped nothing. The AI found 6 rows the rules missed (said text; a scanned photo). The leftover noise is in suggestions and flags, never in saved values: a lab code glued to a name ("Sodium, S MCR"), "24" against "24 %", a "Reference range" line read as a test. The cross-checked floors are in `AI_FLOORS` and apply only when a model is set.
 
 ### 0c. What Ask talks to
 
@@ -93,6 +112,79 @@ A server graph database (Neo4j, Amazon Neptune, a medical knowledge graph) keeps
 | **Integrity checks** (constraint violations, orphans) | The graph doctor, on the phone (Health map → Check my health map): links to records that are gone, links that break the rules, saved ids that point at deleted rows, duplicates, impossible values (blood pressure with the top below the bottom, an A1c of 72%, dates in the future) and stale facts ("no regular doctor" with a doctor saved, insurance that ended, a stopped medicine marked "taking"). Links the app made are fixed at once; anything the person made is only listed. Tested in `scripts/graph-integrity-selftest.ts` | `checkGraph`, `graph.ts` `graphCheck` |
 | **Measured extraction quality** | The reader test set: cases with known right answers and a scorecard per reader, with a floor so quality can't drop silently. AI readers run on it when a local Gemma is set up on the Mac | `scripts/reader-testset/`, `scripts/reader-bench-selftest.ts` |
 
+
+### 0e. The knowledge base: one dot per real thing, every link with proof (2026-12-15)
+
+The walk above reads the records as they are and links them on every question. That works, but rows are
+the dots (three metformin rows are three dots), keywords are matched by hand, links are rebuilt each time
+and a citation points at a row, not at the words. The knowledge base (`src/lib/kb/`) is built the way
+NotebookLM is: every source is kept whole and cut into passages that remember their page; answers come
+only from passages and cite them; and on top sits a real graph of things, each link with its proof.
+Everything lives in the same encrypted SQLite on the phone (SQLCipher with FTS5; sqlite-vec when the
+vectors outgrow plain search). No server, no new database.
+
+```mermaid
+flowchart LR
+  R[Records<br/>labs, medicines, visits, bills…] --> B[build.ts]
+  D[Documents<br/>PDFs, photos' words, hospital files, notes] --> B
+  B --> S[kb_sources]
+  S --> P[kb_passages<br/>page + character offsets]
+  B --> T[kb_things<br/>one per real thing, with codes]
+  T --- N[kb_names<br/>brand, generic, HbA1c, Dr. Patel]
+  P -- kb_mentions<br/>exact words --> T
+  T -- kb_links<br/>typed, valid from/until --> T
+  P -- kb_proof --> T
+  P --> F[kb_fts<br/>FTS5 BM25]
+  P --> V[kb_vectors<br/>EmbeddingGemma]
+```
+
+| Table | What it holds |
+|---|---|
+| `kb_sources` | One per document and per record: kind, title, date, private or not |
+| `kb_passages` | Each source cut into passages of about 500 characters, never mid-line, with page number and character offsets; a record is one passage (its one-line description) |
+| `kb_things` | One per real thing. Medicines by ingredient (Glucophage, Glucophage XR and metformin are one), lab tests by catalog test / LOINC (HbA1c = A1c), doctors by NPI or name ("Dr. Anita Patel" = "Anita Patel MD"), conditions by their main words ("Diabetes mellitus type 2" = "Type 2 diabetes"). State: current, past (stopped, former doctor) or only mentioned in a document |
+| `kb_names` | Every name a thing goes by, for finding it in questions and documents |
+| `kb_mentions` | Which passages name which thing, with the exact words, misspellings included ("metforman") |
+| `kb_records` | Which record rows belong to which thing (every A1c result → the A1c test) |
+| `kb_links` / `kb_proof` | Thing → thing links (prescribed by, filled at, for, tested at, ordered by, mentioned with…), with confidence, valid from / until, who made it, and the passages that prove it |
+| `kb_fts` | FTS5 full-text index (Porter stemming, accents ignored) over passages, their section heading and source title |
+| `kb_vectors` | EmbeddingGemma meaning-numbers per passage; kept when the text did not change |
+
+**How a question is answered** (`search.ts`). Four ways of finding, each a ranked list, joined by
+reciprocal rank fusion (each list adds 1 / (60 + rank)), so no hand-tuned weights:
+
+1. **Things named in the question**, longest words first, with spelling fixes, brand ↔ generic and other names → their records newest first, and the document passages that name them.
+2. **Exact words**: FTS5 BM25, with the question's words widened the same way ("sugar" → glucose, "presión alta" → hypertension).
+3. **Meaning**: EmbeddingGemma vectors, once the model is on the phone.
+4. **The graph**: links one step out (two when the question asks about more than the named thing: "which pharmacy fills my blood pressure medicine") by recursive SQL, with each link's proof passages.
+
+Time words reorder or filter: "last" puts newest first, "now" sinks stopped medicines and former doctors,
+"since 2022" and "in 2023" filter by date. Only the person's own rows are read. For a cloud AI, private
+passages never leave and are not called missing. A question word nothing has ("colonoscopy" with no
+colonoscopy) is reported as missing, so the AI says it is not in their records instead of guessing.
+
+**Cited answers** (`answer.ts`). The AI gets the passages numbered, with source, page and date, and must
+cite each claim [n]. A citation opens the document scrolled to that passage, highlighted, with its page
+(`document-viewer.tsx`). After the answer, `checkCitations` checks in code that every number and date in
+a cited sentence is in the passage it cites.
+
+**Kept up to date** (`phone.ts`, `write.ts` `syncKb`). A signature of every table's row count and newest
+change; when it changes, the person's knowledge base is built again from the records (so it can never
+drift from them), but only what changed is read again and saved: passages whose text did not change keep
+the names found in them (while the names looked for are the same), and saving compares short keys per
+row and writes only the rows that differ, so ten new documents re-index ten documents. The rows stored
+are exactly those of a build from nothing (`scripts/kb-scale-selftest.ts` checks it). Building gives the
+JS thread back every ~16 ms and saves in batched transactions; `onKbProgress` reports "1,240 of 3,000"
+for a status line; a bulk import holds rebuilds with `kbBatch(person, fn)` (or `pauseKb` / `resumeKb`)
+and one rebuild runs at the end. Meaning-numbers are kept per passage text and added in the background.
+Ask waits at most 4 seconds for a rebuild, otherwise answers from the walk alone.
+
+**Measured** (`scripts/kb-selftest.ts`) on a made-up person with five years of diabetes care
+(`scripts/kb-testset/`): a few hundred documents (lab reports in Labcorp and Quest layouts, a long
+VA-style record export, visit notes, pill bottles, bills, Spanish and voice notes with misspellings) and
+about 200 questions with known answers: lookups, trends, multi-step, time, synonyms, misspellings,
+Spanish, documents, not-in-records, private, and another family member's records. Floors in the script;
+the numbers are in §14 ("What we measured: the knowledge base").
 
 ## 1. The idea in one paragraph
 
@@ -451,6 +543,82 @@ Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up tes
 - **Half-covered questions.** "What did the surgeon say about my knee surgery?" has knee pain in the records but no surgery. The walk lists the question's health words that nothing of theirs mentions ("surgeon, surgery"), and the AI says that part plainly.
 - **Approved knowledge** is background (at most 3, after the person's facts), not a fact slot.
 - Every save re-indexes within seconds (repo/base.ts `onDataChanged`), when EmbeddingGemma 2 is on the phone.
+
+### What we measured: the knowledge base (2026-12-15)
+
+`bun scripts/kb-selftest.ts` (set `GRAPH_EMBED_MODULES` to add EmbeddingGemma meaning-numbers;
+`KB_VERBOSE=1` lists every miss). The made-up person: 302 documents (a 3,039-line VA export, Labcorp and
+Quest reports, a corrected report, bottles, bills, EOBs, Spanish and voice notes), 1,433 passages, 104
+things, 625 links with proof; built in about 170 ms on a Mac. 259 questions.
+
+| | Words, things, links | + meaning (EmbeddingGemma) | Goal |
+|---|---|---|---|
+| Questions passed (half or more of the wanted rows in the first 8) | 224 (86.5%) | 232 (89.6%) | 85% |
+| Recall: wanted rows and passages in the first 8 | 70.2% | 73.7% | 85% |
+| MRR (1 / rank of the first wanted one) | 0.63 | 0.67 | 0.7 |
+| Rows that must not come back (another person's; stopped, asked "now") | 0 | 0 | 0 |
+| Private passages that would go to a cloud AI | 0 | 0 | 0 |
+| "Not in your records" said when true (14) | 14 | 14 | all |
+| Search time per question (Mac) | median 2 ms | median 36 ms | under 100 ms |
+
+By kind of question (with meaning): document 53/57, lookup 26/29, temporal 47/47, synonym 22/24,
+misspelling 13/14, Spanish 11/13, private 8/8, not-covered 14/14, other person 16/16, multi-step
+15/23, trend 7/14.
+
+- **What made the difference.** Rows *about* a thing (its prices, refills, visits, bills, orders) are
+  kept with it, so "how much do I pay for Lantus" reaches the price rows. Months ("May 2023",
+  "December"), "since I started atorvastatin" (the day it started) and "when I started Januvia" (the
+  rows nearest that day) are times. Each row knows the day it ended (a stopped medicine, a former
+  pharmacy), so "now" drops it and plain questions put it after what is true. A long export dates each
+  passage by its own entry. Drug classes ("statin", "ARB", "long-acting insulin") name their members.
+- **Still weak: multi-step and trends.** "Which doctor started my insulin, and why?" needs the medicine,
+  the doctor and the visit in the first 8; search often finds two of three. Trends need both ends of a
+  series. The floors in the script sit just under today's numbers (pass 85%, recall 68%, MRR 0.6), so
+  anything that makes search worse fails; raise them as search gets better.
+- **On the phone** (iPhone 17 Pro Max simulator, SQLCipher): FTS5 works inside the encrypted database;
+  "Lisinopril" searched in 7 ms, and tapping a document hit opens it scrolled to the passage,
+  highlighted. A failure is kept in `kbStatus` (and logged in development) instead of being silent.
+
+#### At scale (2026-12-15)
+
+`bun scripts/kb-scale/measure.ts [1x 10x 30x export paste] [--dim=256|768]` on made-up data
+(`scripts/kb-scale/generate.ts`: the test person's rows 10 and 30 times over, moved back in time with values
+nudged; one 1,000-page export with a form feed between pages; one 5 MB pasted log). Mac (M-series, bun),
+one run each while other work was running, so ±20%. Build + save in ms; search over the 245 questions.
+
+| | 1x | 10x | 30x | 1,000-page export | 5 MB paste |
+|---|---|---|---|---|---|
+| Documents, passages | 292, 1,399 | 2,920, 13,981 | 8,760, 41,941 | 293, 6,212 | 293, 9,889 |
+| First build + save | 71 + 46 | 457 + 439 | 1,915 + 1,772 | 283 + 345 | 346 + 322 |
+| Before this change (rebuilt on every change) | 113 + 51 | 875 + 376 | 3,527 + 1,122 | 679 + 241 | 1,198 + 294 |
+| Add 10 documents (app open) | 22 + 11 | 253 + 46 | 1,388 + 115 | 55 + 29 | 40 + 27 |
+| Add 10 documents (after a restart) | 28 + 10 | 325 + 41 | 1,606 + 115 | 139 + 26 | 153 + 23 |
+| Search, words: median / p95 | 2.1 / 4.1 | 7.6 / 15.9 | 19.4 / 41.5 | 6.9 / 16.5 | 3.4 / 23.9 |
+| Search + meaning (256 numbers): median / p95 | 2.2 / 4.1 | 9.7 / 16.5 | 28.2 / 51.8 (768: 43.5 / 62.9) | 8.7 / 19.3 | 5.2 / 31.3 |
+| Database (with 256-number vectors) | 4.2 MB (6.3) | 29 MB (49) | 82 MB (140; 768: 250) | 24 MB (32) | 30 MB (44) |
+| Memory held by a build / kept after (about) | 11 / 2 MB | 56 / 23 MB | 162 / 41 MB | 27 / 10 MB | 40 / 16 MB |
+| Longest the JS thread is held | 19 ms | 122 ms | 999 ms | 80 ms | 118 ms |
+
+- **What changed.** Saving writes only rows that differ (many rows per statement, 2,000 per transaction:
+  on the phone each statement is a trip across the bridge, so a full save went from ~1 call per row to
+  ~1 per 80). Passages remember a key of their text (`h`), of the things named in them (`mh`) and their
+  full-text row (`fts`), so one passage's search row is replaced without scanning the index. The build is
+  linear (no list searched per row) and reuses the names found in unchanged passages. Search: the
+  vectors are read once into one block of memory and kept until they change (not every vector on every
+  question), the "newest passages naming it" query picks 200 from an index before reading any text, and
+  the record queries start from the thing's records instead of every source of the person. Search
+  results are the same as before, hit for hit, on all 259 questions at 1x and 10x.
+- **What is still slow: `graph/links.ts` `buildEdges`.** At 30x it takes ~1.1 s of every build (it is the
+  999 ms the JS thread is held, and most of "add 10 documents" at 30x): `resolveContact` filters every
+  contact and re-splits their names for every row, the medicine × condition × topic rule re-splits words
+  each time, and each "same as" link is checked against every link with `out.some`. Precomputing the
+  name words and using a Set makes it about 0.2 s (owner: graph; not changed here).
+- **On a phone.** Hermes has no JIT and expo-sqlite crosses a bridge per call, so expect each Mac number
+  to be about 3 to 10 times slower: at 30x, adding 10 documents ~5–15 s (mostly `buildEdges`; ~1–2 s
+  once it is fixed), a first build 10–40 s (in the background, with progress), search 60–400 ms. Not yet
+  measured on a phone; a Release build on a device with a 10x person is the next step.
+- **Memory.** Meaning-numbers kept in memory are passages × 256 × 4 bytes (41 MB at 30x); the names found
+  are kept only up to 15,000 passages (~10 MB). Both are dropped when the app goes to the background.
 
 ### Phase 4: the resource library (2026-12-13)
 

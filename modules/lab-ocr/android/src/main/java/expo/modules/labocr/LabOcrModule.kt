@@ -15,7 +15,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
  * On-phone text recognition for scanned lab reports (Google ML Kit, bundled; nothing leaves the phone).
- * recognizePdf draws each PDF page as a picture (PdfRenderer) and reads it; recognizeImage reads a photo.
+ * recognizePdf draws each PDF page as a picture (PdfRenderer) and reads it; recognizePdfPages does the same
+ * for a range of pages (long files are read a few pages at a time); recognizeImage reads a photo.
  * Each result is a line of text with its box on the page (0–1, origin at the top left).
  */
 class LabOcrModule : Module() {
@@ -25,36 +26,17 @@ class LabOcrModule : Module() {
     Name("LabOcr")
 
     AsyncFunction("recognizePdf") { uri: String, maxPages: Int ->
-      val ctx = appContext.reactContext ?: throw OcrException("unreadable")
-      val fd = try {
-        ctx.contentResolver.openFileDescriptor(Uri.parse(if (uri.startsWith("/")) "file://$uri" else uri), "r")
-      } catch (e: Exception) {
-        null
-      } ?: throw OcrException("unreadable")
-      val pages = mutableListOf<List<Map<String, Any>>>()
-      fd.use {
-        val renderer = try {
-          PdfRenderer(it)
-        } catch (e: SecurityException) {
-          throw OcrException("encrypted")
-        } catch (e: Exception) {
-          throw OcrException("unreadable")
-        }
-        renderer.use { r ->
-          for (i in 0 until minOf(r.pageCount, maxOf(1, maxPages))) {
-            r.openPage(i).use { page ->
-              // About 2,200 pixels wide (about 260 dpi for a letter page): sharp enough for small print, light enough for older phones.
-              val scale = (2200f / maxOf(page.width, 1)).coerceIn(1f, 4f)
-              val bmp = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
-              bmp.eraseColor(Color.WHITE)
-              page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-              pages.add(readBanded(bmp))
-              bmp.recycle()
-            }
-          }
-        }
-      }
-      pages
+      withPdf(uri) { r -> (0 until minOf(r.pageCount, maxOf(1, maxPages))).map { readPage(r, it) } }
+    }
+
+    // How many pages a PDF has (for reading a long one in ranges).
+    AsyncFunction("pdfPageCount") { uri: String ->
+      withPdf(uri) { r -> r.pageCount }
+    }
+
+    // Pages from until to (0-based, `to` exclusive, clamped to the page count), one result per page in order.
+    AsyncFunction("recognizePdfPages") { uri: String, from: Int, to: Int ->
+      withPdf(uri) { r -> (maxOf(0, from) until minOf(r.pageCount, to)).map { readPage(r, it) } }
     }
 
     AsyncFunction("recognizeImage") { uri: String ->
@@ -69,6 +51,44 @@ class LabOcrModule : Module() {
       read(img, if (upright) img.width else img.height, if (upright) img.height else img.width)
     }
   }
+
+  /** Open a PDF for drawing its pages, run [block], and close it (the file and the renderer). */
+  private fun <T> withPdf(uri: String, block: (PdfRenderer) -> T): T {
+    val ctx = appContext.reactContext ?: throw OcrException("unreadable")
+    val fd = try {
+      ctx.contentResolver.openFileDescriptor(Uri.parse(if (uri.startsWith("/")) "file://$uri" else uri), "r")
+    } catch (e: Exception) {
+      null
+    } ?: throw OcrException("unreadable")
+    return fd.use {
+      val renderer = try {
+        PdfRenderer(it)
+      } catch (e: SecurityException) {
+        throw OcrException("encrypted")
+      } catch (e: Exception) {
+        throw OcrException("unreadable")
+      }
+      renderer.use(block)
+    }
+  }
+
+  /**
+   * Draw one page as a picture and read it. The page and its bitmap are closed and recycled before the
+   * next page, so a 500-page file doesn't keep growing in memory.
+   */
+  private fun readPage(r: PdfRenderer, i: Int): List<Map<String, Any>> =
+    r.openPage(i).use { page ->
+      // About 2,200 pixels wide (about 260 dpi for a letter page): sharp enough for small print, light enough for older phones.
+      val scale = (2200f / maxOf(page.width, 1)).coerceIn(1f, 4f)
+      val bmp = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+      try {
+        bmp.eraseColor(Color.WHITE)
+        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        readBanded(bmp)
+      } finally {
+        bmp.recycle()
+      }
+    }
 
   /**
    * Reading a whole page can drop a short number standing alone in a column ("190"). So the page is
@@ -88,13 +108,17 @@ class LabOcrModule : Module() {
       val ph = minOf((h * bmp.height).toInt(), bmp.height - y0)
       if (ph > 8) {
         val band = Bitmap.createBitmap(bmp, 0, y0, bmp.width, ph)
-        for (it in items(read(InputImage.fromBitmap(band, 0), band.width, band.height))) {
-          // A piece cut by the band's edge: the next band has it whole.
-          if (it.y < 0.02 && top > 0) continue
-          if (it.y + it.h > 0.98 && top + h < 1) continue
-          all.add(Item(it.text, it.x, top + it.y * h, it.w, it.h * h))
+        try {
+          for (it in items(read(InputImage.fromBitmap(band, 0), band.width, band.height))) {
+            // A piece cut by the band's edge: the next band has it whole.
+            if (it.y < 0.02 && top > 0) continue
+            if (it.y + it.h > 0.98 && top + h < 1) continue
+            all.add(Item(it.text, it.x, top + it.y * h, it.w, it.h * h))
+          }
+        } finally {
+          // createBitmap can hand back the page bitmap itself (a band covering all of it): never recycle that here.
+          if (band !== bmp) band.recycle()
         }
-        band.recycle()
       }
       top += step
     }

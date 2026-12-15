@@ -27,7 +27,7 @@ export async function localModel(): Promise<LocalModel | { skip: string }> {
   }
   if (!LOOPBACK.test(host)) return { skip: `READER_BENCH_URL must be on this computer (localhost), not ${host}` };
   try {
-    const r = await fetch(`${url}/models`, { signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${url}/models`, { signal: AbortSignal.timeout(20_000) });
     if (!r.ok) return { skip: `no local Gemma (${url}/models answered ${r.status})` };
   } catch {
     return { skip: `no local Gemma (nothing answering at ${url})` };

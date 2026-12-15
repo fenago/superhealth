@@ -7,6 +7,6 @@ import { DocumentViewer } from '@/components/document-viewer';
  * tabs so it opens over the tab you're on. Open it with openDocument() from src/lib/open-document.ts.
  */
 export default function DocumentScreen() {
-  const { id, uri, mime, title } = useLocalSearchParams<{ id: string; uri?: string; mime?: string; title?: string }>();
-  return <DocumentViewer id={id ?? ''} uri={uri || undefined} mime={mime || undefined} title={title || undefined} />;
+  const { id, uri, mime, title, passage } = useLocalSearchParams<{ id: string; uri?: string; mime?: string; title?: string; passage?: string }>();
+  return <DocumentViewer id={id ?? ''} uri={uri || undefined} mime={mime || undefined} title={title || undefined} passage={passage || undefined} />;
 }

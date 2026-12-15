@@ -10,7 +10,8 @@ import { Screen } from "@/components/ui";
 import { Radius, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
-import { extractFacts, type Found } from "@/lib/extract";
+import { type Found } from "@/lib/extract";
+import { extractChecked } from "@/lib/reader/said";
 import { announce, press, success, tick } from "@/lib/haptics";
 import { useLang } from "@/lib/i18n";
 import { usePeople } from "@/lib/people";
@@ -50,7 +51,10 @@ export default function TellScreen() {
     null,
   );
   /** Paste or talk: what was found, waiting for "Save". */
-  const [found, setFound] = useState<{ items: Found[]; usedAI: boolean; skipped?: number; read?: number; privateLines?: number; failed?: number } | null>(null);
+  const [found, setFound] = useState<{ items: Found[]; usedAI: boolean; skipped?: number; read?: number; privateLines?: number; failed?: number; checking?: boolean } | null>(null);
+  // The AI check after the instant rules read (reader/said.ts): stopped when they save or go back.
+  const checkStop = useRef<AbortController | null>(null);
+  useEffect(() => () => checkStop.current?.abort(), []);
   // The words they pasted or said, kept as a document so every fact can point back to them.
   const [sourceText, setSourceText] = useState("");
   // The pasted text is kept as a document before anything is read from it (store first).
@@ -116,12 +120,39 @@ export default function TellScreen() {
       announce(t("you.learnOffPaste"));
       return;
     }
+    checkStop.current?.abort();
+    const stop = new AbortController();
+    checkStop.current = stop;
     try {
-      const r = await extractFacts(a, {
+      // Two readers: the rules' items show at once (and can be saved); the AI then reads the same text and
+      // adds what is really in it, marking any value the two read differently (reader/said.ts).
+      let shown = false;
+      const r = await extractChecked(a, {
+        signal: stop.signal,
+        onRules: (rr) => {
+          shown = true;
+          setFound({ items: rr.items, usedAI: false, checking: true });
+          setBusy(false);
+          setProgress("");
+          announce(t("you.aiChecking"));
+        },
         onProgress: (d, n) => n > 1 && d < n && setProgress(t("you.pasteProgress", { n: d + 1, total: n })),
       });
       await markExtracted(doc, "done");
-      setFound({ items: r.items, usedAI: r.usedAI, skipped: r.skippedChunks, read: r.chunks, privateLines: r.privateLines, failed: r.failedChunks });
+      if (stop.signal.aborted) return;
+      // Keep any switch they already flipped on the instant list.
+      setFound((prev) =>
+        prev === null && shown
+          ? null
+          : {
+              items: r.items.map((x) => ({ ...x, on: prev?.items.find((p) => p.key === x.key)?.on ?? x.on })),
+              usedAI: r.usedAI,
+              skipped: r.skippedChunks,
+              read: r.chunks,
+              privateLines: r.privateLines,
+              failed: r.failedChunks,
+            },
+      );
       announce(r.items.length ? t("you.foundTitle") : t("you.foundEmpty"));
       if (r.items.length) success();
     } catch (e) {
@@ -157,6 +188,7 @@ export default function TellScreen() {
 
   const saveFree = async () => {
     if (!found) return;
+    checkStop.current?.abort();
     setBusy(true);
     try {
       const d = new Date().toLocaleDateString(localeOf(lang), {
@@ -292,7 +324,11 @@ export default function TellScreen() {
             <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
               {found.items.length ? t("you.foundTitle") : t("you.foundEmpty")}
             </Text>
-            {!found.usedAI ? (
+            {found.checking ? (
+              <Text accessibilityLiveRegion="polite" style={[Type.footnote, { color: c.textSecondary }]} testID="tell-ai-checking">
+                {progress || t("you.aiChecking")}
+              </Text>
+            ) : !found.usedAI ? (
               <Text style={[Type.footnote, { color: c.textSecondary }]}>
                 {t("you.foundNoAI")}
               </Text>
@@ -339,7 +375,10 @@ export default function TellScreen() {
               title={t("you.foundBack")}
               variant="glass"
               disabled={busy}
-              onPress={() => setFound(null)}
+              onPress={() => {
+                checkStop.current?.abort();
+                setFound(null);
+              }}
             />
           </GlassCard>
         ) : (

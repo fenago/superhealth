@@ -93,6 +93,10 @@ export type Found = {
   by?: string;
   /** The exact words of the document this came from (kept as its source, so it can be checked). */
   said?: string;
+  /** Two readers (rules and AI, reader/said.ts) read this differently: the other reading, to check. */
+  check?: string;
+  /** Only the AI found this (its words are in the text): offered to confirm, "possibly missed". */
+  suggested?: boolean;
 };
 
 const clip = (s: unknown, n = 160) =>
@@ -368,11 +372,15 @@ export type ExtractResult = {
  * Read any amount of text and return what it says, for the person to confirm.
  * `onProgress(done, total)` is called after each chunk (long pastes take a while on the phone).
  */
-export async function extractFacts(text: string, opts: { onProgress?: (done: number, total: number) => void } = {}): Promise<ExtractResult> {
+export async function extractFacts(
+  text: string,
+  opts: { onProgress?: (done: number, total: number) => void; rulesOnly?: boolean; signal?: AbortSignal } = {},
+): Promise<ExtractResult> {
   const t = text.trim();
   if (!t) return { items: [], usedAI: false, chunks: 0, failedChunks: 0 };
   const s = aiState();
-  if (!aiReady(s)) return { items: mergeItems([...privateLabLines(t.split(/\n/)), ...byRules(t)]), usedAI: false, chunks: 1, failedChunks: 0 };
+  // rulesOnly: the instant read with no AI (reader/said.ts shows it first, then checks it with the AI).
+  if (opts.rulesOnly || !aiReady(s)) return { items: mergeItems([...privateLabLines(t.split(/\n/)), ...byRules(t)]), usedAI: false, chunks: 1, failedChunks: 0 };
   // Gemma on the phone reads short pieces best; a cloud model (own key) takes much longer ones.
   const cloud = usingCloud(s);
   // On the phone, a bigger window (phones with more memory) reads bigger pieces: fewer, faster passes.
@@ -394,7 +402,7 @@ export async function extractFacts(text: string, opts: { onProgress?: (done: num
   const readPiece = async (piece: string, part: string, heading: string | undefined, depth: number): Promise<void> => {
     const out = await withTimeout(
       // profile: true, so the AI lists only what this text says, not what the app already knows.
-      runAI([{ type: 'text', text: PROMPT(piece, part, { heading, quotes: cloud }) }], undefined, undefined, SYSTEM, { profile: true, tools: false, longOutput: true }),
+      runAI([{ type: 'text', text: PROMPT(piece, part, { heading, quotes: cloud }) }], undefined, undefined, SYSTEM, { profile: true, tools: false, longOutput: true, signal: opts.signal }),
       cloud ? 90_000 : 120_000,
     );
     const r = parseItems(out);
@@ -417,6 +425,7 @@ export async function extractFacts(text: string, opts: { onProgress?: (done: num
   };
   let heading: string | undefined;
   for (let i = 0; i < chunks.length; i++) {
+    if (opts.signal?.aborted) break;
     const part = chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : '';
     try {
       await readPiece(chunks[i], part, heading, 0);

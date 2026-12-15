@@ -15,6 +15,7 @@
  * Private things (HIV, STD, pregnancy, drug screens) stay off the map unless the person chooses to
  * show them. Pure: scripts/graph-map-selftest.ts checks it with bun. Positions are 0..1, scaled by the screen.
  */
+import { thingOf } from '@/lib/kb/build';
 import type { Edge } from '@/lib/graph/links';
 import { SERIES_NAMES, type Point } from '@/lib/graph/points';
 import { isGenericMed, niceMedName } from '@/lib/said-rules';
@@ -188,7 +189,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
     medSeen.add(n);
     return false;
   };
-  const shown = mine.filter(
+  let shown = mine.filter(
     (p) =>
       p.kind !== 'person' &&
       (input.showPrivate || !p.sensitive) &&
@@ -199,6 +200,23 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
       !(p.kind === 'bill' && (p.row?.state === 'paid' || p.row?.state === 'closed')) &&
       !sameMed(p),
   );
+
+  // One dot per real thing (kb/build.ts thingOf): "Dr. Anita Patel" and "Anita Patel MD", Glucophage and
+  // metformin, two rows of the same test are one dot; the newest confirmed row stands for it.
+  const byThing = new Map<string, Point>();
+  const loose: Point[] = [];
+  for (const p of shown) {
+    const k = p.kind === 'lab_result' || p.kind === 'medicine' || p.kind === 'supplement' || p.kind === 'doctor' || p.kind === 'pharmacy' || p.kind === 'lab' || p.kind === 'clinic' || p.kind === 'condition' ? thingOf(p)?.key : undefined;
+    if (!k) {
+      loose.push(p);
+      continue;
+    }
+    const cur = byThing.get(k);
+    const better = !cur || (cur.suggested && !p.suggested) || (cur.suggested === p.suggested && String(p.date ?? '') > String(cur.date ?? ''));
+    if (better) byThing.set(k, p);
+  }
+  const single = new Set([...loose, ...byThing.values()]);
+  shown = shown.filter((p) => single.has(p));
 
   const badged = shown.map((p) => {
     const prices = (adj.get(p.ref) ?? []).filter((e) => e.rel === 'price of').map((e) => byRef.get(other(e, p.ref))).filter((x): x is Point => !!x);

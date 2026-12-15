@@ -9,7 +9,7 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useReduceMotion } from '@/components/glass';
 import { useT } from '@/i18n';
-import { pickAnyRecord, pickScreenshots } from '@/lib/add-record';
+import { pickRecords, pickScreenshots } from '@/lib/add-record';
 import { handOffText } from '@/lib/handoff';
 import { press, success } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
@@ -40,8 +40,16 @@ export function AddRecordSheet({ visible, onClose }: { visible: boolean; onClose
     setMsg('');
     setBusy(true);
     try {
-      const r = await pickAnyRecord(active);
-      if (!r) return;
+      // Many files at once go to the import queue and the Importing list; one small file is read now, as before.
+      const many = await pickRecords(active);
+      if (!many) return;
+      if (many.kind === 'queued') {
+        success();
+        onClose();
+        router.push('/imports' as never);
+        return;
+      }
+      const r = many.picked;
       if (r.kind === 'unreadable') return setMsg(t('care.addUnreadable'));
       if (r.kind === 'fhir') {
         if (!r.result.added && !r.result.known) return setMsg(t('care.addUnreadable'));

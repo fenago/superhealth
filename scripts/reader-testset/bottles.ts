@@ -80,4 +80,29 @@ Cant: 21
 Surtido 10/02/2026`,
     want: [bottle('Amoxicilina', { strength: '500 mg', directions: 'TOME 1 CAPSULA 3 VECES AL DIA POR 7 DIAS', rx: '4443332', quantity: '21', filled: '2026-10-02' }, ['amoxicillin'])],
   },
+  // Harder: what the phone's text recognition makes of a photo with glare (want = what the label says).
+  {
+    id: 'bottle: glare-garbled scan (5OO, 6O, M0UTH, 76S4321, O9/01)',
+    text: `CVS pharm4cy
+RX# 76S4321-01
+ROSA TEST
+TAKE 1 TABLET BY M0UTH TW1CE DAILY
+METF0RMIN HCL 5OO MG TAB
+QTY: 6O   REF|LLS: 3
+DR. ANA EXAMPLE
+FILLED O9/01/2026
+D1SCARD AFTER O9/O1/2O27`,
+    want: [bottle('Metformin HCl', { strength: '500 mg', rx: '7654321-01', quantity: '60', prescriber: 'Dr. Ana Example', filled: '2026-09-01', expires: '2027-09-01' }, ['metformin', 'metformin hydrochloride'])],
+  },
+  {
+    id: 'bottle: glare hides the top half (no drug line until the end), extra numbers',
+    text: `...ARMACY #04512  PH 555-0100
+Rosa Test  DOB 05/06/1968
+Take 1 capsule by mouth every morning
+Qty 30   Refills 2   Days 30
+Rx 3332221
+Filled 11/02/2026
+Omeprazole DR 20 mg capsule`,
+    want: [bottle('Omeprazole Dr', { strength: '20 mg', rx: '3332221', quantity: '30', filled: '2026-11-02' }, ['omeprazole', 'omeprazole dr'])],
+  },
 ];

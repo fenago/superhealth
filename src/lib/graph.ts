@@ -15,7 +15,9 @@ import { embedderDownloaded, embedderSupported, onEmbedProgress } from '@/lib/gr
 import type { Point } from '@/lib/graph/points';
 import { loadGraph as loadDbGraph, refreshIndex } from '@/lib/graph/store';
 import { fit, queryText } from '@/lib/graph/vectors';
-import { walk, type Card } from '@/lib/graph/walk';
+import { walk, NOT_COVERED, type Card } from '@/lib/graph/walk';
+import { kbSearch } from '@/lib/kb/phone';
+import { kbSources } from '@/lib/kb/answer';
 import { checkGraph, type IssueType } from '@/lib/graph/integrity';
 import { db, now, write } from '@/lib/repo/base';
 
@@ -177,13 +179,15 @@ const SCREEN_OF: Record<string, string> = {
   facts: 'notes',
 };
 /** The You screen that shows a point's record ('medications:7f3a' → '/you/meds'), if there is one. */
+/** A document opened at one passage (its words highlighted); other records open their screen. */
+export const passageRoute = (ref: string, passage: string): string | undefined => (ref.startsWith('documents:') ? `/document/${ref.split(':')[1]}?passage=${encodeURIComponent(passage)}` : routeOf(ref));
 export const routeOf = (ref: string): string | undefined => {
   const [table, id] = ref.split(':');
   // A document opens itself, in the app's viewer (PDF, photo or its saved words).
   if (table === 'documents' && id) return `/document/${id}`;
   return SCREEN_OF[table] ? `/you/${SCREEN_OF[table]}` : undefined;
 };
-export type Cite = { n: number; ref: string; label: string; source?: string; route?: string; card?: Card };
+export type Cite = { n: number; ref: string; label: string; source?: string; route?: string; card?: Card; /** The exact words in the source (a passage of a document). */ quote?: string; page?: number | null };
 
 /**
  * The super brain: walk the person's graph for one question (graph/walk.ts) and return the packed,
@@ -216,9 +220,25 @@ export async function graphAsk(query: string, opts: { id?: string; screen?: stri
   const cites: Cite[] = [...r.facts, ...r.background].map((f) => {
     return { n: f.n, ref: f.ref, label: f.label, source: f.source && toYou(f.source), card: f.card, route: routeOf(f.ref) };
   });
+  // The knowledge base (kb/): passages from their documents and records, found by words, things,
+  // links and meaning, each cited with its page and exact words.
+  let prompt = r.prompt;
+  let covered = r.covered;
+  const kb = await kbSearch(id, query, { cloud, k: 12 });
+  if (kb?.hits.length) {
+    const n0 = cites.reduce((m, c) => Math.max(m, c.n), 0) + 1;
+    const block = kbSources(kb, n0, new Set(cites.map((c) => c.ref)));
+    if (block.text) {
+      if (!r.covered && kb.covered) prompt = prompt.replace(NOT_COVERED, '').trim();
+      prompt = `${prompt}\n\n${block.text}`.trim();
+      covered = covered || kb.covered;
+      for (const c of block.cites)
+        cites.push({ n: c.n, ref: c.ref, label: c.title, source: [c.page ? `page ${c.page}` : '', c.date ?? ''].filter(Boolean).join(', ') || undefined, route: passageRoute(c.ref, c.passage), quote: c.quote, page: c.page });
+    }
+  }
   // The skills closest in meaning (their vectors are in the same index), for pickSkills.
   const skills = qvec && g.index ? g.index.search(qvec, 5, 0.5, (ref) => ref.startsWith('skill:')).map((h) => ({ id: h.ref.slice(6), score: h.score })) : [];
-  return { prompt: r.prompt, cites, covered: r.covered, skills };
+  return { prompt, cites, covered, skills };
 }
 
 /** One record found by Search (searchHealth): what it is, where it came from, where it opens. */
@@ -254,6 +274,15 @@ export async function searchHealth(query: string, id = activeId()): Promise<{ hi
   const mine = new Set(g.points.filter((p) => p.person === id).map((p) => p.ref));
   const seen = new Set<string>();
   const hits: HealthHit[] = [];
+  // The knowledge base first: its ranking joins words, things, links and meaning, and finds the line.
+  const kb = await kbSearch(id, q, { k: 20 });
+  for (const h of kb?.hits ?? []) {
+    if (seen.has(h.source)) continue;
+    seen.add(h.source);
+    const p = g.points.find((x) => x.ref === h.source);
+    const doc = h.source.startsWith('documents:');
+    hits.push({ ref: h.source, kind: p?.kind ?? h.kind, label: p?.label ?? h.title, route: passageRoute(h.source, h.id), suggested: !!p?.suggested, snippet: doc ? (h.quote ?? h.text).replace(/\s+/g, ' ').slice(0, 160) : undefined });
+  }
   // Real records (a medicine, a result) before things said in chat that mention the same words.
   const rank = (f: { kind: string; score: number }) => f.score - (f.kind === 'fact' || f.kind === 'chat_summary' ? 0.2 : 0);
   for (const f of [...r.facts].sort((x, y) => rank(y) - rank(x))) {

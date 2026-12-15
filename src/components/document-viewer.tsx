@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { loadViewDoc, type ViewDoc } from '@/lib/open-document';
+import { kbPassage } from '@/lib/kb/phone';
 
 type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; why: 'gone' | 'broken' | 'update' };
 
@@ -18,14 +19,26 @@ type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; wh
  * photo (pinch, drag, double-tap), or the saved words (TXT, JSON, DOCX text, email). It reads only
  * from the phone. The share button in the header is optional (send or print a copy), never the way
  * to look at it. Always says what's happening: opening (with %), the page count, or why it failed.
+ * Opened from an answer's citation (`passage`), it shows the part the answer came from, highlighted,
+ * with its page; in saved words it scrolls to that part.
  */
-export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: string; mime?: string; title?: string }) {
+export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; uri?: string; mime?: string; title?: string; passage?: string }) {
   const c = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
   const [doc, setDoc] = useState<ViewDoc | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'loading' });
   const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
+  const [cited, setCited] = useState<{ text: string; page: number | null; start: number; end: number } | null>(null);
+  const scroller = useRef<{ scrollTo(o: { y: number; animated?: boolean }): void } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    if (passage) kbPassage(passage).then((p) => live && p && p.source === `documents:${id}` && setCited(p));
+    return () => {
+      live = false;
+    };
+  }, [passage, id]);
 
   useEffect(() => {
     let live = true;
@@ -92,6 +105,20 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
         }}
       />
 
+      {cited && !(showText && doc?.text?.slice(cited.start, cited.end) === cited.text) ? (
+        <View testID="document-cited" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 12, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4, maxHeight: 220 }}>
+          <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
+            {t('share.citedPassage')}
+            {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
+          </Text>
+          <ScrollView>
+            <Text selectable style={[Type.subheadline, { color: c.text }]}>
+              {cited.text.trim()}
+            </Text>
+          </ScrollView>
+        </View>
+      ) : null}
+
       {showFile && doc?.uri ? (
         <View style={{ flex: 1 }}>
           {doc.shape === 'pdf' ? (
@@ -114,11 +141,34 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
       ) : null}
 
       {showText ? (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
+        <ScrollView ref={scroller as never} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
           {doc?.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc?.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
-          <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
-            {doc?.text}
-          </Text>
+          {cited && doc?.text?.slice(cited.start, cited.end) === cited.text ? (
+            <>
+              <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
+                {doc.text.slice(0, cited.start).trimEnd()}
+              </Text>
+              <View
+                testID="document-cited"
+                onLayout={(e) => scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 24), animated: true })}
+                style={{ padding: 10, borderRadius: 10, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4 }}>
+                <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
+                  {t('share.citedPassage')}
+                  {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
+                </Text>
+                <Text selectable style={[Type.body, { color: c.text }]}>
+                  {cited.text.trim()}
+                </Text>
+              </View>
+              <Text selectable style={[Type.body, { color: c.text }]}>
+                {doc.text.slice(cited.end).trimStart()}
+              </Text>
+            </>
+          ) : (
+            <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
+              {doc?.text}
+            </Text>
+          )}
         </ScrollView>
       ) : null}
 

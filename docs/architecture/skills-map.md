@@ -7,11 +7,11 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-77 skills and 14 screens that stay as they are.
+78 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 28 |
+| Action skills | 29 |
 | Answer skills | 21 |
 | Camera skills | 9 |
 | Measurement skills | 13 |
@@ -44,6 +44,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
 | **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact, document | yes | — |
+| **importfiles**: Add many files | foundation | person, document | document, lab_result, medicine, condition, allergy, vaccine, procedure | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |

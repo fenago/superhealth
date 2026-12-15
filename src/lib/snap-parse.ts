@@ -4,6 +4,7 @@
  * that JSON, and also read the plain text the AI copies off the label, so a missing or garbled field
  * can still be filled by simple rules. Pure, tested by scripts/sensor-camera-selftest.ts.
  */
+import { fixOcrDigits, fixWordLetters } from '@/lib/reader/ocr-fix';
 
 export type Bottle = {
   drug: string;
@@ -102,7 +103,8 @@ const NOT_DRUG = /^(rx|qty|quantity|refills?|take|use|apply|inhale|instill|dr\.?
  * a "TAKE 1 TABLET…" line, and the drug as "ATORVASTATIN 20MG TAB" or "Atorvastatin Calcium 20 mg".
  */
 export function parseLabelText(text: string): Bottle | null {
-  const lines = String(text ?? '')
+  // A scan's slips in numbers ("5OO MG", "QTY: 6O", "O9/01/2026") are undone first (reader/ocr-fix.ts).
+  const lines = fixWordLetters(fixOcrDigits(String(text ?? '')))
     .split(/\r?\n|\s{3,}|\s\|\s/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -139,7 +141,7 @@ export function parseLabelText(text: string): Bottle | null {
 
 /** "ATORVASTATIN CALCIUM 20MG TAB" → "Atorvastatin Calcium". */
 export function cleanDrug(s: string): string {
-  const head = String(s ?? '')
+  const head = fixWordLetters(String(s ?? ''))
     .replace(/^\s*(rx\s*#?\s*[\w-]+|\d{5,})\s*/i, '')
     .split(/\s(?=\d)|\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|units?|%)\b/i)[0]
     .replace(/\b(tabs?|tablets?|caps?|capsules?|oral|ea|ct)\b\.?/gi, '')

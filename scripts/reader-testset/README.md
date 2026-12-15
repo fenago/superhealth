@@ -10,7 +10,8 @@ well each reader (graph-core.md 0b) turns an input into records. Synthetic only:
 | `fhir.ts` | `graph/fhir.ts` (what `records-import.ts` saves) | Bundle with labs, vitals, medicine, condition, allergy, vaccine, procedure; a corrected result; Apple Health Records |
 | `health.ts` | `health-import.ts` | Apple Health / Health Connect samples: rounding, newest per day, half a blood pressure |
 | `said.ts` | `extract.ts` with no AI (`said-rules.ts`), and with a local AI | "my A1c was 7.2 in March", "I take metformin 500 mg twice a day", pasted portal rows, Spanish, voice with no full stop |
-| `bottles.ts` | `snap-parse.ts` `parseLabelText`, and the AI bottle reader with a local AI | Pill-bottle label text as OCR copies it, incl. a Spanish label |
+| `lab-photos.ts` | `reader/labs.ts` `readLabRules` (a known layout, else row by row), and the AI + cross-check with a local AI | Harder: a scanned Labcorp page with number slips (`l3l`, `1.O2`), a clinic layout no reader knows, columns read one after another, a discharge note with several results per line, a two-column page |
+| `bottles.ts` | `snap-parse.ts` `parseLabelText`, and the AI bottle reader with a local AI | Pill-bottle label text as OCR copies it, incl. a Spanish label, a glare-garbled scan, and a label with the top cut off |
 | `score.ts` | | Matching and the three numbers |
 
 **The numbers.** A record matches a wanted one by kind and name (case, spaces and punctuation
@@ -65,5 +66,11 @@ run Gemma 4 in-process, but it has no chat server, so it would need its own adap
   here; keep them in step), then `normalizeBottles`. The phone sends the photo; scoring photos needs
   made-up label pictures, which this set does not have yet.
 - Said and pasted text: the app's own `extractFacts`, with the local model as its AI.
-- Temperature 0, so runs repeat. No floors are set for the AI readers yet: run it once with the phone's
-  model and put the numbers in `FLOORS` before changing those prompts.
+- Temperature 0, so runs repeat.
+- **Three ways per reader** (graph-core.md 0b, "Readers that check each other"): the rules alone, the AI
+  alone, and the two cross-checked (`src/lib/reader/crosscheck.ts`). A second table shows time per case
+  (rules / AI / check), how many AI items the grounding check dropped (and whether each really was wrong),
+  the review flags (did the flag point at a real rules error?) and the AI-only suggestions (right or wrong),
+  then every one of those, line by line. `AI_FLOORS` hold the measured numbers; they apply only with a model.
+- The pure parts (grounding, merge, OCR number fixes) are tested without a model by
+  `scripts/reader-check-selftest.ts`.

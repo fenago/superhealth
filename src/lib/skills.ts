@@ -121,6 +121,9 @@ const ACTION: Record<string, Def> = {
   bodybasics: { reads: ['person'], writes: ['person', 'vital'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
   addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact', 'document'] },
+  // Bulk import: the person picks the files (that is the confirm); each becomes a document, read on the phone with no AI.
+  // Hospital files come in as suggestions; lab reports wait for the lab reader's review before results are saved.
+  importfiles: { reads: ['person', 'document'], writes: ['document', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'] },
   recentlearned: { reads: ['person', 'lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact'], writes: ['lab_report'] },
   family: { reads: ['person'], writes: ['person'] },
   took: { reads: ['medicine'], writes: ['series'] },

@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AddRecordSheet } from '@/components/add-record';
+import { ImportingLine } from '@/components/import-ui';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -122,6 +123,7 @@ export default function Home() {
             {greeting}
           </Text>
           <DockedSession />
+          <ImportingLine />
           <FinishProfileCard />
           <CheckInHomeCard />
         </Entrance>

@@ -76,14 +76,20 @@ export const nameWords = (s: string) =>
     .split(/\s+/)
     .filter((w) => w.length >= 2 && !NAME_NOISE.has(w));
 
+/** A care contact with its name's distinctive words worked out once. */
+type NamedContact = { row: Row; cw: Set<string> };
+const named = (contacts: Row[]): NamedContact[] => contacts.map((row) => ({ row, cw: new Set(nameWords(row.name)) }));
+
 /** The care contact whose name best matches a name written as text, or null. */
 export function resolveContact(name: string, contacts: Row[]): Row | null {
+  return bestContact(name, named(contacts));
+}
+function bestContact(name: string, contacts: NamedContact[]): Row | null {
   const ws = nameWords(name);
   if (!ws.length) return null;
   let best: Row | null = null;
   let bestScore = 0;
-  for (const c of contacts) {
-    const cw = new Set(nameWords(c.name));
+  for (const { row: c, cw } of contacts) {
     const hit = ws.filter((w) => cw.has(w)).length;
     // Every distinctive word of the shorter name must match ("Dr. Patel" ⊂ "Dr. Anita Patel").
     const score = hit / Math.min(ws.length, cw.size || 1);
@@ -96,7 +102,6 @@ export function resolveContact(name: string, contacts: Row[]): Row | null {
 }
 
 const words = (s: string) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ')} `;
-const mentions = (text: string, t: ApprovedThing) => t.words.some((w) => words(text).includes(` ${w} `));
 
 /** A library item's ref: prices are 'price:', programs and finders are 'place:'. */
 export const libraryRef = (it: LibraryItem) => `${it.kind === 'free_program' || it.kind === 'clinic_finder' ? 'place' : 'price'}:${it.id}`;
@@ -128,7 +133,37 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
   const add = (e: Edge) => {
     if (e.a !== e.b && (have.has(e.a) || APPROVED_REF.test(e.a)) && (have.has(e.b) || APPROVED_REF.test(e.b))) out.push(e);
   };
-  const live = (t: string) => (snap[t] ?? []).filter((r) => !r.deleted_at && r.status !== 'rejected');
+  // Each table's live rows, filtered once (callers never change the array).
+  const liveRows = new Map<string, Row[]>();
+  const live = (t: string) => {
+    let rs = liveRows.get(t);
+    if (!rs) liveRows.set(t, (rs = (snap[t] ?? []).filter((r) => !r.deleted_at && r.status !== 'rejected')));
+    return rs;
+  };
+  // Rows by person, in table order (a text name only matches that person's contacts; a reason their conditions).
+  const byPerson = <T>(rows: Row[], f: (r: Row) => T) => {
+    const m = new Map<unknown, T[]>();
+    for (const r of rows) {
+      const k = r.person_id;
+      const xs = m.get(k);
+      if (xs) xs.push(f(r));
+      else m.set(k, [f(r)]);
+    }
+    return m;
+  };
+  // Approved-word checks, worked out once per text: the same names and reasons repeat across many rows.
+  // hitsOf(list, text)[i]: does the text hold one of list[i].words, as a whole word?
+  const memos = new Map<ApprovedThing[], Map<string, boolean[]>>();
+  const hitsOf = (list: ApprovedThing[], text: string) => {
+    let memo = memos.get(list);
+    if (!memo) memos.set(list, (memo = new Map()));
+    let hits = memo.get(text);
+    if (!hits) {
+      const w = words(text);
+      memo.set(text, (hits = list.map((t) => t.words.some((x) => w.includes(` ${x} `)))));
+    }
+    return hits;
+  };
 
   // 1. Foreign keys.
   for (const l of FK_LINKS)
@@ -141,26 +176,38 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
     if (r.document_id && r.decision !== 'rejected' && look(r.entity_table, r.entity_id)) add({ a: `${r.entity_table}:${r.entity_id}`, rel: 'came from', b: `documents:${r.document_id}`, by: 'db', note: r.quote ?? undefined });
 
   // 2. Names as text.
+  const contactsOf = byPerson(live('care_contacts'), (row) => named([row])[0]);
+  const resolved = new Map<unknown, Map<string, Row | null>>();
   for (const l of TEXT_LINKS)
     for (const r of live(l.table)) {
       if (!r[l.col] || (l.idCol && r[l.idCol])) continue;
-      const c = resolveContact(r[l.col], live('care_contacts').filter((x) => x.person_id === r.person_id));
+      let memo = resolved.get(r.person_id);
+      if (!memo) resolved.set(r.person_id, (memo = new Map()));
+      const text = String(r[l.col]);
+      let c = memo.get(text);
+      if (c === undefined) memo.set(text, (c = bestContact(r[l.col], contactsOf.get(r.person_id) ?? [])));
       if (c) add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `care_contacts:${c.id}`, by: 'rule' });
     }
 
   // 3. Rules.
   const conditions = live('conditions');
+  const conditionsOf = byPerson(conditions, (row) => ({ row, topics: hitsOf(TOPICS, row.label), cw: new Set(nameWords(row.label)) }));
+  const longWords = new Map<string, string[]>();
   for (const m of live('medications')) {
-    if (m.reason)
-      for (const c of conditions.filter((x) => x.person_id === m.person_id)) {
-        const cw = new Set(nameWords(c.label));
-        if (nameWords(m.reason).some((w) => w.length >= 4 && cw.has(w)) || TOPICS.some((t) => mentions(m.reason, t) && mentions(c.label, t)))
+    if (m.reason) {
+      const reason = m.reason;
+      let rw = longWords.get(reason);
+      if (!rw) longWords.set(reason, (rw = nameWords(reason).filter((w) => w.length >= 4)));
+      const reasonWords = rw;
+      const rt = hitsOf(TOPICS, reason);
+      for (const { row: c, topics, cw } of conditionsOf.get(m.person_id) ?? [])
+        if (reasonWords.some((w) => cw.has(w)) || rt.some((hit, i) => hit && topics[i]))
           add({ a: `medications:${m.id}`, rel: 'for', b: `conditions:${c.id}`, by: 'rule' });
-      }
+    }
     const name = `${m.display ?? ''} ${m.raw_text ?? ''}`;
-    for (const s of SUPPLEMENTS) if (mentions(name, s)) add({ a: `medications:${m.id}`, rel: 'about', b: `supp:${s.id}`, by: 'rule' });
-    for (const g of DRUG_GROUPS) if (mentions(name, g)) add({ a: `medications:${m.id}`, rel: 'about', b: `drug:${g.id}`, by: 'rule' });
-    if (m.reason) for (const t of TOPICS) if (mentions(m.reason, t)) add({ a: `medications:${m.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
+    SUPPLEMENTS.forEach((s, i) => hitsOf(SUPPLEMENTS, name)[i] && add({ a: `medications:${m.id}`, rel: 'about', b: `supp:${s.id}`, by: 'rule' }));
+    DRUG_GROUPS.forEach((g, i) => hitsOf(DRUG_GROUPS, name)[i] && add({ a: `medications:${m.id}`, rel: 'about', b: `drug:${g.id}`, by: 'rule' }));
+    if (m.reason) TOPICS.forEach((t, i) => hitsOf(TOPICS, m.reason)[i] && add({ a: `medications:${m.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' }));
   }
   // The dose log for a medicine (points.ts doseRows) sits by that medicine.
   for (const p of points) {
@@ -170,14 +217,16 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
     const m = live('medications').find((x) => x.person_id === p.person && nameWords(`${x.display ?? ''} ${x.raw_text ?? ''}`).some((w) => dw.includes(w)));
     if (m) add({ a: p.ref, rel: 'doses of', b: `medications:${m.id}`, by: 'rule' });
   }
-  for (const c of conditions) for (const t of TOPICS) if (mentions(c.label, t)) add({ a: `conditions:${c.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' });
+  for (const c of conditions) TOPICS.forEach((t, i) => hitsOf(TOPICS, c.label)[i] && add({ a: `conditions:${c.id}`, rel: 'about', b: `topic:${t.id}`, by: 'rule' }));
   const results = live('lab_results');
   const byTest = new Map<string, Row[]>();
   for (const r of results) {
     const ref = labRefFor(r);
     if (ref) add({ a: `lab_results:${r.id}`, rel: 'about', b: ref, by: 'rule' });
     const k = `${r.person_id}|${r.test_key}`;
-    byTest.set(k, [...(byTest.get(k) ?? []), r]);
+    const xs = byTest.get(k);
+    if (xs) xs.push(r);
+    else byTest.set(k, [r]);
   }
   for (const rs of byTest.values()) {
     rs.sort((x, y) => String(x.observed_on).localeCompare(String(y.observed_on)));
@@ -200,7 +249,15 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
     add({ a: l.a_ref, rel: l.rel, b: l.b_ref, by: (l.made_by as Edge['by']) ?? 'builder', suggested: l.status === 'suggested' });
   }
   // The same thing saved twice (by standard code, then name): one "same as" link, so it walks as one.
-  for (const e of sameAsEdges(points)) if (!out.some((x) => x.rel === 'same as' && ((x.a === e.a && x.b === e.b) || (x.a === e.b && x.b === e.a)))) add(e);
+  const pair = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+  const samePairs = new Set(out.filter((x) => x.rel === 'same as').map((x) => pair(x.a, x.b)));
+  for (const e of sameAsEdges(points)) {
+    const k = pair(e.a, e.b);
+    if (samePairs.has(k)) continue;
+    const n = out.length;
+    add(e);
+    if (out.length > n) samePairs.add(k);
+  }
   // Time on links: when a link stopped being true.
   for (const e of out) {
     const u = linkUntil(e, byRef, storedRow.get(`${e.a}|${e.rel}|${e.b}`));
