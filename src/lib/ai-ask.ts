@@ -150,7 +150,9 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${useProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
     // Words must start soon. Your own key streams, so 15 seconds. Gemma on the phone reads everything
     // before its first word, so it gets longer until it is measured on real phones (build 46).
-    firstWordMs: input.firstWordMs ?? (cloudProvider(aiState()) ? 15_000 : 45_000),
+    // Your own key streams, so words should start within 30 seconds. Gemma on the phone reads everything
+    // first, so it is never cut off for being slow: the person sees the counter and can press Stop.
+    firstWordMs: input.firstWordMs ?? (cloudProvider(aiState()) ? 30_000 : undefined),
     phoneSystem: hubSystem(chatSystemPhone(lang), input.hub),
     onContext: (c) => (sent = c),
     onTool: (tool) => {
@@ -191,7 +193,10 @@ export { describeSuggestion };
  * first question doesn't wait for that. Only when the AI is idle and Gemma answers (not a key). Same
  * instructions and chat id as askAI, so the question continues this conversation. Never throws.
  */
+const WARM_UP = false;
 export async function warmAI(input: { chatId: string; hub?: Hub; lang?: Lang; useProfile?: boolean }): Promise<void> {
+  // Off: on build 46 the warm-up's practice turn made Gemma repeat a canned answer.
+  if (!WARM_UP) return;
   const s = aiState();
   if (cloudProvider(s) || s.status !== 'ready') return;
   const lang = input.lang ?? (await appLang());

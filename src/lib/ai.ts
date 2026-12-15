@@ -649,6 +649,7 @@ function cancelPhone() {
 /** The open phone conversation (RunOpts.keep): its instructions are read once, then each question adds to it. */
 type Kept = { id: string; system: string; handle: any; chars: number; used: number };
 let kept: Kept | null = null;
+const KEEP_CHAT = false;
 function dropKept() {
   const k = kept;
   kept = null;
@@ -659,7 +660,8 @@ const keepBusy = () => !!kept && !cloudProvider(state) && Date.now() - kept.used
 /** Speculative decoding: Gemma 4's small helper guesses a few words ahead and Gemma checks them all at
  * once; wrong guesses are thrown away, so the answer is the same, only faster. 'adaptive' uses it only
  * while it actually helps on this phone. Turned off for the session if it ever fails. */
-let specMode: 'adaptive' | 'off' = 'adaptive';
+// Speculative decoding stays off: build 46 turned it on and answers came out garbled on a real phone.
+let specMode: 'adaptive' | 'off' = 'off';
 
 /** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. Calls queue instead of colliding. */
 export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
@@ -887,7 +889,7 @@ const TOOLS_CHARS = JSON.stringify(LITERT_TOOLS).length;
 const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
 
 /** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
-function fitParts(parts: Part[], system: string, shrink: number, cap: number = PHONE_CHAT_CAP): { parts: Part[]; system: string } {
+function fitParts(parts: Part[], system: string, shrink: number, cap: number = PHONE_PROMPT_CAP): { parts: Part[]; system: string } {
   // The window minus the reply, but never more than the cap: a 64K window must not make every answer slow.
   const budget = phoneBudget(Math.min(phoneContext, cap + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), TOOLS_CHARS, shrink);
   let longest = -1;
@@ -932,7 +934,8 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
     let reply = '';
     let done = false;
     // The open conversation: instructions already read, so only the new question is sent.
-    if (opts.keep && llm.createConversation) {
+    // The kept conversation is off (KEEP_CHAT): on build 46 it repeated earlier answers on a real phone.
+    if (KEEP_CHAT && opts.keep && llm.createConversation) {
       const k = opts.keep;
       const room = (phoneContext - phoneAnswerFor(phoneContext)) * PHONE_CHARS_PER_TOKEN * 0.8;
       const cont = [...k.continued, ...extra];
@@ -969,8 +972,8 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
     if (!done)
       for (let i = 0; i < shrinks.length; i++) {
         const shrink = shrinks[i];
-        const fitted = fitParts([...parts, ...extra], system, shrink, opts.longOutput ? PHONE_PROMPT_CAP : PHONE_CHAT_CAP);
-        llm.resetConversation(undefined, fitted.system, undefined, specMode);
+        const fitted = fitParts([...parts, ...extra], system, shrink, PHONE_PROMPT_CAP);
+        llm.resetConversation(undefined, fitted.system);
         try {
           reply = await llm.execute(toNative(fitted.parts), stream(''));
           break;
