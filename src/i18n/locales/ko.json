@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "아직 확인 안 됨",
   "tools.healthAsk": "이것에 대해 묻기",
   "tools.healthNone": "기록에 맞는 게 없어요. 다른 단어로 해 보세요.",
-  "tools.healthWordsOnly": "정확한 단어만 찾고 있어요. 의미로 검색을 켜면 다르게 표현된 것도 찾아요."
+  "tools.healthWordsOnly": "정확한 단어만 찾고 있어요. 의미로 검색을 켜면 다르게 표현된 것도 찾아요.",
+  "care.checkHint": "실수를 찾아요: 없어진 항목으로 가는 연결, 두 번 저장된 같은 항목, 말이 안 되는 숫자, 오래됐을 수 있는 정보.",
+  "care.checkButton": "내 건강 지도 점검",
+  "care.checkBusy": "점검 중…",
+  "care.checkDone": "항목 {points}개와 연결 {links}개를 점검했어요.",
+  "care.checkFixed": "앱이 만든 연결 중 아무것도 가리키지 않거나 잘못된 항목을 가리킨 {n}개를 고쳤어요.",
+  "care.checkClean": "모두 괜찮아 보여요.",
+  "care.checkCount": "확인할 것 {n}개. 눌러서 열어 보세요.",
+  "care.check_duplicate": "두 번 저장됐나요?",
+  "care.check_impossible": "이 숫자가 이상해요",
+  "care.check_stale": "오래된 정보일 수 있어요",
+  "care.check_broken_link": "없어진 항목을 가리켜요",
+  "care.check_bad_link": "잘못된 종류와 연결됐어요",
+  "care.checkCodes": "약, 검사 결과, 의사 {codable}개 중 {coded}개에 표준 코드가 있어서, 이름이 달라도 같은 것으로 맞춰져요."
 }

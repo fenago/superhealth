@@ -16,7 +16,7 @@ import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { clearGraph, embedSupported, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph } from '@/lib/graph';
+import { clearGraph, embedSupported, graphCheck, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph, type GraphCheckReport } from '@/lib/graph';
 import { buildMap, groupOfKind, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
 import { recentlyAdded } from '@/lib/graph/recent';
 import { localeOf } from '@/lib/format';
@@ -110,6 +110,24 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
     setReDone(r ? tr('care.reDone', { labs: r.labs, same: r.same }) : tr('care.mapAskErr'));
     reload();
   };
+
+  // The graph doctor (graph/integrity.ts): safe fixes at once, the rest listed here.
+  const [check, setCheck] = useState<GraphCheckReport | null>(null);
+  const [checking, setChecking] = useState(false);
+  const runCheck = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const r = await graphCheck(active);
+      setCheck(r);
+      if (r.fixed) reload();
+    } catch {
+      setCheck(null);
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => setCheck(null), [active]);
 
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
   const askAbout = (n: MapNode) => router.push({ pathname: '/tools/chat', params: { q: tr('care.mapAskQ', { name: n.short }) } });
@@ -419,6 +437,32 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
             <Muted style={{ fontSize: 13.5 }}>{tr('care.reHint')}</Muted>
             <GlassButton testID="map-reread" title={reStep ? tr(`care.re_${reStep}` as never) : tr('care.reButton')} variant="glass" onPress={reRead} />
             {reDone ? <Text style={[Type.footnote, { color: c.text }]}>{reDone}</Text> : null}
+          </View>
+        ) : null}
+        {count ? (
+          <View style={{ gap: 6 }} testID="graph-check">
+            <Muted style={{ fontSize: 13.5 }}>{tr('care.checkHint')}</Muted>
+            <GlassButton testID="graph-check-run" title={checking ? tr('care.checkBusy') : tr('care.checkButton')} variant="glass" onPress={runCheck} />
+            {check ? (
+              <View style={{ gap: 6 }} accessibilityLiveRegion="polite">
+                <Text style={[Type.footnote, { color: c.text }]}>
+                  {[tr('care.checkDone', { points: check.points, links: check.links }), check.fixed ? tr('care.checkFixed', { n: check.fixed }) : '', check.issues.length ? tr('care.checkCount', { n: check.issues.length }) : tr('care.checkClean')].filter(Boolean).join(' ')}
+                </Text>
+                {check.issues.slice(0, 12).map((i, k) => (
+                  <View key={k} testID={`graph-issue-${i.type}`} style={{ gap: 2, paddingVertical: 4 }}>
+                    <Text style={[Type.footnote, { color: c.text, fontWeight: '600' }]}>{tr(`care.check_${i.type}` as never)}</Text>
+                    {i.items.map((it) => (
+                      <Pressable key={it.ref} accessibilityRole={it.route ? 'link' : 'text'} disabled={!it.route} onPress={() => it.route && router.push(it.route as never)} style={{ minHeight: 32, justifyContent: 'center' }}>
+                        <Text style={[Type.footnote, { color: it.route ? c.link : c.text }]} numberOfLines={2}>
+                          {`• ${it.label}`}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+                {check.codes.codable ? <Muted style={{ fontSize: 12.5 }}>{tr('care.checkCodes', { coded: check.codes.coded, codable: check.codes.codable })}</Muted> : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
         {count ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph().then(reload)} /> : null}

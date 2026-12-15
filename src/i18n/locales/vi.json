@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "chưa xác nhận",
   "tools.healthAsk": "Hỏi về điều này",
   "tools.healthNone": "Không có gì khớp trong hồ sơ. Hãy thử từ khác.",
-  "tools.healthWordsOnly": "Chỉ tìm đúng từ. Bật tìm theo ý nghĩa để tìm cả những gì được nói theo cách khác."
+  "tools.healthWordsOnly": "Chỉ tìm đúng từ. Bật tìm theo ý nghĩa để tìm cả những gì được nói theo cách khác.",
+  "care.checkHint": "Tìm lỗi: liên kết tới thứ đã mất, cùng một thứ lưu hai lần, con số không thể đúng, và thông tin có thể đã cũ.",
+  "care.checkButton": "Kiểm tra bản đồ sức khỏe",
+  "care.checkBusy": "Đang kiểm tra…",
+  "care.checkDone": "Đã kiểm tra {points} mục và {links} liên kết.",
+  "care.checkFixed": "Đã sửa {n} liên kết do ứng dụng tạo mà không trỏ tới đâu hoặc trỏ sai loại.",
+  "care.checkClean": "Mọi thứ có vẻ đúng.",
+  "care.checkCount": "{n} mục cần xem. Chạm để mở.",
+  "care.check_duplicate": "Lưu hai lần?",
+  "care.check_impossible": "Con số này có vẻ sai",
+  "care.check_stale": "Có thể đã cũ",
+  "care.check_broken_link": "Trỏ tới thứ đã mất",
+  "care.check_bad_link": "Liên kết sai loại",
+  "care.checkCodes": "{coded}/{codable} thuốc, kết quả xét nghiệm và bác sĩ có mã chuẩn, nên cùng một thứ vẫn được khớp dù tên khác nhau."
 }

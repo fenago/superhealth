@@ -12,11 +12,22 @@ import { APPROVED_LINKS, DRUG_GROUPS, SUPPLEMENTS, TOPICS, type ApprovedThing } 
 import { LAB_TESTS, matchTest, testById } from '@/data/lab-catalog';
 import { LIBRARY, type LibraryItem } from '@/lib/library';
 import { makeLookup, type Point, type Row, type Snapshot } from '@/lib/graph/points';
+import { kindOf, linkFits, linkUntil, sameAsEdges } from '@/lib/graph/integrity';
 
 /** Refs of the approved layer (graph-core.md §5). */
 export const APPROVED_REF = /^(lab|topic|supp|drug|price|place):/;
 
-export type Edge = { a: string; rel: string; b: string; by: 'db' | 'rule' | 'approved' | 'person' | 'builder' | 'migrated'; suggested?: boolean; note?: string; source?: string };
+export type Edge = {
+  a: string;
+  rel: string;
+  b: string;
+  by: 'db' | 'rule' | 'approved' | 'person' | 'builder' | 'migrated';
+  suggested?: boolean;
+  note?: string;
+  source?: string;
+  /** The day the link stopped being true (a stopped medicine, a doctor they no longer see), or 'ended'. */
+  until?: string;
+};
 
 /** The closed list of links people and the builder may store (graph_links.rel). */
 export const STORED_RELS = ['for', 'mentions', 'same as', 'follow up for'] as const;
@@ -178,8 +189,23 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
     if (t) add({ a: `care_orders:${o.id}`, rel: 'about', b: `lab:${t.id}`, by: 'rule' });
   }
 
-  // 4. Stored links (graph_links).
-  for (const l of live('graph_links')) add({ a: l.a_ref, rel: l.rel, b: l.b_ref, by: (l.made_by as Edge['by']) ?? 'builder', suggested: l.status === 'suggested' });
+  // 4. Stored links (graph_links): only ones that fit the link rules (integrity.ts LINK_RULES) are walked.
+  const byRef = new Map(points.map((p) => [p.ref, p]));
+  const storedRow = new Map<string, Row>();
+  for (const l of live('graph_links')) {
+    const ak = kindOf(l.a_ref, byRef);
+    const bk = kindOf(l.b_ref, byRef);
+    if (!ak || !bk || !linkFits(l.rel, ak, bk)) continue;
+    storedRow.set(`${l.a_ref}|${l.rel}|${l.b_ref}`, l);
+    add({ a: l.a_ref, rel: l.rel, b: l.b_ref, by: (l.made_by as Edge['by']) ?? 'builder', suggested: l.status === 'suggested' });
+  }
+  // The same thing saved twice (by standard code, then name): one "same as" link, so it walks as one.
+  for (const e of sameAsEdges(points)) if (!out.some((x) => x.rel === 'same as' && ((x.a === e.a && x.b === e.b) || (x.a === e.b && x.b === e.a)))) add(e);
+  // Time on links: when a link stopped being true.
+  for (const e of out) {
+    const u = linkUntil(e, byRef, storedRow.get(`${e.a}|${e.rel}|${e.b}`));
+    if (u) e.until = u;
+  }
 
   // 5. Approved links.
   for (const l of APPROVED_LINKS) out.push({ a: l.a, rel: l.rel, b: l.b, by: 'approved', note: l.note, source: l.source });

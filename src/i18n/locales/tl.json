@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "hindi pa kumpirmado",
   "tools.healthAsk": "Magtanong tungkol dito",
   "tools.healthNone": "Walang tugma sa records mo. Subukan ang ibang salita.",
-  "tools.healthWordsOnly": "Eksaktong salita lang ang hinahanap. I-on ang paghahanap ayon sa kahulugan para makita rin ang sinabi sa ibang paraan."
+  "tools.healthWordsOnly": "Eksaktong salita lang ang hinahanap. I-on ang paghahanap ayon sa kahulugan para makita rin ang sinabi sa ibang paraan.",
+  "care.checkHint": "Hanapin ang mali: link sa mga bagay na wala na, parehong bagay na dalawang beses na-save, numerong hindi puwedeng tama, at impormasyong baka luma na.",
+  "care.checkButton": "Suriin ang health map ko",
+  "care.checkBusy": "Sinusuri…",
+  "care.checkDone": "Nasuri ang {points} bagay at {links} link.",
+  "care.checkFixed": "Inayos ang {n} link na ginawa ng app na walang tinuturo o mali ang tinuturo.",
+  "care.checkClean": "Mukhang tama ang lahat.",
+  "care.checkCount": "{n} na titingnan. I-tap para buksan.",
+  "care.check_duplicate": "Dalawang beses na-save?",
+  "care.check_impossible": "Mukhang mali ang numerong ito",
+  "care.check_stale": "Baka luma na",
+  "care.check_broken_link": "Tumuturo sa bagay na wala na",
+  "care.check_bad_link": "Naka-link sa maling uri ng bagay",
+  "care.checkCodes": "{coded} sa {codable} gamot, resulta at doktor ang may standard code, kaya natutugma ang parehong bagay kahit iba ang pangalan."
 }

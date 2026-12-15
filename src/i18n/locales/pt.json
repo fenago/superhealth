@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "ainda não confirmado",
   "tools.healthAsk": "Perguntar sobre isto",
   "tools.healthNone": "Nada nos seus registros corresponde. Tente outra palavra.",
-  "tools.healthWordsOnly": "Só encontra palavras exatas. Ative a busca por significado para achar também o que foi dito de outro jeito."
+  "tools.healthWordsOnly": "Só encontra palavras exatas. Ative a busca por significado para achar também o que foi dito de outro jeito.",
+  "care.checkHint": "Procurar erros: ligações a coisas que não existem mais, a mesma coisa salva duas vezes, números impossíveis e informações que podem estar velhas.",
+  "care.checkButton": "Verificar meu mapa de saúde",
+  "care.checkBusy": "Verificando…",
+  "care.checkDone": "Verificamos {points} itens e {links} ligações.",
+  "care.checkFixed": "Corrigimos {n} ligações feitas pelo app que não levavam a nada ou ao tipo errado de coisa.",
+  "care.checkClean": "Tudo parece certo.",
+  "care.checkCount": "{n} para conferir. Toque em um para abrir.",
+  "care.check_duplicate": "Salvo duas vezes?",
+  "care.check_impossible": "Este número parece errado",
+  "care.check_stale": "Pode estar desatualizado",
+  "care.check_broken_link": "Aponta para algo que não existe mais",
+  "care.check_bad_link": "Ligado ao tipo errado de coisa",
+  "care.checkCodes": "{coded} de {codable} remédios, resultados e médicos têm um código padrão, então a mesma coisa é reconhecida mesmo com outro nome."
 }

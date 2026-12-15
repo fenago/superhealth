@@ -586,6 +586,19 @@ const en = {
   ctlErase: 'Erase everything',
   ctlEraseSub: 'In More, at the bottom. It can\'t be undone.',
   fromRecordsN: 'From your records ({n})',
+  checkHint: 'Look for mistakes: links to things that are gone, the same thing saved twice, numbers that can\'t be right, and facts that may be old.',
+  checkButton: 'Check my health map',
+  checkBusy: 'Checking…',
+  checkDone: 'Checked {points} things and {links} links.',
+  checkFixed: 'Fixed {n} links the app had made that pointed at nothing or the wrong kind of thing.',
+  checkClean: 'Everything looks right.',
+  checkCount: '{n} to look at. Tap one to open it.',
+  check_duplicate: 'Saved twice?',
+  check_impossible: 'This number looks wrong',
+  check_stale: 'May be out of date',
+  check_broken_link: 'Points at something that\'s gone',
+  check_bad_link: 'Linked to the wrong kind of thing',
+  checkCodes: '{coded} of {codable} medicines, lab results and doctors have a standard code, so the same thing is matched even when it\'s named differently.',
 };
 
 const es: Partial<typeof en> = {
@@ -1146,6 +1159,19 @@ const es: Partial<typeof en> = {
   ctlErase: 'Borrar todo',
   ctlEraseSub: 'En Más, al final. No se puede deshacer.',
   fromRecordsN: 'De sus registros ({n})',
+  checkHint: 'Buscar errores: enlaces a cosas que ya no están, lo mismo guardado dos veces, números que no pueden ser correctos y datos que pueden ser viejos.',
+  checkButton: 'Revisar mi mapa de salud',
+  checkBusy: 'Revisando…',
+  checkDone: 'Se revisaron {points} cosas y {links} enlaces.',
+  checkFixed: 'Se corrigieron {n} enlaces que la app había hecho y que no llevaban a nada o a algo equivocado.',
+  checkClean: 'Todo se ve bien.',
+  checkCount: '{n} para revisar. Toque uno para abrirlo.',
+  check_duplicate: '¿Guardado dos veces?',
+  check_impossible: 'Este número parece incorrecto',
+  check_stale: 'Puede estar desactualizado',
+  check_broken_link: 'Apunta a algo que ya no está',
+  check_bad_link: 'Enlazado con el tipo de cosa equivocado',
+  checkCodes: '{coded} de {codable} medicinas, resultados y médicos tienen un código estándar, así lo mismo se reconoce aunque tenga otro nombre.',
 };
 
 const ht: Partial<typeof en> = {
@@ -1706,6 +1732,19 @@ const ht: Partial<typeof en> = {
   ctlErase: 'Efase tout bagay',
   ctlEraseSub: 'Nan Plis, anba nèt. Ou pa ka defèt sa.',
   fromRecordsN: 'Nan dosye ou ({n})',
+  checkHint: 'Chèche erè: lyen ak bagay ki pa la ankò, menm bagay anrejistre de fwa, chif ki pa ka kòrèk, ak enfòmasyon ki ka fin vye.',
+  checkButton: 'Verifye kat sante mwen',
+  checkBusy: 'N ap verifye…',
+  checkDone: 'Nou verifye {points} bagay ak {links} lyen.',
+  checkFixed: 'Nou korije {n} lyen aplikasyon an te fè ki pa t mennen okenn kote oswa ki te mennen nan move bagay.',
+  checkClean: 'Tout bagay sanble kòrèk.',
+  checkCount: '{n} pou gade. Tape youn pou ouvri l.',
+  check_duplicate: 'Anrejistre de fwa?',
+  check_impossible: 'Chif sa a sanble pa bon',
+  check_stale: 'Ka pa ajou',
+  check_broken_link: 'Mennen nan yon bagay ki pa la ankò',
+  check_bad_link: 'Konekte ak move kalite bagay',
+  checkCodes: '{coded} sou {codable} medikaman, rezilta ak doktè gen yon kòd estanda, konsa menm bagay la rekonèt menm si non an diferan.',
 };
 
 export default { en, es, ht };

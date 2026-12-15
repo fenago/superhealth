@@ -1,4 +1,5 @@
 import { SOFT_DELETE_TABLES, stableHash } from '@/lib/repo/schema';
+import { loincOf } from '@/lib/graph/integrity';
 
 /**
  * One-time backfills for build 29 (docs/schema-edge-cases.md §1b, §6, §20 rule 8):
@@ -15,7 +16,7 @@ import { SOFT_DELETE_TABLES, stableHash } from '@/lib/repo/schema';
 type Conn = import('expo-sqlite').SQLiteDatabase;
 
 /** In order: documents first, so provenance can see which document ids exist. */
-export const BACKFILL_STEPS = ['documents', 'provenance', 'pharmacy', 'vitals_external'] as const;
+export const BACKFILL_STEPS = ['documents', 'provenance', 'pharmacy', 'vitals_external', 'lab_loinc'] as const;
 export type BackfillStep = (typeof BACKFILL_STEPS)[number];
 const flagKey = (s: BackfillStep) => `backfill-v29-${s}`;
 
@@ -267,7 +268,18 @@ export function backfillVitalsExternal(d: Conn): number {
   return n;
 }
 
-const STEP: Record<BackfillStep, (d: Conn) => number> = { provenance: backfillProvenance, documents: backfillDocuments, pharmacy: backfillPharmacy, vitals_external: backfillVitalsExternal };
+/** LOINC codes on lab results saved before codes were filled on save (graph-core.md §0d). */
+function backfillLabLoinc(d: Conn): number {
+  let n = 0;
+  const rows = d.getAllSync<Record<string, any> & { id: string }>('SELECT id, test_key, name, catalog_id, loinc FROM lab_results WHERE loinc IS NULL AND deleted_at IS NULL');
+  for (const r of rows) {
+    const code = loincOf(r);
+    if (code) n += d.runSync('UPDATE lab_results SET loinc = ? WHERE id = ? AND loinc IS NULL', code, r.id).changes;
+  }
+  return n;
+}
+
+const STEP: Record<BackfillStep, (d: Conn) => number> = { provenance: backfillProvenance, documents: backfillDocuments, pharmacy: backfillPharmacy, vitals_external: backfillVitalsExternal, lab_loinc: backfillLabLoinc };
 
 /** Run one backfill step if it has not succeeded on this phone yet. Returns rows written, or -1 if already done. */
 export function runBackfillStep(d: Conn, step: BackfillStep): number {

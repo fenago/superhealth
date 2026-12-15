@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "尚未确认",
   "tools.healthAsk": "问问这个",
   "tools.healthNone": "你的记录里没有匹配的内容。换个词试试。",
-  "tools.healthWordsOnly": "目前只查找完全相同的词。开启按含义搜索，也能找到换种说法的内容。"
+  "tools.healthWordsOnly": "目前只查找完全相同的词。开启按含义搜索，也能找到换种说法的内容。",
+  "care.checkHint": "查找错误：指向已删除内容的链接、重复保存的内容、不可能正确的数字，以及可能过时的信息。",
+  "care.checkButton": "检查我的健康地图",
+  "care.checkBusy": "正在检查…",
+  "care.checkDone": "已检查 {points} 项内容和 {links} 条链接。",
+  "care.checkFixed": "已修正应用创建的 {n} 条链接（指向空白或错误类型）。",
+  "care.checkClean": "一切看起来都正确。",
+  "care.checkCount": "有 {n} 项需要查看。点按即可打开。",
+  "care.check_duplicate": "重复保存了？",
+  "care.check_impossible": "这个数字看起来不对",
+  "care.check_stale": "可能已过时",
+  "care.check_broken_link": "指向已不存在的内容",
+  "care.check_bad_link": "链接到了错误类型的内容",
+  "care.checkCodes": "{codable} 项药物、化验结果和医生中有 {coded} 项带有标准代码，即使名称不同也能识别为同一项。"
 }

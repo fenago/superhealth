@@ -834,6 +834,21 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
   chat_summaries: [SOURCE_DETAIL],
   facts: [SOURCE_DETAIL],
   visit_summaries: [SOURCE_DETAIL],
+  // Time on links (graph-core.md §0d): when a link started and stopped being true. Partial ISO.
+  graph_links: [
+    ['valid_from', 'TEXT'],
+    ['valid_until', 'TEXT'],
+  ],
+  // Every meaning-number row says what it is, without a join (graph-core.md §0d): the record's kind,
+  // status, date, sensitive flag and where it came from. meta_hash: update these without re-embedding.
+  graph_vectors: [
+    ['kind', 'TEXT'], // the point kind (lab_result, medicine, document…), 'approved', 'skill' or 'passage'
+    ['status', 'TEXT'], // confirmed | suggested
+    ['on_date', 'TEXT'], // the record's date, partial ISO
+    ['sensitive', 'INTEGER NOT NULL DEFAULT 0'],
+    ['source', 'TEXT'], // typed | photo | ai | healthkit | migrated … (the row's source / source_detail)
+    ['meta_hash', 'TEXT'],
+  ],
 };
 
 // No CHECK constraints in here, on purpose (rule 4). Enums are validated in TypeScript.

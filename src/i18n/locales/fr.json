@@ -2826,5 +2826,18 @@
   "tools.healthSuggested": "pas encore confirmé",
   "tools.healthAsk": "Poser une question",
   "tools.healthNone": "Rien dans vos dossiers ne correspond. Essayez un autre mot.",
-  "tools.healthWordsOnly": "Mots exacts seulement. Activez la recherche par le sens pour trouver aussi ce qui est dit autrement."
+  "tools.healthWordsOnly": "Mots exacts seulement. Activez la recherche par le sens pour trouver aussi ce qui est dit autrement.",
+  "care.checkHint": "Chercher les erreurs : liens vers des éléments disparus, la même chose enregistrée deux fois, des chiffres impossibles et des infos peut-être dépassées.",
+  "care.checkButton": "Vérifier ma carte santé",
+  "care.checkBusy": "Vérification…",
+  "care.checkDone": "{points} éléments et {links} liens vérifiés.",
+  "care.checkFixed": "{n} liens créés par l'app, qui ne menaient à rien ou au mauvais type d'élément, ont été corrigés.",
+  "care.checkClean": "Tout semble correct.",
+  "care.checkCount": "{n} à vérifier. Touchez-en un pour l'ouvrir.",
+  "care.check_duplicate": "Enregistré deux fois ?",
+  "care.check_impossible": "Ce chiffre semble faux",
+  "care.check_stale": "Peut-être dépassé",
+  "care.check_broken_link": "Renvoie à un élément disparu",
+  "care.check_bad_link": "Lié au mauvais type d'élément",
+  "care.checkCodes": "{coded} sur {codable} médicaments, résultats et médecins ont un code standard : la même chose est reconnue même sous un autre nom."
 }

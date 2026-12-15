@@ -16,6 +16,7 @@ import type { Point } from '@/lib/graph/points';
 import { loadGraph as loadDbGraph, refreshIndex } from '@/lib/graph/store';
 import { fit, queryText } from '@/lib/graph/vectors';
 import { walk, type Card } from '@/lib/graph/walk';
+import { checkGraph, type IssueType } from '@/lib/graph/integrity';
 import { db, now, write } from '@/lib/repo/base';
 
 export type NodeType = 'condition' | 'medicine' | 'lab' | 'doctor' | 'visit' | 'bill' | 'symptom' | 'goal' | 'insurance' | 'test' | 'place' | 'other';
@@ -290,4 +291,29 @@ export function neighbors(g: Graph, id: string) {
 export async function removeNode(id: string) {
   await write(() => db().runAsync(`UPDATE graph_links SET deleted_at = ?, updated_at = ? WHERE person_id = ? AND made_by != 'person' AND (a_ref = ? OR b_ref = ?) AND deleted_at IS NULL`, now(), now(), activeId(), id, id));
   await loadGraph();
+}
+
+/** One thing the graph doctor found, ready for the screen. */
+export type GraphIssue = { type: IssueType; why: string; items: { ref: string; label: string; route?: string }[]; fixed: boolean };
+export type GraphCheckReport = { at: number; points: number; links: number; fixed: number; issues: GraphIssue[]; codes: { coded: number; codable: number } };
+
+/**
+ * The graph doctor (graph/integrity.ts): check one person's graph like a graph database checks itself.
+ * Links the app made that point at nothing, or that break the link rules, are removed at once (never a
+ * link the person made). Duplicates, impossible values and stale facts are listed for the person.
+ * Sensitive records are left out of the list (they are still checked). Runs on the phone only.
+ */
+export async function graphCheck(id = activeId()): Promise<GraphCheckReport> {
+  const g = await loadDbGraph(id, false);
+  const r = checkGraph(g.snap, g.points, g.edges, new Date().toISOString().slice(0, 10));
+  const fixIds = r.issues.map((i) => i.fix?.id).filter((x): x is string => !!x);
+  if (fixIds.length)
+    await write(async () => {
+      for (const fid of fixIds) await db().runAsync(`UPDATE graph_links SET deleted_at = ?, updated_at = ? WHERE id = ? AND person_id = ? AND made_by != 'person'`, now(), now(), fid, id);
+    });
+  const byRef = new Map(g.points.map((p) => [p.ref, p]));
+  const issues: GraphIssue[] = r.issues
+    .filter((i) => !i.refs.some((ref) => byRef.get(ref)?.sensitive))
+    .map((i) => ({ type: i.type, why: i.why, fixed: !!i.fix, items: i.refs.map((ref) => ({ ref, label: byRef.get(ref)?.label ?? ref, route: routeOf(ref) })) }));
+  return { at: Date.now(), points: r.checked.points, links: r.checked.links, fixed: fixIds.length, issues, codes: r.codes };
 }

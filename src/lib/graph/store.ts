@@ -6,7 +6,8 @@
 import { SKILLS } from '@/lib/skills';
 import { query } from '@/lib/db';
 import { db, now, uuid, write } from '@/lib/repo/base';
-import { approvedPoints, buildEdges, STORED_RELS, type Edge } from '@/lib/graph/links';
+import { APPROVED_REF, approvedPoints, buildEdges, STORED_RELS, type Edge } from '@/lib/graph/links';
+import { linkFits } from '@/lib/graph/integrity';
 import { buildPoints, POINT_SOURCES, type Point, type Row, type Snapshot } from '@/lib/graph/points';
 import { deviceEmbedder, embedderDownloaded, embedMedia } from '@/lib/graph/device-embedder';
 import { fit, passages, pointDoc, docText, textHash, VectorIndex, type Embedder } from '@/lib/graph/vectors';
@@ -64,6 +65,22 @@ export type Graph = { personId: string; snap: Snapshot; points: Point[]; approve
 
 let building: Promise<void> | null = null;
 
+/** What a meaning-number row is (graph-core.md §0d): stored with it, so a hit explains itself. */
+export type VectorMeta = { kind: string; status: "confirmed" | "suggested" | null; on_date: string | null; sensitive: number; source: string | null };
+type Want = { person: string | null; part: string; doc: string; text: string | null; meta: VectorMeta };
+const NO_META: VectorMeta = { kind: 'other', status: null, on_date: null, sensitive: 0, source: null };
+export const metaOf = (p: Point): VectorMeta => ({
+  kind: p.kind,
+  status: p.suggested ? 'suggested' : 'confirmed',
+  on_date: p.date,
+  sensitive: p.sensitive ? 1 : 0,
+  source: p.row ? String(p.row.source_detail ?? p.row.source ?? p.row.external_source ?? '') || null : null,
+});
+const metaHash = (m: VectorMeta) => textHash(JSON.stringify(m));
+const metaArgs = (m: VectorMeta) => [m.kind, m.status, m.on_date, m.sensitive, m.source, metaHash(m)] as const;
+/** A photo's text: what it is and when, from the document row (never the picture itself). */
+export const photoText = (d: Row) => [d.title || String(d.subkind ?? 'photo').replace(/_/g, ' '), d.received_at ? new Date(Number(d.received_at)).toISOString().slice(0, 10) : d.created_at ? new Date(Number(d.created_at)).toISOString().slice(0, 10) : ''].filter(Boolean).join(', ');
+
 /**
  * Bring one person's vectors up to date: embed what is new or changed, drop what is gone.
  * Runs in the background; a question never waits for it (the walk uses what is there).
@@ -76,16 +93,22 @@ export async function refreshIndex(personId: string, opts: { download?: boolean 
     const emb = await deviceEmbedder();
     if (!emb) return;
     const snap = await loadSnapshot(personId);
-    const want = new Map<string, { person: string | null; part: string; doc: string; text: string | null }>();
-    for (const p of buildPoints(snap)) want.set(p.ref, { person: personId, part: 'row', doc: pointDoc(p), text: null });
-    for (const p of approvedPoints()) want.set(p.ref, { person: null, part: 'approved', doc: pointDoc(p), text: null });
+    const points = buildPoints(snap);
+    const byRef = new Map(points.map((p) => [p.ref, p]));
+    const want = new Map<string, Want>();
+    for (const p of points) want.set(p.ref, { person: personId, part: 'row', doc: pointDoc(p), text: null, meta: metaOf(p) });
+    for (const p of approvedPoints()) want.set(p.ref, { person: null, part: 'approved', doc: pointDoc(p), text: null, meta: { ...NO_META, kind: 'approved', sensitive: p.sensitive ? 1 : 0 } });
     // Skills, so EmbeddingGemma 2 can pick the 1–3 a question needs (skills.ts pickSkills).
-    for (const k of SKILLS) if (!k.parked) want.set(`skill:${k.id}`, { person: null, part: 'skill', doc: docText(k.title, k.when), text: null });
-    for (const p of snapshotPassages(snap)) want.set(p.ref, { person: personId, part: 'passage', doc: docText('passage', p.text), text: p.text });
+    for (const k of SKILLS) if (!k.parked) want.set(`skill:${k.id}`, { person: null, part: 'skill', doc: docText(k.title, k.when), text: null, meta: { ...NO_META, kind: 'skill' } });
+    // A passage carries its document's kind, date, status and sensitive flag.
+    for (const p of snapshotPassages(snap)) {
+      const parent = byRef.get(p.parent);
+      want.set(p.ref, { person: personId, part: 'passage', doc: docText('passage', p.text), text: p.text, meta: parent ? { ...metaOf(parent), kind: 'passage' } : { ...NO_META, kind: 'passage' } });
+    }
     const have = new Map(
-      (await query<{ ref: string; text_hash: string }>('SELECT ref, text_hash FROM graph_vectors WHERE (person_id = ? OR person_id IS NULL) AND model = ? AND part != ?', personId, emb.model, 'image')).map((r) => [r.ref, r.text_hash]),
+      (await query<{ ref: string; text_hash: string; meta_hash: string | null }>('SELECT ref, text_hash, meta_hash FROM graph_vectors WHERE (person_id = ? OR person_id IS NULL) AND model = ? AND part != ?', personId, emb.model, 'image')).map((r) => [r.ref, r]),
     );
-    const todo = [...want.entries()].filter(([ref, w]) => have.get(ref) !== textHash(w.doc));
+    const todo = [...want.entries()].filter(([ref, w]) => have.get(ref)?.text_hash !== textHash(w.doc));
     for (let i = 0; i < todo.length; i += 16) {
       const part = todo.slice(i, i + 16);
       const vs = await emb.embed(part.map(([, w]) => w.doc));
@@ -93,7 +116,7 @@ export async function refreshIndex(personId: string, opts: { download?: boolean 
         for (let j = 0; j < part.length; j++) {
           const [ref, w] = part[j];
           await db().runAsync(
-            'INSERT OR REPLACE INTO graph_vectors (person_id, ref, part, text, model, dim, text_hash, vec, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO graph_vectors (person_id, ref, part, text, model, dim, text_hash, vec, updated_at, kind, status, on_date, sensitive, source, meta_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             w.person,
             ref,
             w.part,
@@ -103,23 +126,60 @@ export async function refreshIndex(personId: string, opts: { download?: boolean 
             textHash(w.doc),
             toBlob(fit(vs[j], emb.dim)),
             now(),
+            ...metaArgs(w.meta),
           );
         }
       });
       added += part.length;
     }
-    // Photos, by meaning (full model only): pill bottles, lab reports, bills, cards.
+    // Same text, new status or date (a suggestion confirmed, a result marked sensitive): update the
+    // row's metadata without embedding it again.
+    const metaOnly = [...want.entries()].filter(([ref, w]) => {
+      const h = have.get(ref);
+      return h && h.text_hash === textHash(w.doc) && h.meta_hash !== metaHash(w.meta);
+    });
+    if (metaOnly.length)
+      await write(async () => {
+        for (const [ref, w] of metaOnly)
+          await db().runAsync('UPDATE graph_vectors SET kind = ?, status = ?, on_date = ?, sensitive = ?, source = ?, meta_hash = ?, text = COALESCE(text, ?) WHERE ref = ? AND part = ? AND model = ?', ...metaArgs(w.meta), w.text, ref, w.part, emb.model);
+      });
+    // Photos, by meaning (full model only): pill bottles, lab reports, bills, cards. A photo row keeps
+    // the document's title and date as text, so a hit can be shown and checked without opening it.
+    const images = new Map(
+      (await query<{ ref: string; meta_hash: string | null }>('SELECT ref, meta_hash FROM graph_vectors WHERE person_id = ? AND model = ? AND part = ?', personId, emb.model, 'image')).map((r) => [r.ref, r.meta_hash]),
+    );
     for (const d of snap.documents ?? []) {
       if (d.deleted_at || !d.keep_file || !d.file_path || !/\.(jpe?g|png|heic)$/i.test(d.file_path)) continue;
       const ref = `documents:${d.id}#img`;
-      if (have.has(ref)) continue;
+      const p = byRef.get(`documents:${d.id}`);
+      const meta = p ? metaOf(p) : { ...NO_META, kind: 'document', sensitive: d.sensitive ? 1 : 0 };
+      const text = photoText(d);
+      if (images.has(ref)) {
+        if (images.get(ref) !== metaHash(meta)) await write(() => db().runAsync('UPDATE graph_vectors SET text = ?, kind = ?, status = ?, on_date = ?, sensitive = ?, source = ?, meta_hash = ? WHERE ref = ? AND part = ? AND model = ?', text, ...metaArgs(meta), ref, 'image', emb.model));
+        continue;
+      }
       const v = await embedMedia('image', d.file_path);
       if (!v) break;
-      await write(() => db().runAsync('INSERT OR REPLACE INTO graph_vectors (person_id, ref, part, text, model, dim, text_hash, vec, updated_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)', personId, ref, 'image', emb.model, emb.dim, 'image', toBlob(v), now()));
+      await write(() =>
+        db().runAsync(
+          'INSERT OR REPLACE INTO graph_vectors (person_id, ref, part, text, model, dim, text_hash, vec, updated_at, kind, status, on_date, sensitive, source, meta_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          personId,
+          ref,
+          'image',
+          text,
+          emb.model,
+          emb.dim,
+          'image',
+          toBlob(v),
+          now(),
+          ...metaArgs(meta),
+        ),
+      );
       added++;
     }
     // Drop vectors of rows that are gone (person rows only; approved stay).
-    const gone = [...have.keys()].filter((r) => !want.has(r) && !r.endsWith('#img'));
+    const liveDocs = new Set((snap.documents ?? []).filter((d) => !d.deleted_at && d.keep_file).map((d) => `documents:${d.id}#img`));
+    const gone = [...[...have.keys()].filter((r) => !want.has(r)), ...[...images.keys()].filter((r) => !liveDocs.has(r))];
     if (gone.length) await write(async () => void (await Promise.all(gone.map((r) => db().runAsync('DELETE FROM graph_vectors WHERE ref = ? AND person_id = ?', r, personId)))));
   })().finally(() => (building = null));
   await building;
@@ -139,16 +199,30 @@ export async function loadGraph(personId: string, withVectors = true): Promise<G
     embedder = await deviceEmbedder();
     if (embedder) {
       index = new VectorIndex(embedder.model);
-      const rows = await query<{ ref: string; vec: Uint8Array }>('SELECT ref, vec FROM graph_vectors WHERE (person_id = ? OR person_id IS NULL) AND model = ? AND dim = ?', personId, embedder.model, embedder.dim);
-      for (const r of rows) index.set(r.ref, fromBlob(r.vec));
+      const rows = await query<{ ref: string; vec: Uint8Array; sensitive: number | null }>('SELECT ref, vec, sensitive FROM graph_vectors WHERE (person_id = ? OR person_id IS NULL) AND model = ? AND dim = ?', personId, embedder.model, embedder.dim);
+      for (const r of rows) index.set(r.ref, fromBlob(r.vec), { sensitive: r.sensitive === 1 });
     }
   }
   return { personId, snap, points, approved, edges, passages: ps, index, embedder };
 }
 
+/** The kind of a stored ref ('medications:…' → medicine or supplement), read from its row. */
+async function refKind(ref: string): Promise<string | null> {
+  if (APPROVED_REF.test(ref)) return 'approved';
+  if (ref.startsWith('series:')) return 'series';
+  const [table, id] = ref.split(':');
+  const src = POINT_SOURCES[table];
+  if (!src || !id) return null;
+  const row = (await query<Row>(`SELECT * FROM ${table} WHERE id = ?`, id).catch(() => [])).find((r) => !r.deleted_at);
+  return row ? src.kind(row) : null;
+}
+
 /** Store a link the person made or the builder suggests (closed list only). */
 export async function addLink(personId: string, a: string, rel: string, b: string, by: 'person' | 'builder' | 'migrated', opts: { confidence?: number; provenanceId?: string } = {}) {
   if (!(STORED_RELS as readonly string[]).includes(rel) || a === b) return null;
+  // Link rules (integrity.ts): a link must fit the kinds at both ends, checked when it is saved.
+  const [ak, bk] = await Promise.all([refKind(a), refKind(b)]);
+  if (!ak || !bk || !linkFits(rel, ak, bk)) return null;
   const id = uuid();
   const t = now();
   await write(() =>

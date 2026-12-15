@@ -15,6 +15,7 @@
  */
 import { staleNoDoctor } from '@/lib/stale-facts';
 import type { Edge } from '@/lib/graph/links';
+import { linkEnded } from '@/lib/graph/integrity';
 import { APPROVED_REF } from '@/lib/graph/links';
 import type { Point, Row } from '@/lib/graph/points';
 import { showEntry } from '@/lib/graph/points';
@@ -250,7 +251,7 @@ export function walk(input: WalkInput): WalkResult {
   const sure = (input.screen?.length ?? 0) > 0 || named || kinded || literal.length > 0;
   const fromWords = starts.size > 0;
   if (input.qvec && input.index) {
-    const hits = input.index.search(input.qvec, 6, VEC_FLOOR, (r) => allowed(r.split('#')[0]));
+    const hits = input.index.search(input.qvec, 6, VEC_FLOOR, (r) => allowed(r.split('#')[0]) && !(input.cloud && input.index!.isSensitive(r)));
     const top = hits[0]?.score ?? 0;
     for (const h of hits.filter((x) => x.score >= top - VEC_NEAR)) start(h.ref.split('#')[0], 0.3 + 4 * (h.score - top + VEC_NEAR), 'meaning');
   }
@@ -269,7 +270,7 @@ export function walk(input: WalkInput): WalkResult {
     const next = (adj.get(it.ref) ?? [])
       .map((n) => {
         const toApproved = APPROVED_REF.test(n.to);
-        const w = (REL_WEIGHT[n.e.rel] ?? 0.6) * (n.e.suggested ? 0.5 : 1);
+        const w = (REL_WEIGHT[n.e.rel] ?? 0.6) * (n.e.suggested ? 0.5 : 1) * (linkEnded(n.e.until, input.today) ? 0.5 : 1);
         return { ...n, toApproved, s: it.s * w * (toApproved || APPROVED_REF.test(it.ref) ? BRIDGE : STEP) };
       })
       .sort((a, b) => b.s - a.s)
@@ -311,7 +312,7 @@ export function walk(input: WalkInput): WalkResult {
   // Passages: the best-matching pieces of long texts (visit transcripts, documents) under the chosen points.
   const ps: Passage[] = [...literal];
   if (input.qvec && input.index && input.passages?.length) {
-    const ok = new Set(input.passages.filter(okPassage).map((x) => x.ref));
+    const ok = new Set(input.passages.filter((x) => okPassage(x) && !(input.cloud && input.index!.isSensitive(x.ref))).map((x) => x.ref));
     const hits = input.index.search(input.qvec, 3, VEC_FLOOR, (r) => ok.has(r) && !ps.some((p) => p.ref === r));
     for (const h of hits) ps.push(input.passages.find((x) => x.ref === h.ref)!);
   }
@@ -375,7 +376,7 @@ function describe(p: Point, input: WalkInput, byRef: Map<string, Point>, adj: Ma
   const said = links
     .filter((l) => l.out && l.e.rel !== 'came from' && l.e.rel !== 'about' && l.e.rel !== 'earlier result' && byRef.has(l.to))
     .slice(0, 4)
-    .map((l) => `${l.e.rel} ${nameOf(l.to, byRef)}${l.e.suggested ? ' (not confirmed)' : ''}`);
+    .map((l) => `${l.e.rel} ${nameOf(l.to, byRef)}${l.e.suggested ? ' (not confirmed)' : ''}${linkEnded(l.e.until, input.today) ? (l.e.until === 'ended' ? ' (in the past)' : ` (until ${day(l.e.until)})`) : ''}`);
   if (said.length) out.push(said.join('; '));
 
   // Approved knowledge it touches (biotin can affect the TSH test; ibuprofen with an ACE inhibitor).
