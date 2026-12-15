@@ -3,6 +3,97 @@
 Status: Phase 0 design, December 13, 2026. This document comes first; Phase 1 code follows it.
 Read with: [docs/v2-plan.md](../v2-plan.md), [skills-map.md](skills-map.md), the test set in [scripts/graph-testset/](../../scripts/graph-testset/).
 
+## 0. In plain words (start here)
+
+Written for the owner, December 15, 2026. The diagrams are Mermaid: GitHub and most Markdown viewers draw them as pictures.
+
+### 0a. Where the graph lives
+
+The graph is **one encrypted SQLite database on the phone**. Nothing of it lives on a Super Health server. It has three parts:
+
+| Part | What it is | Where |
+|---|---|---|
+| **Records** (the dots) | Medicines, lab results, doctors, conditions, documents, visits, bills, notes. About 25 tables. | `medications`, `lab_results`, `care_contacts`, ... (`src/lib/repo/schema.ts`) |
+| **Links** (the lines) | "Prescribed by", "filled at", "in report", "same as", "mentions", "monitors" | Worked out from the records' own columns (§4a), saved in `graph_links` (§4b), or approved health knowledge (§5) |
+| **Meaning numbers** | 256 numbers per record, so "chest tight" finds "pressure in my chest" | `graph_vectors` (§6) |
+
+**EmbeddingGemma is not the graph.** It is a small model that writes the meaning numbers, and turns a question into numbers so they can be compared. Delete it and the graph is untouched: search falls back to exact words, and the numbers can be rebuilt. **Gemma 4 is not the graph either.** It writes answers from facts the graph hands it, and it never changes a record on its own.
+
+```mermaid
+flowchart TB
+  IN["What you add<br/>photos, PDFs, chat, typing, Apple Health, hospital files"] --> RD["Readers<br/>pull out facts"]
+  RD --> OK{"You confirm?"}
+  OK -- "yes, or a reader with no AI" --> DB
+  OK -- "not yet" --> SUG["Saved as 'suggested'"] --> DB
+  subgraph DB["The graph: one SQLite database on your phone"]
+    R["Records<br/>source, date, status"]
+    L["Links<br/>who made each one"]
+    V["Meaning numbers"]
+  end
+  EG["EmbeddingGemma<br/>(on the phone)"] -- "writes" --> V
+  S["Search"] -- "reads" --> DB
+  A["Ask"] -- "reads" --> DB
+```
+
+### 0b. Readers: how facts get in
+
+A **reader** is the code that turns something you add into records. Some readers use no AI at all; some use the AI you chose (Gemma 4 on the phone, or your own Google or Anthropic key). Reader quality decides graph quality, so the rule is: **use a reader with no AI whenever one can do the job, and let the AI read only what nothing else can, with you checking it.**
+
+| What you add | Reader | AI? | How it is checked |
+|---|---|---|---|
+| Labcorp, Quest, Sonora Quest, Mayo, MyChart lab PDFs | Layout readers (`lab-parse*.ts`) read the PDF's own text | **No** | Exact text; self-tests on real layouts (`labcorp-selftest`, `lab-readers-selftest`) |
+| Hospital records (FHIR "download my record", Blue Button) | `graph/fhir.ts`, `records-import.ts` | **No** | Structured file; every record saved as suggested, with its source |
+| Apple Health / Health Connect readings | `health-import.ts` | **No** | Numbers straight from the phone |
+| Scanned page or photo of text | Apple Vision / ML Kit text recognition (`ocr.ts`), then the layout readers | **No** (OCR is not a language model) | Same layout readers |
+| Typing, the get-to-know-you interview, forms | Saved as typed | **No** | You typed it |
+| Lab photos, unknown lab layouts | `lab-import.ts`: the AI fills a strict JSON shape, code cleans it | **Yes** | Review screen: you see every row and fix misreads; `possiblyMissed` flags numbers on the page that no row used |
+| Pill bottles, pharmacy receipts | `snap-parse.ts`: the AI reads the photo into JSON, code checks it against the label text | **Yes** | You confirm before it is saved |
+| Pasted text, voice, visit notes, chat | `extract.ts` | **Yes** | A confirm list: nothing is saved until you switch it on and tap Save |
+| Matching a new name to something you already have | `graph/builder.ts`: by name first, then by meaning | Meaning numbers only | Anything unsure becomes a suggested "same as" link for you to confirm |
+
+**The weak spot:** the AI readers (lab photos, pill bottles, pasted text) have no accuracy test today, because the simulator can't run Gemma. They are protected by your review step, not by measurement. The fix is a fixed test set of photos and texts with known right answers, run against Gemma 4 on a Mac before any change to these readers ships (the same bench as for Ask answers).
+
+### 0c. What Ask talks to
+
+Ask never reads the database in bulk, and Gemma 4 never talks to EmbeddingGemma. The app's code sits in between:
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant App as App code (the walk)
+  participant EG as EmbeddingGemma
+  participant DB as SQLite graph
+  participant G4 as Gemma 4 (or your key)
+  You->>App: "Can I get a cholesterol test without a doctor?"
+  App->>EG: turn the question into numbers
+  EG-->>App: 256 numbers
+  App->>DB: records whose names, kinds, dates or numbers match
+  DB-->>App: starting records
+  App->>DB: follow links 1-2 steps out
+  DB-->>App: about 25 facts, each with its source
+  App->>G4: your profile + the numbered facts + your question
+  G4-->>App: answer citing [1], [2]
+  Note over G4,DB: While answering, Gemma 4 may call read-only tools<br/>(search_health_history, steps, readings). Each tool is app code that reads SQLite.
+  App-->>You: answer + "From your records" chips
+```
+
+Search is the same walk without Gemma 4: the facts are shown to you as cards.
+
+### 0d. What a real graph database would add, and what we take from it
+
+A server graph database (Neo4j, Amazon Neptune, a medical knowledge graph) keeps itself trustworthy with a few habits. SQLite on the phone is the right store for us: a person has thousands of records, not billions, and the walk takes milliseconds. These are the habits, and where we stand on each:
+
+| What graph databases do | Super Health today | To do |
+|---|---|---|
+| **A schema for links:** only certain link types between certain kinds ("prescribed by" goes medicine → doctor) | A closed list of stored link types (`STORED_RELS`); health-meaning links only from approved content | Check the kinds at both ends of every link when it is saved |
+| **Standard codes** so the same thing is one node (RxNorm for drugs, LOINC for labs, SNOMED for conditions, NPI for doctors) | Columns exist (`rxcui`, `loinc`) and NPI lookup exists, but they aren't filled everywhere | Fill codes during reading; match by code before name |
+| **Entity resolution:** merge duplicates | Builder suggests "same as" links; dedupe merges with provenance | Use codes first, then name, then meaning |
+| **Provenance on every fact and link** | Records: source, status, provenance quotes, field history. Links: made by, confidence | Put the record's kind, status, date and sensitive flag on each meaning-number row (the gap found on 2026-12-15) |
+| **Time on facts:** valid from / valid to | Medicines have started/stopped; results have observed dates | Links have no "valid until" (a doctor you stopped seeing) |
+| **Integrity checks** (constraint violations, orphans) | Self-tests on code, not on a person's data | A "graph doctor" pass on the phone: links to deleted records, duplicates, impossible values, stale facts like "no regular doctor" |
+| **Measured extraction quality** | Deterministic readers tested; AI readers not | The reader test set in 0b |
+
+
 ## 1. The idea in one paragraph
 
 A person's health is a set of things (medicines, doctors, tests, conditions, bills, visits) and the ties between them. Super Health already stores those things as rows in an encrypted SQLite database, and many rows already point at each other. Version 2 treats the database as a **knowledge graph**:
