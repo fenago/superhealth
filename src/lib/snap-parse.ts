@@ -111,10 +111,11 @@ export function parseLabelText(text: string): Bottle | null {
   const b: Bottle = { drug: '' };
   const rx = all.match(/\bRx\s*(?:#|no\.?|number|num)?\s*[:#]?\s*([A-Z]?\d[\d-]{4,})/i);
   if (rx) b.rxNumber = rx[1];
-  const qty = all.match(/\b(?:qty|quantity|#)\s*[:.]?\s*(\d{1,4})\b/i);
+  const qty = all.match(/\b(?:qty|quantity|cant(?:idad)?|#)\s*[:.]?\s*(\d{1,4})\b/i);
   if (qty) b.quantity = posInt(qty[1]);
   const doc = all.match(/\b(?:(?:PRESCRIBER|[Pp]rescriber|[Pp]rescribed by|[Dd]octor)\s*[:.]?\s*|D[Rr](?:\.\s*|\s+))((?:D[Rr]\.?\s+)?[A-Z][A-Za-z'.-]+(?:[ \t]+[A-Z][A-Za-z'.-]+){0,2})/);
-  if (doc) b.prescriber = clip(doc[1].replace(/^dr\.?\s*/i, 'Dr. '), 60).replace(/^(?!Dr\.)/, 'Dr. ');
+  // "John Sample MD": the credential is not part of the name.
+  if (doc) b.prescriber = clip(doc[1].replace(/^dr\.?\s*/i, 'Dr. ').replace(/\s+(?:MD|DO|NP|PA|PA-C|APRN|FNP|DDS|DMD|PharmD)$/, ''), 60).replace(/^(?!Dr\.)/, 'Dr. ');
   for (const l of lines) {
     if (!b.filled && /\b(fill(ed)?|date filled|fill date|dispensed)\b/i.test(l)) b.filled = parseDate(l);
     if (!b.expires && /\b(discard|exp(ires|iration)?|use by|use before|beyond use)\b/i.test(l)) b.expires = parseDate(l);

@@ -206,8 +206,15 @@ export function readFhir(input: unknown): FhirRead {
       meds.set(s(r.id), r);
     }
   const items: FhirItem[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, { at: number; version: number }>();
   let skipped = 0;
+  // The same resource twice (a result, then its correction): keep the newest version, by
+  // meta.versionId, then meta.lastUpdated, then a corrected/amended status over a final one.
+  const rank = (r: J) => ({
+    version: Number(r.meta?.versionId) || 0,
+    at: Date.parse(s(r.meta?.lastUpdated) || s(r.issued) || '') || (/^(corrected|amended)$/.test(s(r.status)) ? 1 : 0),
+  });
+  const newer = (a: { at: number; version: number }, b: { at: number; version: number }) => a.version > b.version || (a.version === b.version && a.at > b.at);
   for (const r of all) {
     let it: FhirItem | null = null;
     try {
@@ -240,11 +247,18 @@ export function readFhir(input: unknown): FhirRead {
     } catch {
       it = null;
     }
-    if (!it || seen.has(it.ref)) {
+    if (!it) {
       skipped++;
       continue;
     }
-    seen.add(it.ref);
+    const k = rank(r);
+    const had = seen.get(it.ref);
+    if (had) {
+      skipped++;
+      if (!newer(k, had)) continue;
+      items.splice(items.findIndex((x) => x.ref === it!.ref), 1);
+    }
+    seen.set(it.ref, k);
     items.push(it);
   }
   const dates = items

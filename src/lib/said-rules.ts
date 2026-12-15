@@ -35,7 +35,12 @@ export function labRowsByRules(text: string): { found: Omit<Found, 'key' | 'on'>
     .map((line) => {
       const m = ROW.exec(line);
       if (!m) return line;
-      const name = m[1].replace(/[\s,:]+$/, '').trim();
+      // Said, not printed ("my vitamin d was 18 ng/ml"): the test is "vitamin d", not "my vitamin d was".
+      const name = m[1]
+        .replace(/[\s,:]+$/, '')
+        .replace(/^(?:my|mi|the|her|his|their)\s+/i, '')
+        .replace(/\s+(?:was|is|were|are|came back(?:\s+(?:at|as))?|fue|es|sali[oó])$/i, '')
+        .trim();
       if (name.length < 2 || /^(page|date|collected|ordered|phone|fax|age)\b/i.test(name)) return line;
       const range = m[5]?.replace(/[()\s]/g, '');
       const flag = m[6] ? (/^h/i.test(m[6]) ? 'high' : /^l/i.test(m[6]) ? 'low' : 'abnormal') : undefined;
@@ -50,7 +55,7 @@ export function labsByRules(text: string): Omit<Found, 'key' | 'on'>[] {
   const rows = labRowsByRules(text);
   const out: Omit<Found, 'key' | 'on'>[] = [...rows.found];
   text = rows.rest;
-  const num = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|number|test|result))?\\s*(?:was|is|were|came back|of|at|:|=|fue|es|sali[oó])?\\s*(?:about|around|like)?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(%|mg\\/dl|mmol\\/l|ng\\/ml|pg\\/ml|miu\\/l|uiu\\/ml|meq\\/l|u\\/l|mg\\/l)?`, 'gi');
+  const num = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|number|test|result))?\\s*(?:was|is|were|came back(?:\\s+(?:at|as))?|of|at|:|=|fue|es|sali[oó])?\\s*(?:about|around|like)?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(%|mg\\/dl|mmol\\/l|ng\\/ml|pg\\/ml|miu\\/l|uiu\\/ml|meq\\/l|u\\/l|mg\\/l)?`, 'gi');
   for (const m of text.matchAll(num)) {
     const tail = text.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 40);
     out.push({ type: 'lab', name: m[1], value: m[2].replace(',', '.'), detail: m[3] || (/a1c/i.test(m[1]) ? '%' : undefined), date: saidDate(tail) });
