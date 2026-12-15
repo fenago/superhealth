@@ -4,6 +4,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 
 import { Icon } from "@/components/calm";
 import { TileGrid } from "@/components/feature-tile";
+import { HealthResults, useHealthSearch } from "@/components/health-search";
 import { toolName, toolTagline } from "@/components/feature-ui";
 import { PressableScale } from "@/components/glass";
 import { Frost, OnScene, sceneShadow } from "@/components/scene";
@@ -36,7 +37,7 @@ const ARTICLES = sections
       .toLowerCase(),
   }));
 
-type Tab = "all" | "tools" | "learn";
+type Tab = "all" | "health" | "tools" | "learn";
 const SECTION_ORDER = [
   "doctor",
   "medicine",
@@ -101,6 +102,8 @@ export default function Tools() {
   );
   const extras = useMemo(() => moreTools(), []);
 
+  // Your own records first (no answering AI: words plus EmbeddingGemma on the phone).
+  const health = useHealthSearch(q);
   const hits = useMemo(() => {
     if (needle.length < 2) return null;
     const tools = FEATURES.filter(
@@ -169,7 +172,7 @@ export default function Tools() {
         {hits ? (
           <View style={{ gap: 14 }}>
             <View
-              style={{ flexDirection: "row", gap: 8 }}
+              style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
               accessibilityRole="tablist"
             >
               {(
@@ -177,9 +180,10 @@ export default function Tools() {
                   [
                     "all",
                     t("tools.searchAll", {
-                      n: hits.tools.length + hits.learn.length,
+                      n: health.hits.length + hits.tools.length + hits.learn.length,
                     }),
                   ],
+                  ["health", t("tools.searchHealth", { n: health.hits.length })],
                   ["tools", t("tools.searchTools", { n: hits.tools.length })],
                   ["learn", t("tools.searchLearn", { n: hits.learn.length })],
                 ] as [Tab, string][]
@@ -212,10 +216,13 @@ export default function Tools() {
                 </Pressable>
               ))}
             </View>
-            {tab !== "learn" && hits.tools.length ? (
+            {tab === "all" || tab === "health" ? (
+              <HealthResults {...health} />
+            ) : null}
+            {(tab === "all" || tab === "tools") && hits.tools.length ? (
               <TileGrid items={hits.tools} />
             ) : null}
-            {tab !== "tools"
+            {tab === "all" || tab === "learn"
               ? hits.learn.map((s) => (
                   <PressableScale
                     key={s.id}
@@ -260,7 +267,7 @@ export default function Tools() {
                   </PressableScale>
                 ))
               : null}
-            {!hits.tools.length && !hits.learn.length ? (
+            {!health.busy && !health.hits.length && !hits.tools.length && !hits.learn.length ? (
               <View
                 style={{ alignItems: "center", gap: 8, paddingVertical: 30 }}
               >

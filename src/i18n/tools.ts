@@ -8,8 +8,8 @@ const en = {
   mLearn: "Learn",
   mLearnSub: "Where to go, how to pay, checkups and every topic on the list.",
   mEverything: "Every tool",
-  searchChip: "Search every tool",
-  searchChipHint: "Opens Every tool with the search box ready",
+  searchChip: 'Search your health',
+  searchChipHint: 'Finds your own records, tools and articles',
   mEverythingSub: "All the tools, grouped by what they help with.",
   mYou: "What Super Health knows about me",
   mYouSub: "Your record in the You tab. Change or delete anything.",
@@ -75,7 +75,7 @@ const en = {
   // Tools screen
   toolsTitle: "Everything it can do",
   toolsSub: "Free. No account needed. Your info stays on your phone.",
-  searchPlaceholder: "Search tools and articles",
+  searchPlaceholder: 'Search your records, tools, articles',
   searchAll: "All {n}",
   searchTools: "Tools {n}",
   searchLearn: "Learn {n}",
@@ -278,6 +278,14 @@ const en = {
   jasonSub: "Pick a test, pay online, walk in at a nearby lab. Not in NY, NJ or RI.",
   tabMap: 'My Care',
   tabMapTitle: 'My Care',
+  searchHealth: 'Your health {n}',
+  healthHead: 'From your records',
+  healthSearching: 'Searching your records',
+  healthOpenHint: 'Opens this record',
+  healthSuggested: 'not confirmed yet',
+  healthAsk: 'Ask about this',
+  healthNone: 'Nothing in your records matches. Try another word.',
+  healthWordsOnly: 'Finding exact words only. Turn on search by meaning to also find things said another way.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -286,8 +294,8 @@ const es: Partial<typeof en> = {
   mLearn: "Aprender",
   mLearnSub: "Adónde ir, cómo pagar, chequeos y cada tema de la lista.",
   mEverything: "Todas las herramientas",
-  searchChip: "Buscar en todas las herramientas",
-  searchChipHint: "Abre Todas las herramientas con la búsqueda lista",
+  searchChip: 'Buscar en su salud',
+  searchChipHint: 'Encuentra sus registros, herramientas y artículos',
   mEverythingSub: "Todas las herramientas, agrupadas por lo que ayudan.",
   mYou: "Lo que Super Health sabe de mí",
   mYouSub: "Su registro en la pestaña Usted. Cambie o borre lo que quiera.",
@@ -351,7 +359,7 @@ const es: Partial<typeof en> = {
   toolsTitle: "Todo lo que puede hacer",
   toolsSub:
     "Gratis. No necesita cuenta. Su información se queda en su teléfono.",
-  searchPlaceholder: "Buscar herramientas y artículos",
+  searchPlaceholder: 'Buscar registros, herramientas, artículos',
   searchAll: "Todo {n}",
   searchTools: "Herramientas {n}",
   searchLearn: "Aprender {n}",
@@ -552,6 +560,14 @@ const es: Partial<typeof en> = {
   jasonSub: "Elija un análisis, pague en línea y vaya sin cita a un laboratorio cercano. No en NY, NJ ni RI.",
   tabMap: 'Mi cuidado',
   tabMapTitle: 'Mi cuidado',
+  searchHealth: 'Su salud {n}',
+  healthHead: 'De sus registros',
+  healthSearching: 'Buscando en sus registros',
+  healthOpenHint: 'Abre este registro',
+  healthSuggested: 'aún sin confirmar',
+  healthAsk: 'Preguntar sobre esto',
+  healthNone: 'Nada en sus registros coincide. Pruebe otra palabra.',
+  healthWordsOnly: 'Solo busca palabras exactas. Active la búsqueda por significado para encontrar también cosas dichas de otra forma.',
 };
 
 // NEEDS NATIVE REVIEW
@@ -561,8 +577,8 @@ const ht: Partial<typeof en> = {
   mLearnSub:
     "Ki kote pou ale, kijan pou peye, egzamen ak chak sijè nan lis la.",
   mEverything: "Tout zouti yo",
-  searchChip: "Chèche nan tout zouti yo",
-  searchChipHint: "Louvri Tout zouti yo ak bwat rechèch la pare",
+  searchChip: 'Chèche nan sante ou',
+  searchChipHint: 'Jwenn dosye pa ou, zouti ak atik',
   mEverythingSub: "Tout zouti yo, ranje dapre sa yo ede fè.",
   mYou: "Sa Super Health konnen sou mwen",
   mYouSub: "Dosye ou nan onglè Ou. Chanje oswa efase nenpòt bagay.",
@@ -623,7 +639,7 @@ const ht: Partial<typeof en> = {
   fyAddAgeSub: "Konsa n ap montre w tès ki enpòtan pou ou.",
   toolsTitle: "Tout sa li ka fè",
   toolsSub: "Gratis. Ou pa bezwen kont. Enfòmasyon ou rete sou telefòn ou.",
-  searchPlaceholder: "Chèche zouti ak atik",
+  searchPlaceholder: 'Chèche dosye, zouti, atik',
   searchAll: "Tout {n}",
   searchTools: "Zouti {n}",
   searchLearn: "Aprann {n}",
@@ -823,6 +839,14 @@ const ht: Partial<typeof en> = {
   jasonSub: "Chwazi yon tès, peye sou entènèt, ale san randevou nan yon laboratwa toupre w. Pa nan NY, NJ oswa RI.",
   tabMap: 'Swen mwen',
   tabMapTitle: 'Swen mwen',
+  searchHealth: 'Sante ou {n}',
+  healthHead: 'Nan dosye ou',
+  healthSearching: 'N ap chèche nan dosye ou',
+  healthOpenHint: 'Ouvri dosye sa a',
+  healthSuggested: 'poko konfime',
+  healthAsk: 'Poze kesyon sou sa',
+  healthNone: 'Anyen nan dosye ou pa koresponn. Eseye yon lòt mo.',
+  healthWordsOnly: 'Li jwenn mo egzak sèlman. Limen rechèch pa sans pou jwenn bagay yo di yon lòt jan tou.',
 };
 
 export default { en, es, ht };

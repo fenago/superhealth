@@ -220,6 +220,56 @@ export async function graphAsk(query: string, opts: { id?: string; screen?: stri
   return { prompt: r.prompt, cites, covered: r.covered, skills };
 }
 
+/** One record found by Search (searchHealth): what it is, where it came from, where it opens. */
+export type HealthHit = { ref: string; kind: string; label: string; source?: string; route?: string; suggested: boolean; snippet?: string };
+
+/**
+ * Search your health: your own records for a few words, with no answering AI. The same walk as Ask
+ * (names, kinds like "my medicines", months, exact words in saved documents) plus EmbeddingGemma on
+ * the phone for meaning, so "chest tight" finds "pressure in my chest". Nothing leaves the phone.
+ * `meaning` says whether EmbeddingGemma was used (false: words only, until it is downloaded).
+ */
+export async function searchHealth(query: string, id = activeId()): Promise<{ hits: HealthHit[]; meaning: boolean }> {
+  const q = query.trim();
+  if (q.length < 2) return { hits: [], meaning: false };
+  const g = await loadDbGraph(id, state.vectors);
+  let qvec: Float32Array | null = null;
+  if (g.index && g.embedder) qvec = fit((await g.embedder.embed([queryText(q)]))[0], g.embedder.dim);
+  const r = walk({
+    question: q,
+    person: id,
+    points: g.points,
+    approved: g.approved,
+    edges: g.edges,
+    passages: g.passages,
+    qvec,
+    index: g.index,
+    cloud: false,
+    notesAllowed: true,
+    today: new Date().toISOString().slice(0, 10),
+    maxFacts: 20,
+  });
+  // Only their own records (the walk also uses general health facts to connect things).
+  const mine = new Set(g.points.filter((p) => p.person === id).map((p) => p.ref));
+  const seen = new Set<string>();
+  const hits: HealthHit[] = [];
+  // Real records (a medicine, a result) before things said in chat that mention the same words.
+  const rank = (f: { kind: string; score: number }) => f.score - (f.kind === 'fact' || f.kind === 'chat_summary' ? 0.2 : 0);
+  for (const f of [...r.facts].sort((x, y) => rank(y) - rank(x))) {
+    if (seen.has(f.ref) || !mine.has(f.ref)) continue;
+    seen.add(f.ref);
+    hits.push({ ref: f.ref, kind: f.kind, label: f.label, source: f.source && toYou(f.source), route: routeOf(f.ref), suggested: f.suggested });
+  }
+  // Exact words inside a saved document: the document, with the line that matched.
+  for (const p of r.passages) {
+    if (seen.has(p.parent)) continue;
+    seen.add(p.parent);
+    const parent = g.points.find((x) => x.ref === p.parent);
+    hits.push({ ref: p.parent, kind: parent?.kind ?? 'document', label: parent?.label ?? p.text.slice(0, 80), route: routeOf(p.parent), suggested: false, snippet: p.text.replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return { hits: hits.slice(0, 25), meaning: !!qvec };
+}
+
 /** The walk's packed facts as text, for tools (sensor-tools search_health_history). '' when off. */
 export async function graphContext(query: string, id = activeId()): Promise<string> {
   if (!state.on) return '';
