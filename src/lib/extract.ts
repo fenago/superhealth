@@ -565,11 +565,9 @@ export async function extractExchange(question: string, answer: string, opts: { 
   if (blood) items.push({ type: 'vital', name: BLOOD_NAME, value: blood });
   if (opts.useAI && aiReady(aiState())) {
     try {
-      const cloud = usingCloud(aiState());
-      const out = await withTimeout(
-        runAI([{ type: 'text', text: EXCHANGE_PROMPT(q, answer) }], undefined, undefined, SYSTEM, { profile: true, tools: false }),
-        cloud ? 30_000 : 60_000,
-      );
+      // Low priority: waits until the AI is free and stops the moment the person asks something (ai.ts runAI),
+      // so learning from an answer never makes the next question wait. runAI has its own time limit.
+      const out = await runAI([{ type: 'text', text: EXCHANGE_PROMPT(q, answer) }], undefined, undefined, SYSTEM, { profile: true, tools: false, low: true });
       const j = parseJSON<{ items?: unknown }>(out);
       if (j && Array.isArray(j.items))
         for (const x of j.items) {

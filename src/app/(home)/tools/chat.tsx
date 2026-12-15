@@ -16,8 +16,8 @@ import { SafetyBar } from '@/components/safety-bar';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { aiReady, cloudProvider, DEVICE_MODELS, useAI, usingCloud } from '@/lib/ai';
-import { askAI, compactConversation } from '@/lib/ai-ask';
+import { aiReady, cloudProvider, DEVICE_MODELS, isAIStopped, stopAI, useAI, usingCloud } from '@/lib/ai';
+import { askAI, compactConversation, warmAI } from '@/lib/ai-ask';
 import { tokens, type ContextUse } from '@/lib/ai-context';
 import { ContextMeter } from '@/components/context-meter';
 import { CiteChips } from '@/components/cite-chips';
@@ -62,6 +62,26 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   /** What was asked when the AI failed (no internet?), so keyword routes can still help. */
   const [failedQ, setFailedQ] = useState('');
   const [checking, setChecking] = useState<string[]>([]);
+  /** This chat is waiting for an answer (ai.busy is also true for background work, so it isn't used here). */
+  const [asking, setAsking] = useState(false);
+  /** What is happening now: reading the health map, then writing. */
+  const [stage, setStage] = useState('');
+  /** "Stopped." after Stop: said plainly, not as an error. */
+  const [note, setNote] = useState('');
+  const stopper = useRef<AbortController | null>(null);
+  /** This chat, for Gemma on the phone to keep open between questions. New chat starts a new one. */
+  const [chatId, setChatId] = useState(() => Date.now().toString(36));
+  // Warm-up: Gemma reads its instructions while the person is still typing (only when idle, on the phone).
+  useEffect(() => {
+    if (ai.status === 'ready' && !cloudProvider(ai)) warmAI({ chatId, lang, useProfile });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, ai.status, ai.engine, lang, useProfile]);
+  /** Ready before the AI writes: matching map facts and the screens that fit (askAI onEarly). */
+  const [early, setEarly] = useState<{ cites: Cite[]; actions: Feature[] } | null>(null);
+  const stop = () => {
+    stopper.current?.abort();
+    stopAI();
+  };
   // Context engineering (ai-context.ts): what the last question used, and the compacted summary.
   const [ctx, setCtx] = useState<ContextUse | null>(null);
   const [summary, setSummary] = useState('');
@@ -92,7 +112,9 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     const t = text.trim();
     if (!t) return;
     setQ('');
+    if (asking) return;
     setErr('');
+    setNote('');
     setFailedQ('');
     setHeardFlag(null);
     stopSaying();
@@ -102,8 +124,12 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
     setMsgs((m) => [...m, { role: 'me', text: t, flag: flag.level ? flag : undefined }]);
     track('chat');
     setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    setAsking(true);
+    const ctl = new AbortController();
+    stopper.current = ctl;
+    setStage(useProfile ? tr('ai.stageRecords') : '');
     try {
-      const r = await askAI({ text: t, history, summary, lang, useProfile, onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
+      const r = await askAI({ text: t, history, summary, lang, useProfile, chatId, signal: ctl.signal, onEarly: setEarly, onStage: (s) => setStage(s === 'records' ? tr('ai.stageRecords') : ''), onToken: setLive, onTool: (label) => setChecking((x) => (x.includes(label) ? x : [...x, label])) });
       const at = Date.now();
       if (r.context) setCtx(r.context);
       if (!muted) sayOut(speakable(r.text), lang);
@@ -117,9 +143,21 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
           if (n) setMsgs((all) => all.map((x) => (x.at === at ? { ...x, learned: n } : x)));
         })();
     } catch (e: any) {
-      setErr(e?.message ?? tr('toolsa.somethingWrong'));
-      setFailedQ(t);
+      if (isAIStopped(e) && e.code === 'stopped') setNote(tr('ai.stopped'));
+      else {
+        setErr(
+          isAIStopped(e)
+            ? e.code === 'slow'
+              ? tr(e.where === 'phone' ? 'ai.slowStartPhone' : 'ai.slowStartCloud', { s: e.seconds })
+              : tr(e.where === 'phone' ? 'ai.timeoutPhone' : 'ai.timeoutCloud', { min: Math.round(e.seconds / 60) })
+            : (e?.message ?? tr('toolsa.somethingWrong')),
+        );
+        setFailedQ(t);
+      }
     } finally {
+      setAsking(false);
+      setEarly(null);
+      setStage('');
       setLive('');
       setChecking([]);
       setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
@@ -129,6 +167,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
   const clearChat = () => {
     endChat();
     setMsgs([]);
+    setChatId(Date.now().toString(36));
     setSummary('');
     setFrom(0);
     setCtx(null);
@@ -197,7 +236,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
         <ContextMeter
           use={ctx}
           where={provider ?? 'phone'}
-          canCompact={msgs.length - from >= 2 && !ai.busy}
+          canCompact={msgs.length - from >= 2 && !asking}
           canClear={msgs.length > 0}
           compacting={compacting}
           summary={summary}
@@ -244,13 +283,16 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
             </View>
           ),
         )}
-        {ai.busy && checking.length ? (
+        {asking && checking.length ? (
           <Text style={{ color: c.primary, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.chatChecking', { list: checking.join(' · ') })}</Text>
         ) : null}
-        {ai.busy ? <AIAnswer text={live} busy /> : null}
+        {asking ? <AIAnswer text={live} busy stage={stage} onStop={stop} /> : null}
+        {asking && early?.cites.length ? <CiteChips cites={early.cites} /> : null}
+        {asking && early?.actions.length ? <FeatureChips features={early.actions} /> : null}
+        {note ? <Muted testID="chat-stopped">{note}</Muted> : null}
         {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
         {err && failedQ ? <RouteChips text={failedQ} intro={tr('steps.rOffline')} /> : null}
-        {!ai.busy && msgs.length ? <NoticedInbox personId={person.id} /> : null}
+        {!asking && msgs.length ? <NoticedInbox personId={person.id} /> : null}
         {heardFlag ? <RedFlagCard flag={heardFlag} /> : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <TextInput
@@ -296,13 +338,16 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               setVoicePrefs({ muted: !muted });
             }}
             hitSlop={6}
-            style={{ minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: c.glassStroke, backgroundColor: muted ? c.glassFill : c.primarySoft }}>
+            style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.glassStroke, backgroundColor: muted ? c.glassFill : c.primarySoft }}>
             <Text accessible={false} style={{ fontSize: 18 }}>
               {muted ? '🔇' : '🔊'}
             </Text>
-            <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{muted ? tr('voice.soundOff') : tr('voice.soundOn')}</Text>
           </Pressable>
-          <GlassButton testID="chat-send" title={ai.busy ? tr('toolsa.thinking') : tr('toolsa.send')} icon="arrow.up" loading={ai.busy} onPress={() => send(q)} style={{ flex: 1 }} />
+          {asking ? (
+            <GlassButton testID="chat-stop" title={tr('ai.stop')} icon="stop.fill" variant="glass" onPress={stop} style={{ flex: 1 }} />
+          ) : (
+            <GlassButton testID="chat-send" title={tr('toolsa.send')} icon="arrow.up" onPress={() => send(q)} style={{ flex: 1 }} />
+          )}
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {msgs.length ? (

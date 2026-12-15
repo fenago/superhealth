@@ -101,3 +101,8 @@ export const phoneAnswerFor = (window: number) => (window >= 16384 ? 2048 : 1024
 
 /** What one question may send to Gemma on the phone, at most: a bigger window keeps answers quick by not filling all of it. */
 export const PHONE_PROMPT_CAP = 16384;
+/**
+ * A question in a chat sends less: on a phone, reading 16K tokens before the first word took a minute
+ * or more (Gemma 4 E4B). Reading a document (long output) still gets PHONE_PROMPT_CAP.
+ */
+export const PHONE_CHAT_CAP = 6144;

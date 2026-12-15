@@ -114,10 +114,19 @@ const TIER_TEXT: Record<Tier, MessageKey> = {
   other: 'ai.tierOther',
 };
 
+/** In plain words: what each kind of model is good for in Super Health. */
+const TIER_WHY: Record<Tier, MessageKey> = {
+  best: 'ai.whyBest',
+  balanced: 'ai.whyBalanced',
+  fast: 'ai.whyFast',
+  gemma: 'ai.whyGemma',
+  other: 'ai.whyOther',
+};
+
 /**
- * A few smart picks from the key's own model list (model-pick.ts): best quality, balanced, fastest
- * (plus Gemma for Google). "Show all models" opens the whole filtered list for power users. No model
- * id is written in the app.
+ * A few smart picks from the key's own model list (model-pick.ts), the one best for Super Health first,
+ * each with what it is good for, so nobody has to know model names. "Show all models" opens the whole
+ * filtered list for power users. No model id is written in the app.
  */
 function ModelPicker({ provider, list, engine }: { provider: CloudProvider; list: ModelList; engine: string }) {
   const c = useTheme();
@@ -127,7 +136,11 @@ function ModelPicker({ provider, list, engine }: { provider: CloudProvider; list
   const inChoices = choices.some((m) => m.id === engine);
   // Open the full list by itself when the model in use is only there.
   const [showAll, setShowAll] = useState(!inChoices && all.some((m) => m.id === engine));
-  const shown = showAll || !choices.length ? all : choices;
+  // The recommended one first, then the fastest, then the slowest.
+  const ORDER: Tier[] = ['balanced', 'fast', 'best', 'gemma', 'other'];
+  const picks = [...choices].sort((a, b) => (a.id === recommended ? -1 : b.id === recommended ? 1 : ORDER.indexOf(a.tier) - ORDER.indexOf(b.tier)));
+  const shown = showAll || !choices.length ? all : picks;
+  const current = [...choices, ...all].find((m) => m.id === engine);
   const pick = async (id: string) => {
     if (notice?.provider === provider) await dismissModelNotice();
     await chooseEngine(id);
@@ -140,10 +153,41 @@ function ModelPicker({ provider, list, engine }: { provider: CloudProvider; list
         </Text>
       ) : null}
       {list.offline ? <Muted style={{ fontSize: 13 }}>{t('ai.modelOffline', { date: new Date(list.at).toLocaleDateString() })}</Muted> : null}
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+      {/* A slow model is chosen for chat: say so, with a one-tap way back to the recommended one. */}
+      {current && current.tier === 'best' && recommended && recommended !== engine ? (
+        <View testID="model-slow" style={{ gap: 6, padding: 12, borderRadius: Radius.control, backgroundColor: c.backgroundSelected }}>
+          <Text style={{ color: c.text, fontSize: 14.5 }}>{t('ai.slowPick')}</Text>
+          <Button testID="model-use-recommended" title={t('ai.useRecommended')} onPress={() => pick(recommended)} />
+        </View>
+      ) : null}
+      <View style={{ gap: 8 }}>
         {shown.map((m) => {
-          const label = `${t(TIER_TEXT[m.tier])} · ${m.name}${m.id === recommended ? ` · ${t('ai.modelRecommended')}` : ''}`;
-          return <Chip key={m.id} label={label} selected={engine === m.id} onPress={() => pick(m.id)} />;
+          const on = engine === m.id;
+          const rec = m.id === recommended;
+          return (
+            <Pressable
+              key={m.id}
+              testID={`model-${m.tier}`}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              onPress={() => pick(m.id)}
+              style={{ padding: 12, borderRadius: Radius.control, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.glassStroke, backgroundColor: on ? c.primarySoft : c.glassFill, gap: 3 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>
+                  {on ? '● ' : '○ '}
+                  {m.name}
+                </Text>
+                {rec ? (
+                  <Text style={{ color: c.onPrimary, backgroundColor: c.primary, fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill, overflow: 'hidden' }}>
+                    {t('ai.bestForApp')}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={{ color: c.textSecondary, fontSize: 14 }}>
+                {t(TIER_TEXT[m.tier])} · {t(rec ? 'ai.whyBalanced' : TIER_WHY[m.tier])}
+              </Text>
+            </Pressable>
+          );
         })}
       </View>
       {all.length > choices.length && choices.length ? (

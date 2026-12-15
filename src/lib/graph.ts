@@ -189,6 +189,9 @@ export type Cite = { n: number; ref: string; label: string; source?: string; rou
  * numbered facts for the AI plus the citations for the chips. Sensitive rows never go to a cloud AI;
  * notes and chat summaries go only with the "notes" consent.
  */
+/** The walk names sources for the AI ("what they told the app"); the chips under an answer speak to the person. */
+const toYou = (s: string) => s.replace(/\bwhat they told\b/g, 'what you told').replace(/\btheir\b/g, 'your').replace(/\bthey\b/g, 'you');
+
 export async function graphAsk(query: string, opts: { id?: string; screen?: string[] } = {}): Promise<{ prompt: string; cites: Cite[]; covered: boolean; skills: { id: string; score: number }[] }> {
   const id = opts.id ?? activeId();
   const cloud = usingCloud(aiState());
@@ -210,7 +213,7 @@ export async function graphAsk(query: string, opts: { id?: string; screen?: stri
     today: new Date().toISOString().slice(0, 10),
   });
   const cites: Cite[] = [...r.facts, ...r.background].map((f) => {
-    return { n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: routeOf(f.ref) };
+    return { n: f.n, ref: f.ref, label: f.label, source: f.source && toYou(f.source), card: f.card, route: routeOf(f.ref) };
   });
   // The skills closest in meaning (their vectors are in the same index), for pickSkills.
   const skills = qvec && g.index ? g.index.search(qvec, 5, 0.5, (ref) => ref.startsWith('skill:')).map((h) => ({ id: h.ref.slice(6), score: h.score })) : [];

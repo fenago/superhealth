@@ -27,7 +27,7 @@ import { contextUse, type ContextUse } from '@/lib/ai-context';
 import { mergeActions, suggestFeatures } from '@/lib/app-features';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
-import { aiReady, runAI, aiState, usingCloud } from '@/lib/ai';
+import { AIStopped, aiReady, cloudProvider, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
 import { graphAsk, graphOn, type Cite } from '@/lib/graph';
@@ -54,6 +54,22 @@ export type AskAIInput = {
   onTool?: (label: string) => void;
   /** A short summary of the earlier conversation ("Compact"), sent instead of those messages. */
   summary?: string;
+  /**
+   * Gemma on the phone keeps this chat open between questions (ai.ts RunOpts.keep): it reads the
+   * instructions once, then only each new question. A new id (New chat) starts over.
+   */
+  chatId?: string;
+  /** Stop if no words have appeared in this many ms (default: 15 s with a key, 45 s on the phone). */
+  firstWordMs?: number;
+  /** Stop (the chat's Stop button): ends the question at any step, before or during the answer. */
+  signal?: AbortSignal;
+  /** What is happening now: 'records' while reading the health map, 'answer' while the AI writes. */
+  onStage?: (stage: 'records' | 'answer') => void;
+  /**
+   * Shown at once, before the AI writes a word (no AI needed): the facts from the health map that match
+   * the question, and the screens that fit it. The person never stares at an empty "Thinking…".
+   */
+  onEarly?: (early: { cites: Cite[]; actions: Feature[] }) => void;
 };
 export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse };
 
@@ -98,7 +114,19 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
     .join('\n');
   // The super brain: their own records, walked for this question (graph/walk.ts), as numbered facts.
-  const walked = useProfile && graphOn() && (!usingCloud(aiState()) || cloudAllows('list')) ? await graphAsk(text, { screen: input.screen }).catch(() => null) : null;
+  const readMap = useProfile && graphOn() && (!usingCloud(aiState()) || cloudAllows('list'));
+  if (readMap) input.onStage?.('records');
+  // Reading the map is quick; if it ever isn't (10 seconds), answer without it rather than wait.
+  const walked = readMap ? await Promise.race([graphAsk(text, { screen: input.screen }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]) : null;
+  if (input.signal?.aborted) throw new AIStopped('stopped', 0, cloudProvider(aiState()) ?? 'phone');
+  if (input.onEarly && !flag.level) {
+    const snap = useProfile ? await loadProfileSnapshot().catch(() => ({}) as Awaited<ReturnType<typeof loadProfileSnapshot>>) : {};
+    const uninsured = (snap.insurance ?? []).some((x) => /none|uninsured|no insurance/i.test(x));
+    const ids = suggestFeatures(text, { lang, meds: snap.meds, uninsured });
+    if (input.hub) ids.push(HUB_START[input.hub]);
+    input.onEarly({ cites: (walked?.cites ?? []).slice(0, 6), actions: mergeActions([], ids) });
+  }
+  input.onStage?.('answer');
   const graph = walked?.prompt ?? '';
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
@@ -110,11 +138,19 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     (convo ? `${convo}Person: ${text}` : text) +
     (skills ? `\n\n${skills}` : '') +
     (note ? `\n\n${note}` : '');
+  // While the phone chat is open, Gemma already holds the earlier turns: send only the new question.
+  const continued = (graph ? `${graph}\n\n` : '') + `Person: ${text}` + (skills ? `\n\n${skills}` : '') + (note ? `\n\n${note}` : '');
   const checked: string[] = [];
   let sent: { base: number; system: number; where: ContextUse['where'] } | null = null;
   const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
     tools: input.tools ?? true,
     profile: useProfile,
+    signal: input.signal,
+    question: text,
+    keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${useProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
+    // Words must start soon. Your own key streams, so 15 seconds. Gemma on the phone reads everything
+    // before its first word, so it gets longer until it is measured on real phones (build 46).
+    firstWordMs: input.firstWordMs ?? (cloudProvider(aiState()) ? 15_000 : 45_000),
     phoneSystem: hubSystem(chatSystemPhone(lang), input.hub),
     onContext: (c) => (sent = c),
     onTool: (tool) => {
@@ -149,6 +185,26 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
 }
 
 export { describeSuggestion };
+
+/**
+ * Warm-up: when a chat opens, Gemma on the phone reads its instructions in the background, so the
+ * first question doesn't wait for that. Only when the AI is idle and Gemma answers (not a key). Same
+ * instructions and chat id as askAI, so the question continues this conversation. Never throws.
+ */
+export async function warmAI(input: { chatId: string; hub?: Hub; lang?: Lang; useProfile?: boolean }): Promise<void> {
+  const s = aiState();
+  if (cloudProvider(s) || s.status !== 'ready') return;
+  const lang = input.lang ?? (await appLang());
+  const useProfile = input.useProfile !== false;
+  const hello = 'The person just opened the chat. Reply with only: OK';
+  await runAI([{ type: 'text', text: hello }], undefined, undefined, hubSystem(chatSystem(lang), input.hub), {
+    tools: true,
+    profile: useProfile,
+    warm: true,
+    phoneSystem: hubSystem(chatSystemPhone(lang), input.hub),
+    keep: { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${useProfile ? 1 : 0}`, continued: [{ type: 'text', text: hello }] },
+  }).catch(() => {});
+}
 
 /**
  * "Compact": turn the conversation so far into a short summary the AI reads instead of the messages

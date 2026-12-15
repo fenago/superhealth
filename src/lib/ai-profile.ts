@@ -1,3 +1,4 @@
+import { staleNoDoctor } from '@/lib/stale-facts';
 import { aiLanguageName, languageInfo } from '@/lib/languages';
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
@@ -181,7 +182,8 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       if (d) {
         const team = careTeamOf(d).map((m) => [m.isPrimary ? 'primary: ' : '', m.name, m.role && m.role !== 'other' ? ` (${m.role})` : m.specialty ? ` (${m.specialty})` : '', m.practice ? `, ${m.practice}` : ''].join(''));
         const staff = staffByOrg(d).flatMap((o) => o.people.map((m) => `${m.name}${o.org ? ` at ${o.org}` : ''}${m.specialty ? ` (${m.specialty})` : ''}`));
-        snap.careTeam = [...team, ...staff, ...snap.careTeam].slice(0, 10);
+        // A doctor on the record replaces an old "no regular doctor" answer.
+        snap.careTeam = [...team, ...staff, ...snap.careTeam.filter((x) => !staleNoDoctor(x, team.length > 0))].slice(0, 10);
         const ph = pharmaciesOf(d)[0];
         if (ph) snap.pharmacy = ph.name;
         const v = lastVisit(d);

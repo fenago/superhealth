@@ -13,6 +13,7 @@
  * Pure: runs on the phone (graph.ts) and on the laptop test set (scripts/graph-walk-selftest.ts).
  * Only one person's points are ever walked. Sensitive rows are left out for a cloud AI.
  */
+import { staleNoDoctor } from '@/lib/stale-facts';
 import type { Edge } from '@/lib/graph/links';
 import { APPROVED_REF } from '@/lib/graph/links';
 import type { Point, Row } from '@/lib/graph/points';
@@ -163,7 +164,9 @@ export function walk(input: WalkInput): WalkResult {
   const { question, person } = input;
   const maxFacts = input.maxFacts ?? 25;
   const keepPoint = (p: Point) => (p.person === person || (p.table === 'people' && p.row?.id === person)) && !(input.cloud && p.sensitive) && !(input.cloud && !input.notesAllowed && (p.kind === 'chat_summary' || p.row?.subkind === 'note'));
-  const mine = input.points.filter(keepPoint);
+  // A doctor on the map replaces an old "no regular doctor" answer (stale-facts.ts).
+  const hasDoctor = input.points.some((p) => p.person === person && (p.kind === 'doctor' || p.kind === 'clinic') && !p.suggested);
+  const mine = input.points.filter((p) => keepPoint(p) && !staleNoDoctor(p.label, hasDoctor));
   const approved = input.approved.filter((p) => !(input.cloud && p.sensitive));
   const byRef = new Map<string, Point>([...approved, ...mine].map((p) => [p.ref, p]));
   const allowed = (ref: string) => byRef.has(ref);

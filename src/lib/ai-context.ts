@@ -13,7 +13,7 @@ import AsyncStorage from '@/lib/store';
 export const DEVICE_CONTEXT = 8192;
 export const DEVICE_ANSWER = 1024;
 
-export { phoneWindowFor, phoneAnswerFor, PHONE_PROMPT_CAP } from '@/lib/ai-fit';
+export { phoneWindowFor, phoneAnswerFor, PHONE_PROMPT_CAP, PHONE_CHAT_CAP } from '@/lib/ai-fit';
 
 let loadedWindow = DEVICE_CONTEXT;
 /** The window the model on this phone was actually loaded with (ai.ts sets it after a load). */

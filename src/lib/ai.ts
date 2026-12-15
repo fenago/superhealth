@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { DEVICE_CONTEXT, PHONE_PROMPT_CAP, phoneAnswerFor, phoneWindowFor, setPhoneWindow } from '@/lib/ai-context';
+import { setAISignal } from '@/lib/ai-signal';
+import { DEVICE_CONTEXT, PHONE_CHAT_CAP, PHONE_PROMPT_CAP, phoneAnswerFor, phoneWindowFor, setPhoneWindow } from '@/lib/ai-context';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
@@ -275,6 +276,8 @@ function afterCloudError(p: CloudProvider, e: unknown) {
 export async function chooseEngine(id: string) {
   await saveEngine(id);
   await loadEngine();
+  // Back to Gemma on the phone and it's already downloaded: start loading it now, so Ask doesn't offer a download.
+  if (!cloudProvider(state) && aiSupported() && state.status === 'off' && (await aiDownloaded())) startAI();
 }
 
 /** Whose key answers right now, or null when Gemma on the phone answers. */
@@ -425,7 +428,7 @@ export async function startAI() {
     const load = (ctx: number, extra: Record<string, unknown> = {}) =>
       llm.loadModel(
         MODEL.url,
-        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, ...extra },
+        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, speculativeDecodingMode: specMode, ...extra },
         {
           sha256: MODEL.sha256,
           onProgress: (p: number) => {
@@ -560,7 +563,57 @@ export type RunOpts = {
   phoneSystem?: string;
   /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
   onContext?: (c: { base: number; system: number; where: 'phone' | CloudProvider }) => void;
+  /** Stops this call (a screen's own Stop). stopAI() stops every call. */
+  signal?: AbortSignal;
+  /** Stop if no words (and no sensor check) have appeared after this many milliseconds. The chat sets it. */
+  firstWordMs?: number;
+  /**
+   * Gemma on the phone: keep this conversation open between questions (id), so the fixed instructions
+   * are read once, not before every question. `continued` is what to send when it is still open (the
+   * question without the earlier turns, which Gemma already holds); `parts` is sent when it starts over.
+   */
+  keep?: { id: string; continued: Part[] };
+  /** The person's question, for fetching the sensor data it needs before Gemma answers (ai-prefetch.ts). */
+  question?: string;
+  /** The warm-up: reads the instructions ahead of the first question. Runs only when the AI is idle. */
+  warm?: boolean;
+  /**
+   * Helpful but not asked for (learning from a chat answer): waits until nobody is using the AI, and is
+   * stopped as soon as the person asks something, so it never makes them wait. Uses the chosen engine.
+   */
+  low?: boolean;
 };
+
+/** Why an AI call ended early: the person pressed Stop, or it ran past its time limit. */
+export type AIStopReason = 'stopped' | 'timeout' | 'slow';
+/** The error a stopped call rejects with. code says why; seconds is the limit that ran out. */
+export class AIStopped extends Error {
+  code: AIStopReason;
+  seconds: number;
+  where: 'phone' | CloudProvider;
+  constructor(code: AIStopReason, seconds: number, where: 'phone' | CloudProvider) {
+    super(
+      code === 'stopped'
+        ? 'Stopped.'
+        : code === 'slow'
+          ? `No answer had started after ${seconds} seconds, so it was stopped. Try again in a moment.`
+        : where === 'phone'
+          ? `The AI on your phone took more than ${Math.round(seconds / 60)} minutes, so it was stopped. Try a shorter question.`
+          : `The AI took more than ${Math.round(seconds / 60)} minutes to answer, so it was stopped. It may be busy, or the connection is slow. Try again.`,
+    );
+    this.code = code;
+    this.seconds = seconds;
+    this.where = where;
+  }
+}
+export const isAIStopped = (e: unknown): e is AIStopped => e instanceof AIStopped;
+
+/** Time limits, in seconds: long enough for a slow phone, short enough that nothing spins forever. */
+function limitFor(opts: RunOpts, where: 'phone' | CloudProvider): number {
+  if (opts.longOutput) return where === 'phone' ? 600 : 240;
+  if (opts.background || opts.low) return where === 'phone' ? 240 : 120;
+  return where === 'phone' ? 180 : 120;
+}
 
 /** True when a one-time call to this provider (RunOpts.cloudOnce) is allowed: key saved, consent agreed, health details allowed. */
 export const cloudOnceAllowed = (p: CloudProvider) =>
@@ -576,26 +629,116 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** True while someone is using or waiting for the AI, or used it in the last few seconds. */
 export const aiBusyNow = () => waiting > 0 || state.busy || Date.now() - lastUse < 4000;
 
+type Job = { ctl: AbortController; low: boolean };
+/** Every call queued or running, so Stop can end them all. */
+const jobs = new Set<Job>();
+let running: Job | null = null;
+
+/** End what the AI is doing now and anything waiting for it (the Stop button). */
+export function stopAI() {
+  for (const j of jobs) j.ctl.abort('stopped');
+}
+/** Gemma on the phone: cancel the message it is writing (the library rejects it with INFERENCE_CANCELLED). */
+function cancelPhone() {
+  dropKept();
+  try {
+    llm?.resetConversation?.();
+  } catch {}
+}
+
+/** The open phone conversation (RunOpts.keep): its instructions are read once, then each question adds to it. */
+type Kept = { id: string; system: string; handle: any; chars: number; used: number };
+let kept: Kept | null = null;
+function dropKept() {
+  const k = kept;
+  kept = null;
+  k?.handle?.release?.().catch?.(() => {});
+}
+/** A chat with Gemma was used in the last 2 minutes: other work waits, so the chat stays loaded. */
+const keepBusy = () => !!kept && !cloudProvider(state) && Date.now() - kept.used < 120_000;
+/** Speculative decoding: Gemma 4's small helper guesses a few words ahead and Gemma checks them all at
+ * once; wrong guesses are thrown away, so the answer is the same, only faster. 'adaptive' uses it only
+ * while it actually helps on this phone. Turned off for the session if it ever fails. */
+let specMode: 'adaptive' | 'off' = 'adaptive';
+
 /** Ask whichever engine is chosen. Cloud answers arrive whole; on-device answers stream. Calls queue instead of colliding. */
 export async function runAI(parts: Part[], onToken?: (soFar: string) => void, history?: string, system: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
-  if (opts.background) {
-    // Wait for a quiet moment (up to 5 minutes), then take a turn only if still quiet.
-    for (let i = 0; i < 300 && aiBusyNow(); i++) await pause(1000);
-    if (aiBusyNow()) throw new Error('busy');
-  } else waiting++;
+  // The warm-up only runs when the AI is free, and is never stopped for a question: the question needs the same reading.
+  if (opts.warm && aiBusyNow()) throw new Error('busy');
+  const job: Job = { ctl: new AbortController(), low: !!(opts.background || opts.low) };
+  const outer = opts.signal;
+  const fromOuter = () => job.ctl.abort('stopped');
+  if (outer?.aborted) job.ctl.abort('stopped');
+  outer?.addEventListener?.('abort', fromOuter);
+  jobs.add(job);
+  const where = (): 'phone' | CloudProvider => (opts.device ? 'phone' : (opts.cloudOnce?.provider ?? cloudProvider(state) ?? 'phone'));
+  const reasonOf = (): AIStopReason => (job.ctl.signal.reason === 'timeout' ? 'timeout' : job.ctl.signal.reason === 'slow' ? 'slow' : 'stopped');
+  const stopped = (seconds = 0) => new AIStopped(reasonOf(), reasonOf() === 'slow' ? Math.round((opts.firstWordMs ?? 0) / 1000) : seconds, where());
+  let counted = false;
   let started = false;
-  const job = () => {
-    if (!opts.background && !started) {
-      started = true;
-      waiting--;
+  try {
+    if (job.low) {
+      // Wait for a quiet moment (up to 10 minutes), then take a turn only if still quiet. While a chat with
+      // Gemma is going, wait until it has been quiet for 2 minutes: running other work in between would make
+      // Gemma read the chat's instructions again (keepBusy).
+      for (let i = 0; i < 600 && (aiBusyNow() || keepBusy()) && !job.ctl.signal.aborted; i++) await pause(1000);
+      if (job.ctl.signal.aborted) throw stopped();
+      if (aiBusyNow() || keepBusy()) throw new Error('busy');
+    } else {
+      waiting++;
+      counted = true;
+      // Helpful extras never make the person wait: stop one that is running now.
+      if (running?.low) running.ctl.abort('yield');
     }
-    return runAINow(parts, onToken, history, system, opts).finally(() => {
-      lastUse = Date.now();
-    });
-  };
-  const run = chain.then(job, job);
-  chain = run.catch(() => {});
-  return run;
+    const go = async () => {
+      if (counted && !started) {
+        started = true;
+        waiting--;
+      }
+      if (job.ctl.signal.aborted) throw stopped();
+      const seconds = limitFor(opts, where());
+      running = job;
+      setAISignal(job.ctl.signal);
+      const timer = setTimeout(() => job.ctl.abort('timeout'), seconds * 1000);
+      // The first words must come soon: no words and no sensor check in time, and it stops (the chat sets 15 s).
+      let first = opts.firstWordMs ? setTimeout(() => job.ctl.abort('slow'), opts.firstWordMs) : undefined;
+      const started_ = () => {
+        if (first) clearTimeout(first);
+        first = undefined;
+      };
+      const tok = onToken ? (t: string) => (t ? (started_(), onToken(t)) : undefined) : opts.firstWordMs ? () => started_() : undefined;
+      const runOpts: RunOpts = { ...opts, onTool: (t) => (started_(), opts.onTool?.(t)) };
+      // Stopping ends the wait right away; Gemma is also told to stop writing, and a cloud request is cancelled (ai-signal.ts).
+      let onAbort = () => {};
+      const aborted = new Promise<never>((_, no) => {
+        onAbort = () => {
+          if (where() === 'phone') cancelPhone();
+          no(stopped(seconds));
+        };
+        job.ctl.signal.addEventListener('abort', onAbort);
+      });
+      try {
+        return await Promise.race([runAINow(parts, tok, history, system, runOpts), aborted]);
+      } finally {
+        clearTimeout(timer);
+        started_();
+        job.ctl.signal.removeEventListener('abort', onAbort);
+        if (running === job) {
+          running = null;
+          setAISignal(undefined);
+          if (state.busy) set({ busy: false });
+        }
+        lastUse = Date.now();
+      }
+    };
+    const run = chain.then(go, go);
+    chain = run.catch(() => {});
+    return await run;
+  } finally {
+    if (counted && !started) waiting--;
+    jobs.delete(job);
+    outer?.removeEventListener?.('abort', fromOuter);
+  }
 }
 
 const NOT_SHARED = '(Their saved health details are private: they have not allowed sending them to the cloud AI.)';
@@ -722,7 +865,9 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
         [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
         system,
         opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
-        opts.longOutput ? { maxOutputTokens: 8192, temperature: 0 } : undefined,
+        // Chat answers stream and start fast (low thinking); reading a document keeps full room and thinking.
+        opts.longOutput ? { maxOutputTokens: 8192, temperature: 0 } : { quick: !opts.background && !opts.low },
+        onToken ? (t) => onToken(cleanAnswer(t)) : undefined,
       );
       onToken?.(out);
       return out;
@@ -742,9 +887,9 @@ const TOOLS_CHARS = JSON.stringify(LITERT_TOOLS).length;
 const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
 
 /** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
-function fitParts(parts: Part[], system: string, shrink: number): { parts: Part[]; system: string } {
+function fitParts(parts: Part[], system: string, shrink: number, cap: number = PHONE_CHAT_CAP): { parts: Part[]; system: string } {
   // The window minus the reply, but never more than the cap: a 64K window must not make every answer slow.
-  const budget = phoneBudget(Math.min(phoneContext, PHONE_PROMPT_CAP + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), TOOLS_CHARS, shrink);
+  const budget = phoneBudget(Math.min(phoneContext, cap + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), TOOLS_CHARS, shrink);
   let longest = -1;
   let other = 0;
   parts.forEach((p, i) => {
@@ -772,21 +917,72 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
       base += tok;
       onToken?.(cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(base) : base));
     };
-    // Fit everything into the phone model's window; if it still says "too long", try again smaller.
+    const toNative = (ps: Part[]) => ps.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p));
+    // Sensor data the question clearly needs, fetched first, so Gemma answers in one pass.
+    let extra: Part[] = [];
+    if (opts.question && opts.tools !== false) {
+      const { prefetch } = require('@/lib/ai-prefetch') as typeof import('@/lib/ai-prefetch');
+      const block = await prefetch(opts.question, (n) => runTool(n, {}), (n) => {
+        const t = toolByName(n);
+        if (t) opts.onTool?.(t);
+      });
+      if (block) extra = [{ type: 'text', text: block }];
+    }
+    let exec: (p: any[], cb: (t: string) => void) => Promise<string> = (p, cb) => llm.execute(p, cb);
     let reply = '';
-    for (const shrink of [1, 0.65, 0.4]) {
-      const fitted = fitParts(parts, system, shrink);
-      llm.resetConversation(undefined, fitted.system);
+    let done = false;
+    // The open conversation: instructions already read, so only the new question is sent.
+    if (opts.keep && llm.createConversation) {
+      const k = opts.keep;
+      const room = (phoneContext - phoneAnswerFor(phoneContext)) * PHONE_CHARS_PER_TOKEN * 0.8;
+      const cont = [...k.continued, ...extra];
+      const contFit = fitParts(cont, '', 1, PHONE_CHAT_CAP).parts;
+      const size = (ps: Part[]) => ps.reduce((n, p) => n + (p.type === 'text' ? p.text.length : IMAGE_CHARS), 0);
+      const open = !!kept && kept.id === k.id && kept.system === system && kept.chars + size(contFit) < room;
+      let send: Part[];
+      if (open) send = contFit;
+      else {
+        dropKept();
+        const fitted = fitParts([...parts, ...extra], system, 1, PHONE_CHAT_CAP);
+        kept = { id: k.id, system, handle: llm.createConversation({ systemPrompt: fitted.system, speculativeDecoding: specMode }), chars: fitted.system.length + TOOLS_CHARS, used: Date.now() };
+        send = fitted.parts;
+      }
+      const mine = kept!;
       try {
-        reply = await llm.execute(
-          fitted.parts.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p)),
-          stream(''),
-        );
-        break;
-      } catch (e) {
-        if (!isTooLong(e) || shrink === 0.4) throw e;
+        reply = await mine.handle.execute(toNative(send), stream(''));
+        mine.chars += size(send) + reply.length;
+        mine.used = Date.now();
+        exec = (p, cb) => mine.handle.execute(p, cb);
+        done = true;
+      } catch (e: any) {
+        if (kept === mine) dropKept();
+        if (/CANCELLED/i.test(String(e?.code ?? e?.message))) throw e;
+        if (specMode !== 'off' && !isTooLong(e)) {
+          console.warn('ai: speculative decoding off after an error', e?.message);
+          specMode = 'off';
+        }
+        // Otherwise answer the usual way below (fresh, with the earlier turns in the question).
       }
     }
+    // Fit everything into the phone model's window; if it still says "too long", try again smaller.
+    const shrinks = [1, 0.65, 0.4];
+    if (!done)
+      for (let i = 0; i < shrinks.length; i++) {
+        const shrink = shrinks[i];
+        const fitted = fitParts([...parts, ...extra], system, shrink, opts.longOutput ? PHONE_PROMPT_CAP : PHONE_CHAT_CAP);
+        llm.resetConversation(undefined, fitted.system, undefined, specMode);
+        try {
+          reply = await llm.execute(toNative(fitted.parts), stream(''));
+          break;
+        } catch (e: any) {
+          if (specMode !== 'off' && !isTooLong(e) && !/CANCELLED/i.test(String(e?.code ?? e?.message))) {
+            specMode = 'off';
+            i--; // the same size again, without the helper
+            continue;
+          }
+          if (!isTooLong(e) || shrink === 0.4) throw e;
+        }
+      }
     for (let step = 0; step < 4 && L?.parseToolCalls; step++) {
       const calls: { name: string; arguments: Record<string, unknown> }[] = L.parseToolCalls(reply);
       if (!calls.length) break;
@@ -798,7 +994,7 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
           return L.toolResultPart(c.name, r);
         }),
       );
-      reply = await llm.execute(results, stream(''));
+      reply = await exec(results, stream(''));
     }
     return cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(reply) : reply);
   } finally {

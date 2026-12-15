@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { PriceCompare, RangeGauge } from '@/components/charts';
@@ -11,15 +12,33 @@ import { closeVoiceMode } from '@/lib/voice-mode';
 /**
  * "From your records" under an AI answer: one chip per fact the answer cited ([2] → the chip "2").
  * Each shows what it is and where it came from, and opens that record. Shows how the answer knows.
+ * Closed by default (the owner's choice): one line "From your records (3)" that opens and closes the list.
  */
 export function CiteChips({ cites }: { cites: Cite[] }) {
   const c = useTheme();
   const t = useT();
+  const [open, setOpen] = useState(false);
   if (!cites.length) return null;
   // Cards from the records themselves (a result on its report's range, prices side by side): at most 2.
   const cards = cites.filter((x) => x.card).slice(0, 2);
+  const toggle = (
+    <Pressable
+      testID="cite-toggle"
+      accessibilityRole="switch"
+      accessibilityState={{ checked: open }}
+      accessibilityLabel={t('care.fromRecordsN', { n: cites.length })}
+      onPress={() => setOpen((o) => !o)}
+      hitSlop={8}
+      style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Text style={[Type.footnote, { color: c.link, fontWeight: '700' }]}>
+        {open ? '▾' : '▸'} {t('care.fromRecordsN', { n: cites.length })}
+      </Text>
+    </Pressable>
+  );
+  if (!open) return <View testID="cite-chips">{toggle}</View>;
   return (
     <View testID="cite-chips" style={{ gap: 6 }}>
+      {toggle}
       {cards.map((x) =>
         x.card!.type === 'range' ? (
           <RangeGauge key={`card-${x.n}`} testID={`cite-card-${x.n}`} title={x.card!.title} value={x.card!.value} unit={x.card!.unit} usual={x.card!.usual} source={t('care.yourReport')} />
@@ -27,7 +46,6 @@ export function CiteChips({ cites }: { cites: Cite[] }) {
           <PriceCompare key={`card-${x.n}`} testID={`cite-card-${x.n}`} title={x.card!.title} items={x.card!.items.map((i) => ({ label: i.label, low: i.dollars }))} />
         ),
       )}
-      <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('care.fromRecords')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {cites.map((x) => (
           <Pressable

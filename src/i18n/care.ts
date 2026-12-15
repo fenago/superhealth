@@ -585,6 +585,7 @@ const en = {
   ctlFixSub: 'Open every part of your record',
   ctlErase: 'Erase everything',
   ctlEraseSub: 'In More, at the bottom. It can\'t be undone.',
+  fromRecordsN: 'From your records ({n})',
 };
 
 const es: Partial<typeof en> = {
@@ -1144,6 +1145,7 @@ const es: Partial<typeof en> = {
   ctlFixSub: 'Abra cada parte de su registro',
   ctlErase: 'Borrar todo',
   ctlEraseSub: 'En Más, al final. No se puede deshacer.',
+  fromRecordsN: 'De sus registros ({n})',
 };
 
 const ht: Partial<typeof en> = {
@@ -1703,6 +1705,7 @@ const ht: Partial<typeof en> = {
   ctlFixSub: 'Louvri chak pati nan dosye ou',
   ctlErase: 'Efase tout bagay',
   ctlEraseSub: 'Nan Plis, anba nèt. Ou pa ka defèt sa.',
+  fromRecordsN: 'Nan dosye ou ({n})',
 };
 
 export default { en, es, ht };
