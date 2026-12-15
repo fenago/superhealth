@@ -64,7 +64,9 @@ const STOP = new Set(
     ' ',
   ),
 );
-const stem = (w: string) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+/** Other names for the same test, so "HbA1c" on a report and "A1C" in a question match. */
+const SAME: Record<string, string> = { hba1c: 'a1c', glycohemoglobin: 'a1c' };
+const stem = (w: string) => SAME[w] ?? (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
 export const words = (s: string) =>
   String(s ?? '')
     .toLowerCase()
@@ -199,15 +201,24 @@ export function walk(input: WalkInput): WalkResult {
   }
   const N = byRef.size;
   let named = false;
+  const isRare = (w: string) => (df.get(w) ?? 0) <= Math.max(3, N * 0.04);
   for (const p of byRef.values()) {
     const ws = labelWords.get(p.ref)!;
-    const hit = qw.filter((w) => ws.has(w) && (df.get(w) ?? 0) <= Math.max(3, N * 0.04));
+    const hit = qw.filter((w) => ws.has(w) && isRare(w));
     if (!hit.length) continue;
     const rare = hit.reduce((s, w) => s + Math.log(N / (df.get(w) ?? 1)), 0) / Math.log(N);
     const score = Math.min(1, 0.55 + 0.3 * rare);
     // Approved points only bridge: a name match on them counts as a start but not as "in their records".
     if (p.person) named = true;
     start(p.ref, p.person ? score : score * 0.8, 'name');
+  }
+  // A word in many of their records ("A1c" for someone with diabetes, tested every 3 months) is still
+  // what they asked about when no rarer word matched: start from their most recent of those, newest first.
+  if (!named) {
+    const common = qw.filter((w) => !isRare(w));
+    const hits = mine.filter((p) => common.some((w) => labelWords.get(p.ref)?.has(w))).sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+    hits.slice(0, 12).forEach((p, i) => start(p.ref, 0.7 - i * 0.01, 'name'));
+    if (hits.length) named = true;
   }
 
   // Kinds: "my medicines", "my vitamins", "what's due".
