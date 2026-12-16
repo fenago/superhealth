@@ -4,6 +4,7 @@ import { Text, View, useWindowDimensions, type GestureResponderEvent } from 'rea
 
 import { GlassCard } from '@/components/glass';
 import { NextSteps } from '@/components/feature-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { NeedsSight, ScreenNote, TestSheet, TrendNote, useScreenReader } from '@/components/screen-test-ui';
 import { Button, Muted, Screen } from '@/components/ui';
@@ -71,6 +72,7 @@ export default function Tapping() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.tapTitle')}
@@ -104,7 +106,7 @@ export default function Tapping() {
           <Muted style={{ fontSize: 13 }}>{t('tools.tapHelp')}</Muted>
           {res.right ? <TrendNote title={t('tools.tapChartR')} past={past[VITAL.tapRight] ?? []} now={res.right.taps} kind="taps" lowerIsBetter={false} testID="tapping-trend-right" /> : null}
           {res.left ? <TrendNote title={t('tools.tapChartL')} past={past[VITAL.tapLeft] ?? []} now={res.left.taps} kind="taps" lowerIsBetter={false} testID="tapping-trend-left" /> : null}
-          <SavedToRecord state={rec} testID="tapping-saved" />
+          <SavedToRecord state={rec} about={[VITAL.tapRight, VITAL.tapLeft, VITAL.tapRhythm]} testID="tapping-saved" />
           <Button title={t('tools.tapSpiral')} variant="ghost" onPress={() => router.push('/tools/spiral' as never)} testID="tapping-to-spiral" />
         </GlassCard>
       ) : null}

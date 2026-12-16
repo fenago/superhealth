@@ -7,7 +7,10 @@ import { DoseEditor, useDoseText } from "@/components/dose-times";
 import { TechniqueLink } from "@/components/technique-link";
 import { CodeSuggest } from "@/components/lab-words-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
+import { useAgeSex } from "@/components/motion-check-ui";
+import { numberInWords, rangeText } from "@/components/number-meaning";
 import { Chip } from "@/components/ui";
+import { meaningKey, normFor } from "@/lib/number-meaning";
 import { Radius, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { translateOr, useT } from "@/i18n";
@@ -293,6 +296,24 @@ export function Thumb({
 }
 
 /** One fact: its name, details, where it came from, and Edit / Delete (with Undo). */
+/** A reading's number with its unit in words and the usual adult range, so it's never a bare "94 bpm". */
+function ReadingWords({ values }: { values: YouRow["values"] }) {
+  const c = useTheme();
+  const t = useT();
+  const who = useAgeSex();
+  const name = String(values.name ?? "");
+  const key = meaningKey(name);
+  if (!key) return null;
+  // Sugar's range depends on eating, which this row doesn't carry.
+  const norm = key === "sugar" ? null : normFor(key, who);
+  return (
+    <Text style={[Type.subheadline, { color: c.text }]}>
+      {numberInWords({ name, value_text: String(values.value_text ?? ""), unit: String(values.unit ?? "") }, t)}
+      {norm ? ` (${t("numbers.short", { range: rangeText(norm, t) })})` : ""}
+    </Text>
+  );
+}
+
 export function FactRow({
   row,
   personId,
@@ -404,6 +425,7 @@ export function FactRow({
           {row.sub}
         </Text>
       ) : null}
+      {row.kind === "vitals" ? <ReadingWords values={row.values} /> : null}
       {row.followUp ? (
         <Text style={[Type.subheadline, { color: c.text }]}>
           {t("you.visitFollowLine", { what: row.followUp })}

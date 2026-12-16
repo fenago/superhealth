@@ -6,6 +6,8 @@ import { DepthCamera, NoDepth, SaveLine, TrendBars, useDepthCaps } from '@/compo
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Label } from '@/components/tool-ui';
+import { RideNote } from '@/components/moving-note';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,6 +49,7 @@ export default function Range() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('depth.rgTitle')}
@@ -75,6 +78,7 @@ export default function Range() {
         <NoDepth need="body">{joint === 'posture_head' ? <Muted>{t('depth.headNeedsBody')}</Muted> : <PhoneAlong key={joint} onSave={(d) => save(d, 'phone_motion')} />}</NoDepth>
       )}
       <SaveLine state={saved} />
+      {saved === 'saved' ? <NumberMeaning card names={[vitalOf(joint)]} refresh={rows} /> : null}
       {mine.length ? (
         <GlassCard gap={6} testID="range-history">
           <TrendBars title={t(`depth.j_${joint}` as MessageKey)} points={mine} show={(v) => `${Math.round(v)}°`} />

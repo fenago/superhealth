@@ -5,15 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { MovingNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
+import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { BP_ESTIMATE_VITAL, CAMERA_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
 import { dbAvailable } from '@/lib/db';
 import { pulseHistory } from '@/lib/graph-gap-rows';
 import { announce, success, tick } from '@/lib/haptics';
+import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
 import { phoneName, type RecordState } from '@/lib/readings';
@@ -58,7 +61,9 @@ export default function Pulse() {
   const [history, setHistory] = useState<Saved[]>([]);
   const [reload, setReload] = useState(0);
   const { active } = usePeople();
-  const [why, setWhy] = useState<'finger' | 'signal' | 'picture'>('signal');
+  const [why, setWhy] = useState<'finger' | 'signal' | 'picture' | 'phone' | 'car'>('signal');
+  // In a moving car or with a shaking phone, the pulse signal is hidden: say so live, and don't save.
+  const { moving, mark, moved } = useMoving();
   const samples = useRef<Sample[]>([]);
   const offSince = useRef<number | null>(null);
   const finished = useRef(false);
@@ -91,12 +96,12 @@ export default function Pulse() {
       finished.current = true;
       stopRef.current?.();
       stopRef.current = null;
-      setWhy(!lastFrame.current ? 'picture' : fingerSeen.current ? 'signal' : 'finger');
+      setWhy(!lastFrame.current ? 'picture' : (moved() ?? (fingerSeen.current ? 'signal' : 'finger')));
       setState('failed');
       announce(t('vitals.pulseFailed'));
     }, 500);
     return () => clearInterval(id);
-  }, [state, t]);
+  }, [state, t, moved]);
 
   const finish = async (ok: boolean) => {
     if (finished.current) return;
@@ -107,10 +112,12 @@ export default function Pulse() {
       setState('ready');
       return;
     }
-    const r = pulseRead(samples.current);
+    const shook = moved();
+    const r = shook ? null : pulseRead(samples.current);
     if (!r) {
-      setWhy(fingerSeen.current ? 'signal' : 'finger');
+      setWhy(shook ?? (fingerSeen.current ? 'signal' : 'finger'));
       setState('failed');
+      announce(t('toolsb.pulseFailTitle'));
       return;
     }
     const x = analyzePulse(samples.current, r.bpm);
@@ -133,8 +140,8 @@ export default function Pulse() {
           failed = true;
           console.warn(`pulse: save ${name} failed`, e);
         });
-    await save('Heart rate', String(r.bpm), 'bpm', `resting, fingertip camera check (signal quality ${Math.round(r.quality * 100)}%)`);
-    if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check (RMSSD over ${x.hrv.used} beat pairs)`);
+    await save('Heart rate', String(r.bpm), 'bpm', `resting, fingertip camera check, ${STEADY_NOTE} (signal quality ${Math.round(r.quality * 100)}%)`);
+    if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check, ${STEADY_NOTE} (RMSSD over ${x.hrv.used} beat pairs)`);
     // Their own names, so care rules, trends and alarms never read them as real readings (camera-estimates.ts).
     if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', `camera estimate, not reliable (color ratio ${x.spo2.ratio.toFixed(2)})`);
     if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', `camera estimate, not reliable (pulse rise ${Math.round(x.bp.rise * 1000)} ms)`);
@@ -218,7 +225,10 @@ export default function Pulse() {
         offSince.current = null;
         all.push(...batch);
         if (all.length > 60 * 40) all.splice(0, all.length - 60 * 40);
-        if (onSince.current == null) onSince.current = last.t;
+        if (onSince.current == null) {
+          onSince.current = last.t;
+          mark();
+        }
         const el = last.t - onSince.current;
         setElapsed(el);
         const w = wave(all.slice(-150));
@@ -239,6 +249,9 @@ export default function Pulse() {
   const max = Math.max(0.001, ...line.map(Math.abs));
   const avg = history.length ? Math.round(history.slice(-7).reduce((a, h) => a + h.bpm, 0) / Math.min(7, history.length)) : null;
 
+  // No number while moving: it wouldn't mean anything.
+  const shown = moving === 'still' ? live : null;
+
   return (
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
@@ -254,11 +267,13 @@ export default function Pulse() {
         </GlassCard>
       ) : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+      <MovingNote moving={moving} />
 
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
-            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
+            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? '—'}</Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(shown == null ? 'numbers.liveYet' : 'numbers.beats')}</Text>
           </View>
           {/* What's happening right now, in words, with the color the camera sees. */}
           <View testID="pulse-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: finger ? c.strong : c.line }}>
@@ -287,14 +302,8 @@ export default function Pulse() {
         <GlassCard tint="primary" gap={8}>
           <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, textAlign: 'center' }}>{result.bpm}</Text>
           <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('toolsb.pulseBpm')}</Text>
-          <Muted>
-            {result.bpm < 50
-              ? t('toolsb.pulseLow')
-              : result.bpm > 100
-                ? t('toolsb.pulseHigh')
-                : t('toolsb.pulseNormal')}
-          </Muted>
-          {extra ? (
+          {saved !== 'saved' ? <Muted>{t(result.bpm < 60 ? 'toolsb.pulseLow' : result.bpm > 100 ? 'toolsb.pulseHigh' : 'toolsb.pulseNormal')}</Muted> : null}
+          {extra && !(extra.hrv.ok && saved === 'saved') ? (
             <View style={{ gap: 2 }} accessible accessibilityLabel={`${extra.hrv.ok ? t('tools.pulseHrv', { n: extra.hrv.rmssd }) : t('tools.pulseHrvNo', { why: t(WHY_KEY[extra.hrv.why] as never) })}. ${t('tools.pulseHrvWhat')}`}>
               <Text style={[Type.headline, { color: c.text }]}>
                 {extra.hrv.ok ? t('tools.pulseHrv', { n: extra.hrv.rmssd }) : t('tools.pulseHrvNo', { why: t(WHY_KEY[extra.hrv.why] as never) })}
@@ -302,7 +311,7 @@ export default function Pulse() {
               <Muted style={{ fontSize: 14 }}>{t('tools.pulseHrvWhat')}</Muted>
             </View>
           ) : null}
-          <SavedToRecord state={saved} testID="pulse-saved" />
+          <SavedToRecord state={saved} about={CAMERA_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" />
         </GlassCard>
       ) : null}
 
@@ -323,7 +332,7 @@ export default function Pulse() {
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={6}>
           <Text style={[Type.headline, { color: c.text }]}>{t('toolsb.pulseFailTitle')}</Text>
-          <Muted>{why === 'picture' ? t('vitals.pulseNoPicture') : why === 'finger' ? t('toolsb.pulseFailFinger') : t('toolsb.pulseFailBody')}</Muted>
+          <Muted testID="pulse-why">{why === 'car' ? t('numbers.failCar') : why === 'phone' ? t('numbers.failPhone') : why === 'picture' ? t('vitals.pulseNoPicture') : why === 'finger' ? t('toolsb.pulseFailFinger') : t('toolsb.pulseFailBody')}</Muted>
         </GlassCard>
       ) : null}
 

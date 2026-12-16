@@ -11,6 +11,8 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { RideNote } from '@/components/moving-note';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -185,6 +187,7 @@ export default function Pupil() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.puTitle')}
@@ -227,6 +230,7 @@ export default function Pupil() {
               {uneven ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '700' }}>{t('tools.puUneven')}</Text> : null}
               {trend ? <Muted>{t(trend === 'same' ? 'tools.puSame' : trend === 'less' ? 'tools.puLess' : 'tools.puMore')}</Muted> : null}
               {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
+              {saved ? <NumberMeaning names={[PUPIL_VITAL]} refresh={saved} /> : null}
             </>
           ) : (
             <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>{t('tools.puNone')}</Text>

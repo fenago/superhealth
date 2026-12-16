@@ -6,11 +6,14 @@ import { Text, View } from 'react-native';
 import { GlassButton } from '@/components/glass';
 import { Field, Label } from '@/components/tool-ui';
 import { Type } from '@/constants/theme';
+import { MovingNote } from '@/components/moving-note';
+import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { breathingRate, type Accel } from '@/lib/breathing';
 import { announce, success, tick } from '@/lib/haptics';
 import { lensState, PULSE_STUCK, pulseLive, pulseRead, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { SHAKE_LIMIT_HELD } from '@/lib/still';
 import { plainNumber } from '@/lib/vitals-kit';
 
 /** A thin progress bar with a VoiceOver value. */
@@ -62,6 +65,8 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   const startedAt = useRef(0);
   const [noPic, setNoPic] = useState(false);
   const finishRef = useRef<(ok: boolean) => void>(() => {});
+  const { moving, mark, moved } = useMoving();
+  const [shook, setShook] = useState<'phone' | 'car' | null>(null);
   const [live, setLive] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [line, setLine] = useState<number[]>([]);
@@ -90,7 +95,9 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
     finished.current = true;
     stopRef.current?.();
     stopRef.current = null;
-    const r = ok ? pulseRead(samples.current) : null;
+    const m = ok ? moved() : null;
+    setShook(m);
+    const r = ok && !m ? pulseRead(samples.current) : null;
     if (!r) {
       setState('failed');
       announce(t('vitals.pulseFailed'));
@@ -142,7 +149,10 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
           setLine([]);
           return;
         }
-        if (onSince.current == null) onSince.current = last.t;
+        if (onSince.current == null) {
+          onSince.current = last.t;
+          mark();
+        }
         const el = last.t - onSince.current;
         setElapsed(el);
         setLine(wave(all.slice(-150)).slice(-90));
@@ -174,10 +184,11 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   const max = Math.max(0.001, ...line.map(Math.abs));
   return (
     <View style={{ gap: 12 }}>
+      <MovingNote moving={moving} />
       {state === 'measuring' ? (
         <>
           <View style={{ alignItems: 'center', gap: 2 }}>
-            <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
+            <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{(moving === 'still' ? live : null) ?? '—'}</Text>
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('vitals.bpm')}</Text>
           </View>
           {/* What's happening right now, in words, with the color the camera sees. */}
@@ -204,7 +215,7 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
         </>
       ) : (
         <>
-          {state === 'failed' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('vitals.pulseFailedTip')}</Text> : null}
+          {state === 'failed' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{shook ? t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone') : t('vitals.pulseFailedTip')}</Text> : null}
           <GlassButton testID="kit-pulse-start" title={state === 'failed' ? t('vitals.tryAgain') : t('vitals.start')} icon="heart.fill" size="lg" onPress={start} />
           <GlassButton title={t('vitals.typeInstead')} variant="glass" onPress={() => setState('type')} />
         </>
@@ -231,6 +242,9 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
   const subRef = useRef<{ remove(): void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const data = useRef<Accel[]>([]);
+  // The motion sensor is the check here: shaking is judged from its own samples, riding from the phone's speed.
+  const { moving, mark, moved } = useMoving({ shake: false, limit: SHAKE_LIMIT_HELD });
+  const [shook, setShook] = useState<'phone' | 'car' | null>(null);
 
   const stopAll = () => {
     subRef.current?.remove();
@@ -242,8 +256,10 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
 
   const finish = () => {
     stopAll();
+    const m = moved(data.current.map((d) => ({ ...d, t: d.t * 1000 })));
+    setShook(m);
     const r = breathingRate(data.current);
-    if (!r || r.quality < 0.5) {
+    if (m || !r || r.quality < 0.5) {
       setState('failed');
       announce(t('vitals.breathFailed'));
       success();
@@ -284,6 +300,7 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
         data.current.push({ t: Date.now() / 1000, x: m.x, y: m.y, z: m.z });
       });
       const t0 = Date.now();
+      mark();
       timer.current = setInterval(() => {
         const l = Math.max(0, BREATH_SECONDS - Math.round((Date.now() - t0) / 1000));
         setLeft(l);
@@ -295,6 +312,7 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
   if (state === 'type') return <TypeIt testID="kit-breath-typed" label={t('vitals.breathType')} lo={4} hi={60} onDone={onDone} />;
   return (
     <View style={{ gap: 12 }}>
+      <MovingNote moving={moving} />
       {state === 'settle' || state === 'measuring' ? (
         <>
           <Text accessibilityLiveRegion="polite" style={{ fontSize: 56, fontWeight: '800', color: c.text, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
@@ -313,7 +331,7 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
         </>
       ) : (
         <>
-          {state === 'failed' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('vitals.breathFailedTip')}</Text> : null}
+          {state === 'failed' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{shook ? t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone') : t('vitals.breathFailedTip')}</Text> : null}
           <GlassButton testID="kit-breath-start" title={state === 'failed' ? t('vitals.tryAgain') : t('vitals.start')} icon="lungs.fill" size="lg" onPress={start} />
           <GlassButton title={t('vitals.typeInstead')} variant="glass" onPress={() => setState('type')} />
         </>

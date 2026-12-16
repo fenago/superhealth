@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Field } from '@/components/tool-ui';
@@ -189,6 +190,7 @@ export default function WalkTest() {
   const ss = String(left % 60).padStart(2, '0');
   return (
     <Screen noTopInset>
+      <RideNote />
       {state !== 'walking' ? (
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
@@ -257,7 +259,7 @@ export default function WalkTest() {
               {t('toolsb.walkNoSteps')}
             </Text>
           )}
-          <SavedToRecord state={rec} testID="walk-saved" />
+          <SavedToRecord state={rec} about={['6-minute walk distance']} testID="walk-saved" />
           <GlassButton title={t('toolsc.walkAgain')} variant="glass" onPress={() => setState('ready')} />
         </GlassCard>
       ) : null}
@@ -302,7 +304,7 @@ export default function WalkTest() {
               {t(hrr.problem === 'rose' ? 'tools.hrrRose' : 'tools.hrrRange')}
             </Text>
           ) : null}
-          <SavedToRecord state={hrrRec} testID="hrr-saved" />
+          <SavedToRecord state={hrrRec} about={['Heart rate recovery']} testID="hrr-saved" />
         </GlassCard>
       ) : null}
       <Muted style={{ fontSize: 12.5 }}>{t('toolsc.walkNote')}</Muted>

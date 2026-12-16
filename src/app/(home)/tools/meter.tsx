@@ -151,7 +151,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
         <Button title={t('toolsb.mtrSave')} onPress={save} testID="meter-save" />
         {need ? <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15 }}>{t('toolsb.mtrNeedNumbers')}</Text> : null}
         {saved ? <Muted>{saved}</Muted> : null}
-        <SavedToRecord state={rec} testID="meter-saved" />
+        <SavedToRecord state={rec} about={kind === 'bp' ? ['Blood pressure', 'Heart rate'] : ['Blood sugar']} testID="meter-saved" />
       </Card>
       {avg ? (
         <Card>

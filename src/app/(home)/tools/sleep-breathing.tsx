@@ -132,7 +132,7 @@ function SleepBreathing() {
           <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>{result.perHour >= MANY_PER_HOUR ? t('tools.sbManyPauses') : t('tools.sbFewPauses')}</Text>
         </Card>
       ) : null}
-      {!live.running ? <SavedToRecord state={rec} testID="sb-saved" /> : null}
+      {!live.running ? <SavedToRecord state={rec} about={[VITAL_RATE, VITAL_PAUSES]} testID="sb-saved" /> : null}
 
       {!live.running && past.length ? (
         <Card>

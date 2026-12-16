@@ -6,6 +6,7 @@ import { Platform, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Field } from '@/components/tool-ui';
 import { Button, Chip, Muted, Screen } from '@/components/ui';
@@ -208,6 +209,7 @@ export default function Gait() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.gaitTitle')}
@@ -307,7 +309,7 @@ export default function Gait() {
               {t('tools.gaitSlowNote')}
             </Text>
           ) : null}
-          <SavedToRecord state={walkRec} testID="gait-walk-saved" />
+          <SavedToRecord state={walkRec} about={['Walking speed', 'Cadence', 'Step regularity']} testID="gait-walk-saved" />
         </GlassCard>
       ) : null}
 
@@ -321,7 +323,7 @@ export default function Gait() {
           {swayRow('tandem')}
           {ratio ? <Text style={{ color: c.text, fontSize: 15.5 }}>{t('tools.gaitRomberg', { x: fmtNumber(ratio, undefined, { maximumFractionDigits: 1 }) })}</Text> : null}
           <Muted>{t('tools.gaitSwayHelp')}</Muted>
-          <SavedToRecord state={balRec} testID="gait-bal-saved" />
+          <SavedToRecord state={balRec} about={['Balance sway']} testID="gait-bal-saved" />
         </GlassCard>
       ) : null}
 

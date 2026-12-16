@@ -86,7 +86,7 @@ In 4 to 6 plain sentences, explain what this means and when to see someone. Rule
           </Muted>
           <Muted>{t('toolsc.visSmallest', { size: smallest ? t('toolsc.visPt', { n: smallest }) : t('toolsc.visNone') })}</Muted>
           {flagged ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{t('toolsc.visWarn')}</Text> : null}
-          <SavedToRecord state={rec} testID="vision-saved" />
+          <SavedToRecord state={rec} about={['Vision grid marks (right eye)', 'Vision grid marks (left eye)', 'Smallest print read']} testID="vision-saved" />
           <AIGate>
             <Button title={t('toolsc.visExplain')} variant="ghost" onPress={explain} testID="vision-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />

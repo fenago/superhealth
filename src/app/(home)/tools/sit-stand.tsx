@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigNumber, BigTap, Fixer, recordAccel, say, useAccelAvailable, useAgeSex } from '@/components/motion-check-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -126,6 +127,7 @@ export default function SitStand() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.n_sitstand')}
@@ -182,7 +184,7 @@ export default function SitStand() {
             {verdict === 'below' ? t('tools.ssBelow', { norm: norm ?? 0 }) : verdict === 'ok' ? t('tools.ssOk', { norm: norm ?? 0 }) : age && age < 60 ? t('tools.ssNoNorm') : t('tools.mcProfile')}
           </Text>
           {rec !== 'saved' ? <Button title={t('tools.mcSave')} onPress={save} testID="sitstand-save" /> : null}
-          <SavedToRecord state={rec} testID="sitstand-saved" />
+          <SavedToRecord state={rec} about={['Chair stands in 30 s']} testID="sitstand-saved" />
         </GlassCard>
       ) : null}
 

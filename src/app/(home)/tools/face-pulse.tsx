@@ -10,8 +10,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { MovingNote } from '@/components/moving-note';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
+import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { faceCheckBlocker, faceHistory, removeFaceVital, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
@@ -19,14 +22,16 @@ import { rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-mat
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
+import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import { track } from '@/lib/progress';
+import { SHAKE_LIMIT_HELD } from '@/lib/still';
 
 const SECONDS = 30;
 const DETAIL = 'face_camera';
 /** Seconds skipped once the face is found: the camera is still setting its brightness (then it holds it). */
 const SETTLE = 1.5;
-const WHY = { short: 'tools.fpFailBody', dark: 'tools.fpWhyDark', moving: 'tools.fpWhyMoving', weak: 'tools.fpFailBody' } as const satisfies Record<FaceWhy, string>;
+const WHY = { short: 'tools.fpFailBody', dark: 'tools.fpWhyDark', moving: 'tools.fpWhyMoving', weak: 'tools.fpFailBody', car: 'numbers.failCar', phone: 'numbers.failPhone' } as const satisfies Record<FaceWhy | 'phone' | 'car', string>;
 
 export default function FacePulse() {
   useKeepAwake();
@@ -45,7 +50,8 @@ export default function FacePulse() {
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
   const [history, setHistory] = useState<SavedReading[]>([]);
-  const [why, setWhy] = useState<FaceWhy>('weak');
+  const [why, setWhy] = useState<FaceWhy | 'phone' | 'car'>('weak');
+  const { moving, mark, moved } = useMoving({ limit: SHAKE_LIMIT_HELD });
   const [removed, setRemoved] = useState(0);
   const samples = useRef<RgbSample[]>([]);
   const boxes = useRef<{ x: number; y: number; w: number }[]>([]);
@@ -66,9 +72,10 @@ export default function FacePulse() {
     stopRef.current?.();
     stopRef.current = null;
     if (!ok) return setState('ready');
+    const shook = moved();
     const r = rppgRead(samples.current, boxes.current);
-    if (!r.ok) {
-      setWhy(r.why);
+    if (shook || !r.ok) {
+      setWhy(shook ?? (r.ok ? 'weak' : r.why));
       setState('failed');
       announce(t('tools.fpFailTitle'));
       return;
@@ -78,7 +85,7 @@ export default function FacePulse() {
     success();
     track('reading');
     announce(t('tools.fpResultA11y', { n: r.bpm }));
-    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: `resting, face camera check (signal ${Math.round(r.quality * 100)}%)` }));
+    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: `resting, face camera check, ${STEADY_NOTE} (signal ${Math.round(r.quality * 100)}%)` }));
   };
 
   const start = async () => {
@@ -123,7 +130,10 @@ export default function FacePulse() {
         if (last.t - faceAt.current < SETTLE) return;
         boxes.current.push({ x: last.box[0], y: last.box[1], w: last.box[2] });
         samples.current.push(...frames.filter((f) => f.found).map((f) => f.rgb));
-        if (since.current == null) since.current = last.t;
+        if (since.current == null) {
+          since.current = last.t;
+          mark();
+        }
         const el = last.t - since.current;
         setElapsed(el);
         if (el > 10 && Math.floor(el) % 3 === 0) {
@@ -157,6 +167,9 @@ export default function FacePulse() {
     ]);
   const when = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+  // No number while moving: it wouldn't mean anything.
+  const shown = moving === 'still' ? live : null;
+
   return (
     <Screen noTopInset>
       <FadeIn index={0} style={{ gap: 6 }}>
@@ -172,11 +185,13 @@ export default function FacePulse() {
         </GlassCard>
       ) : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+      <MovingNote moving={moving} />
 
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
-            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
+            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? '—'}</Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(shown == null ? 'numbers.liveYet' : 'numbers.beats')}</Text>
             <Text style={[Type.headline, { color: found ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite">
               {found ? t('tools.fpHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) }) : !seen ? t('tools.fpLooking') : t('tools.fpNoFace')}
             </Text>
@@ -213,8 +228,9 @@ export default function FacePulse() {
             <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('tools.fpBpm')}</Text>
           </View>
           {q ? <Muted style={{ textAlign: 'center' }}>{t('tools.fpSignal', { q: t(q as 'tools.fpQClear') })}</Muted> : null}
-          <Muted>{result.bpm < 50 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted>
+          {!saved ? <Muted>{result.bpm < 60 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted> : null}
           {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
+          {saved ? <NumberMeaning names={['Heart rate']} refresh={saved} /> : null}
         </GlassCard>
       ) : null}
 

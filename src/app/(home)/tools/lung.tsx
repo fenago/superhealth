@@ -6,6 +6,7 @@ import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { openLink } from '@/components/rich-text';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
@@ -198,6 +199,7 @@ function LungCheck() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       {phase === 'ready' || phase === 'blow' ? (
         <Card>
           <Muted>{t('tools.lungEffort', { n: efforts.length + 1 })}</Muted>
@@ -232,7 +234,7 @@ function LungCheck() {
 
       {phase === 'done' ? <LungResultCard result={result} past={past} who={who} onAgain={reset} /> : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
-      {phase === 'done' ? <SavedToRecord state={rec} testID="lung-saved" /> : null}
+      {phase === 'done' ? <SavedToRecord state={rec} about={[V_PEF, V_FEV1, V_FVC]} testID="lung-saved" /> : null}
 
       {phase === 'idle' && past.length ? (
         <Card>

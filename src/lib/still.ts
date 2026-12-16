@@ -1,0 +1,70 @@
+/**
+ * Is the phone still enough for a check? Pure math (scripts/still-selftest.ts); the sensors are in hooks/use-moving.ts.
+ * - shaking: quick movement left after taking away gravity and slow tilting, in half-second pieces
+ * - riding: the phone's speed, when location is already allowed (a smooth highway barely shakes a phone)
+ */
+export type Shake = { t: number; x: number; y: number; z: number };
+export type Moving = 'still' | 'phone' | 'car';
+
+/** In g. A resting finger or hand is about 0.005 to 0.015; a car's hum and bumps are about 0.03 and up. */
+export const SHAKE_LIMIT = 0.03;
+/** Phone held out in front of the face: an arm shakes more. */
+export const SHAKE_LIMIT_HELD = 0.05;
+/** Faster than walking or an easy jog (m/s; about 9 mph). */
+export const RIDE_SPEED = 4;
+/** Still riding for this long after the last fast moment: a red light. */
+export const RIDE_HOLD_MS = 60_000;
+/** More of the recording than this spent shaking, and the number can't be trusted. */
+export const SHAKE_SHARE = 0.34;
+
+/** Strength of quick shaking (g) in each half second. Times in ms. */
+export function shakes(xs: readonly Shake[]): number[] {
+  if (xs.length < 5) return [];
+  const out: number[] = [];
+  const t0 = xs[0].t;
+  let i = 0;
+  for (let k = 0; i < xs.length; k++) {
+    const part: Shake[] = [];
+    while (i < xs.length && xs[i].t < t0 + (k + 1) * 500) part.push(xs[i++]);
+    if (part.length < 4) continue;
+    // Take away the straight line through the piece: gravity, plus slow tilting or breathing.
+    const n = part.length;
+    const mid = (n - 1) / 2;
+    let den = 0;
+    for (let j = 0; j < n; j++) den += (j - mid) ** 2;
+    let e = 0;
+    for (const a of ['x', 'y', 'z'] as const) {
+      let m = 0;
+      let s = 0;
+      for (const p of part) m += p[a] / n;
+      for (let j = 0; j < n; j++) s += ((j - mid) * part[j][a]) / den;
+      for (let j = 0; j < n; j++) e += (part[j][a] - m - s * (j - mid)) ** 2 / n;
+    }
+    out.push(Math.sqrt(e));
+  }
+  return out;
+}
+
+/** Share of a recording spent shaking over the limit (0 to 1). */
+export function shakeShare(xs: readonly Shake[], limit = SHAKE_LIMIT): number {
+  const s = shakes(xs);
+  return s.length ? s.filter((v) => v > limit).length / s.length : 0;
+}
+
+/** Right now: at least half of the last 3 seconds shaking. One bump or tap doesn't count. */
+export function shakingNow(xs: readonly Shake[], limit = SHAKE_LIMIT): boolean {
+  if (!xs.length) return false;
+  const end = xs[xs.length - 1].t;
+  const s = shakes(xs.filter((x) => end - x.t <= 3000));
+  return s.length >= 4 && s.filter((v) => v > limit).length * 2 >= s.length;
+}
+
+/** Speeds (m/s) with their times: riding now, or within the last minute. Unknown speeds come as null or below 0. */
+export function ridingAt(lastFast: number | null, now: number): boolean {
+  return lastFast != null && now - lastFast <= RIDE_HOLD_MS;
+}
+
+/** At the end of a check: why the reading can't be trusted, or null when it can. */
+export function movedDuring(o: { share: number; rode: boolean }): 'phone' | 'car' | null {
+  return o.rode ? 'car' : o.share > SHAKE_SHARE ? 'phone' : null;
+}

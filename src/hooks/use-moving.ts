@@ -1,0 +1,75 @@
+import * as Location from 'expo-location';
+import { useFocusEffect } from 'expo-router';
+import { Accelerometer } from 'expo-sensors';
+import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { movedDuring, RIDE_SPEED, ridingAt, SHAKE_LIMIT, shakeShare, shakingNow, type Moving, type Shake } from '@/lib/still';
+
+/**
+ * Watches whether the phone is shaking or riding in a car while a check is on screen. Speed is read only when the
+ * person already allowed location (never asks), and nothing is saved or sent.
+ * `shake: false` for checks that read the motion sensor themselves: they pass their own samples to shakeShare.
+ */
+export function useMoving({ shake = true, limit = SHAKE_LIMIT }: { shake?: boolean; limit?: number } = {}) {
+  const [moving, setMoving] = useState<Moving>('still');
+  const xs = useRef<Shake[]>([]);
+  const from = useRef<number | null>(null);
+  const fastAt = useRef<number | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') return;
+      let live = true;
+      let acc: { remove(): void } | null = null;
+      let loc: { remove(): void } | null = null;
+      xs.current = [];
+      if (shake)
+        Accelerometer.isAvailableAsync()
+          .then((ok) => {
+            if (!ok || !live) return;
+            Accelerometer.setUpdateInterval(20);
+            acc = Accelerometer.addListener((m) => {
+              const t = Date.now();
+              xs.current.push({ t, x: m.x, y: m.y, z: m.z });
+              // Two minutes is longer than any check.
+              if (xs.current.length > 9000) xs.current.splice(0, 3000);
+            });
+          })
+          .catch(() => {});
+      Location.getForegroundPermissionsAsync()
+        .then(async (p) => {
+          if (!p.granted || !live) return;
+          const sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 0 }, (pos) => {
+            if ((pos.coords.speed ?? -1) >= RIDE_SPEED) fastAt.current = Date.now();
+          });
+          if (live) loc = sub;
+          else sub.remove();
+        })
+        .catch(() => {});
+      const id = setInterval(() => {
+        setMoving(ridingAt(fastAt.current, Date.now()) ? 'car' : shake && shakingNow(xs.current.slice(-250), limit) ? 'phone' : 'still');
+      }, 1000);
+      return () => {
+        live = false;
+        acc?.remove();
+        loc?.remove();
+        clearInterval(id);
+      };
+    }, [shake, limit]),
+  );
+
+  /** Call when the recording starts. */
+  const mark = useCallback(() => {
+    from.current = Date.now();
+  }, []);
+  /** Call when it ends: why the reading can't be trusted ('car', 'phone'), or null. Pass the check's own samples when it has them. */
+  const moved = useCallback(
+    (own?: readonly Shake[]) => {
+      const t0 = from.current ?? 0;
+      return movedDuring({ share: shakeShare(own ?? xs.current.filter((x) => x.t >= t0), limit), rode: fastAt.current != null && fastAt.current >= t0 - 60_000 });
+    },
+    [limit],
+  );
+  return { moving, mark, moved };
+}

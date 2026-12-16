@@ -3,6 +3,7 @@ import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -128,6 +129,7 @@ export default function Reaction() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.reactTitle')}
@@ -184,7 +186,7 @@ export default function Reaction() {
               </Text>
               <Muted>{t('tools.reactKept', { n: sum.kept.length })}</Muted>
               <Muted>{t('tools.reactHelp')}</Muted>
-              <SavedToRecord state={rec} testID="reaction-saved" />
+              <SavedToRecord state={rec} about={['Reaction time']} testID="reaction-saved" />
             </>
           ) : (
             <Text accessibilityRole="alert" style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }}>

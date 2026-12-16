@@ -5,15 +5,16 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useFmtDate } from '@/components/care-ui';
 import { toolName, toolTagline } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
+import { useAgeSex } from '@/components/motion-check-ui';
+import { numberInWords, rangeText } from '@/components/number-meaning';
 import { LinkRow } from '@/components/you-ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { CAMERA_ESTIMATES } from '@/lib/camera-estimates';
-import { dbAvailable, query } from '@/lib/db';
-import { entryReadings } from '@/lib/graph/logged-readings';
-import type { Row } from '@/lib/graph/points';
-import type { VitalRow } from '@/lib/repo';
+import { dbAvailable } from '@/lib/db';
+import { listChecks } from '@/lib/list-checks';
+import { meaningKey, normFor } from '@/lib/number-meaning';
 import { getFeature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 
@@ -24,9 +25,10 @@ import { useLang } from '@/lib/i18n';
  * vitals rows the graph is built from); a check not done yet shows what it does.
  */
 /** `vital`: the reading a check saves. `detail`: how it was taken, when another check saves the same reading. */
-type Check = { id: string; route: string; vital?: string; detail?: string };
+/** `also`: a second reading the same check can save instead. */
+type Check = { id: string; route: string; vital?: string; also?: string; detail?: string };
 type Saved = { name: string; source_detail?: string | null };
-const isOf = (ck: Check, r: Saved) => !!ck.vital && r.name === ck.vital && (!ck.detail || r.source_detail === ck.detail);
+const isOf = (ck: Check, r: Saved) => !!ck.vital && (r.name === ck.vital || r.name === ck.also) && (!ck.detail || r.source_detail === ck.detail);
 type Group = { key: string; checks: Check[] };
 
 const GROUPS: Group[] = [
@@ -49,7 +51,7 @@ const GROUPS: Group[] = [
       { id: 'sitstand', route: '/tools/sit-stand', vital: 'Chair stands in 30 s' },
       { id: 'tug', route: '/tools/tug', vital: 'Timed up and go' },
       { id: 'walktest', route: '/tools/walk-test', vital: '6-minute walk distance' },
-      { id: 'steady', route: '/tools/steady', vital: 'Steadiness' },
+      { id: 'steady', route: '/tools/steady', vital: 'Hand shake at rest', also: 'Hand shake, arm held out' },
       { id: 'range', route: '/tools/range', vital: 'Range: right shoulder' },
       { id: 'steps', route: '/tools/steps', vital: 'Steps' },
       { id: 'outdoors', route: '/tools/outdoors', vital: 'Life-space level' },
@@ -85,13 +87,7 @@ const GROUPS: Group[] = [
   },
 ];
 
-/** Results of the checks that keep their own list (hearing, vision, nights), as readings. */
-export async function listChecks(personId: string): Promise<VitalRow[]> {
-  const rows = await query<Row>("SELECT id, person, kind, at, day, data FROM entries WHERE person = ? AND kind IN ('hearing','vision','night')", personId).catch(() => [] as Row[]);
-  return rows.flatMap(entryReadings) as unknown as VitalRow[];
-}
-
-type Latest = Record<string, { text: string; on: string | null }>;
+type Latest = Record<string, { name: string; value_text: string; unit: string | null; context?: string | null; on: string | null }>;
 
 /** "N of M done" for My Care's Your basics card: the checks turned on, and how many have a saved result (same rule as the groups below). */
 export function phoneCheckProgress(rows: Saved[]): { done: number; total: number } {
@@ -104,6 +100,12 @@ export function PhoneChecks({ personId }: { personId: string }) {
   const t = useT();
   const { lang } = useLang();
   const fmt = useFmtDate();
+  const who = useAgeSex();
+  // "94 beats per minute (usual 60 to 100)": never a bare number.
+  const words = (l: Latest[string]) => {
+    const n = normFor(meaningKey(l.name) ?? '', who, l.context);
+    return `${numberInWords(l, t)}${n ? ` (${t('numbers.short', { range: rangeText(n, t) })})` : ''}`;
+  };
   const [latest, setLatest] = useState<Latest>({});
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
@@ -118,7 +120,7 @@ export function PhoneChecks({ personId }: { personId: string }) {
           const r = rows
             .filter((v) => isOf(ck, v))
             .sort((a, b) => (b.measured_at ?? b.created_at) - (a.measured_at ?? a.created_at))[0];
-          if (r) out[ck.id] = { text: `${r.value_text}${r.unit ? ` ${r.unit}` : ''}`, on: r.measured_on };
+          if (r) out[ck.id] = { name: r.name, value_text: r.value_text, unit: r.unit, context: r.context, on: r.measured_on };
         }
         if (live) setLatest(out);
       })
@@ -168,7 +170,7 @@ export function PhoneChecks({ personId }: { personId: string }) {
                       first={i === 0}
                       testID={`pc-${ck.id}`}
                       title={toolName(f, lang)}
-                      sub={l ? t('care.pcLast', { v: l.text, date: l.on ? fmt(l.on) : '' }).replace(/ · $/, '') : toolTagline(f, lang)}
+                      sub={l ? t('care.pcLast', { v: words(l), date: l.on ? fmt(l.on) : '' }).replace(/ · $/, '') : toolTagline(f, lang)}
                       onPress={() => router.push(ck.route as never)}
                     />
                   );

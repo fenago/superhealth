@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
@@ -291,6 +292,7 @@ export default function VoiceScreen() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       {task ? (
         <RunningScene
           label={t('tools.vcListening')}
@@ -337,7 +339,7 @@ export default function VoiceScreen() {
           {err}
         </Muted>
       ) : null}
-      {!task ? <SavedToRecord state={rec} testID="voice-saved" /> : null}
+      {!task ? <SavedToRecord state={rec} about={Object.values(VOICE_VITALS)} testID="voice-saved" /> : null}
 
       {!task && (aah || read) ? (
         <Card>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Switch, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -234,6 +235,7 @@ export default function Outdoors() {
         )}
       </Card>
 
+      <NumberMeaning card older names={['Outdoor walking speed', 'Life-space level']} refresh={result} />
       <NextSteps id="outdoors" />
     </Screen>
   );

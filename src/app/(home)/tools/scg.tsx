@@ -5,16 +5,19 @@ import { Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigNumber, recordAccel, say, useAccelAvailable } from '@/components/motion-check-ui';
+import { MovingNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
+import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { announce, success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { analyzeScg, type ScgResult } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
+import { SHAKE_LIMIT_HELD } from '@/lib/still';
 
 const SECONDS = 30;
 
@@ -28,6 +31,9 @@ export default function Scg() {
   const [left, setLeft] = useState(SECONDS);
   const [res, setRes] = useState<ScgResult | null>(null);
   const [rec, setRec] = useState<RecordState>(null);
+  const [why, setWhy] = useState<'phone' | 'car' | null>(null);
+  // This check reads the motion sensor itself, so only riding in a car is watched here; shaking is judged from its own samples.
+  const { moving, mark, moved } = useMoving({ shake: false, limit: SHAKE_LIMIT_HELD });
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(
@@ -41,10 +47,12 @@ export default function Scg() {
   const start = () => {
     setRes(null);
     setRec(null);
+    setWhy(null);
     setRunning(true);
     setLeft(SECONDS);
     say(t('tools.scgHold'), lang);
     const r = recordAccel(10);
+    mark();
     const t0 = Date.now();
     let done = false;
     const timer = setInterval(() => {
@@ -63,6 +71,12 @@ export default function Scg() {
       stop();
       stopRef.current = null;
       setRunning(false);
+      const shook = moved(r.samples);
+      setWhy(shook);
+      if (shook) {
+        announce(t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
+        return;
+      }
       const out = analyzeScg(r.samples);
       setRes(out);
       if (!out.ok || !out.bpm) {
@@ -106,6 +120,13 @@ export default function Scg() {
         </GlassCard>
       ) : null}
 
+      <MovingNote moving={moving} />
+      {why ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }} testID="scg-moved">
+          {t(why === 'car' ? 'numbers.failCar' : 'numbers.failPhone')}
+        </Text>
+      ) : null}
+
       {running ? (
         <GlassCard tint="primary" gap={10} testID="scg-running">
           <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('tools.scgHold')}</Text>
@@ -133,7 +154,7 @@ export default function Scg() {
           <Text accessibilityRole={res.irregular ? 'alert' : undefined} style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
             {res.irregular ? t('tools.scgIrregular') : t('tools.scgRegular')}
           </Text>
-          <SavedToRecord state={rec} testID="scg-saved" />
+          <SavedToRecord state={rec} about={['Heart rate']} testID="scg-saved" />
         </GlassCard>
       ) : null}
 

@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
@@ -95,6 +96,7 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
 
   return (
     <Screen noTopInset>
+      <RideNote />
       {phase === 'intro' ? (
         <SetupSheet
           sf="ear"
@@ -164,7 +166,7 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
             <Button title={t('toolsb.hearExplain')} variant="ghost" onPress={() => explain(result)} testID="hearing-explain" />
             <AIAnswer text={text} busy={ai.busy && !text} />
           </AIGate>
-          <SavedToRecord state={rec} testID="hearing-saved" />
+          <SavedToRecord state={rec} about={['Hearing check (right ear)', 'Hearing check (left ear)']} testID="hearing-saved" />
           <Button title={t('toolsb.hearAgain')} variant="ghost" onPress={run} />
         </Card>
       ) : null}

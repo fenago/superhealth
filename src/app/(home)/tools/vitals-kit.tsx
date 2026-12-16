@@ -404,7 +404,7 @@ function KitCard({ kit, adult, rec, onAgain, onClose }: { kit: Kit; adult: boole
           </View>
         ) : null}
       </GlassCard>
-      <SavedToRecord state={rec} testID="kit-saved" />
+      <SavedToRecord state={rec} about={['Heart rate', 'Breathing rate', 'Temperature', 'Blood pressure', 'Blood sugar']} testID="kit-saved" />
 
       {tell.length ? (
         <GlassCard gap={6}>

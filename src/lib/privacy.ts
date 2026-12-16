@@ -61,7 +61,7 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
   },
   {
     h: 'Location',
-    p: 'While you use the app, your location is used to find care nearby (it is passed to your maps app), for weather and air alerts, and to search for doctors in your area. If you turn on the pharmacy arrival tip and allow “Always”, your iPhone notices when you arrive at the one pharmacy you saved and shows a reminder. If you turn on Outdoors (off by default), your location is also used while the app is open to measure your outdoor walking speed and how far you get from home; only daily totals are saved in your record on your phone, and “home” is a rough area about a city block wide, kept only as a setting. No places or routes are saved, and it never runs in the background. Your location is not sent to us.',
+    p: 'While you use the app, your location is used to find care nearby (it is passed to your maps app), for weather and air alerts, and to search for doctors in your area. If you turn on the pharmacy arrival tip and allow “Always”, your iPhone notices when you arrive at the one pharmacy you saved and shows a reminder. If you turn on Outdoors (off by default), your location is also used while the app is open to measure your outdoor walking speed and how far you get from home; only daily totals are saved in your record on your phone, and “home” is a rough area about a city block wide, kept only as a setting. No places or routes are saved, and it never runs in the background. During a health check, if you already allowed location, your phone’s speed is used to warn you that you’re in a moving car; it is not saved. Your location is not sent to us.',
   },
   {
     h: 'Calendar',

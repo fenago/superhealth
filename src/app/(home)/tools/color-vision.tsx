@@ -127,7 +127,7 @@ export default function ColorVision() {
               <TrendNote title={t('tools.cvChartCs')} past={past[VITAL.contrast] ?? []} now={cs} kind="contrast" lowerIsBetter={false} testID="cv-trend-contrast" />
             </View>
           ) : null}
-          <SavedToRecord state={rec} testID="cv-saved" />
+          <SavedToRecord state={rec} about={[VITAL.color, VITAL.contrast]} testID="cv-saved" />
         </GlassCard>
       ) : null}
 

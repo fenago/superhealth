@@ -8,6 +8,7 @@ import { Platform, Text, View } from 'react-native';
 import { CostBars } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -78,6 +79,7 @@ export default function Steady() {
   const run = async (mode: Mode) => {
     setProblem('');
     setRunning(mode);
+    setRec(null);
     setLeft(SECONDS);
     const acc: Sample[] = [];
     const gyr: Sample[] = [];
@@ -161,6 +163,7 @@ export default function Steady() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('steady.title')}
@@ -212,7 +215,7 @@ export default function Steady() {
           {resultCard('rest')}
           {resultCard('arm')}
           <Muted>{t('steady.levelHelp')}</Muted>
-          <SavedToRecord state={rec} testID="steady-saved" />
+          <SavedToRecord state={rec} about={['Hand shake at rest', 'Hand shake, arm held out']} testID="steady-saved" />
         </GlassCard>
       ) : null}
 

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { NumberMeaning } from '@/components/number-meaning';
 import { Button } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -8,9 +9,9 @@ import type { RecordState } from '@/lib/readings';
 
 /**
  * Under a self-check result: says the reading is saved in the person's health record and where
- * (My Care, Readings), with a button there. If the save failed, says so plainly. Nothing when state is null.
+ * (My Care, Readings), with a button there, and what the numbers mean (`about`: the readings' names). If the save failed, says so plainly. Nothing when state is null.
  */
-export function SavedToRecord({ state, testID = 'saved-to-record' }: { state: RecordState; testID?: string }) {
+export function SavedToRecord({ state, about, testID = 'saved-to-record' }: { state: RecordState; about?: readonly string[]; testID?: string }) {
   const c = useTheme();
   const t = useT();
   if (!state) return null;
@@ -22,6 +23,7 @@ export function SavedToRecord({ state, testID = 'saved-to-record' }: { state: Re
     );
   return (
     <View testID={testID} style={{ gap: 6 }}>
+      {about ? <NumberMeaning names={about} refresh={state} /> : null}
       <Text accessibilityLiveRegion="polite" accessibilityLabel={t('toolsb.recSaved')} style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
         ✓ {t('toolsb.recSaved')}
       </Text>

@@ -4,8 +4,11 @@ import { Pressable, Text, View } from 'react-native';
 import { CallRow, DepthCamera, NoDepth, SaveLine, TrendBars, useDepthCaps } from '@/components/depth-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { MovingNote } from '@/components/moving-note';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
+import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { saveCheck, useChecks } from '@/lib/depth-checks';
@@ -56,6 +59,7 @@ export default function Breathing() {
         </NoDepth>
       )}
       <SaveLine state={saved} />
+      {saved === 'saved' ? <NumberMeaning card names={[DEPTH_VITALS.breathing]} refresh={rows} /> : null}
       {rows?.length ? (
         <GlassCard gap={6} testID="breathing-history">
           <TrendBars title={t('depth.brTrend')} points={rows.map((r) => ({ at: r.at, value: r.value }))} show={(v) => `${Math.round(v)}`} />
@@ -103,13 +107,23 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
   const [res, setRes] = useState<BreathResult | null>(null);
   const finish = () => {
     setRunning(false);
+    const m = moved();
+    if (m) {
+      setShook(m);
+      announce(t(m === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
+      return;
+    }
     const r = breathingRate(samples.current);
     setRes(r);
     announce(r.ok ? t('depth.brResult', { n: r.bpm }) : t('depth.brUnclear'));
   };
+  const { moving, mark, moved } = useMoving();
+  const [shook, setShook] = useState<'phone' | 'car' | null>(null);
   const { left, reset } = useCountdown(running, finish);
   const start = () => {
     reset();
+    mark();
+    setShook(null);
     samples.current = [];
     setRes(null);
     setRunning(true);
@@ -118,6 +132,7 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
   };
   return (
     <GlassCard gap={10} testID="breathing-camera">
+      <MovingNote moving={moving} />
       <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('depth.brHow')}</Text>
       <Muted>{t(depth ? 'depth.brDepth' : 'depth.brMotion')}</Muted>
       <DepthCamera
@@ -140,6 +155,7 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
       ) : (
         <GlassButton testID="breathing-start" title={t(res ? 'depth.again' : 'depth.brStart')} icon="lungs.fill" size="lg" onPress={start} />
       )}
+      {shook ? <Text style={{ color: c.danger, fontSize: 16 }}>{t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone')}</Text> : null}
       {res ? (
         res.ok ? (
           <View style={{ gap: 6 }}>

@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigNumber, BigTap, Fixer, recordAccel, say, useAccelAvailable } from '@/components/motion-check-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -123,6 +124,7 @@ export default function Tug() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.n_tug')}
@@ -166,7 +168,7 @@ export default function Tug() {
             {risk ? t('tools.tugRisk') : t('tools.tugOk')}
           </Text>
           {rec !== 'saved' ? <Button title={t('tools.mcSave')} onPress={save} testID="tug-save" /> : null}
-          <SavedToRecord state={rec} testID="tug-saved" />
+          <SavedToRecord state={rec} about={['Timed up and go']} testID="tug-saved" />
         </GlassCard>
       ) : null}
 

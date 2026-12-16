@@ -58,6 +58,7 @@ import how from './how';
 import depth from './depth';
 import search from './search';
 import fallrisk from './fallrisk';
+import numbers from './numbers';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -74,7 +75,7 @@ import fallrisk from './fallrisk';
  *   4. English.
  * - Coverage: `node scripts/i18n-coverage.mjs` (every locale). Top-ups: `bun scripts/i18n-export.ts`.
  */
-export const CATALOGS = { about, backup, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, va, webres, imports, graphtools, graphui, how, depth, search, fallrisk } as const;
+export const CATALOGS = { about, backup, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, va, webres, imports, graphtools, graphui, how, depth, search, fallrisk, numbers } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

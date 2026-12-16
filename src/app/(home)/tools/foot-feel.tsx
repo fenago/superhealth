@@ -5,6 +5,7 @@ import { Platform, Text, View } from 'react-native';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigTap } from '@/components/motion-check-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -102,6 +103,7 @@ export default function FootFeel() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.n_footfeel')}
@@ -140,7 +142,7 @@ export default function FootFeel() {
           <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
             {flag ? t('tools.ffFlag') : t('tools.ffOk')}
           </Text>
-          <SavedToRecord state={rec} testID="footfeel-saved" />
+          <SavedToRecord state={rec} about={['Foot vibration feel (left)', 'Foot vibration feel (right)']} testID="footfeel-saved" />
         </GlassCard>
       ) : null}
 

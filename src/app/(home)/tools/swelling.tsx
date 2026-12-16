@@ -5,6 +5,8 @@ import { CallRow, DepthCamera, NoDepth, SaveLine, TrendBars, useDepthCaps } from
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Field, Label } from '@/components/tool-ui';
+import { RideNote } from '@/components/moving-note';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Chip, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -60,6 +62,7 @@ export default function Swelling() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <FadeIn index={0} style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('depth.swTitle')}
@@ -89,6 +92,7 @@ export default function Swelling() {
         </NoDepth>
       )}
       <SaveLine state={saved} />
+      {saved === 'saved' ? <NumberMeaning card names={[DEPTH_VITALS.ankle, DEPTH_VITALS.legVolume]} refresh={rows} /> : null}
 
       {ankle.length ? (
         <GlassCard gap={8} testID="swelling-history">

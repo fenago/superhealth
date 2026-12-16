@@ -124,7 +124,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
         </SetupSheet>
       )}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
-      {!running ? <SavedToRecord state={rec} testID="night-saved" /> : null}
+      {!running ? <SavedToRecord state={rec} about={['Coughs overnight', 'Snoring overnight', 'Possible breathing pauses overnight']} testID="night-saved" /> : null}
       {!running ? <Button title={t('tools.sbNightLink')} variant="ghost" onPress={() => router.push('/tools/sleep-breathing')} testID="night-sonar" /> : null}
 
       {nights.length ? (

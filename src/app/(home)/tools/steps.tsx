@@ -114,6 +114,7 @@ export default function Steps() {
             <Text style={{ color: c.textSecondary, fontSize: 14 }}>
               {today >= goal ? tr('toolsc.stepsGoalReached', { over: fmt(today - goal), goal: fmt(goal) }) : tr('toolsc.stepsToGo', { left: fmt(goal - today), goal: fmt(goal) })}
             </Text>
+            <Muted>{tr('numbers.w_steps')}</Muted>
           </Card>
 
           {week.length ? (

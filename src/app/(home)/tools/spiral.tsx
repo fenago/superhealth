@@ -4,6 +4,7 @@ import { Pressable, Text, View, useWindowDimensions, type GestureResponderEvent 
 
 import { GlassCard } from '@/components/glass';
 import { NextSteps } from '@/components/feature-ui';
+import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { NeedsSight, ScreenNote, TestSheet, TrendNote, useScreenReader } from '@/components/screen-test-ui';
 import { Button, Muted, Screen } from '@/components/ui';
@@ -70,6 +71,7 @@ export default function SpiralScreen() {
 
   return (
     <Screen noTopInset>
+      <RideNote />
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.spTitle')}
@@ -103,7 +105,7 @@ export default function SpiralScreen() {
           })}
           <Muted style={{ fontSize: 13 }}>{t('tools.spHelp')}</Muted>
           <TrendNote title={t('tools.spChart')} past={past} now={now} kind="spiral" lowerIsBetter testID="spiral-trend" />
-          <SavedToRecord state={rec} testID="spiral-saved" />
+          <SavedToRecord state={rec} about={[VITAL.spiral]} testID="spiral-saved" />
         </GlassCard>
       ) : null}
 

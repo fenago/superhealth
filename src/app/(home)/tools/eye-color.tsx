@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { NumberMeaning } from '@/components/number-meaning';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -215,6 +216,7 @@ export default function EyeColor() {
               <Text style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>{t(mode === 'yellow' ? 'tools.ecTestYellow' : 'tools.ecTestPale')}</Text>
               <GlassButton testID="eyecolor-labs" title={t('tools.ecLabs')} icon="drop" onPress={() => router.push('/labs' as never)} />
               {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
+              {saved ? <NumberMeaning names={[mode === 'yellow' ? EYE_YELLOW_VITAL : PALLOR_VITAL]} refresh={saved} /> : null}
             </GlassCard>
           ) : null}
 

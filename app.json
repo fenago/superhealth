@@ -158,7 +158,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. Only if you turn on Outdoors, it also measures your outdoor walking speed and how far you get from home while the app is open; only daily totals are kept, on your phone. Your location is never sent to us.",
+          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. Only if you turn on Outdoors, it also measures your outdoor walking speed and how far you get from home while the app is open; only daily totals are kept, on your phone. During a health check, your speed warns you if you’re in a moving car. Your location is never sent to us.",
           "locationAlwaysAndWhenInUsePermission": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
           "isAndroidBackgroundLocationEnabled": true
         }

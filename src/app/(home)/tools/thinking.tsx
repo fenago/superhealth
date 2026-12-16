@@ -210,7 +210,7 @@ export default function Thinking() {
             </View>
           ) : null}
           <Muted style={{ fontSize: 13 }}>{t('tools.thHelp')}</Muted>
-          <SavedToRecord state={rec} testID="thinking-saved" />
+          <SavedToRecord state={rec} about={[VITAL.words, VITAL.trailA, VITAL.trailB]} testID="thinking-saved" />
         </GlassCard>
       ) : null}
 
