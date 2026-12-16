@@ -13,6 +13,7 @@ import {
   pupilResponse,
   pupilTrend,
   faceMoved,
+  facePlace,
   rppgBpm,
   rppgRead,
   rppgSteady,
@@ -220,6 +221,10 @@ const pupil = (o: { amp?: number; latency?: number; blinks?: boolean; noise?: nu
   const back = parseBaseline(symmetryContext(s, true));
   ok(back && Math.abs(back.mouth - s.mouth) < 0.001 && Math.abs(back.eye - s.eye) < 0.001, 'normal face round-trips through the saved reading');
   ok(parseBaseline(symmetryContext(s, false)) === null && parseBaseline(null) === null, 'a stroke-check reading is not a normal face');
+  // x, y, w, h of the picture. The first is like a phone held too far away.
+  ok(facePlace([0.33, 0.47, 0.17, 0.23]) === 'far', 'a small, distant face: come closer');
+  ok(facePlace([0.3, 0.25, 0.4, 0.4]) === 'ok' && facePlace([0.2, 0.15, 0.6, 0.6]) === 'ok', 'a face filling half the picture is fine');
+  ok(facePlace([-0.1, 0.2, 0.4, 0.4]) === 'center' && facePlace([0.6, 0.2, 0.35, 0.4]) === 'center', 'half out of the picture: move to the middle');
 }
 
 console.log(`face-checks-selftest: ${pass} passed, ${fail} failed`);

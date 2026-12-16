@@ -289,6 +289,17 @@ export function rppgRead(samples: RgbSample[], boxes: { x: number; y: number; w:
   return { ok: false, why: faceMoved(boxes) ? 'moving' : 'weak' };
 }
 
+/** Where the face sits in the camera picture (0–1): too small to read, half out of the picture, or good. */
+export type FacePlace = 'ok' | 'far' | 'center';
+/** A face this much of the picture's width gives enough skin to read. */
+export const FACE_MIN_W = 0.28;
+export function facePlace(box: [number, number, number, number]): FacePlace {
+  const [x, y, w, h] = box;
+  const cx = x + w / 2;
+  if (x < -0.02 || x + w > 1.02 || y < -0.02 || y + h > 1.05 || cx < 0.25 || cx > 0.75) return 'center';
+  return w < FACE_MIN_W ? 'far' : 'ok';
+}
+
 /** The face wandered by more than a tenth of its own width. */
 export function faceMoved(boxes: { x: number; y: number; w: number }[]): boolean {
   if (boxes.length < 10) return false;

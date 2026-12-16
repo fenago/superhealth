@@ -8,6 +8,7 @@ import Vision
 ///   face) and, with landmarks on, the size of each pupil and how open each eye is (pupil light response).
 /// - analyzePhoto: face landmarks of one photo (mouth corners, eye corners and lids) for the droop check, plus
 ///   the color of the whites of the eyes and of a white paper next to the face.
+/// - the view: the live camera picture while start() runs, like a mirror, so people can place their face.
 /// - photoColors: the color of one spot in a photo (inner eyelid, nail bed) and of a white paper in it.
 /// The math is in src/lib/face-math.ts.
 public class FaceSensorModule: Module {
@@ -27,6 +28,11 @@ public class FaceSensorModule: Module {
     Function("stop") {
       self.stopSession()
     }
+
+    /// This build can show the live picture (older builds can't).
+    Function("hasPreview") { () -> Bool in true }
+
+    View(FacePreviewView.self) {}
 
     Function("torch") { (on: Bool) in
       guard let cam = self.camera, cam.hasTorch else { return }
@@ -95,6 +101,7 @@ public class FaceSensorModule: Module {
     s.commitConfiguration()
     session = s
     camera = cam
+    FacePreviewView.show(s)
     frames = f
     queue.async {
       s.startRunning()
@@ -124,6 +131,7 @@ public class FaceSensorModule: Module {
     let cam = camera
     session = nil
     camera = nil
+    FacePreviewView.show(nil)
     frames = nil
     queue.async {
       if let cam = cam, (try? cam.lockForConfiguration()) != nil {
@@ -133,6 +141,50 @@ public class FaceSensorModule: Module {
         cam.unlockForConfiguration()
       }
       s.stopRunning()
+    }
+  }
+}
+
+/// The running camera's picture (mirrored for the front camera). Shows nothing when no check is running.
+final class FacePreviewView: ExpoView {
+  private static let views = NSHashTable<FacePreviewView>.weakObjects()
+  private static var current: AVCaptureSession?
+  private let preview = AVCaptureVideoPreviewLayer()
+
+  /// Any thread: hands the running session (or none) to every view on screen.
+  static func show(_ s: AVCaptureSession?) {
+    let apply = {
+      current = s
+      for v in views.allObjects { v.attach() }
+    }
+    if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+  }
+
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    clipsToBounds = true
+    isUserInteractionEnabled = false
+    preview.videoGravity = .resizeAspectFill
+    layer.addSublayer(preview)
+    FacePreviewView.views.add(self)
+    attach()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    preview.frame = bounds
+    CATransaction.commit()
+  }
+
+  private func attach() {
+    preview.session = FacePreviewView.current
+    guard let conn = preview.connection else { return }
+    if #available(iOS 17.0, *) {
+      if conn.isVideoRotationAngleSupported(90) { conn.videoRotationAngle = 90 }
+    } else if conn.isVideoOrientationSupported {
+      conn.videoOrientation = .portrait
     }
   }
 }

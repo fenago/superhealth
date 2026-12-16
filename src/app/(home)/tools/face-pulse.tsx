@@ -18,7 +18,7 @@ import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { faceCheckBlocker, faceHistory, removeFaceVital, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
-import { rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
+import { facePlace, rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
@@ -26,6 +26,8 @@ import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import { track } from '@/lib/progress';
 import { SHAKE_LIMIT_HELD } from '@/lib/still';
+
+import { FacePreview } from '../../../../modules/face-sensor';
 
 const SECONDS = 30;
 const DETAIL = 'face_camera';
@@ -125,6 +127,11 @@ export default function FacePulse() {
           return;
         }
         lost.current = null;
+        // Too far or half out of the picture: say so, and don't start the count until the face is placed well.
+        if (since.current == null && facePlace(last.box) !== 'ok') {
+          faceAt.current = null;
+          return;
+        }
         if (faceAt.current == null) faceAt.current = last.t;
         setSeen(true);
         if (last.t - faceAt.current < SETTLE) return;
@@ -167,6 +174,9 @@ export default function FacePulse() {
     ]);
   const when = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+  const place = box ? facePlace(box) : null;
+  const placed = found && place === 'ok';
+
   // No number while moving: it wouldn't mean anything.
   const shown = moving === 'still' ? live : null;
 
@@ -176,7 +186,8 @@ export default function FacePulse() {
         <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
           {t('tools.fpTitle')}
         </Text>
-        <Muted style={{ fontSize: 15.5 }}>{t('tools.fpIntro')}</Muted>
+        {/* While it runs, the picture takes this room so everything fits on the screen. */}
+        {state !== 'measuring' ? <Muted style={{ fontSize: 15.5 }}>{t('tools.fpIntro')}</Muted> : null}
       </FadeIn>
 
       {blocker ? (
@@ -189,30 +200,36 @@ export default function FacePulse() {
 
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>
-          <View style={{ alignItems: 'center', gap: 4 }}>
-            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? '—'}</Text>
-            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(shown == null ? 'numbers.liveYet' : 'numbers.beats')}</Text>
-            <Text style={[Type.headline, { color: found ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite">
-              {found ? t('tools.fpHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) }) : !seen ? t('tools.fpLooking') : t('tools.fpNoFace')}
-            </Text>
-          </View>
-          {/* Where the camera sees the face: a mirror without video. */}
-          <View accessible accessibilityLabel={t('tools.fcFaceSeen')} style={{ alignSelf: 'center', width: 120, height: 160, borderRadius: 12, borderWidth: 2, borderColor: c.textSecondary }}>
+          <Text style={[Type.title3, { color: placed ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite" testID="facepulse-status">
+            {!found ? t(seen ? 'tools.fpNoFace' : 'tools.fpLooking') : place === 'far' ? t('tools.fpCloser') : place === 'center' ? t('tools.fpCenter') : t('tools.fpHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) })}
+          </Text>
+          {/* The live picture, like a mirror, with a ring where the face goes. The camera's own 3:4 shape, so the ring lines up. */}
+          <View
+            accessible
+            accessibilityLabel={t('tools.fcFaceSeen')}
+            testID="facepulse-mirror"
+            style={{ alignSelf: 'center', width: '78%', maxWidth: 300, aspectRatio: 3 / 4, borderRadius: 22, borderWidth: 3, borderColor: placed ? c.strong : c.danger, overflow: 'hidden', backgroundColor: '#000' }}>
+            {FacePreview ? <FacePreview style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} /> : null}
             {box ? (
               <View
                 style={{
                   position: 'absolute',
-                  // The front camera's picture is not mirrored: flip it so it moves like a mirror.
+                  // The numbers are for the picture before it's mirrored: flip them so the ring follows the face.
                   left: `${(1 - box[0] - box[2]) * 100}%`,
                   top: `${box[1] * 100}%`,
                   width: `${box[2] * 100}%`,
                   height: `${box[3] * 100}%`,
                   borderRadius: 999,
                   borderWidth: 3,
-                  borderColor: c.primary,
+                  borderColor: placed ? c.strong : c.danger,
                 }}
               />
             ) : null}
+          </View>
+          <Muted style={{ textAlign: 'center', fontSize: 13 }}>{t('tools.fpNotSaved')}</Muted>
+          <View accessible style={{ alignItems: 'center' }}>
+            <Text style={{ fontSize: shown == null ? 20 : 48, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? (placed ? t('numbers.liveYet') : ' ')}</Text>
+            {shown != null ? <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('numbers.beats')}</Text> : null}
           </View>
           <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
             <View style={{ width: `${Math.min(100, (elapsed / SECONDS) * 100)}%`, height: '100%', backgroundColor: c.primary }} />

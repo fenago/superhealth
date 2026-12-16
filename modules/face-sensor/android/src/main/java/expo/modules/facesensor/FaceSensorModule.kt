@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.SurfaceTexture
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -18,6 +19,8 @@ import android.media.ImageReader
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.Surface
+import android.view.TextureView
 import android.view.WindowManager
 import androidx.exifinterface.media.ExifInterface
 import com.google.android.gms.tasks.Tasks
@@ -26,10 +29,12 @@ import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.Queues
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.views.ExpoView
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -42,6 +47,7 @@ import kotlin.math.sqrt
  *   face) and, with landmarks on, each pupil's size and how open each eye is (pupil light response).
  * - analyzePhoto: mouth corners, eye corners and lids of one photo (droop check), the whites of the eyes
  *   and a white paper next to the face.
+ * - the view: the live camera picture while start() runs, like a mirror, so people can place their face.
  * - photoColors: the color of one spot in a photo (inner eyelid, nail bed) and of a white paper in it.
  * The math is in src/lib/face-math.ts.
  */
@@ -94,6 +100,11 @@ class FaceSensorModule : Module() {
       stopCamera()
     }
 
+    // This build can show the live picture (older builds can't).
+    Function("hasPreview") { -> true }
+
+    View(FacePreviewView::class) {}
+
     Function("torch") { on: Boolean ->
       val req = request ?: return@Function
       req.set(CaptureRequest.FLASH_MODE, if (on) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF)
@@ -119,6 +130,7 @@ class FaceSensorModule : Module() {
     }
 
     OnDestroy {
+      FacePreviewView.onChange = null
       stopCamera()
     }
   }
@@ -134,6 +146,8 @@ class FaceSensorModule : Module() {
     // The phone is held upright: the picture is turned by the sensor's own angle.
     rotation = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: (if (front) 270 else 90)
     landmarks = withLandmarks
+    // The picture's surface can arrive after the camera has started, or go away: join it, or leave it out.
+    FacePreviewView.onChange = { handler?.post { camera?.let { openSession(it) } } }
     box = null
     n = 0
     miss = 0
@@ -161,30 +175,7 @@ class FaceSensorModule : Module() {
       mgr.openCamera(id, object : CameraDevice.StateCallback() {
         override fun onOpened(cam: CameraDevice) {
           camera = cam
-          try {
-            @Suppress("DEPRECATION")
-            cam.createCaptureSession(listOf(r.surface), object : CameraCaptureSession.StateCallback() {
-              override fun onConfigured(s: CameraCaptureSession) {
-                session = s
-                try {
-                  val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
-                  req.addTarget(r.surface)
-                  req.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                  request = req
-                  s.setRepeatingRequest(req.build(), null, h)
-                  // Pupils: once settled, hold exposure and color still, or their automatic changes would hide the
-                  // pupil's response to the light. Pulse: held once a face is in view (see frame).
-                  if (withLandmarks) h.postDelayed({ holdExposure(true) }, 1500)
-                } catch (e: Exception) {
-                  // Camera closed while starting.
-                }
-              }
-
-              override fun onConfigureFailed(s: CameraCaptureSession) {}
-            }, h)
-          } catch (e: Exception) {
-            cam.close()
-          }
+          openSession(cam)
         }
 
         override fun onDisconnected(cam: CameraDevice) {
@@ -200,6 +191,46 @@ class FaceSensorModule : Module() {
       return false
     }
     return true
+  }
+
+  /** Frames for the math, plus the picture on screen when there is one. Runs on the camera's thread. */
+  private fun openSession(cam: CameraDevice, withPicture: Boolean = true) {
+    val r = reader ?: return
+    val h = handler ?: return
+    val picture = if (withPicture) FacePreviewView.surface?.takeIf { it.isValid } else null
+    try {
+      @Suppress("DEPRECATION")
+      cam.createCaptureSession(listOfNotNull(r.surface, picture), object : CameraCaptureSession.StateCallback() {
+        override fun onConfigured(s: CameraCaptureSession) {
+          if (camera !== cam) return
+          session = s
+          try {
+            val req = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            req.addTarget(r.surface)
+            if (picture != null) req.addTarget(picture)
+            req.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            request = req
+            if (held) {
+              req.set(CaptureRequest.CONTROL_AE_LOCK, true)
+              req.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+            }
+            s.setRepeatingRequest(req.build(), null, h)
+            // Pupils: once settled, hold exposure and color still, or their automatic changes would hide the
+            // pupil's response to the light. Pulse: held once a face is in view (see frame).
+            if (landmarks) h.postDelayed({ holdExposure(true) }, 1500)
+          } catch (e: Exception) {
+            // Camera closed while starting, or the picture went away: the check still works without it.
+            if (picture != null && camera === cam) openSession(cam, false)
+          }
+        }
+
+        override fun onConfigureFailed(s: CameraCaptureSession) {
+          if (picture != null && camera === cam) openSession(cam, false)
+        }
+      }, h)
+    } catch (e: Exception) {
+      if (picture != null) openSession(cam, false) else cam.close()
+    }
   }
 
   /** Hold brightness and color still (their automatic changes would look like a pulse), or let them adjust again. */
@@ -506,3 +537,41 @@ class FaceSensorModule : Module() {
 }
 
 class FaceException(code: String) : CodedException(code)
+
+/** The running camera's picture (Android mirrors the front camera by itself). Give it the camera's 3:4 shape. */
+class FacePreviewView(context: Context, appContext: AppContext) : ExpoView(context, appContext), TextureView.SurfaceTextureListener {
+  companion object {
+    @Volatile var surface: Surface? = null
+    @Volatile var onChange: (() -> Unit)? = null
+  }
+
+  override val shouldUseAndroidLayout = true
+  private var mine: Surface? = null
+
+  init {
+    val tv = TextureView(context)
+    tv.surfaceTextureListener = this
+    addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+    st.setDefaultBufferSize(640, 480)
+    mine = Surface(st)
+    surface = mine
+    onChange?.invoke()
+  }
+
+  override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
+
+  override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+
+  override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+    if (surface === mine) {
+      surface = null
+      onChange?.invoke()
+    }
+    mine?.release()
+    mine = null
+    return true
+  }
+}

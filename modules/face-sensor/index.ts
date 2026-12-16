@@ -1,4 +1,6 @@
-import { requireOptionalNativeModule } from 'expo-modules-core';
+import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
 
 /** [x, y] in image pixels, origin at the top left. */
 export type FacePoint = [number, number];
@@ -36,6 +38,8 @@ type Native = {
   /** Starts the camera: 'front' or 'back'. landmarks: also measure the pupils (slower, sharper frames). */
   start(camera: 'front' | 'back', landmarks: boolean): boolean;
   stop(): void;
+  /** Missing in builds from before the live picture. */
+  hasPreview?(): boolean;
   /** Back camera only: the flashlight on or off. */
   torch(on: boolean): void;
   /** Screen brightness 0–1. Resolves to the brightness before, to put back after. */
@@ -47,3 +51,6 @@ type Native = {
 
 /** null in an app built before this module was added (Expo Go, web, an older build, the simulator's old build). */
 export const FaceSensor = requireOptionalNativeModule<Native>('FaceSensor');
+
+/** The live camera picture while start() runs, mirrored like a mirror. Nothing is recorded. null where the build can't show it. */
+export const FacePreview: ComponentType<ViewProps> | null = FaceSensor?.hasPreview ? requireNativeViewManager<ViewProps>('FaceSensor') : null;
