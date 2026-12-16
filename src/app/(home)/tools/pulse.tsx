@@ -13,12 +13,12 @@ import { useT } from '@/i18n';
 import { BP_ESTIMATE_VITAL, CAMERA_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
 import { dbAvailable } from '@/lib/db';
 import { pulseHistory } from '@/lib/graph-gap-rows';
-import { success, tick } from '@/lib/haptics';
+import { announce, success, tick } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
 import { phoneName, type RecordState } from '@/lib/readings';
 import { track } from '@/lib/progress';
-import { bpm, fingerOn, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { bpm, lensState, pulseStatus, pulseSupported, startPulse, wave, type PulseLens, type Sample } from '@/lib/pulse';
 import { analyzePulse, bpWorrying, spo2Worrying, type Why } from '@/lib/pulse-math';
 
 /** Web only (no database there): the screen's list. On phones the history is the person's vitals (graph-coverage.md G17). */
@@ -41,7 +41,13 @@ export default function Pulse() {
   const t = useT();
   const [state, setState] = useState<'ready' | 'measuring' | 'done' | 'failed'>('ready');
   const [err, setErr] = useState('');
-  const [finger, setFinger] = useState(false);
+  // What the lens sees right now, its color, and the clock: so the screen always says what's happening.
+  const [lens, setLens] = useState<PulseLens>('none');
+  const [rgb, setRgb] = useState<[number, number, number] | null>(null);
+  const [since, setSince] = useState(0);
+  const [frameAge, setFrameAge] = useState<number | null>(null);
+  const startedAt = useRef(0);
+  const lastFrame = useRef(0);
   const [live, setLive] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [line, setLine] = useState<number[]>([]);
@@ -51,7 +57,7 @@ export default function Pulse() {
   const [saved, setSaved] = useState<RecordState>(null);
   const [history, setHistory] = useState<Saved[]>([]);
   const { active } = usePeople();
-  const [why, setWhy] = useState<'finger' | 'signal'>('signal');
+  const [why, setWhy] = useState<'finger' | 'signal' | 'picture'>('signal');
   const samples = useRef<Sample[]>([]);
   // Readings taken along the way (10-second windows that looked steady): the final number is their middle.
   const readings = useRef<number[]>([]);
@@ -74,6 +80,24 @@ export default function Pulse() {
       .catch(() => setHistory([]));
   }, [active]);
   useEffect(() => () => stopRef.current?.(), []);
+  // Twice a second, so "no picture" and the tips show up even when the camera sends nothing.
+  useEffect(() => {
+    if (state !== 'measuring') return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      const s = (now - startedAt.current) / 1000;
+      setSince(s);
+      setFrameAge(lastFrame.current ? (now - lastFrame.current) / 1000 : null);
+      if (!pulseStatus('none', s, 0).giveUp || finished.current) return;
+      finished.current = true;
+      stopRef.current?.();
+      stopRef.current = null;
+      setWhy(!lastFrame.current ? 'picture' : fingerSeen.current ? 'signal' : 'finger');
+      setState('failed');
+      announce(t('vitals.pulseFailed'));
+    }, 500);
+    return () => clearInterval(id);
+  }, [state, t]);
 
   const finish = async (ok: boolean) => {
     if (finished.current) return;
@@ -144,14 +168,23 @@ export default function Pulse() {
     setLive(null);
     setElapsed(0);
     setLine([]);
+    setLens('none');
+    setRgb(null);
+    setSince(0);
+    setFrameAge(null);
+    lastFrame.current = 0;
+    startedAt.current = Date.now();
     setState('measuring');
     try {
       stopRef.current = startPulse((batch) => {
         if (finished.current) return;
         const all = samples.current;
         const last = batch.at(-1)!;
-        const on = fingerOn(last);
-        setFinger(on);
+        lastFrame.current = Date.now();
+        const seen = lensState(last);
+        const on = seen === 'finger';
+        setLens(seen);
+        setRgb([last.r, last.g, last.b]);
         if (on) fingerSeen.current = true;
         if (!on) {
           // A short slip (under 2 seconds) is ignored; longer, and the count starts again when the finger is back.
@@ -189,6 +222,8 @@ export default function Pulse() {
   };
 
   const stop = () => finish(false);
+  const status = pulseStatus(lens, since, frameAge);
+  const finger = lens === 'finger' && !status.noPicture;
   const max = Math.max(0.001, ...line.map(Math.abs));
   const avg = history.length ? Math.round(history.slice(-7).reduce((a, h) => a + h.bpm, 0) / Math.min(7, history.length)) : null;
 
@@ -212,10 +247,18 @@ export default function Pulse() {
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
-            <Text style={[Type.headline, { color: finger ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite">
-              {finger ? t('toolsb.pulseHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) }) : t('toolsb.pulseCover')}
+          </View>
+          {/* What's happening right now, in words, with the color the camera sees. */}
+          <View testID="pulse-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: finger ? c.strong : c.line }}>
+            <View
+              accessible={false}
+              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: rgb ? `rgb(${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(',')})` : 'transparent' }}
+            />
+            <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text, flex: 1 }]}>
+              {t(status.key, { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) })}
             </Text>
           </View>
+          {status.stuck ? <Text testID="pulse-tips" style={[Type.body, { color: c.text }]}>{t('vitals.pulseLens')}</Text> : null}
           <View style={{ height: 70 }} accessibilityLabel={t('toolsb.pulseWave')}>
             {line.map((v, i) => (
               <View key={i} style={{ position: 'absolute', left: `${(i / 90) * 100}%`, top: 33 - (v / max) * 30, width: 4, height: 4, borderRadius: 2, backgroundColor: c.danger }} />
@@ -268,7 +311,7 @@ export default function Pulse() {
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={6}>
           <Text style={[Type.headline, { color: c.text }]}>{t('toolsb.pulseFailTitle')}</Text>
-          <Muted>{why === 'finger' ? t('toolsb.pulseFailFinger') : t('toolsb.pulseFailBody')}</Muted>
+          <Muted>{why === 'picture' ? t('vitals.pulseNoPicture') : why === 'finger' ? t('toolsb.pulseFailFinger') : t('toolsb.pulseFailBody')}</Muted>
         </GlassCard>
       ) : null}
 

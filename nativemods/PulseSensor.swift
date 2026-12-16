@@ -63,6 +63,15 @@ final class PulseSensor: Module {
         }
         cam.unlockForConfiguration()
       }
+      // The light sometimes doesn't come on right after the camera starts: without it no finger is seen. Try again.
+      for wait in [1.0, 2.5] {
+        self.queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+          guard let self = self, self.session === s, cam.hasTorch, cam.isTorchAvailable, !cam.isTorchActive,
+                (try? cam.lockForConfiguration()) != nil else { return }
+          try? cam.setTorchModeOn(level: 0.7)
+          cam.unlockForConfiguration()
+        }
+      }
     }
     return true
   }

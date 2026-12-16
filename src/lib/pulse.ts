@@ -27,6 +27,21 @@ export function lensState(s: Sample): 'finger' | 'dark' | 'light' {
   return s.r + s.g + s.b < 60 ? 'dark' : 'light';
 }
 
+export type PulseLens = 'none' | 'finger' | 'dark' | 'light';
+/** Seconds without a finger before the screen gives the fuller tips, and before it stops by itself. */
+export const PULSE_STUCK = 8;
+export const PULSE_GIVE_UP = 120;
+
+/**
+ * What to say while measuring. `frameAge`: seconds since the last camera picture (null = none yet);
+ * `since`: seconds since Start. The screen must never sit there without saying what's wrong.
+ */
+export function pulseStatus(lens: PulseLens, since: number, frameAge: number | null) {
+  const noPicture = since > 3 && (frameAge == null || frameAge > 3);
+  const key = noPicture ? 'vitals.pulseNoPicture' : lens === 'none' ? 'vitals.pulseStarting' : lens === 'finger' ? 'vitals.pulseHold' : lens === 'dark' ? 'vitals.pulseDark' : 'vitals.pulseCover';
+  return { key, noPicture, stuck: !noPicture && lens !== 'finger' && since > PULSE_STUCK, giveUp: since > PULSE_GIVE_UP } as const;
+}
+
 function movingAvg(xs: number[], win: number) {
   const out: number[] = new Array(xs.length);
   let sum = 0;

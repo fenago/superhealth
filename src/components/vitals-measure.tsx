@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { breathingRate, type Accel } from '@/lib/breathing';
 import { announce, success, tick } from '@/lib/haptics';
-import { bpm, lensState, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { bpm, lensState, PULSE_STUCK, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
 import { plainNumber } from '@/lib/vitals-kit';
 
 /** A thin progress bar with a VoiceOver value. */
@@ -170,8 +170,8 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
         : lens === 'dark'
           ? t('vitals.pulseDark')
           : t('vitals.pulseCover');
-  // 20 seconds without a finger seen: give the troubleshooting tips and a way out.
-  const stuck = state === 'measuring' && !finger && since > 20;
+  // A few seconds without a finger seen: give the troubleshooting tips and a way out.
+  const stuck = state === 'measuring' && !finger && since > PULSE_STUCK;
   const max = Math.max(0.001, ...line.map(Math.abs));
   return (
     <View style={{ gap: 12 }}>
@@ -197,7 +197,7 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
             </View>
           ) : null}
           <Progress value={elapsed / PULSE_SECONDS} label={t('vitals.pulseProgress')} />
-          {stuck ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('vitals.pulseStuck')}</Text> : null}
+          {stuck && !noPicture ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('vitals.pulseLens')}</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             <GlassButton testID="kit-pulse-stop" title={t('vitals.stop')} icon="stop.fill" variant="glass" onPress={() => finish(false)} style={{ flexGrow: 1 }} />
             {stuck ? <GlassButton testID="kit-pulse-type" title={t('vitals.typeInstead')} variant="glass" onPress={() => { finished.current = true; stopRef.current?.(); stopRef.current = null; setState('type'); }} style={{ flexGrow: 1 }} /> : null}
