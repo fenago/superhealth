@@ -1,7 +1,7 @@
 import { createElement } from "react";
-import { Platform, Text } from "react-native";
+import { Platform } from "react-native";
 
-import { HeaderActions } from "@/components/snap-button";
+import { HeaderActions, HeaderTitle } from "@/components/snap-button";
 
 import { useTheme } from "@/hooks/use-theme";
 import { useThemePref } from "@/lib/theme-pref";
@@ -27,20 +27,8 @@ export function useStackOptions() {
         }
       : { headerStyle: { backgroundColor: c.meshBase } }),
     headerTitleStyle: { color: c.text },
-    // A long title (or big text) wraps to two lines and shrinks a little instead of "Chat wi…".
-    headerTitle: ({ children }: { children: string }) =>
-      createElement(
-        Text,
-        {
-          accessibilityRole: "header",
-          numberOfLines: 2,
-          adjustsFontSizeToFit: true,
-          minimumFontScale: 0.75,
-          maxFontSizeMultiplier: 1.4,
-          style: { color: c.text, fontSize: Platform.OS === "ios" ? 17 : 20, fontWeight: Platform.OS === "ios" ? "600" : "500", flexShrink: 1 },
-        },
-        children,
-      ),
+    // A long title (or big text) wraps to two lines and shrinks a little, and stays clear of the buttons.
+    headerTitle: ({ children }: { children: string }) => createElement(HeaderTitle, null, children),
     headerShadowVisible: false,
     headerBackButtonDisplayMode: "minimal" as const,
     headerRight: () => createElement(HeaderActions),

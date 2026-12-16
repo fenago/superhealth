@@ -100,7 +100,18 @@ export async function saveFaceVital(v: { name: string; value: number; unit: stri
   }
 }
 
-export type SavedReading = { t: number; value: number; value2: number | null; context: string };
+/** Take one reading out of the record. Resolves false if it couldn't be removed. */
+export async function removeFaceVital(id: string): Promise<boolean> {
+  try {
+    await repo().vitals.remove(id);
+    return true;
+  } catch (e) {
+    console.warn('face check: remove failed', e);
+    return false;
+  }
+}
+
+export type SavedReading = { id: string; t: number; value: number; value2: number | null; context: string };
 /** Earlier readings of one vital for the person, oldest first. */
 export async function faceHistory(personId: string, name: string): Promise<SavedReading[]> {
   if (!dbAvailable) return [];
@@ -108,7 +119,7 @@ export async function faceHistory(personId: string, name: string): Promise<Saved
     const rows = await repo().vitals.list(personId);
     return rows
       .filter((r) => r.name === name)
-      .map((r) => ({ t: Number(r.measured_at ?? r.created_at), value: Number(r.value_num ?? parseFloat(r.value_text)), value2: r.value2_num ?? null, context: r.context ?? '' }))
+      .map((r) => ({ id: r.id, t: Number(r.measured_at ?? r.created_at), value: Number(r.value_num ?? parseFloat(r.value_text)), value2: r.value2_num ?? null, context: r.context ?? '' }))
       .filter((r) => Number.isFinite(r.value) && Number.isFinite(r.t))
       .sort((a, b) => a.t - b.t);
   } catch {

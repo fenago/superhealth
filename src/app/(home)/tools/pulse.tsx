@@ -2,7 +2,7 @@ import AsyncStorage from '@/lib/store';
 import { Camera } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { SavedToRecord } from '@/components/saved-to-record';
@@ -18,13 +18,13 @@ import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
 import { phoneName, type RecordState } from '@/lib/readings';
 import { track } from '@/lib/progress';
-import { bpm, lensState, pulseStatus, pulseSupported, startPulse, wave, type PulseLens, type Sample } from '@/lib/pulse';
+import { lensState, pulseLive, pulseRead, pulseStatus, pulseSupported, startPulse, wave, type PulseLens, type Sample } from '@/lib/pulse';
 import { analyzePulse, bpWorrying, spo2Worrying, type Why } from '@/lib/pulse-math';
 
 /** Web only (no database there): the screen's list. On phones the history is the person's vitals (graph-coverage.md G17). */
 const KEY = 'hsl-pulse';
 const SECONDS = 30;
-type Saved = { t: number; bpm: number };
+type Saved = { t: number; bpm: number; id?: string };
 const WHY_KEY: Record<Why, string> = {
   short: 'tools.pulseWhyShort',
   'few-beats': 'tools.pulseWhyBeats',
@@ -56,11 +56,10 @@ export default function Pulse() {
   const [extra, setExtra] = useState<ReturnType<typeof analyzePulse> | null>(null);
   const [saved, setSaved] = useState<RecordState>(null);
   const [history, setHistory] = useState<Saved[]>([]);
+  const [reload, setReload] = useState(0);
   const { active } = usePeople();
   const [why, setWhy] = useState<'finger' | 'signal' | 'picture'>('signal');
   const samples = useRef<Sample[]>([]);
-  // Readings taken along the way (10-second windows that looked steady): the final number is their middle.
-  const readings = useRef<number[]>([]);
   const offSince = useRef<number | null>(null);
   const finished = useRef(false);
   const fingerSeen = useRef(false);
@@ -76,9 +75,9 @@ export default function Pulse() {
     AsyncStorage.removeItem(KEY).catch(() => {});
     repo.vitals
       .list(active)
-      .then((rows) => setHistory(pulseHistory(rows)))
+      .then((rows) => setHistory(pulseHistory(rows).map((h) => ({ t: h.t, bpm: h.bpm, id: h.row.id }))))
       .catch(() => setHistory([]));
-  }, [active]);
+  }, [active, reload]);
   useEffect(() => () => stopRef.current?.(), []);
   // Twice a second, so "no picture" and the tips show up even when the camera sends nothing.
   useEffect(() => {
@@ -108,14 +107,7 @@ export default function Pulse() {
       setState('ready');
       return;
     }
-    const rs = readings.current.filter((x) => x >= 40 && x <= 180).sort((a, b) => a - b);
-    const whole = bpm(samples.current, 20);
-    const r =
-      rs.length >= 3
-        ? { bpm: rs[Math.floor(rs.length / 2)], quality: 1 }
-        : whole && whole.quality >= 0.4 && whole.bpm >= 40 && whole.bpm <= 180
-          ? whole
-          : null;
+    const r = pulseRead(samples.current);
     if (!r) {
       setWhy(fingerSeen.current ? 'signal' : 'finger');
       setState('failed');
@@ -141,13 +133,39 @@ export default function Pulse() {
           failed = true;
           console.warn(`pulse: save ${name} failed`, e);
         });
-    await save('Heart rate', String(r.bpm), 'bpm', rs.length >= 3 ? `resting, fingertip camera check (middle of ${rs.length} steady readings)` : `resting, fingertip camera check (signal quality ${Math.round(r.quality * 100)}%)`);
+    await save('Heart rate', String(r.bpm), 'bpm', `resting, fingertip camera check (signal quality ${Math.round(r.quality * 100)}%)`);
     if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check (RMSSD over ${x.hrv.used} beat pairs)`);
     // Their own names, so care rules, trends and alarms never read them as real readings (camera-estimates.ts).
     if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', `camera estimate, not reliable (color ratio ${x.spo2.ratio.toFixed(2)})`);
     if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', `camera estimate, not reliable (pulse rise ${Math.round(x.bp.rise * 1000)} ms)`);
-    if (dbAvailable) setSaved(failed ? 'failed' : 'saved');
+    if (dbAvailable) {
+      setSaved(failed ? 'failed' : 'saved');
+      setReload((n) => n + 1);
+    }
   };
+
+  const row = (h: Saved) => t('toolsb.pulseRow', { date: new Date(h.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), n: h.bpm });
+  // A reading that looks wrong can go, with everything else measured in the same recording (variability, estimates).
+  const remove = (h: Saved) =>
+    Alert.alert(t('tools.fpRemoveAsk'), row(h), [
+      { text: t('tools.fpKeep'), style: 'cancel' },
+      {
+        text: t('ai.remove'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const rows = await repo.vitals.list(active);
+            for (const v of rows) if (v.id === h.id || (v.source_detail === 'camera' && Number(v.measured_at) === h.t)) await repo.vitals.remove(v.id);
+            // The card above may be this very reading: it's no longer saved.
+            setState('ready');
+          } catch (e) {
+            console.warn('pulse: remove failed', e);
+            setErr(t('tools.fpRemoveFail'));
+          }
+          setReload((n) => n + 1);
+        },
+      },
+    ]);
 
   const start = async () => {
     setErr('');
@@ -157,7 +175,6 @@ export default function Pulse() {
       return;
     }
     samples.current = [];
-    readings.current = [];
     onSince.current = null;
     offSince.current = null;
     finished.current = false;
@@ -192,7 +209,6 @@ export default function Pulse() {
           if (onSince.current == null || last.t - offSince.current < 2) return;
           offSince.current = null;
           onSince.current = null;
-          readings.current = [];
           samples.current = [];
           setElapsed(0);
           setLive(null);
@@ -207,11 +223,7 @@ export default function Pulse() {
         setElapsed(el);
         const w = wave(all.slice(-150));
         setLine(w.slice(-90));
-        const r = bpm(all, 10);
-        if (r && r.quality >= 0.5) {
-          setLive(r.bpm);
-          readings.current.push(r.bpm);
-        }
+        setLive(pulseLive(all));
         if (Math.floor(el) % 10 === 0 && el > 1) tick();
         if (el >= SECONDS) finish(true);
       });
@@ -324,9 +336,14 @@ export default function Pulse() {
             .slice(-5)
             .reverse()
             .map((h) => (
-              <Muted key={h.t}>
-                {t('toolsb.pulseRow', { date: new Date(h.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), n: h.bpm })}
-              </Muted>
+              <View key={h.id ?? h.t} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <Muted style={{ flex: 1 }}>{row(h)}</Muted>
+                {h.id ? (
+                  <Pressable testID={`pulse-remove-${h.id}`} accessibilityRole="button" accessibilityLabel={`${t('ai.remove')}: ${row(h)}`} onPress={() => remove(h)} style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' }}>
+                    <Text style={[Type.subheadline, { color: c.accent, fontWeight: '600' }]}>{t('ai.remove')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ))}
         </GlassCard>
       ) : null}

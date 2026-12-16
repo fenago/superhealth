@@ -73,6 +73,14 @@ public class FaceSensorModule: Module {
     let f = FaceFrames(landmarks: landmarks) { [weak self] batch in
       self?.sendEvent("onFrames", ["frames": batch])
     }
+    // Pulse: hold the brightness once the face has been in view for a moment. Held sooner, while the phone is still
+    // being lifted, the face can stay too dark or too bright to read. If the face goes away, start over.
+    if !landmarks {
+      f.onFace = { [weak self] here in
+        guard let self = self, self.session === s else { return }
+        self.holdExposure(cam, here)
+      }
+    }
     out.setSampleBufferDelegate(f, queue: queue)
     guard s.canAddOutput(out) else { s.commitConfiguration(); return false }
     s.addOutput(out)
@@ -90,16 +98,25 @@ public class FaceSensorModule: Module {
     frames = f
     queue.async {
       s.startRunning()
-      // Once the camera has settled, hold exposure and color still: their automatic changes would look like
-      // a pulse, or hide the pupil's response to the light.
+      // Pupils: once the camera has settled, hold exposure and color still, or their automatic changes would
+      // hide the pupil's response to the light.
+      guard landmarks else { return }
       self.queue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-        guard let self = self, self.session === s, (try? cam.lockForConfiguration()) != nil else { return }
-        if cam.isExposureModeSupported(.locked) { cam.exposureMode = .locked }
-        if cam.isWhiteBalanceModeSupported(.locked) { cam.whiteBalanceMode = .locked }
-        cam.unlockForConfiguration()
+        guard let self = self, self.session === s else { return }
+        self.holdExposure(cam, true)
       }
     }
     return true
+  }
+
+  /// Hold brightness and color still (their automatic changes would look like a pulse), or let them adjust again.
+  private func holdExposure(_ cam: AVCaptureDevice, _ hold: Bool) {
+    guard (try? cam.lockForConfiguration()) != nil else { return }
+    let e: AVCaptureDevice.ExposureMode = hold ? .locked : .continuousAutoExposure
+    let w: AVCaptureDevice.WhiteBalanceMode = hold ? .locked : .continuousAutoWhiteBalance
+    if cam.isExposureModeSupported(e) { cam.exposureMode = e }
+    if cam.isWhiteBalanceModeSupported(w) { cam.whiteBalanceMode = w }
+    cam.unlockForConfiguration()
   }
 
   private func stopSession() {
@@ -223,6 +240,11 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private var box: CGRect? // 0–1, top left origin
   private var n = 0
   private var miss = 0
+  /// Called with true once a face has been in view for about a second, false after it's been gone for 2.
+  var onFace: ((Bool) -> Void)?
+  private var seen = 0
+  private var gone = 0
+  private var held = false
 
   init(landmarks: Bool, onBatch: @escaping ([[Double]]) -> Void) {
     self.landmarks = landmarks
@@ -247,6 +269,11 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         miss += 1
         if miss > 3 { box = nil }
       }
+    }
+    if let onFace = onFace {
+      if box != nil { seen += 1; gone = 0 } else { gone += 1; if !held || gone > 60 { seen = 0 } }
+      if !held, seen >= 30 { held = true; onFace(true) }
+      if held, gone > 60 { held = false; onFace(false) }
     }
     CVPixelBufferLockBaseAddress(px, .readOnly)
     defer { CVPixelBufferUnlockBaseAddress(px, .readOnly) }

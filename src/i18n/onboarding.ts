@@ -18,7 +18,7 @@ const en = {
   aboutTitle: 'Tell us about you — 2 minutes',
   aboutWhy: 'Makes prices and answers fit you.',
   aboutHint: 'Opens a few short questions. Skip any you like.',
-  aboutLaterHint: 'Hides this for now. You can answer any time in the You tab.',
+  aboutLaterHint: 'Hides this for now. You can answer any time in My Care.',
 
   // Welcome steps (More > See the welcome screens again)
   welcomeTitle: 'Welcome to Super Health',
@@ -259,7 +259,7 @@ const es: Partial<typeof en> = {
   aboutTitle: 'Cuéntenos de usted — 2 minutos',
   aboutWhy: 'Así los precios y las respuestas le quedan a usted.',
   aboutHint: 'Abre unas preguntas cortas. Puede saltar las que quiera.',
-  aboutLaterHint: 'Lo oculta por ahora. Puede contestar cuando quiera en la pestaña Usted.',
+  aboutLaterHint: 'Lo oculta por ahora. Puede contestar cuando quiera en Mi cuidado.',
 
   welcomeTitle: 'Bienvenido a Super Health',
   welcome: 'Ayuda con médicos, medicinas y análisis. Primero, elija su idioma.',
@@ -495,7 +495,7 @@ const ht: Partial<typeof en> = {
   aboutTitle: 'Pale nou de ou — 2 minit',
   aboutWhy: 'Konsa pri yo ak repons yo ap fèt pou ou.',
   aboutHint: 'Li louvri kèk ti kesyon. Ou ka sote sa ou vle.',
-  aboutLaterHint: 'Li kache l pou kounye a. Ou ka reponn nenpòt lè nan onglè Ou a.',
+  aboutLaterHint: 'Li kache l pou kounye a. Ou ka reponn nenpòt lè nan Swen mwen.',
 
   welcomeTitle: 'Byenveni nan Super Health',
   welcome: 'Èd pou doktè, medikaman ak tès laboratwa. Anvan, chwazi lang ou.',

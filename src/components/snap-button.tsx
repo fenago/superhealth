@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AddRecordSheet } from '@/components/add-record';
 import { Icon } from '@/components/calm';
@@ -114,6 +114,32 @@ export function headerButtonsFor(width: number, fontScale: number, fab: boolean)
   if (room(4) >= title) return { add: true, talk: false, all: true };
   if (room(3) >= title) return { add: false, talk: false, all: true };
   return { add: false, talk: false, all: false };
+}
+
+/** The widest a header title can be next to the buttons (back arrow on the left, glass group on the right). */
+export function headerTitleWidth(width: number, fontScale: number, fab: boolean): number {
+  const show = headerButtonsFor(width, fontScale, fab);
+  const n = 2 + [show.add, show.all, show.talk].filter(Boolean).length;
+  return Math.max(84, width - 76 - 28 - (n * 46 + 52));
+}
+
+/** A header title that wraps to two lines and shrinks a little, instead of running under the buttons. */
+export function HeaderTitle({ children }: { children: string }) {
+  const c = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const { fab } = useVoicePrefs();
+  const ios = Platform.OS === 'ios';
+  return (
+    <Text
+      accessibilityRole="header"
+      numberOfLines={2}
+      adjustsFontSizeToFit
+      minimumFontScale={0.75}
+      maxFontSizeMultiplier={1.4}
+      style={{ color: c.text, fontSize: ios ? 17 : 20, fontWeight: ios ? '600' : '500', flexShrink: 1, maxWidth: headerTitleWidth(width, fontScale, fab) }}>
+      {children}
+    </Text>
+  );
 }
 
 /** The header's right side on every screen that has one (fewer buttons when the title needs the room). */

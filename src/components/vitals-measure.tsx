@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { breathingRate, type Accel } from '@/lib/breathing';
 import { announce, success, tick } from '@/lib/haptics';
-import { bpm, lensState, PULSE_STUCK, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { lensState, PULSE_STUCK, pulseLive, pulseRead, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
 import { plainNumber } from '@/lib/vitals-kit';
 
 /** A thin progress bar with a VoiceOver value. */
@@ -90,8 +90,8 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
     finished.current = true;
     stopRef.current?.();
     stopRef.current = null;
-    const r = ok ? bpm(samples.current, 20) : null;
-    if (!r || r.quality < 0.5 || r.bpm < 35 || r.bpm > 200) {
+    const r = ok ? pulseRead(samples.current) : null;
+    if (!r) {
       setState('failed');
       announce(t('vitals.pulseFailed'));
       return;
@@ -146,8 +146,7 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
         const el = last.t - onSince.current;
         setElapsed(el);
         setLine(wave(all.slice(-150)).slice(-90));
-        const r = bpm(all, 10);
-        if (r && r.quality >= 0.5) setLive(r.bpm);
+        setLive(pulseLive(all));
         if (Math.floor(el) % 10 === 0 && el > 1) tick();
         if (el >= PULSE_SECONDS) finish(true);
       });

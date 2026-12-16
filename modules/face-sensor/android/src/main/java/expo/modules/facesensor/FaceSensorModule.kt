@@ -57,6 +57,9 @@ class FaceSensorModule : Module() {
   private var box: RectF? = null // upright pixels
   private var n = 0
   private var miss = 0
+  private var seen = 0
+  private var gone = 0
+  private var held = false
   private val batch = ArrayList<List<Double>>()
 
   private val fastDetector by lazy {
@@ -134,6 +137,9 @@ class FaceSensorModule : Module() {
     box = null
     n = 0
     miss = 0
+    seen = 0
+    gone = 0
+    held = false
     val t = HandlerThread("superhealth-face")
     t.start()
     thread = t
@@ -166,15 +172,9 @@ class FaceSensorModule : Module() {
                   req.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                   request = req
                   s.setRepeatingRequest(req.build(), null, h)
-                  // Once settled, hold exposure and color still: their automatic changes would look like a
-                  // pulse, or hide the pupil's response to the light.
-                  h.postDelayed({
-                    try {
-                      req.set(CaptureRequest.CONTROL_AE_LOCK, true)
-                      req.set(CaptureRequest.CONTROL_AWB_LOCK, true)
-                      session?.setRepeatingRequest(req.build(), null, h)
-                    } catch (e: Exception) {}
-                  }, 1500)
+                  // Pupils: once settled, hold exposure and color still, or their automatic changes would hide the
+                  // pupil's response to the light. Pulse: held once a face is in view (see frame).
+                  if (withLandmarks) h.postDelayed({ holdExposure(true) }, 1500)
                 } catch (e: Exception) {
                   // Camera closed while starting.
                 }
@@ -200,6 +200,16 @@ class FaceSensorModule : Module() {
       return false
     }
     return true
+  }
+
+  /** Hold brightness and color still (their automatic changes would look like a pulse), or let them adjust again. */
+  private fun holdExposure(hold: Boolean) {
+    try {
+      val req = request ?: return
+      req.set(CaptureRequest.CONTROL_AE_LOCK, hold)
+      req.set(CaptureRequest.CONTROL_AWB_LOCK, hold)
+      session?.setRepeatingRequest(req.build(), null, handler)
+    } catch (e: Exception) {}
   }
 
   private fun stopCamera() {
@@ -280,6 +290,12 @@ class FaceSensorModule : Module() {
       } else if (++miss > 3) {
         box = null
       }
+    }
+    // Pulse: hold the brightness once the face has been in view for about a second; start over if it's gone for 2.
+    if (!landmarks) {
+      if (box != null) { seen++; gone = 0 } else { gone++; if (!held || gone > 60) seen = 0 }
+      if (!held && seen >= 30) { held = true; holdExposure(true) }
+      if (held && gone > 60) { held = false; holdExposure(false) }
     }
     val row = arrayListOf(t, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0)
     val b = box

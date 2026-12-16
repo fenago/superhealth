@@ -12,7 +12,9 @@ import {
   pallorIndex,
   pupilResponse,
   pupilTrend,
+  faceMoved,
   rppgBpm,
+  rppgRead,
   rppgSteady,
   whiteOk,
   yellownessIndex,
@@ -118,6 +120,44 @@ for (const bpm of [55, 72, 96, 130]) {
   const flat = rppgBpm(facePulse(70, { amp: 0, noise: 0.6 }));
   ok(!flat || flat.quality < 0.4, `no pulse in the signal: no confident number (${flat?.bpm}, q ${flat?.quality.toFixed(2)})`);
   ok(rppgBpm(facePulse(70, { secs: 4 })) === null, 'too short: no number');
+}
+// The number that gets shown and saved. A person's small movements must never become a made-up (usually low) pulse.
+const moving = (bpm: number, amp: number, sway: number, color: number): RgbSample[] => {
+  let m = 0, v = 0, m2 = 0, v2 = 0;
+  const ph = rnd() * 6.28;
+  return Array.from({ length: 900 }, (_, i) => {
+    const t = i / 30;
+    v = v * 0.97 + gauss() * sway * 0.05;
+    m = m * 0.985 + v;
+    v2 = v2 * 0.97 + gauss() * color * 0.05;
+    m2 = m2 * 0.985 + v2;
+    const p = amp * Math.sin((2 * Math.PI * bpm * t) / 60 + ph);
+    const k = 1 + m / 100;
+    return { t, r: 150 * k + 0.3 * p + gauss() * 0.15, g: 110 * (k + m2 / 100) - p + gauss() * 0.15, b: 95 * (k - m2 / 200) - 0.5 * p + gauss() * 0.15 };
+  });
+};
+for (const [name, sway, color, most] of [['still', 0, 0, 0], ['small movements', 1, 0, 0], ['movement and light changes', 1, 0.3, 3], ['a lot of movement', 3, 1, 3]] as const) {
+  let made = 0;
+  for (let i = 0; i < 60; i++) if (rppgRead(moving(70, 0, sway, color)).ok) made++;
+  ok(made <= most, `no pulse, ${name}: ${made} of 60 made-up numbers (at most ${most})`);
+}
+for (const [name, amp, sway, color, least] of [['still', 0.4, 0, 0, 57], ['small movements', 0.4, 1, 0, 57], ['movement and light changes', 0.4, 1, 0.1, 54], ['a faint pulse', 0.15, 1, 0, 40]] as const) {
+  let right = 0, wrong = 0;
+  for (let i = 0; i < 60; i++) {
+    const b = 55 + rnd() * 50;
+    const r = rppgRead(moving(b, amp, sway, color));
+    if (r.ok) Math.abs(r.bpm - b) <= 4 ? right++ : wrong++;
+  }
+  ok(right >= least && wrong <= 1, `pulse, ${name}: ${right} of 60 right, ${wrong} wrong`);
+}
+{
+  const slow = rppgRead(moving(47, 0.5, 1, 0));
+  ok(slow.ok && Math.abs(slow.bpm - 47) <= 2, `a real, clear slow pulse is still read (${JSON.stringify(slow)})`);
+  const dark = rppgRead(moving(70, 0, 0, 0).map((s) => ({ t: s.t, r: s.r / 4, g: s.g / 4, b: s.b / 4 })));
+  ok(!dark.ok && dark.why === 'dark', 'too dark is named');
+  const walk = Array.from({ length: 100 }, (_, i) => ({ x: 0.2 + i * 0.003, y: 0.3, w: 0.4 }));
+  const mv = rppgRead(moving(70, 0, 1, 0), walk);
+  ok(!mv.ok && mv.why === 'moving' && !faceMoved(walk.map((b) => ({ ...b, x: 0.3 }))), 'moving too much is named');
 }
 
 /* ---------------- Pupil response ---------------- */

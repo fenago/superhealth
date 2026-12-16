@@ -242,6 +242,69 @@ export function rppgBpm(samples: RgbSample[], hz = RPPG_HZ): RppgResult | null {
   return { bpm: Math.round(best.pk!.hz * 60), snr, quality: clamp((snr - RPPG_MIN_SNR) / 8, 0, 1), method: best.method };
 }
 
+/** The face reading's rules (measured in scripts/face-checks-selftest.ts on moving faces with and without a pulse). */
+const READ_WIN = 12; // seconds
+const READ_STEP = 2;
+const READ_SNR = -1; // dB over the whole recording
+const READ_SHARE = 0.6; // of the windows that must agree within 5 beats
+const READ_LOW = 52; // below this, movement and light drift look most like a pulse: ask for a clearer signal
+export type FaceWhy = 'short' | 'dark' | 'moving' | 'weak';
+export type FaceRead = { ok: true; bpm: number; quality: number } | { ok: false; why: FaceWhy };
+
+/**
+ * One beat rate for a whole recording, or null. `part(i, n)` gives n values of the signal from i. The rate must hold
+ * over the whole recording, agree across its windows, and stay the strongest when slower changes (movement, pressure,
+ * light) are let in too. Shared by the face check and the fingertip check (lib/pulse.ts).
+ */
+export function steadyRate(part: (i: number, n: number) => number[], len: number, hz = RPPG_HZ): { bpm: number; quality: number } | null {
+  const w = READ_WIN * hz;
+  const all = spectralPeak(detrend(part(0, len), hz * 1.5), hz);
+  const wide = spectralPeak(detrend(part(0, len), hz * 2), hz, 0.4);
+  if (!all || !wide) return null;
+  const bpm = all.hz * 60;
+  let n = 0;
+  let agree = 0;
+  for (let i = 0; i + w <= len; i += READ_STEP * hz) {
+    n++;
+    const pk = spectralPeak(detrend(part(i, w), hz * 1.5), hz);
+    if (pk && pk.snr > -4 && Math.abs(pk.hz * 60 - bpm) <= 5) agree++;
+  }
+  const low = bpm < READ_LOW;
+  const steady = n >= 4 && agree / n >= (low ? 0.8 : READ_SHARE);
+  if (!steady || all.snr < (low ? 2 : READ_SNR) || Math.abs(wide.hz * 60 - bpm) > 5) return null;
+  return { bpm: Math.round(bpm), quality: clamp((all.snr + 2) / 8, 0, 1) };
+}
+
+/**
+ * The number to show and save, or why there isn't one. Only the color mix that cancels brightness changes (CHROM)
+ * counts: the green channel alone reads small head movements as a slow pulse.
+ */
+export function rppgRead(samples: RgbSample[], boxes: { x: number; y: number; w: number }[] = [], hz = RPPG_HZ): FaceRead {
+  const { r, g, b } = resample(samples, hz);
+  if (g.length < hz * 20) return { ok: false, why: 'short' };
+  const held = steadyRate((i, n) => chrom(r.slice(i, i + n), g.slice(i, i + n), b.slice(i, i + n)), g.length, hz);
+  if (held) return { ok: true, ...held };
+  const light = mean(r.map((v, i) => 0.299 * v + 0.587 * g[i] + 0.114 * b[i]));
+  if (light < 55) return { ok: false, why: 'dark' };
+  return { ok: false, why: faceMoved(boxes) ? 'moving' : 'weak' };
+}
+
+/** The face wandered by more than a tenth of its own width. */
+export function faceMoved(boxes: { x: number; y: number; w: number }[]): boolean {
+  if (boxes.length < 10) return false;
+  const size = median(boxes.map((b) => b.w)) || 1;
+  const sd = (xs: number[]) => Math.sqrt(mean(xs.map((v) => (v - mean(xs)) ** 2)));
+  return Math.max(sd(boxes.map((b) => b.x + b.w / 2)), sd(boxes.map((b) => b.y))) / size > 0.1;
+}
+
+/** The number shown while measuring (last seconds only): from the same color mix, and only when it's clear. */
+export function rppgLive(samples: RgbSample[], hz = RPPG_HZ): number | null {
+  const { r, g, b } = resample(samples, hz);
+  if (g.length < hz * 10) return null;
+  const pk = spectralPeak(detrend(chrom(r, g, b), hz * 1.5), hz);
+  return pk && pk.snr >= 1 ? Math.round(pk.hz * 60) : null;
+}
+
 /** Readings over sliding windows (seconds), and their middle: steadier than one long window when someone moves. */
 export function rppgSteady(samples: RgbSample[], win = 12, step = 2, hz = RPPG_HZ): { bpm: number; spread: number; readings: number[] } | null {
   const s = [...samples].sort((a, b) => a.t - b.t);

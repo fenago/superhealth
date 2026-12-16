@@ -7,15 +7,15 @@ import { Camera } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { faceCheckBlocker, faceHistory, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
-import { rppgBpm, rppgSteady, type RgbSample } from '@/lib/face-math';
+import { faceCheckBlocker, faceHistory, removeFaceVital, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
+import { rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
 import { announce, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
@@ -24,6 +24,9 @@ import { track } from '@/lib/progress';
 
 const SECONDS = 30;
 const DETAIL = 'face_camera';
+/** Seconds skipped once the face is found: the camera is still setting its brightness (then it holds it). */
+const SETTLE = 1.5;
+const WHY = { short: 'tools.fpFailBody', dark: 'tools.fpWhyDark', moving: 'tools.fpWhyMoving', weak: 'tools.fpFailBody' } as const satisfies Record<FaceWhy, string>;
 
 export default function FacePulse() {
   useKeepAwake();
@@ -42,7 +45,11 @@ export default function FacePulse() {
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
   const [history, setHistory] = useState<SavedReading[]>([]);
+  const [why, setWhy] = useState<FaceWhy>('weak');
+  const [removed, setRemoved] = useState(0);
   const samples = useRef<RgbSample[]>([]);
+  const boxes = useRef<{ x: number; y: number; w: number }[]>([]);
+  const faceAt = useRef<number | null>(null);
   const since = useRef<number | null>(null);
   const lost = useRef<number | null>(null);
   const done = useRef(false);
@@ -50,7 +57,7 @@ export default function FacePulse() {
 
   useEffect(() => {
     faceHistory(active, 'Heart rate').then((rows) => setHistory(rows.filter((r) => r.context.includes('face camera'))));
-  }, [active, saved]);
+  }, [active, saved, removed]);
   useEffect(() => () => stopRef.current?.(), []);
 
   const finish = async (ok: boolean) => {
@@ -59,10 +66,9 @@ export default function FacePulse() {
     stopRef.current?.();
     stopRef.current = null;
     if (!ok) return setState('ready');
-    const st = rppgSteady(samples.current);
-    const whole = rppgBpm(samples.current);
-    const r = st && st.spread <= 6 ? { bpm: st.bpm, quality: whole?.quality ?? 0.5 } : whole && whole.quality >= 0.4 ? { bpm: whole.bpm, quality: whole.quality } : null;
-    if (!r || r.bpm < 40 || r.bpm > 180) {
+    const r = rppgRead(samples.current, boxes.current);
+    if (!r.ok) {
+      setWhy(r.why);
       setState('failed');
       announce(t('tools.fpFailTitle'));
       return;
@@ -72,7 +78,7 @@ export default function FacePulse() {
     success();
     track('reading');
     announce(t('tools.fpResultA11y', { n: r.bpm }));
-    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: 'resting, face camera check' }));
+    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: `resting, face camera check (signal ${Math.round(r.quality * 100)}%)` }));
   };
 
   const start = async () => {
@@ -80,6 +86,8 @@ export default function FacePulse() {
     const p = await Camera.requestCameraPermissionsAsync();
     if (!p.granted) return setErr(t('tools.fcCamOff'));
     samples.current = [];
+    boxes.current = [];
+    faceAt.current = null;
     since.current = null;
     lost.current = null;
     done.current = false;
@@ -101,6 +109,8 @@ export default function FacePulse() {
           if (lost.current == null) lost.current = last.t;
           if (last.t - lost.current > 2) {
             samples.current = [];
+            boxes.current = [];
+            faceAt.current = null;
             since.current = null;
             setElapsed(0);
             setLive(null);
@@ -108,16 +118,16 @@ export default function FacePulse() {
           return;
         }
         lost.current = null;
+        if (faceAt.current == null) faceAt.current = last.t;
+        setSeen(true);
+        if (last.t - faceAt.current < SETTLE) return;
+        boxes.current.push({ x: last.box[0], y: last.box[1], w: last.box[2] });
         samples.current.push(...frames.filter((f) => f.found).map((f) => f.rgb));
-        if (since.current == null) {
-          since.current = last.t;
-          setSeen(true);
-        }
+        if (since.current == null) since.current = last.t;
         const el = last.t - since.current;
         setElapsed(el);
         if (el > 10 && Math.floor(el) % 3 === 0) {
-          const r = rppgBpm(samples.current.filter((s) => s.t >= last.t - 12));
-          if (r && r.quality >= 0.4) setLive(r.bpm);
+          setLive(rppgLive(samples.current.filter((s) => s.t >= last.t - 12)));
         }
         if (Math.floor(el) % 10 === 0 && el > 1) tick();
         if (el >= SECONDS) finish(true);
@@ -129,6 +139,22 @@ export default function FacePulse() {
   };
 
   const q = result ? (result.quality >= 0.7 ? 'tools.fpQClear' : result.quality >= 0.45 ? 'tools.fpQFair' : 'tools.fpQWeak') : null;
+  // A reading that looks wrong can go, from here and from the health record.
+  const remove = (h: SavedReading) =>
+    Alert.alert(t('tools.fpRemoveAsk'), t('tools.fpRow', { date: when(h.t), n: Math.round(h.value) }), [
+      { text: t('tools.fpKeep'), style: 'cancel' },
+      {
+        text: t('ai.remove'),
+        style: 'destructive',
+        onPress: async () => {
+          if (await removeFaceVital(h.id)) {
+            setRemoved((n) => n + 1);
+            // The card above may be this very reading: it's no longer saved.
+            setState('ready');
+          } else setErr(t('tools.fpRemoveFail'));
+        },
+      },
+    ]);
   const when = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return (
@@ -195,7 +221,7 @@ export default function FacePulse() {
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={8} testID="facepulse-failed">
           <Text style={[Type.headline, { color: c.text }]}>{t('tools.fpFailTitle')}</Text>
-          <Muted>{t('tools.fpFailBody')}</Muted>
+          <Muted testID="facepulse-why">{t(WHY[why])}</Muted>
           <GlassButton title={t('tools.fpFinger')} variant="glass" onPress={() => router.push('/tools/pulse' as never)} />
         </GlassCard>
       ) : null}
@@ -213,7 +239,17 @@ export default function FacePulse() {
             .slice(-5)
             .reverse()
             .map((h) => (
-              <Muted key={h.t}>{t('tools.fpRow', { date: when(h.t), n: Math.round(h.value) })}</Muted>
+              <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <Muted style={{ flex: 1 }}>{t('tools.fpRow', { date: when(h.t), n: Math.round(h.value) })}</Muted>
+                <Pressable
+                  testID={`facepulse-remove-${h.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('ai.remove')}: ${t('tools.fpRow', { date: when(h.t), n: Math.round(h.value) })}`}
+                  onPress={() => remove(h)}
+                  style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'flex-end' }}>
+                  <Text style={[Type.subheadline, { color: c.accent, fontWeight: '600' }]}>{t('ai.remove')}</Text>
+                </Pressable>
+              </View>
             ))}
         </GlassCard>
       ) : null}

@@ -69,10 +69,10 @@ export function sameRefill(row: RxRow, r: RefillInput): boolean {
 type VitalLike = { name: string; value_text: string; value_num?: number | null; measured_at?: number | null; measured_on?: string | null; created_at: number; source_detail?: string | null };
 
 /** The camera pulse checks among a person's vitals, oldest first (the last 60), as the screen lists them. */
-export function pulseHistory(rows: VitalLike[]): { t: number; bpm: number }[] {
+export function pulseHistory<V extends VitalLike>(rows: V[]): { t: number; bpm: number; row: V }[] {
   return rows
     .filter((v) => v.name === 'Heart rate' && v.source_detail === 'camera')
-    .map((v) => ({ t: Number(v.measured_at ?? (Number.isFinite(dayStart(v.measured_on)) ? dayStart(v.measured_on) : v.created_at)), bpm: Math.round(Number(v.value_num ?? parseFloat(v.value_text))) }))
+    .map((v) => ({ t: Number(v.measured_at ?? (Number.isFinite(dayStart(v.measured_on)) ? dayStart(v.measured_on) : v.created_at)), bpm: Math.round(Number(v.value_num ?? parseFloat(v.value_text))), row: v }))
     .filter((h) => h.bpm > 0 && Number.isFinite(h.t))
     .sort((a, b) => a.t - b.t)
     .slice(-60);

@@ -1,6 +1,8 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
+import { detrend, resample, spectralPeak, steadyRate } from '@/lib/face-math';
+
 /**
  * Fingertip pulse (photoplethysmography). The native PulseSensor (nativemods/) streams the average color
  * of each camera frame with the flashlight on. Here we check a finger is covering the lens, clean the
@@ -66,30 +68,30 @@ export function wave(samples: Sample[]): number[] {
   return movingAvg(detrended, Math.max(2, Math.round(fps / 10)));
 }
 
-/** Beats per minute from the last `seconds` of samples, with a rough quality score (0–1). */
-export function bpm(samples: Sample[], seconds = 12): { bpm: number; quality: number } | null {
-  if (samples.length < 30) return null;
-  const end = samples.at(-1)!.t;
-  const win = samples.filter((s) => s.t >= end - seconds);
-  if (win.length < 30 || end - win[0].t < seconds * 0.7) return null;
-  const w = wave(win);
-  const sd = Math.sqrt(w.reduce((a, v) => a + v * v, 0) / w.length);
-  if (sd < 0.02) return null;
-  const peaks: number[] = [];
-  for (let i = 2; i < w.length - 2; i++) {
-    const v = w[i];
-    if (v > 0.35 * sd && v >= w[i - 1] && v >= w[i - 2] && v > w[i + 1] && v > w[i + 2]) {
-      const t = win[i].t;
-      if (!peaks.length || t - peaks.at(-1)! >= 0.33) peaks.push(t); // at most 180 bpm
-    }
-  }
-  if (peaks.length < 5) return null;
-  const gaps = peaks.slice(1).map((t, i) => t - peaks[i]).filter((g) => g >= 0.33 && g <= 2);
-  if (gaps.length < 4) return null;
-  const sorted = [...gaps].sort((a, b) => a - b);
-  const med = sorted[Math.floor(sorted.length / 2)];
-  const steady = gaps.filter((g) => Math.abs(g - med) / med < 0.2).length / gaps.length;
-  return { bpm: Math.round(60 / med), quality: steady };
+/** The red or green signal, upside down so a heartbeat is a peak, as a share of its own level. */
+const channel = (xs: number[]) => {
+  const m = xs.reduce((a, v) => a + v, 0) / (xs.length || 1) || 1;
+  return xs.map((v) => 1 - v / m);
+};
+
+/**
+ * The number to show and save after the 30 seconds, or null. Counting bumps finds a "pulse" in plain camera
+ * noise, so the rate must be one clear, steady rhythm (steadyRate). Green helps when red is washed out.
+ */
+export function pulseRead(samples: Sample[]): { bpm: number; quality: number } | null {
+  const { r, g } = resample(samples);
+  if (r.length < 30 * 20) return null;
+  const reads = [r, g].map((x) => steadyRate((i, n) => channel(x.slice(i, i + n)), x.length)).filter((x) => x != null);
+  return reads.sort((a, b) => b.quality - a.quality)[0] ?? null;
+}
+
+/** The number shown while measuring: the last 10 seconds, only when the rhythm is clear. */
+export function pulseLive(samples: Sample[]): number | null {
+  const end = samples.at(-1)?.t ?? 0;
+  const { r, g } = resample(samples.filter((s) => s.t >= end - 10));
+  if (r.length < 30 * 8) return null;
+  const pk = [r, g].map((x) => spectralPeak(detrend(channel(x), 45))).filter((x) => x != null).sort((a, b) => b.snr - a.snr)[0];
+  return pk && pk.snr >= 1 ? Math.round(pk.hz * 60) : null;
 }
 
 export function startPulse(onSamples: (s: Sample[]) => void): () => void {
