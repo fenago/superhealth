@@ -16,7 +16,9 @@ import { flagOf, labelled, makeRow, parseTail, sellerOf, specimenOf, splitNameVa
 const HEADER = /(?:^|\s)(?:Test\s*)?Name\s+In Range\s+Out Of Range/i;
 
 export function isQuest(text: string): boolean {
-  return /Quest\s*Diagnostics|\bQuest\b/i.test(text) && /In Range/i.test(text) && /Out Of Range/i.test(text);
+  if (!/In Range/i.test(text) || !/Out Of Range/i.test(text)) return false;
+  // The name, or (a photo cut off above the logo, a seller's Quest-format report) the table header itself.
+  return /Quest\s*Diagnostics|\bQuest\b/i.test(text) || (HEADER.test(text) && /Reference Range/i.test(text));
 }
 
 // Lines that are page furniture, not results.
@@ -49,7 +51,8 @@ function nameLike(l: string): boolean {
 export function parseQuest(text: string): ParsedReport | null {
   if (!isQuest(text)) return null;
   const all = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const details: ReportDetails = { labCompany: 'Quest Diagnostics', format: 'quest' };
+  // The company only when printed: the header alone says the layout, not who ran the test.
+  const details: ReportDetails = { labCompany: /Quest\s*Diagnostics|\bQuest\b/i.test(text) ? 'Quest Diagnostics' : '', format: 'quest' };
   const seller = sellerOf(text);
   if (seller) details.seller = seller;
   const collected = labelled(all, 'Collected');

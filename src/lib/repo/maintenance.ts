@@ -61,4 +61,11 @@ export async function runMaintenance(): Promise<void> {
     await tick();
     await move().catch((e) => console.warn(`graph move ${name}`, e));
   }
+  // Standard codes, optimize, incremental vacuum, the weekly integrity check (repo/db-care.ts).
+  await tick();
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const care = require('@/lib/repo/db-care') as typeof import('@/lib/repo/db-care');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  care.watchBackground();
+  await care.runDbCare().catch((e) => console.warn('db care', e));
 }

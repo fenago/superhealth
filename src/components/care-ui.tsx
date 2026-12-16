@@ -145,8 +145,9 @@ export function CueCard({ cue, compact }: { cue: Cue; compact?: boolean }) {
     <GlassCard padding={14} gap={8} tint={cue.tint} testID={`cue-${cue.id}`}>
       <Text style={[Type.headline, { color: c.text }]}>{title}</Text>
       {!compact ? <Text style={[Type.subheadline, { color: c.textSecondary }]}>{sub}</Text> : null}
-      <View style={{ flexDirection: 'row' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <ActionPill primary label={action} a11y={`${action}. ${title}`} onPress={() => router.push(cue.route as never)} />
+        {cue.alt ? <ActionPill label={t(cue.alt.action, cue.vars)} testID={`cue-${cue.id}-alt`} onPress={() => router.push(cue.alt!.route as never)} /> : null}
       </View>
     </GlassCard>
   );

@@ -186,6 +186,75 @@ const text = JSON.stringify(ts.snapshot);
 ok(!/\(\d{3}\) (?!555-)\d{3}-\d{4}/.test(text), 'only 555 phone numbers');
 ok(text.length < 600_000, `small (${Math.round(text.length / 1024)} KB)`);
 
+// ---- medicines list: "Check these" questions for rows saved before the guard (owner report, Dec 15)
+{
+  const { medReviewItems, medCheckItems } = require('@/lib/graph-tools/med-checks') as typeof import('@/lib/graph-tools/med-checks');
+  const { healthDecisionHooks } = require('@/lib/health-graph/decisions') as typeof import('@/lib/health-graph/decisions');
+  const { createDecisions } = require('@/lib/pocket-graph/decisions/api') as typeof import('@/lib/pocket-graph/decisions/api');
+  const { bunSql } = require('./kb/bun-sql') as typeof import('./kb/bun-sql');
+  const { priceListNames } = require('@/lib/med-name') as typeof import('@/lib/med-name');
+  const OWNER = [
+    'Rosuvastatin Lee · 40mg · Take 1 tablet by mouth every day at bedtime',
+    'OZEMPIC · 0.25 mg · Administer 0.5 mg under the skin weekly',
+    'rosuvastatin',
+    "What's going on with my overall health",
+    'vitamin D',
+    'vitamin C',
+  ];
+  const rows = OWNER.map((raw_text, i) => ({ id: `m${i + 1}`, raw_text, status: 'confirmed', updated_at: i }));
+  const items = medReviewItems(rows, ['Rosa Lee']);
+  const q = items.find((x) => x.id === 'med-notmed:m4');
+  ok(q?.question.key === 'qMedNotMed' && q.labels?.yes === 'medRemove' && q.labels?.no === 'medKeep', 'meds: the question saved as a medicine is asked about (Remove / Keep)');
+  ok(q?.yes?.kind === 'not_mine' && JSON.stringify(q.yes) === JSON.stringify({ kind: 'not_mine', target: { record: 'medications:m4' } }), 'meds: Remove is a record fix (the row is turned down, not deleted)');
+  const same = items.filter((x) => x.id.startsWith('med-same:'));
+  ok(same.length === 1 && same[0].id === 'med-same:m1:m3' && same[0].labels?.yes === 'medMerge' && same[0].labels?.no === 'medKeepBoth', 'meds: the label row and "rosuvastatin" are asked once (Merge / Keep both), richer row kept');
+  const nm = items.find((x) => x.id === 'med-name:m1');
+  ok(nm?.question.vars?.b === 'Rosuvastatin 40 mg' && nm.yes?.kind === 'rename', 'meds: "Fix the name" offers Rosuvastatin 40 mg');
+  ok(items.find((x) => x.id === 'med-name:m2')?.question.vars?.b === 'Ozempic 0.25 mg', 'meds: directions glued to Ozempic are offered off');
+  ok(!items.some((x) => /m5|m6/.test(x.id)), 'meds: vitamin D and vitamin C are left alone');
+  ok(!medReviewItems([{ id: 'a', raw_text: 'Simvastatin 20 mg' }, { id: 'b', raw_text: 'Rosuvastatin 10 mg' }]).length, 'meds: two different statins are never offered as one');
+  ok(!medReviewItems([{ id: 'a', raw_text: 'Metformin ER 500 mg' }, { id: 'b', raw_text: 'Metformin 500 mg' }]).some((x) => x.type === 'duplicate'), 'meds: Metformin ER and Metformin stay two');
+  ok(!medReviewItems(rows.map((r) => ({ ...r, sensitive: 1 }))).length, 'meds: private rows are not shown here');
+
+  // Answers change the medicine rows, and Undo puts them back.
+  const sql = bunSql();
+  await sql.exec(`
+    CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE medications (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, raw_text TEXT, display TEXT, dose_text TEXT, status TEXT NOT NULL DEFAULT 'confirmed', merged_into TEXT, stopped_on TEXT, sensitive INTEGER, kind TEXT, created_at INTEGER, deleted_at INTEGER, updated_at INTEGER);
+    CREATE TABLE field_history (id TEXT PRIMARY KEY, person_id TEXT, entity_table TEXT, entity_id TEXT, field TEXT, old_value TEXT, new_value TEXT, changed_by TEXT, provenance_id TEXT, changed_at INTEGER);
+    CREATE TABLE provenance (id TEXT PRIMARY KEY, person_id TEXT, entity_table TEXT, entity_id TEXT, decision TEXT DEFAULT 'pending', decided_at INTEGER, created_at INTEGER);
+    INSERT INTO people VALUES ('pz', 'Rosa Lee');
+  `);
+  for (const r of rows) await sql.run('INSERT INTO medications (id, person_id, raw_text, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', r.id, 'pz', r.raw_text, 'confirmed', r.updated_at, r.updated_at);
+  const { healthSchema } = require('@/lib/health-graph/schema') as typeof import('@/lib/health-graph/schema');
+  const api = createDecisions({ sql, schema: healthSchema('throw'), ...healthDecisionHooks({ sql }) });
+  const live = await medCheckItems(sql, 'pz');
+  ok(live.length === items.length, 'meds: the database gives the same questions');
+  const med = async (id: string) => (await sql.all<Record<string, string | null>>('SELECT * FROM medications WHERE id = ?', id))[0];
+  const all = async () => priceListNames(await sql.all("SELECT * FROM medications WHERE person_id = 'pz' AND status = 'confirmed'"), ['Rosa Lee']);
+
+  const rm = await api.decide('pz', live.find((x) => x.id === 'med-notmed:m4')!.yes!);
+  ok(rm.handledByRecords && (await med('m4')).status === 'rejected', 'meds: Remove from my list turns the row down');
+  const mg = await api.decide('pz', live.find((x) => x.id === 'med-same:m1:m3')!.yes!);
+  ok(mg.handledByRecords && (await med('m3')).status === 'rejected' && (await med('m3')).merged_into === 'm1', 'meds: Merge folds "rosuvastatin" into the label row');
+  const rn = await api.decide('pz', live.find((x) => x.id === 'med-name:m1')!.yes!);
+  const m1 = await med('m1');
+  ok(rn.handledByRecords && m1.raw_text === 'Rosuvastatin 40 mg' && m1.dose_text === 'Take 1 tablet by mouth every day at bedtime', 'meds: Fix the name rewrites the row and keeps the directions');
+  ok((await all()).join(', ') === 'Rosuvastatin 40 mg, Ozempic 0.25 mg, Vitamin D, Vitamin C', 'meds: the price box after the answers');
+  await api.undo(rn.id);
+  ok((await med('m1')).raw_text === OWNER[0] && (await med('m1')).dose_text === null, 'meds: Undo puts the old name back');
+  await api.undo(mg.id);
+  ok((await med('m3')).status === 'confirmed' && (await med('m3')).merged_into === null, 'meds: Undo un-merges');
+  await api.undo(rm.id);
+  ok((await med('m4')).status === 'confirmed', 'meds: Undo puts the removed row back');
+  const keep = await api.decide('pz', live.find((x) => x.id === 'med-notmed:m4')!.no!);
+  ok(keep.handledByRecords && (await med('m4')).status === 'confirmed', 'meds: Keep changes nothing');
+  const both = await api.decide('pz', live.find((x) => x.id === 'med-same:m1:m3')!.no!);
+  ok(!!both.id && (await med('m3')).status === 'confirmed', 'meds: Keep both is accepted and changes nothing');
+  const decided = (await api.list('pz', { includeUndone: false })) as LiveDecision[];
+  ok(!openItems(await medCheckItems(sql, 'pz'), decided).some((x) => x.id === 'med-notmed:m4' || x.id === 'med-same:m1:m3'), 'meds: answered questions are not asked again');
+}
+
 console.log(`${pass} passed, ${fails.length} failed`);
 for (const m of fails) console.log('FAIL', m);
 if (fails.length) process.exit(1);

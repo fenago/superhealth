@@ -44,7 +44,12 @@ export type Cue = {
   vars: Record<string, string | number>;
   route: string;
   tint: 'primary' | 'accent' | 'human' | 'danger';
+  /** A second, smaller choice on the card, for when the cue is wrong ("I had a visit", "Add my doctor"). */
+  alt?: { action: MessageKey; route: string };
 };
+
+/** Log a visit that already happened: date, doctor, reason (you/visit.tsx quick mode). */
+export const QUICK_VISIT_ROUTE = '/you/visit?quick=1';
 
 const DAY = 86_400_000;
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00`) - Date.parse(`${from}T12:00:00`)) / DAY);
@@ -110,7 +115,17 @@ export function buildCues(i: CueInput): Cue[] {
 
   // 4. No doctor at all. 5. No visit in 12+ months.
   if (!i.doctors.length)
-    out.push({ id: 'noDoctor', promise: 'doctor', title: 'care.cue_noDoctor_t', sub: 'care.cue_noDoctor_s', action: 'care.cue_noDoctor_a', vars: price, route: TELEHEALTH_ROUTE, tint: 'primary' });
+    out.push({
+      id: 'noDoctor',
+      promise: 'doctor',
+      title: 'care.cue_noDoctor_t',
+      sub: 'care.cue_noDoctor_s',
+      action: 'care.cue_noDoctor_a',
+      vars: price,
+      route: TELEHEALTH_ROUTE,
+      tint: 'primary',
+      alt: { action: 'care.cue_addDoctor_a', route: '/you/doctor-add' },
+    });
   else if (!due && (!visit || days(visit, i.today) > 365))
     out.push({
       id: 'oldVisit',
@@ -121,6 +136,7 @@ export function buildCues(i: CueInput): Cue[] {
       vars: { ...price, doctor: primary?.name ?? '' },
       route: visitRoute,
       tint: 'primary',
+      alt: { action: 'care.cue_hadVisit_a', route: QUICK_VISIT_ROUTE },
     });
 
   // 6. No pharmacy. 7. No labs.

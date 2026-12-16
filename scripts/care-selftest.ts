@@ -84,6 +84,17 @@ check('no pharmacy → cue', cues.includes('pharmacy'), cues);
   check('own doctor: no cue sends to generic telehealth', cs.every((c) => !c.route.startsWith('/need/doctor')), cs.map((c) => c.route));
   const old = buildCues({ ...withDoc, followUps: [], labsOut: [] }).find((c) => c.id === 'oldVisit');
   check('own doctor: yearly check-up names them', old?.route === '/you/doctor/d7' && old.sub === 'care.cue_oldVisit_s2', old);
+  // "In case it was wrong": the visit cue offers "I had a visit" (quick log); no doctor offers "Add my doctor".
+  check('old visit: "I had a visit" opens the quick log', old?.alt?.action === 'care.cue_hadVisit_a' && old.alt.route === '/you/visit?quick=1', old?.alt);
+  const none = buildCues({ ...withDoc, lastVisitOn: null, followUps: [], labsOut: [] }).find((c) => c.id === 'oldVisit');
+  check('no visit saved: same second choice', none?.title === 'care.cue_noVisit_t' && none.alt?.route === '/you/visit?quick=1', none);
+  const recentVisit = buildCues({ ...withDoc, lastVisitOn: '2026-10-15', followUps: [], labsOut: [] });
+  check('a visit 2 months ago: no visit cue', !recentVisit.some((c) => c.id === 'oldVisit'), recentVisit.map((c) => c.id));
+}
+{
+  const nd = buildCues(base).find((c) => c.id === 'noDoctor');
+  check('no doctor: "Add my doctor" next to the video visit', nd?.alt?.action === 'care.cue_addDoctor_a' && nd.alt.route === '/you/doctor-add', nd?.alt);
+  check('other cues: one action only', buildCues(base).filter((c) => c.id !== 'noDoctor' && c.id !== 'oldVisit').every((c) => !c.alt));
 }
 
 // Check-in: 2 to 6 questions, what's new first, never the same ones back to back
@@ -294,5 +305,13 @@ if (fails) {
   const back = rowsToReadings([...bp, ...sugar].map((r, i) => ({ ...r, measured_at: t, measured_on: '2026-12-15', created_at: t + i })));
   check('rows → readings: pulse joins its pressure; fasting kept', back.length === 2 && back.some((r) => r.kind === 'bp' && r.sys === 132 && r.pulse === 71) && back.some((r) => r.kind === 'glucose' && r.fasting === true), back);
   check('reading → rows: an empty reading writes nothing', readingRows({ t, kind: 'bp' }).length === 0);
+}
+// Chat "learned" facts: a question the person asked is never proposed as a medicine (owner report, Dec 15).
+{
+  const { parseSummary, factsFromMemoryBlock } = await import('@/lib/ai-summary');
+  const fromChat = parseSummary(JSON.stringify({ summary: ['Asked about health'], facts: [{ kind: 'med', text: "What's going on with my overall health" }, { kind: 'med', text: 'Ozempic 0.25 mg' }] }));
+  check('chat facts: the question is not a medicine; Ozempic is', !!fromChat && fromChat.facts.map((f) => f.text).join() === 'Ozempic 0.25 mg', fromChat?.facts);
+  const block = factsFromMemoryBlock({ profile: { meds: ["What's going on with my overall health", 'vitamin D'] }, facts: [] });
+  check('chat memory block: only real medicines', block.map((f) => f.text).join() === 'vitamin D', block);
 }
 console.log('\nAll care checks passed');

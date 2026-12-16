@@ -1,3 +1,4 @@
+import { vitalNumbers } from '@/lib/vital-numbers';
 import { db, makeRepo, now, sameText, withStatus, write, type RowBase, type WithStatus } from '@/lib/repo/base';
 
 /**
@@ -70,13 +71,6 @@ export type VitalRow = RowBase &
     external_source?: 'healthkit' | 'health_connect' | 'manual' | null;
     device?: string | null;
   };
-/** "120/80" → [120, 80]; "70.5 kg" → [70.5, null]. */
-export function vitalNumbers(text: unknown): [number | null, number | null] {
-  const m = /(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+(?:[.,]\d+)?))?/.exec(String(text ?? ''));
-  if (!m) return [null, null];
-  const n = (x?: string) => (x ? parseFloat(x.replace(',', '.')) : null);
-  return [n(m[1]), n(m[2])];
-}
 const vitalsBase = withStatus(
   makeRepo<VitalRow>({
     table: 'vitals',
@@ -92,6 +86,7 @@ const vitalsBase = withStatus(
     };
   },
 );
+export { vitalNumbers };
 /** Vitals: the numbers are filled from the text, and a health-app sample (Apple Health or Health Connect: external_source + external_id) is saved once. */
 export const vitals = {
   ...vitalsBase,

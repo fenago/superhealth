@@ -13,8 +13,8 @@ import { useT, type MessageKey } from '@/i18n';
 /**
  * About Super Health (owner request): what the app does, why it matters and what makes it
  * different, shown with visuals rather than paragraphs (owner: "show, don't just tell").
- * Balanced on purpose: the three promises first, then the person's health map (the center of the app,
- * theirs to control); privacy is one strength among several.
+ * Balanced on purpose: the three promises first, then what the app stands for (owner: private by design,
+ * environmentally conscious, bridging the digital divide), then the person's health map.
  * Every diagram has one spoken summary for VoiceOver/TalkBack. Copy: src/i18n/about.ts.
  */
 function H({ children }: { children: ReactNode }) {
@@ -65,6 +65,17 @@ export default function AboutApp() {
     { sf: 'pills.fill', title: k('about.pMed'), chip: k('about.pMedChip') },
     { sf: 'testtube.2', title: k('about.pLab'), chip: k('about.pLabChip') },
   ];
+  const stand = [
+    { sf: 'lock.fill', title: k('about.privateTitle'), text: k('about.standPrivate') },
+    { sf: 'leaf.fill', title: k('about.planetTitle'), text: k('about.standPlanet') },
+    { sf: 'globe', title: k('about.divideTitle'), text: k('about.standDivide') },
+  ];
+  const divide = [
+    { sf: 'dollarsign.circle', need: k('about.divMoney'), fix: k('about.divMoneyFix') },
+    { sf: 'wifi.slash', need: k('about.divNet'), fix: k('about.divNetFix') },
+    { sf: 'globe', need: k('about.divLang'), fix: k('about.divLangFix') },
+    { sf: 'mic.fill', need: k('about.divRead'), fix: k('about.divReadFix') },
+  ];
   const before = [1, 2, 3, 4].map((i) => k(`about.before${i}`));
   const after = [1, 2, 3, 4].map((i) => k(`about.after${i}`));
   const hub = [
@@ -109,6 +120,24 @@ export default function AboutApp() {
             </View>
           ))}
         </View>
+      </GlassCard>
+
+      {/* What the app stands for: the three values, up front; each has its own section below */}
+      <GlassCard key="stand" gap={10} testID="about-stand">
+        <H>{k('about.standTitle')}</H>
+        {stand.map((p) => (
+          <View
+            key={p.title}
+            accessible
+            accessibilityLabel={`${p.title}. ${p.text}`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: Radius.card, backgroundColor: c.backgroundSelected }}>
+            <Dot sf={p.sf} color={c.primary} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{p.title}</Text>
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>{p.text}</Text>
+            </View>
+          </View>
+        ))}
       </GlassCard>
 
       {/* The health map: the center of the app, theirs alone. Right after the three promises. */}
@@ -254,6 +283,24 @@ export default function AboutApp() {
                 ))}
               </View>
               <Text style={[Type.footnote, { color: c.textSecondary }]}>{r.line}</Text>
+            </View>
+          </View>
+        ))}
+      </GlassCard>
+
+      {/* Digital divide: what gets in the way → what the app does about it */}
+      <GlassCard key="divide" gap={10} testID="about-divide">
+        <H>{k('about.divideTitle')}</H>
+        {divide.map((p) => (
+          <View
+            key={p.need}
+            accessible
+            accessibilityLabel={`${p.need}. ${p.fix}`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: Radius.card, backgroundColor: c.backgroundSelected }}>
+            <Dot sf={p.sf} color={c.primary} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{p.need}</Text>
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>{p.fix}</Text>
             </View>
           </View>
         ))}

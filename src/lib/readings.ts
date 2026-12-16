@@ -1,3 +1,5 @@
+import { readingRows, rowsToReadings } from '@/lib/reading-rows';
+import { checkTime } from '@/lib/vital-numbers';
 import { dbAvailable } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 
@@ -35,7 +37,6 @@ async function loadKv(): Promise<Reading[]> {
 }
 
 export { readingRows, rowsToReadings } from '@/lib/reading-rows';
-import { readingRows, rowsToReadings } from '@/lib/reading-rows';
 
 async function writeRows(repo: Repo, personId: string, r: Reading, tool: string) {
   for (const row of readingRows(r))
@@ -109,6 +110,16 @@ export function sugarBand(mgdl: number, fasting: boolean) {
   return mgdl >= 200 ? { label: 'High', level: 2 } : mgdl >= 140 ? { label: 'A little high after eating', level: 1 } : { label: 'In range', level: 0 };
 }
 
+/** "iPhone 17 Pro", kept with a reading: phones' cameras and sensors differ. Null when it isn't known. */
+export function phoneName(): string | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('expo-device') as typeof import('expo-device')).modelName ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A reading a person took of themselves (a self-check tool) saved in their health record: a confirmed
  * row in `vitals`, which My Care shows under Readings and the AI reads. source_detail names the tool.
@@ -122,7 +133,7 @@ export async function saveReading(
   // Loaded here so the many screens that import this file don't pull in the database code.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const repo = require('@/lib/repo') as typeof import('@/lib/repo');
-  const now = new Date();
+  const now = new Date(checkTime(`${personId}|${r.tool}`, Date.now()));
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return repo.vitals.add(personId, {
     name: r.name,
@@ -134,6 +145,7 @@ export async function saveReading(
     source: 'other',
     source_detail: r.tool,
     context: r.context ?? null,
+    device: phoneName(),
   } as never);
 }
 

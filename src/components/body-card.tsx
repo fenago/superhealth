@@ -14,7 +14,7 @@ import { onDataChanged } from '@/lib/repo/base';
  * and exercise. Tap answers where possible. The AI reads them with the profile (ai-profile.ts).
  */
 /** Feet + inches (two plain numbers) → inches; 3–8 ft. */
-function heightFrom(ft: string, inch: string): number | undefined {
+export function heightFrom(ft: string, inch: string): number | undefined {
   const f = Number(ft || 0);
   const n = Number((inch || '0').replace(',', '.'));
   const total = f * 12 + n;

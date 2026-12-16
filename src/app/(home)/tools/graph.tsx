@@ -15,6 +15,7 @@ import { setMapView, useMapView } from '@/lib/graph/map-view-pref';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useThemePref } from '@/lib/theme-pref';
 import { useT } from '@/i18n';
 import { clearGraph, embedSupported, graphContext, loadGraph, mapData, removeNode, routeOf, setGraphOn, setVectors, useGraph, type MapData } from '@/lib/graph';
 import { FocusedMap } from '@/components/graph-tools/focused-map';
@@ -55,7 +56,7 @@ const readable = (name: string) =>
  * /health-map, where rotating with a finger doesn't fight the page scroll), then what needs you and the record.
  * Without card: the full map. ?focus=<thing id> starts focused on that thing; ?open=<ref> opens that dot.
  */
-export default function GraphScreen({ top, needs, glance, below, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; card?: boolean } = {}) {
+export default function GraphScreen({ top, needs, glance, below, arrange, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; arrange?: (own: { map: ReactNode }) => ReactNode; card?: boolean } = {}) {
   const params = useLocalSearchParams<{ focus?: string; open?: string }>();
   const startFocus = card ? undefined : params.focus;
   const c = useTheme();
@@ -74,6 +75,8 @@ export default function GraphScreen({ top, needs, glance, below, card = false }:
   const [q, setQ] = useState('');
   const [found, setFound] = useState('');
   const view = useMapView();
+  // A calm backing behind the map drawing, so the scene photo doesn't show through it (any view).
+  const mapBacking = useThemePref().scheme === 'light' ? 'rgba(255,255,255,0.9)' : 'rgba(12,14,22,0.88)';
   // While a finger turns the 3D map, the page holds still.
   const [spinning, setSpinning] = useState(false);
   // Ask right here and watch the dots light up (askAI sets the last walk, the map reads it).
@@ -218,7 +221,9 @@ export default function GraphScreen({ top, needs, glance, below, card = false }:
           {/* An empty "nothing needs you" card would contradict the next steps right under it, so it shows only with something in it. */}
           {map.attention.length ? attentionCard((ref) => openMap({ open: ref })) : null}
           {needs}
-          {glance}
+          {/* arrange (My Care): the caller orders its sections and places the map card among them (Arrange My Care). */}
+          {arrange ? null : glance}
+          {((mapPart: ReactNode) => (arrange ? arrange({ map: mapPart }) : <>{mapPart}{below}</>))(<>
           <Pressable
             testID="map-open"
             accessibilityRole="button"
@@ -247,7 +252,7 @@ export default function GraphScreen({ top, needs, glance, below, card = false }:
             </GlassCard>
           </Pressable>
           {recentCard((ref) => openMap({ open: ref }), 3)}
-          {below}
+          </>)}
         </>
       ) : null}
       {map && count > 0 && !card ? (
@@ -291,11 +296,14 @@ export default function GraphScreen({ top, needs, glance, below, card = false }:
               ) : null}
             </View>
             <Muted style={{ fontSize: 12.5 }}>{tr(spin3d && view !== 'globe' ? VIEW_HINT.globe : VIEW_HINT[view])}</Muted>
+            {/* The backing: the scene photo doesn't show through behind the drawing. */}
+            <View style={{ backgroundColor: mapBacking, borderRadius: Radius.md, overflow: 'hidden' }}>
             {view === 'globe' || spin3d ? (
               <HealthMap3D key={`3d-${view}`} map={shownMap ?? map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} onTouching={setSpinning} layout={view === 'globe' ? 'web' : view} spokes={toYou} />
             ) : (
               <HealthMapView key={view} map={shownMap ?? map} selected={open} onSelect={setOpen} names={namesOn} lit={lit} view={view} onTouching={setSpinning} spokes={toYou} />
             )}
+            </View>
             {/* Which lines to draw, and spin any drawing in 3D. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={[Type.footnote, { color: c.text, flex: 1 }]}>{tr('care.mapToYou')}</Text>
@@ -460,8 +468,12 @@ export default function GraphScreen({ top, needs, glance, below, card = false }:
       {map && count > 0 ? null : (
         <>
           {needs}
-          {glance}
-          {below}
+          {arrange ? arrange({ map: null }) : (
+            <>
+              {glance}
+              {below}
+            </>
+          )}
         </>
       )}
 

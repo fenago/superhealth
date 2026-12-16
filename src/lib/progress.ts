@@ -121,13 +121,22 @@ export async function refreshSteps(): Promise<Record<string, number>> {
     const linked = (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1';
     const motion = linked ? true : (await require('expo-sensors').Pedometer.getPermissionsAsync().catch(() => null))?.granted;
     if (!motion) return log; // never trigger a permission prompt from here
-    const { toolByName } = require('@/lib/sensor-tools');
-    const r = (await toolByName('get_steps')?.run({})) as { days?: { steps: number }[] } | null;
-    const days = r?.days ?? [];
     const fresh: Record<string, number> = {};
-    days.forEach((d, i) => {
-      fresh[dayStr(Date.now() - (days.length - 1 - i) * DAY)] = Math.round(d.steps);
-    });
+    if (linked) {
+      // Every day since the last one saved (a year the first time), so weeks without opening the app leave no hole.
+      const { healthSource } = require('@/lib/health-source') as typeof import('@/lib/health-source');
+      const { daysToRead } = require('@/lib/health-days') as typeof import('@/lib/health-days');
+      const last = Object.keys(log).length >= 30 ? Object.keys(log).sort().pop()! : null;
+      for (const d of await healthSource.steps(Math.max(7, daysToRead(last ? new Date(`${last}T12:00:00`).getTime() : null, Date.now())))) if (d.steps > 0) fresh[d.day] = Math.round(d.steps);
+    } else {
+      // The phone's own step counter remembers 7 days.
+      const { toolByName } = require('@/lib/sensor-tools');
+      const r = (await toolByName('get_steps')?.run({})) as { days?: { steps: number }[] } | null;
+      const days = r?.days ?? [];
+      days.forEach((d, i) => {
+        fresh[dayStr(Date.now() - (days.length - 1 - i) * DAY)] = Math.round(d.steps);
+      });
+    }
     await writeSteps(repo, fresh, 'device');
     log = stepsLog(await stepVitals(repo));
   } catch {}

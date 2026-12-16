@@ -18,6 +18,7 @@ import { press } from '@/lib/haptics';
 import { saveBloodPressure, saveGlucose, healthAvailable } from '@/lib/health';
 import { healthName } from '@/lib/platform-words';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
+import { cleanMedName } from '@/lib/med-name';
 import { chatSystem } from '@/lib/persona';
 import { addReading, bpBand, sugarBand } from '@/lib/readings';
 import type { SensorTool } from '@/lib/sensor-tools';
@@ -35,6 +36,7 @@ type Snap = {
     strength?: string;
     directions?: string;
     refills?: number | string;
+    patient?: string;
     provider?: string;
     total?: number | string;
     you_owe?: number | string;
@@ -122,7 +124,7 @@ const READ_PROMPT = `Look at this photo. Decide what it is and read what matters
 {"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"menu"|"fridge"|"plate"|"other",
  "title": "a short name for what this is, like 'Metformin 500 mg' or 'Hospital bill from St. Mary's'",
  "data": {
-   pill_bottle: "name", "strength", "directions", "refills"
+   pill_bottle: "name" (the medicine only, never the patient's name), "strength", "directions", "refills", "patient" (the patient's name as printed)
    bill: "provider", "total" (number), "you_owe" (number), "due"
    lab_report: nothing more (another screen reads it)
    insurance_card: "insurer", "plan", "plan_type" (HMO/PPO/Medicaid/Medicare…) — never copy member or group ID numbers
@@ -143,9 +145,13 @@ async function act(s: Snap): Promise<Did[]> {
   const d = s.data ?? {};
   const did: Did[] = [];
   if (s.type === 'pill_bottle' && d.name) {
-    await applyProfile({ meds: [d.strength ? `${d.name} ${d.strength}` : d.name] });
-    await addFacts([{ kind: 'med', text: [d.name, d.strength, d.directions].filter(Boolean).join(' · ') }], 'scan');
-    did.push({ key: 'toolsc.snapDidMed', vars: { name: d.name } });
+    // Labels print the patient's name next to the drug ("ROSUVASTATIN LEE"): it is never part of the name.
+    const name = cleanMedName(String(d.name), d.patient ? [String(d.patient)] : []);
+    const withStrength = d.strength ? `${name} ${d.strength}` : name;
+    await applyProfile({ meds: [withStrength] });
+    // "Name 40 mg: directions" (the colon splits the directions off when it is saved).
+    await addFacts([{ kind: 'med', text: d.directions ? `${withStrength}: ${d.directions}` : withStrength }], 'scan');
+    did.push({ key: 'toolsc.snapDidMed', vars: { name } });
   } else if (s.type === 'bill') {
     const owe = num(d.you_owe) ?? num(d.total);
     if (owe) {

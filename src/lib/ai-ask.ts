@@ -24,6 +24,7 @@
  * Safety: the question is checked by code for emergency/crisis words before the AI answers.
  */
 import { contextUse, type ContextUse } from '@/lib/ai-context';
+import { routeQuestion, ROUTER_MIN_P, type Route } from '@/lib/router/router';
 import { mergeActions, suggestFeatures } from '@/lib/app-features';
 import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
@@ -138,7 +139,14 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const ownProfile = useProfile && asked.kind === 'self';
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
-  const picked = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills }));
+  // The question router (router/router.ts) is the fast first guess; the word rules and meaning stay as the fallback.
+  // It never runs past a 911/988 flag, and never steers a question it thinks sounds urgent.
+  const route = flag.level ? null : safeRoute(text);
+  const justTalk = !input.hub && route?.kind === 'abstain' && route.why === 'none' && (route.p ?? 0) >= ROUTER_MIN_P;
+  const picked =
+    flag.level || justTalk
+      ? ''
+      : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills, ...(route?.kind === 'skill' ? { router: route, routerWeight: route.weight } : {}) }));
   // A cloud model (own key) is told, read-only, whether it may see sensitive results (sensitive-cloud.ts), when it
   // matters: the question names one, or the person let it see them. Gemma on the phone sees everything anyway.
   const allowed = sensitiveToCloudAllowed();
@@ -251,3 +259,12 @@ export async function compactConversation(msgs: { role: 'me' | 'ai'; text: strin
   }
 }
 const cleanSummary = (s: string) => s.replace(/<[^>]+>/g, '').trim().slice(0, 1500);
+
+/** The router never breaks an answer: any problem loading it and the current path decides alone. */
+function safeRoute(text: string): Route | null {
+  try {
+    return routeQuestion(text);
+  } catch {
+    return null;
+  }
+}

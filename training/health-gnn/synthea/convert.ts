@@ -10,6 +10,8 @@
  * Writes to OUT (outside the repo; never commit it):
  *   graphs-00000.jsonl.zst   one person per line: the compact DerivedGraph
  *   labels-00000.jsonl.zst   one person per line: gold links (with node ids), same-thing pairs, never-same pairs, noise log
+ *   extras-00000.jsonl.zst   one person per line: the FULL Synthea history as a time-stamped event log (extras.ts),
+ *                            labels for the nine prediction heads; never graph rows (from converter 0.2.0)
  *   manifest.json            counts, timings, sizes, sha256 per file, converter version, schema rev, seed
  *
  * Run: bun training/health-gnn/synthea/convert.ts --csv <synthea csv dir> --out <dir> [--n 1000] [--skip 0]
@@ -23,6 +25,7 @@ import type { Snapshot } from '@/lib/graph/points';
 import { columnsOf, DROPPED, freshDb, insertAll, SNAP_TABLES, toSnapshot } from '../../../scripts/blind-eval/db';
 import { pickPeople, readAll, readByPerson, type Rec } from './csv';
 import { mapPerson, NOW, type Gold, type Mapped, type SyntheaRefs } from './map';
+import { EXTRAS_VERSION, extrasOf, type Extras } from './extras';
 import { applyNoise, DEFAULT_NOISE, goldCounts, NO_NOISE, type NoiseLog, type NoiseOpts } from './noise';
 
 // Bun and Node built-ins, typed here (the app's tsconfig has no Node or Bun types; scripts/ do the same).
@@ -33,12 +36,20 @@ declare const Bun: {
 };
 declare const process: { argv: string[]; exit(n: number): never };
 declare const require: (m: string) => unknown;
-const { mkdirSync, writeFileSync } = require('node:fs') as { mkdirSync(p: string, o: { recursive: boolean }): void; writeFileSync(p: string, d: Uint8Array | string): void };
+const { mkdirSync, writeFileSync, existsSync, readFileSync } = require('node:fs') as {
+  mkdirSync(p: string, o: { recursive: boolean }): void;
+  writeFileSync(p: string, d: Uint8Array | string): void;
+  existsSync(p: string): boolean;
+  readFileSync(p: string | URL): Uint8Array;
+};
+const { createHash } = require('node:crypto') as {
+  createHash(a: 'sha256'): { update(d: string | Uint8Array): ReturnType<typeof createHash>; digest(e: 'hex'): string };
+};
 const join = (...xs: string[]) => xs.join('/').replace(/\/+/g, '/');
 
 let shared: ReturnType<typeof freshDb>['db'] | null = null;
 
-export const CONVERTER_VERSION = 'synthea-convert/0.1.0';
+export const CONVERTER_VERSION = 'synthea-convert/1.0.0';
 const TODAY = '2026-12-15';
 
 /** Per-person Synthea files and their patient column. claims_transactions is never read. */
@@ -56,7 +67,17 @@ export const PERSON_FILES: [string, string][] = [
   ['payer_transitions', 'PATIENT'],
   ['supplies', 'PATIENT'],
   ['claims', 'PATIENTID'],
+  ['patient_expenses', 'PATIENT_ID'],
 ];
+
+/** Content hash of every file that decides a shard (the frozen converter, 2026-12-16): shards whose manifest carries
+ *  another converter_version were made by an older converter and are regenerated, never mixed in silently. */
+export const FROZEN_FILES = ['convert.ts', 'map.ts', 'extras.ts', 'noise.ts', 'csv.ts', 'notes.ts', 'superhealth.properties'];
+export async function converterVersion(): Promise<string> {
+  const h = createHash('sha256');
+  for (const f of FROZEN_FILES) h.update(`${f}\0`).update(readFileSync(new URL(`./${f}`, import.meta.url))).update('\0');
+  return `sha256:${h.digest('hex').slice(0, 16)}`;
+}
 
 export async function loadRefs(dir: string): Promise<SyntheaRefs> {
   const byId = (xs: Rec[]) => new Map(xs.map((x) => [x.Id, x]));
@@ -131,6 +152,8 @@ export type Converted = {
   rows: Mapped['rows'];
   extra: Record<string, number>;
   ms: { map: number; db: number; derive: number };
+  /** The full history for the prediction heads (extras.ts); read from Synthea's rows before any noise. */
+  extras: Extras;
   /** Gold links resolved to node ids: the record nodes and the things they are. */
   labels: {
     rel: string;
@@ -155,11 +178,14 @@ export type Converted = {
     a_thing: string | null;
     b_thing: string | null;
   }[];
+  /** Edges noise.ts made wrong on purpose (oddity labels), resolved to node ids. */
+  odd: { rel: string; a: string; b: string; why: string; a_node: string | null; b_node: string | null; a_thing: string | null; b_thing: string | null }[];
 };
 
 /** One person, end to end. */
 export function convertPerson(p: { patient: Rec; files: Record<string, Rec[]> }, refs: SyntheaRefs, seed: number, noise: NoiseOpts = DEFAULT_NOISE): Converted {
   const t0 = performance.now();
+  const extras = extrasOf(p, refs);
   const m = mapPerson(p, refs);
   const log = applyNoise(m, seed, noise);
   const t1 = performance.now();
@@ -219,14 +245,21 @@ export function convertPerson(p: { patient: Rec; files: Record<string, Rec[]> },
       b_thing: B.thing,
     };
   });
+  const odd = (m.gold.odd ?? []).map((x) => {
+    const A = ends(x.a);
+    const B = ends(x.b);
+    return { ...x, a_node: A.node, b_node: B.node, a_thing: A.thing, b_thing: B.thing };
+  });
   return {
     person: m.person,
+    odd,
     graph: g,
     gold: m.gold,
     noise: log,
     rows: m.rows,
     extra: m.extra,
     ms: { map: t1 - t0, db: t2 - t1, derive: t3 - t2 },
+    extras,
     labels,
     pairs,
   };
@@ -295,12 +328,15 @@ async function main() {
   }[] = [];
   let gLines: string[] = [];
   let lLines: string[] = [];
+  let eLines: string[] = [];
+  const ext = { people: 0, enc: 0, med: 0, lab: 0, cond: 0, imm: 0, proc: 0 };
   let shard = 0;
   const flush = () => {
     if (!gLines.length) return;
     for (const [kind, ls] of [
       ['graphs', gLines],
       ['labels', lLines],
+      ['extras', eLines],
     ] as const) {
       const name = `${kind}-${String(shard).padStart(5, '0')}.jsonl.zst`;
       const buf = Bun.zstdCompressSync(new TextEncoder().encode(ls.join('\n') + '\n'), {
@@ -316,6 +352,7 @@ async function main() {
     }
     gLines = [];
     lLines = [];
+    eLines = [];
     shard++;
   };
   let convMs = 0;
@@ -366,11 +403,20 @@ async function main() {
           person: c.person,
           labels: c.labels,
           pairs: c.pairs,
+          odd: c.odd,
           reasons_unmatched: c.gold.reasons_unmatched,
           noise: c.noise,
           extra: c.extra,
         }),
       );
+      eLines.push(JSON.stringify(c.extras));
+      ext.people++;
+      ext.enc += c.extras.enc.length;
+      ext.med += c.extras.med.length;
+      ext.lab += c.extras.lab.length;
+      ext.cond += c.extras.cond.length;
+      ext.imm += c.extras.imm.length;
+      ext.proc += c.extras.proc.length;
       if (gLines.length >= shardSize) flush();
       if (stats.people % 100 === 0) console.log(`${stats.people} people, ${((convMs + performance.now() - T1) / 1000).toFixed(1)} s converting`);
     }
@@ -382,6 +428,10 @@ async function main() {
   const P = stats.people || 1;
   const report = {
     converter: CONVERTER_VERSION,
+    converter_version: await converterVersion(),
+    // which per-person Synthea files were present: a batch generated before patient_expenses.csv was switched on but
+    // converted after the freeze has the final converter_version and still lacks plan-year costs (rerun it)
+    csv_files: PERSON_FILES.map(([f]) => f).filter((f) => existsSync(join(csv, `${f}.csv`))),
     schema_rev: healthPlugin.schema.rev,
     made_at: new Date().toISOString(),
     csv,
@@ -426,6 +476,7 @@ async function main() {
       hidden: stats.for_hidden,
       hidden_derived: stats.for_derived_hidden,
     },
+    extras: { version: EXTRAS_VERSION, ...ext, bytes: files.filter((f) => f.name.startsWith('extras')).reduce((s, f) => s + f.bytes, 0) },
     noise_counts: stats.noise,
     keep_frac_median: q(stats.keep_frac, 0.5),
     unmapped_rows: stats.extra,

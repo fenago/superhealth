@@ -7,15 +7,16 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-101 skills and 14 screens that stay as they are.
+105 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
 | Action skills | 31 |
-| Answer skills | 22 |
+| Answer skills | 24 |
 | Camera skills | 9 |
 | Measurement skills | 33 |
 | Live sessions | 6 |
+| Screen settings | 2 |
 | Settings and displays (not skills) | 14 |
 
 ## Action skills
@@ -43,7 +44,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
 | **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
-| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact, document | yes | — |
+| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, visit_summary, fact, document | yes | — |
 | **importfiles**: Add many files | foundation | person, document | document, lab_result, medicine, condition, allergy, vaccine, procedure | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
@@ -66,14 +67,14 @@ Read the graph and answer, often with a visual. They write nothing.
 | **explain**: Explain a letter or form | labs | document, coverage, bill, approved | — | no | health_topic |
 | **lookups**: Ask the FDA and NIH | extra | medicine, doctor | — | no | check_drug_recalls, lookup_medicine, find_doctor |
 | **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test |
-| **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, approved | — | no | recommended_screenings |
+| **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, family_history, approved | — | no | recommended_screenings, family_screenings, graph_model_hints |
 | **hometests**: Home tests from the drugstore | labs | condition, symptom, approved | — | no | — |
 | **labcorp**: Labcorp OnDemand tests | labs | condition, lab_result, price, approved | — | no | — |
 | **card**: Understand your insurance card | doctor | coverage, document | — | no | check_coverage |
 | **coverage**: See what coverage you can get | doctor | person, coverage | — | no | check_coverage |
 | **triage**: Where to go now | doctor | person, coverage, condition, symptom, clinic, doctor | — | no | get_location, find_care_nearby, find_care |
 | **weekly**: Weekly health review | foundation | medicine, prescription, lab_result, order, bill, series, fact | — | no | — |
-| **insights**: Your personal picks | labs | person, condition, medicine, supplement, lab_result, fact, approved | — | no | — |
+| **insights**: Your personal picks | labs | person, condition, medicine, supplement, lab_result, fact, vital, approved | — | no | graph_model_hints, phone_check_changes |
 | **brief**: Your daily brief | extra | medicine, order, series, fact | — | no | get_weather, get_steps, get_reminders |
 | **wins**: Wins and money saved | extra | price, bill, series, fact | — | no | — |
 | **history**: History | extra | series, document, visit | — | no | — |
@@ -83,7 +84,9 @@ Read the graph and answer, often with a visual. They write nothing.
 | **careteam**: My care team | doctor | doctor, pharmacy, lab, clinic, visit | — | no | — |
 | **findspecialist**: Find a specialist | doctor | person, doctor | — | no | — |
 | **webresearch**: Web research | foundation | person | — | no | — |
+| **fallrisk**: My fall risk signs | doctor | person, vital, medicine | — | no | — |
 | **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
+| **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | — |
 
 ## Camera skills
 
@@ -134,7 +137,7 @@ Run a check on the phone; the result is saved as a dated reading.
 | **mood**: Voice mood journal | extra | series | series | no | — |
 | **fast**: Stroke check (FAST) | foundation | person, vital | series, vital | no | — |
 | **fall**: Fall check-in | foundation | person | series | no | get_motion |
-| **technique**: How to use your inhaler, pen or drops | medicine | medicine | series | no | — |
+| **technique**: How to use your inhaler, pen or drops | medicine | medicine | series, vital | no | — |
 | **steps**: Count my steps | extra | series | series | no | get_steps |
 | **checkin**: Evening check-in | extra | series, symptom | series | no | — |
 | **swelling**: Leg and ankle swelling | extra | series, vital, condition | series, vital | no | — |
@@ -153,6 +156,15 @@ Stay screens; their transcript or photos feed the builder.
 | **journal**: Skin and healing journal | extra | document | document, series | yes | — |
 | **handsfree**: Hands-free voice | foundation | person | — | no | — |
 | **voice**: Talk instead of type | foundation | medicine | medicine, supplement | yes | — |
+
+## Screen settings
+
+Change how a screen is laid out (never health data). The person taps to confirm.
+
+| Skill | Promise | Reads | Writes | Confirm | Tools |
+|---|---|---|---|---|---|
+| **arrangecare**: Arrange My Care | foundation | person | — | yes | — |
+| **backup**: Back up my record | foundation | person, document | — | yes | — |
 
 ## Settings the AI can read (never change)
 

@@ -1,17 +1,21 @@
 import { pureToneAverage, signed, wristDeviation } from '@/lib/ambient-math';
-import { knownVitals, upsertVital } from '@/lib/daily-vitals';
+import { knownVitals, upsertVital, type Known } from '@/lib/daily-vitals';
+import { daysToRead, keepPerDay, sleepNights } from '@/lib/health-days';
+import AsyncStorage from '@/lib/store';
 import * as repo from '@/lib/repo';
 import { externalSource, isAvailable, readRange, markSynced, type ExtraSample, type HealthSample, type HealthType } from '@/lib/health-source';
 // A namespace import, so test benches that stand in for health-source with only the main calls still load this file.
 import * as healthSource from '@/lib/health-source';
+const readDailyHeart = (from: Date, to: Date) => (healthSource.readDailyHeart ? healthSource.readDailyHeart(from, to) : Promise.resolve([]));
 const readExtra = (...a: Parameters<typeof healthSource.readExtra>) => healthSource.readExtra(...a);
 
 /**
  * Copy readings from the phone's health store (Apple Health or Health Connect) into the person's
  * vitals, so they show on the You tab, in the doctor report and to the AI.
  *
- * - Only blood pressure, weight, blood sugar, resting heart rate and oxygen; the latest one per type
- *   per day, for the last `days` days.
+ * - Blood pressure, weight, blood sugar, resting heart rate and oxygen: every reading, up to 8 a day; a sensor
+ *   that reads all day keeps its latest and the day's average. Hours of sleep per night and the day's average
+ *   heart rate too. The last year the first time, then what is new.
  * - Each row keeps where it came from and the store's own id in `source_ref`
  *   ("healthkit:<uuid>" or "health_connect:<record id>"). A reading already saved, or one the person
  *   deleted or said no to, is never saved again.
@@ -31,32 +35,49 @@ const KINDS: { type: HealthType; name: string; text: (s: HealthSample) => string
 const ymd = (d: Date) => d.toLocaleDateString('en-CA');
 export const refFor = (id: string) => `${externalSource}:${id}`;
 
-/** Keep the newest sample of each local day (samples arrive newest first). */
-export function latestPerDay(xs: HealthSample[]): HealthSample[] {
+/** Everything of one kind between two dates, newest first. A store gives at most 500 at a time, so a full answer is read again day by day. */
+async function readAll(type: HealthType, from: Date, to: Date): Promise<HealthSample[]> {
+  const out: HealthSample[] = [];
+  const STEP = 30 * 86_400_000;
+  for (let end = to.getTime(); end > from.getTime(); end -= STEP) {
+    const start = Math.max(from.getTime(), end - STEP);
+    const xs = await readRange(type, new Date(start), new Date(end));
+    if (xs.length < 500) out.push(...xs);
+    else for (let e = end; e > start; e -= 86_400_000) out.push(...(await readRange(type, new Date(Math.max(start, e - 86_400_000)), new Date(e))));
+  }
   const seen = new Set<string>();
-  return xs.filter((s) => {
-    const d = ymd(s.end);
-    if (seen.has(d)) return false;
-    seen.add(d);
-    return true;
-  });
+  return out.filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true)));
 }
 
-/** Returns how many new readings were saved. Safe to call often: duplicates are skipped. */
-export async function importHealthReadings(personId: string, days = 30): Promise<number> {
+const IMPORTED_KEY = 'hsl-health-imported-at';
+const lastImport = async (): Promise<number | null> => Number(await AsyncStorage.getItem(IMPORTED_KEY).catch(() => null)) || null;
+
+/**
+ * Returns how many new readings were saved. Safe to call often: duplicates are skipped. The first time it reads
+ * the last year; after that, what is new since the last time.
+ */
+export async function importHealthReadings(personId: string, days?: number): Promise<number> {
   if (!isAvailable()) return 0;
   const to = new Date();
-  const from = new Date(to.getTime() - days * 86_400_000);
+  const back = days ?? daysToRead(await lastImport(), to.getTime());
+  const from = new Date(to.getTime() - back * 86_400_000);
   // Every row, including deleted and rejected ones, so nothing comes back after the person removed it.
   const have = await repo.vitals.list(personId, { status: ['suggested', 'confirmed', 'rejected'], includeDeleted: true }).catch(() => []);
   const known = new Set([
     ...have.map((r) => r.source_ref).filter(Boolean),
     ...have.filter((r) => r.external_id).map((r) => `${r.external_source ?? externalSource}:${r.external_id}`),
   ]);
+  const rows: Known = new Map(have.filter((r) => r.external_id).map((r) => [`${r.external_source ?? ''}:${r.external_id}`, r]));
   let added = 0;
+  // One value for a whole day or night, kept up to date as the day goes on.
+  const putDay = async (id: string, name: string, value: number, unit: string, end: Date, day: string, context: string) => {
+    const external_id = `${id}:${day}`;
+    const r = await upsertVital(personId, { name, value_text: String(value), unit, measured_on: day, measured_at: end.getTime(), external_source: externalSource, external_id, source: externalSource, source_ref: refFor(external_id), context }, rows);
+    if (r === 'added') added++;
+  };
   for (const k of KINDS) {
-    const xs = latestPerDay(await readRange(k.type, from, to)).filter((s) => k.type !== 'bloodPressure' || s.value2 != null);
-    for (const s of xs) {
+    const { keep, days: many } = keepPerDay((await readAll(k.type, from, to)).filter((s) => k.type !== 'bloodPressure' || s.value2 != null));
+    for (const s of keep) {
       const ref = refFor(s.id);
       if (known.has(ref)) continue;
       await repo.vitals.add(personId, {
@@ -74,9 +95,35 @@ export async function importHealthReadings(personId: string, days = 30): Promise
       known.add(ref);
       added++;
     }
+    // A sensor that reads all day: the day's average, so nothing it saw is lost.
+    if (k.type !== 'bloodPressure') for (const d of many) await putDay(`avg-${k.type}`, `${k.name} (day average)`, Math.round(d.avg * 10) / 10, k.unit, d.end, d.day, `average of ${d.n} readings; lowest ${Math.round(d.min)}, highest ${Math.round(d.max)}`);
   }
+  for (const n of sleepNights(await readAll('sleep', new Date(from.getTime() - 86_400_000), to))) if (n.hours > 0) await putDay('sleep', 'Sleep', n.hours, 'hours', n.end, n.day, 'hours asleep that night');
+  for (const d of await readDailyHeart(from, to)) await putDay('avg-heart', 'Heart rate (day average)', Math.round(d.avg), 'bpm', d.end, d.day, `all day; lowest ${Math.round(d.min)}, highest ${Math.round(d.max)}`);
   markSynced();
+  await AsyncStorage.setItem(IMPORTED_KEY, String(to.getTime())).catch(() => {});
   return added;
+}
+
+let running = false;
+/**
+ * When the app opens: bring in what is new from the phone's health app, if the person linked it, at most every
+ * 6 hours. Never asks for permission and never throws.
+ */
+export async function healthAtStartup(): Promise<void> {
+  if (running || !isAvailable() || (await AsyncStorage.getItem('hsl-health-connected').catch(() => null)) !== '1') return;
+  const last = await lastImport();
+  if (last && Date.now() - last < 6 * 3_600_000) return;
+  running = true;
+  try {
+    const days = daysToRead(last, Date.now());
+    await importHealthReadings('me', days);
+    await importHealthExtras('me', days);
+  } catch (e) {
+    console.warn('health at startup', e);
+  } finally {
+    running = false;
+  }
 }
 
 // ---------------------------------------------------------------- extra kinds

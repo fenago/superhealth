@@ -40,7 +40,14 @@ export async function loadSnapshot(personId: string): Promise<Snapshot> {
       snap[t] = []; // a table this phone doesn't have yet
     }
   }
-  const since = Date.now() - 400 * 86_400_000;
+  // Standard codes (record_codes, repo/codes.ts) on each row as `_codes`, for the graph's things and the model.
+  const codes = await query<{ entity_table: string; entity_id: string; system: string; code: string }>('SELECT entity_table, entity_id, system, code FROM record_codes WHERE person_id = ?', personId).catch(() => []);
+  if (codes.length) {
+    const by = new Map<string, { system: string; code: string }[]>();
+    for (const c of codes) by.set(`${c.entity_table}:${c.entity_id}`, [...(by.get(`${c.entity_table}:${c.entity_id}`) ?? []), { system: c.system, code: c.code }]);
+    for (const [t, rows] of Object.entries(snap)) for (const r of rows) if (r?.id != null && by.has(`${t}:${r.id}`)) r._codes = by.get(`${t}:${r.id}`);
+  }
+  const since = 0; // every check ever logged: the graph keeps old months as averages (logged-readings.ts)
   snap.entries = await query<Row>('SELECT id, person, kind, at, day, value, data FROM entries WHERE person = ? AND at > ? ORDER BY at', personId, since).catch(() => []);
   // The daily symptom checklist (Triggers tool) lives in its own table: one series point like other check-ins.
   const days = await query<{ day: string; symptoms: string; updated_at: number }>('SELECT day, symptoms, updated_at FROM symptom_days WHERE person_id = ? AND updated_at > ?', personId, since).catch(() => []);

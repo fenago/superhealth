@@ -6,6 +6,7 @@ import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { isSensitiveName } from '@/lib/sensitive';
 import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { phoneWindow } from '@/lib/ai-context';
+import { partialDate } from '@/lib/partial-date';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -35,13 +36,17 @@ export type FoundType =
   // A lab result said or pasted ("my A1c was 7.0 last July", "hep C test negative") → lab_results.
   | 'lab'
   // Someone who isn't a doctor: a lab's patient services rep, billing, front desk → care_contacts.
-  | 'contact';
+  | 'contact'
+  // A doctor visit that happened (date of service, office visit) → visit_summaries. name: the reason;
+  // detail: the doctor or clinic; date: the day of the visit (never guessed).
+  | 'visit';
 export const FOUND_ORDER: FoundType[] = [
   'none',
   'medication',
   'condition',
   'allergy',
   'procedure',
+  'visit',
   'vaccine',
   'vital',
   'lab',
@@ -162,6 +167,7 @@ Reply with JSON only, in this shape (leave out types you do not find):
 {"t":"allergy","name":"","reaction":""},
 {"t":"no_allergies"},{"t":"no_medications"},{"t":"no_conditions"},
 {"t":"procedure","name":"surgery or procedure","date":""},
+{"t":"visit","date":"the date of the doctor visit or encounter (date of service, visit date), only as written","doctor":"doctor or clinic seen","reason":"why they went, short"},
 {"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":"","last_visit":"","note":"other details about them, like where visit notes are or when they started seeing them"},
 {"t":"contact","name":"a person who is not a doctor (lab patient services, billing, front desk, insurance agent)","role":"their job","org":"company like Labcorp","dept":"","phone":"","ext":"","email":""},
 {"t":"lab","name":"test name as written","value":"the number, or a word like negative or low","unit":"","range":"usual range as written","flag":"H, L or abnormal as written","date":"the collection or result date written for it","ordered_by":""},
@@ -229,6 +235,14 @@ function fromAIItem(x: RawItem): Omit<Found, 'key' | 'on'> | null {
     case 'procedure':
     case 'surgery':
       return name ? { type: 'procedure', name, date: cleanDate(x.date) } : null;
+    case 'visit':
+    case 'encounter': {
+      // A visit without its date is not saved as a visit (never today by default).
+      const date = cleanDate(x.date);
+      const doctor = clip(x.doctor ?? x.provider, 80);
+      const reason = clip(x.reason, 160);
+      return date ? { type: 'visit', name: reason || VISIT_NAME, detail: doctor || undefined, date } : null;
+    }
     case 'provider':
     case 'doctor':
       return name
@@ -282,6 +296,42 @@ function fromAIItem(x: RawItem): Omit<Found, 'key' | 'on'> | null {
 
 /** A blood type is found as a vital with this name; saveFound moves it to the profile field. */
 export const BLOOD_NAME = 'Blood type';
+/** A visit found without a reason. */
+export const VISIT_NAME = 'Doctor visit';
+
+/* ---------------- doctor visits: a dated header says one happened ---------------- */
+
+/** "Date of Service: 11/20/2026", "Visit date - Nov 20, 2026", "Seen on 2026-11-20", "Fecha de la visita: …". */
+const VISIT_HEAD =
+  /\b(?:date of service|service date|dos|visit date(?:\/time)?|date of (?:the )?visit|encounter date|date of encounter|office visit(?: date)?|seen on|appointment date|fecha de (?:la )?(?:visita|consulta|servicio)|dat vizit(?: la)?)\b[ \t]*(?:[:#\-\u2013\u2014][ \t]*)?(?:on[ \t]+)?(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+\d{1,2}(?:st|nd|rd|th)?,?[ \t]+\d{4}|\d{1,2}[ \t]+(?:de[ \t]+)?[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+(?:de[ \t]+)?\d{4})/gi;
+const VISIT_HEAD_ONE = new RegExp(VISIT_HEAD.source, 'i');
+const VISIT_DOCTOR = /^\s*(?:provider|physician|seen by|rendering provider|attending(?: physician)?|doctor|m[eé]dico|doct(?:or|è))\s*:\s*(.{2,80})$/im;
+const VISIT_REASON = /^\s*(?:reason for (?:the )?visit|chief complaint|reason|motivo de (?:la )?(?:visita|consulta))\s*:\s*(.{2,160})$/im;
+
+/** "11/20/26" → "11/20/2026"; then a full date, YYYY-MM-DD only (a visit needs its day). */
+function visitDay(raw: string): string | null {
+  const s = raw.trim().replace(/^(\d{1,2}\/\d{1,2}\/)(\d{2})$/, (_, a: string, y: string) => `${a}20${y}`).replace(/(\d{1,2}) de /i, '$1 ').replace(/ de (\d{4})$/i, ' $1');
+  const d = partialDate(s.replace(/^(\d{4})-(\d)-/, '$1-0$2-').replace(/-(\d)$/, '-0$1'));
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+}
+
+/**
+ * Doctor visits a text dates plainly, without the AI: one per date, past days only (an upcoming
+ * appointment is not a visit). The doctor and reason come from "Provider:" and "Reason for visit:" lines.
+ */
+export function visitsByRules(text: string, today = new Date()): Omit<Found, 'key' | 'on'>[] {
+  const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const dates = new Set<string>();
+  for (const m of text.matchAll(VISIT_HEAD)) {
+    const d = visitDay(m[1]);
+    if (d && d <= now) dates.add(d);
+    if (dates.size >= 5) break;
+  }
+  if (!dates.size) return [];
+  const doctor = clip(VISIT_DOCTOR.exec(text)?.[1], 80) || undefined;
+  const reason = clip(VISIT_REASON.exec(text)?.[1], 160);
+  return [...dates].map((date) => ({ type: 'visit' as const, name: reason || VISIT_NAME, detail: doctor, date }));
+}
 
 /* ---------------- without the AI: simple, safe rules ---------------- */
 
@@ -306,6 +356,7 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   if (blood) out.push({ type: 'vital', name: BLOOD_NAME, value: blood });
   out.push(...labsByRules(text));
   out.push(...contactsByRules(text));
+  out.push(...visitsByRules(text));
   // Every other sentence that says something is offered as a loose fact (the person picks).
   const caught = out.length;
   const sentences = protect(text)
@@ -319,6 +370,8 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
     if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
     if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}/i.test(s) || labsByRules(s).length) continue;
     if (blood && parseBloodType(s)) continue;
+    // A dated visit header is the visit itself, not a loose fact.
+    if (VISIT_HEAD_ONE.test(s)) continue;
     // Email headers, signatures, phones and addresses are kept with the original message, not as facts.
     if (/^\s*(from|to|cc|subject|date|sent|de|para|asunto|fecha)\s*:/i.test(s) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(s) || /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.test(s)) continue;
     if (/^(thanks|thank you|best|regards|sincerely|hi|hello|dear)\b/i.test(s) || SIGNATURE_ROLE.test(s)) continue;
@@ -329,7 +382,7 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
 
 const keyOf = (f: Omit<Found, 'key' | 'on'>) =>
   // A lab or reading taken on two dates is two results, not one.
-  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}:${f.type === 'lab' || f.type === 'vital' ? (f.date ?? '') : ''}`;
+  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}:${f.type === 'lab' || f.type === 'vital' || f.type === 'visit' ? (f.date ?? '') : ''}`;
 
 /** Merge items from several chunks: one per thing; later chunks fill in missing details. */
 function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {

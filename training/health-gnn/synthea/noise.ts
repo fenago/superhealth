@@ -3,8 +3,11 @@
  * person give the same rows), and every change is logged, so a shard can be rebuilt exactly.
  *
  * Built so far (the starter set): partial records, family history, duplicates, missing reasons (half written
- * into a visit note instead), OCR confusions, partial dates. Not yet: look-alike names, off-label uses, screening
- * and sensitive tests, sellers and prices, corrupted edges, switches, language (listed in the design).
+ * into a visit note instead), OCR confusions, partial dates. Version 2 (converter 0.3.0, its own random stream so
+ * the starter set is unchanged): typos, abbreviations (HTN, T2DM, HCTZ, mg, tab), unit spellings and converted
+ * units, look-alike medicines and same-class medicines (never-same pairs), look-alike doctors (never-same), a seller
+ * written down as the prescriber (oddity label). Not yet: off-label uses, screening and sensitive tests, prices,
+ * switches, language.
  *
  * Labels are never lost: a blanked reason keeps its gold link (hidden: true); a duplicate adds a gold same-thing
  * pair; a family history adds a never-same pair with the person's own condition of the same name.
@@ -30,6 +33,14 @@ export type NoiseOpts = {
   ocrMed: number;
   ocrLab: number;
   partialDates: number;
+  /** Version-2 mess (converter 0.3.0), drawn from a second random stream so steps 1-6 are unchanged. */
+  misspell: number;
+  abbreviate: number;
+  unitVariant: number;
+  lookAlike: number;
+  sameClass: number;
+  lookAlikeDoctor: number;
+  sellerAsPrescriber: number;
 };
 export const DEFAULT_NOISE: NoiseOpts = {
   partial: true,
@@ -44,6 +55,13 @@ export const DEFAULT_NOISE: NoiseOpts = {
   ocrMed: 0.3,
   ocrLab: 0.2,
   partialDates: 0.15,
+  misspell: 0.12,
+  abbreviate: 0.35,
+  unitVariant: 0.2,
+  lookAlike: 0.5,
+  sameClass: 0.15,
+  lookAlikeDoctor: 0.12,
+  sellerAsPrescriber: 0.05,
 };
 export const NO_NOISE: NoiseOpts = {
   partial: false,
@@ -58,6 +76,13 @@ export const NO_NOISE: NoiseOpts = {
   ocrMed: 0,
   ocrLab: 0,
   partialDates: 0,
+  misspell: 0,
+  abbreviate: 0,
+  unitVariant: 0,
+  lookAlike: 0,
+  sameClass: 0,
+  lookAlikeDoctor: 0,
+  sellerAsPrescriber: 0,
 };
 
 export type NoiseEvent = { kind: string; ref?: string; detail?: string };
@@ -437,8 +462,222 @@ export function applyNoise(m: Mapped, seed: number, o: NoiseOpts = DEFAULT_NOISE
         x[c] = r() < 2 / 3 ? v.slice(0, 7) : v.slice(0, 4);
         log.counts['partial_date'] = (log.counts['partial_date'] ?? 0) + 1;
       }
+  messV2(m, s, o, ev, nid);
   return log;
 }
+
+// ---------- version-2 mess (converter 0.3.0): its own random stream, appended after steps 1-6 ----------
+/** Common written abbreviations (as on lists people type and on photographed notes). */
+const ABBR_COND: [RegExp, string[]][] = [
+  [/^essential hypertension$/i, ['HTN', 'High blood pressure', 'hypertension']],
+  [/^diabetes mellitus type 2$/i, ['T2DM', 'DM2', 'Type 2 diabetes', 'diabetes']],
+  [/^prediabetes$/i, ['pre-diabetes', 'borderline diabetes']],
+  [/^hyperlipidemia$/i, ['HLD', 'high cholesterol']],
+  [/^chronic kidney disease stage (\d)/i, ['CKD', 'kidney disease']],
+  [/^coronary heart disease$/i, ['CAD', 'heart disease']],
+  [/^chronic obstructive bronchitis$/i, ['COPD']],
+  [/^gastroesophageal reflux disease$/i, ['GERD', 'acid reflux']],
+  [/^osteoarthritis of knee$/i, ['OA knee', 'knee arthritis']],
+  [/^anemia$/i, ['anaemia', 'low iron']],
+];
+const ABBR_MED: [RegExp, string][] = [
+  [/hydrochlorothiazide/i, 'HCTZ'],
+  [/\bMG\b/g, 'mg'],
+  [/\bOral Tablet\b/i, 'tab'],
+  [/\bOral Capsule\b/i, 'cap'],
+  [/\bExtended Release\b/i, 'ER'],
+  [/\b24 HR\b/i, 'XL'],
+  [/\bacetaminophen\b/i, 'APAP'],
+  [/\bnitroglycerin\b/i, 'NTG'],
+];
+/** Unit spellings that mean the same unit; and a few unit changes with the value converted. */
+const UNIT_SPELL: Record<string, string[]> = {
+  'mg/dL': ['mg/dl', 'MG/DL', 'mg per dL'],
+  'mmol/L': ['mmol/l', 'mM'],
+  'mm[Hg]': ['mmHg', 'mm Hg'],
+  '%': ['percent', ' %'],
+  'kg': ['KG', 'kilograms'],
+  'g/dL': ['g/dl', 'gm/dL'],
+  'mL/min/{1.73_m2}': ['mL/min/1.73m2', 'ml/min'],
+};
+/** loinc -> [new unit, factor] (mg/dL -> mmol/L, as on reports from other countries). */
+const UNIT_CONVERT: Record<string, [string, number]> = {
+  '2339-0': ['mmol/L', 1 / 18.016],
+  '2345-7': ['mmol/L', 1 / 18.016],
+  '2093-3': ['mmol/L', 1 / 38.67],
+  '18262-6': ['mmol/L', 1 / 38.67],
+  '2085-9': ['mmol/L', 1 / 38.67],
+  '2571-8': ['mmol/L', 1 / 88.57],
+  '38483-4': ['umol/L', 88.42],
+  '2160-0': ['umol/L', 88.42],
+};
+/** Names that look or sound alike and must never merge (ISMP confused-name list, public). */
+export const LOOK_ALIKE: [RegExp, string][] = [
+  [/\bhydralazine\b/i, 'Hydroxyzine 25 MG Oral Tablet'],
+  [/\bhydroxyzine\b/i, 'Hydralazine 25 MG Oral Tablet'],
+  [/\bclonidine\b/i, 'Klonopin 0.5 MG Oral Tablet'],
+  [/\bmetformin\b/i, 'Metronidazole 500 MG Oral Tablet'],
+  [/\bmetoprolol\b/i, 'Metolazone 5 MG Oral Tablet'],
+  [/\bamlodipine\b/i, 'Amiloride 5 MG Oral Tablet'],
+  [/\btramadol\b/i, 'Trazodone 50 MG Oral Tablet'],
+  [/\bglipizide\b/i, 'Glyburide 5 MG Oral Tablet'],
+  [/\bprednisone\b/i, 'Prednisolone 5 MG Oral Tablet'],
+  [/\blisinopril\b/i, 'Lisinopril / Hydrochlorothiazide 20 MG / 12.5 MG Oral Tablet'],
+  [/\bcelecoxib\b/i, 'Celexa 20 MG Oral Tablet'],
+  [/\bcitalopram\b/i, 'Celebrex 200 MG Oral Capsule'],
+  [/\bcetirizine\b/i, 'Zantac 150 MG Oral Tablet'],
+  [/\bsimvastatin\b/i, 'Simethicone 80 MG Chewable Tablet'],
+  [/\bnaproxen\b/i, 'Nexium 20 MG Delayed Release Oral Capsule'],
+  [/\bacetaminophen\b/i, 'Acetazolamide 250 MG Oral Tablet'],
+  [/\bamoxicillin\b/i, 'Amoxapine 50 MG Oral Tablet'],
+  [/\balbuterol\b/i, 'Atenolol 25 MG Oral Tablet'],
+];
+/** Same drug class, different drug: never the same thing. */
+export const SAME_CLASS: [RegExp, string[]][] = [
+  [/\b(simvastatin|atorvastatin|rosuvastatin|pravastatin|lovastatin)\b/i, ['Atorvastatin 20 MG Oral Tablet', 'Rosuvastatin 10 MG Oral Tablet', 'Pravastatin 40 MG Oral Tablet', 'Simvastatin 20 MG Oral Tablet']],
+  [/\b(lisinopril|enalapril|ramipril|benazepril)\b/i, ['Enalapril 10 MG Oral Tablet', 'Ramipril 5 MG Oral Capsule', 'Benazepril 10 MG Oral Tablet', 'Lisinopril 10 MG Oral Tablet']],
+  [/\b(losartan|valsartan|irbesartan|olmesartan)\b/i, ['Valsartan 80 MG Oral Tablet', 'Losartan 50 MG Oral Tablet', 'Irbesartan 150 MG Oral Tablet']],
+  [/\b(metoprolol|atenolol|carvedilol|propranolol)\b/i, ['Atenolol 25 MG Oral Tablet', 'Carvedilol 6.25 MG Oral Tablet', 'Metoprolol Tartrate 25 MG Oral Tablet']],
+  [/\b(amlodipine|nifedipine|diltiazem)\b/i, ['Nifedipine 30 MG Extended Release Oral Tablet', 'Amlodipine 5 MG Oral Tablet']],
+  [/\b(sertraline|fluoxetine|citalopram|escitalopram|paroxetine)\b/i, ['Escitalopram 10 MG Oral Tablet', 'Sertraline 50 MG Oral Tablet', 'Fluoxetine 20 MG Oral Capsule']],
+  [/\b(omeprazole|pantoprazole|esomeprazole)\b/i, ['Pantoprazole 40 MG Delayed Release Oral Tablet', 'Omeprazole 20 MG Delayed Release Oral Capsule']],
+  [/\b(ibuprofen|naproxen|meloxicam)\b/i, ['Naproxen sodium 220 MG Oral Tablet', 'Meloxicam 15 MG Oral Tablet', 'Ibuprofen 200 MG Oral Tablet']],
+  [/\b(amoxicillin|penicillin|ampicillin)\b/i, ['Penicillin V Potassium 250 MG Oral Tablet', 'Amoxicillin 500 MG Oral Capsule']],
+  [/\b(glipizide|glyburide|glimepiride)\b/i, ['Glimepiride 2 MG Oral Tablet', 'Glipizide 5 MG Oral Tablet']],
+];
+const SELLERS = ['Cost Plus Drugs', 'Walgreens Pharmacy', 'CVS Pharmacy', 'Amazon Pharmacy', 'GoodRx', 'Walmart Pharmacy'];
+const FIRSTS = ['James', 'Maria', 'Robert', 'Linda', 'David', 'Susan', 'Ana', 'Jean', 'Michael', 'Rosa'];
+
+/** A typo: a dropped, doubled or swapped letter in the longest word (never the first letter). */
+export function misspell(s: string, r: () => number): string {
+  const words = s.split(' ');
+  let w = 0;
+  for (let i = 1; i < words.length; i++) if (words[i].length > words[w].length) w = i;
+  const x = words[w];
+  if (x.length < 5 || !/^[A-Za-z]+$/.test(x)) return s;
+  const i = 1 + Math.floor(r() * (x.length - 2));
+  const k = r();
+  words[w] = k < 1 / 3 ? x.slice(0, i) + x.slice(i + 1) : k < 2 / 3 ? x.slice(0, i) + x[i] + x.slice(i) : x.slice(0, i) + x[i + 1] + x[i] + x.slice(i + 2);
+  return words.join(' ');
+}
+
+function messV2(m: Mapped, seed: number, o: NoiseOpts, ev: (k: string, ref?: string, d?: string) => void, nid: (p: string) => string) {
+  if (!(o.misspell || o.abbreviate || o.unitVariant || o.lookAlike || o.sameClass || o.lookAlikeDoctor || o.sellerAsPrescriber)) return;
+  const r = rng(h32(`${seed}|v2`));
+  const rows = m.rows;
+  const gold = m.gold;
+  const T = (t: string): Row[] => rows[t] ?? [];
+  const pick = <X>(xs: X[]) => xs[Math.floor(r() * xs.length)];
+  // a. typos on typed or photographed medicine and condition names
+  for (const x of T('medications'))
+    if (r() < o.misspell) {
+      const b = String(x.display);
+      const a = misspell(b, r);
+      if (a !== b) {
+        x.display = a;
+        x.raw_text = a;
+        ev('misspell.medicine', `medications:${x.id}`, `${b} -> ${a}`);
+      }
+    }
+  for (const x of T('conditions'))
+    if (x.category !== 'family_history' && r() < o.misspell / 2) {
+      const b = String(x.label);
+      const a = misspell(b, r);
+      if (a !== b) {
+        x.label = a;
+        ev('misspell.condition', `conditions:${x.id}`, `${b} -> ${a}`);
+      }
+    }
+  // b. abbreviations
+  for (const x of T('conditions')) {
+    const hit = ABBR_COND.find(([re]) => re.test(String(x.label)));
+    if (hit && r() < o.abbreviate) {
+      const a = pick(hit[1]);
+      ev('abbrev.condition', `conditions:${x.id}`, `${x.label} -> ${a}`);
+      x.label = a;
+    }
+  }
+  for (const x of T('medications'))
+    if (r() < o.abbreviate / 2) {
+      let a = String(x.display);
+      for (const [re, to] of ABBR_MED) a = a.replace(re, to);
+      if (a !== x.display) {
+        ev('abbrev.medicine', `medications:${x.id}`, `${x.display} -> ${a}`);
+        x.display = a;
+        x.raw_text = a;
+      }
+    }
+  // c. unit spellings, and a few results reported in other units (value converted)
+  for (const x of T('lab_results')) {
+    if (r() >= o.unitVariant) continue;
+    const conv = UNIT_CONVERT[String(x.loinc)];
+    if (conv && typeof x.value === 'number' && r() < 0.25) {
+      const v = Math.round(x.value * conv[1] * 100) / 100;
+      ev('unit.convert', `lab_results:${x.id}`, `${x.value} ${x.unit} -> ${v} ${conv[0]}`);
+      x.value = v;
+      x.value_text = String(v);
+      x.unit = conv[0];
+      continue;
+    }
+    const alt = UNIT_SPELL[String(x.unit)];
+    if (alt) {
+      x.unit = pick(alt).trim();
+      log1(ev, 'unit.spelling');
+    }
+  }
+  for (const x of T('vitals'))
+    if (r() < o.unitVariant / 2) {
+      const alt = UNIT_SPELL[String(x.unit)];
+      if (alt) {
+        x.unit = pick(alt).trim();
+        log1(ev, 'unit.spelling');
+      }
+    }
+  // d. look-alike and same-class medicines (never the same thing)
+  const meds = [...T('medications')];
+  const addMed = (x: Row, name: string, why: string, kind: string) => {
+    const id = nid('med');
+    (rows.medications ||= []).push({ ...x, id, raw_text: name, display: name, rxcui: null, reason: null, source: 'photo' });
+    gold.never_same.push({ a: `medications:${x.id}`, b: `medications:${id}`, why });
+    ev(kind, `medications:${id}`, `${x.display} / ${name}`);
+  };
+  for (const x of meds) {
+    const la = LOOK_ALIKE.find(([re]) => re.test(String(x.display)));
+    if (la && r() < o.lookAlike) addMed(x, la[1], 'look-alike name, different medicine', 'lookalike.medicine');
+    const sc = SAME_CLASS.find(([re]) => re.test(String(x.display)));
+    if (sc && r() < o.sameClass) {
+      const own = sc[0].exec(String(x.display))?.[1]?.toLowerCase() ?? '';
+      const alts = sc[1].filter((n) => !n.toLowerCase().startsWith(own));
+      if (alts.length) addMed(x, pick(alts), 'same drug class, different medicine', 'sameclass.medicine');
+    }
+  }
+  // e. a look-alike doctor: same last name, another first name, another practice
+  const docs = T('care_contacts').filter((x) => x.kind === 'doctor');
+  if (docs.length && r() < o.lookAlikeDoctor) {
+    const d = pick(docs);
+    const parts = String(d.name).replace(/^Dr\.\s*/, '').split(' ');
+    const last = parts[parts.length - 1] ?? '';
+    const first = pick(FIRSTS.filter((f) => f !== parts[0]));
+    const id = nid('cc');
+    (rows.care_contacts ||= []).push({ ...d, id, name: `Dr. ${first} ${last}`, npi: null, address: null, practice: null, source: 'typed' });
+    const lr = T('lab_reports').find((x) => x.ordering_doctor && x.ordering_doctor !== d.name);
+    if (lr) lr.ordering_doctor = `Dr. ${first} ${last}`;
+    gold.never_same.push({ a: `care_contacts:${d.id}`, b: `care_contacts:${id}`, why: 'same last name, different doctor' });
+    ev('lookalike.doctor', `care_contacts:${id}`, `${d.name} / Dr. ${first} ${last}`);
+  }
+  // f. a seller written down as the prescriber (a pharmacy label read as the doctor): an oddity label
+  const withDoc = T('medications').filter((x) => x.prescriber_id);
+  if (withDoc.length && r() < o.sellerAsPrescriber) {
+    const x = pick(withDoc);
+    const id = nid('cc');
+    const name = pick(SELLERS);
+    (rows.care_contacts ||= []).push({ id, person_id: m.person, kind: 'doctor', name, status: 'confirmed', source: 'photo', created_at: NOW, updated_at: NOW });
+    x.prescriber_id = id;
+    (gold.odd ||= []).push({ a: `medications:${x.id}`, rel: 'prescribed by', b: `care_contacts:${id}`, why: 'a seller is not a prescriber' });
+    ev('odd.seller_as_prescriber', `medications:${x.id}`, name);
+  }
+}
+const log1 = (ev: (k: string) => void, k: string) => ev(k);
 
 /** Gold labels as counts (for the run report). */
 export function goldCounts(g: Gold) {

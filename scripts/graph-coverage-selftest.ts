@@ -5,7 +5,7 @@
 //
 // 1. Every key-value write in src/ (AsyncStorage/Store .setItem, SecureStore, appendToList, multiSet, INSERT INTO kv)
 //    is found, its key worked out from the source, and the key must be classified below:
-//      log     routed by db.ts logInfo into `entries`, which the graph reads as series points
+//      log     routed by log-lists.ts logInfo into `entries`, which the graph reads as series points
 //      web     the web build's stand-in for a SQLite table (no database, so no graph, on web)
 //      setting a setting, screen state, a cache of public data, or a schedule id: not personal health data
 //      gap     KNOWN personal data kept outside the graph today: a TODO, see graph-coverage.md
@@ -36,7 +36,7 @@ const DOC = 'docs/architecture/graph-coverage.md';
 type Kind = 'log' | 'web' | 'setting' | 'gap';
 /** Key pattern (a template's ${…} is written *) → kind and why. A gap's note names its row in graph-coverage.md. */
 const KEYS: Record<string, [Kind, string]> = {
-  // ---- log: db.ts logInfo turns these lists into `entries` rows, which loadSnapshot reads as series points.
+  // ---- log: log-lists.ts logInfo turns these lists into `entries` rows, which loadSnapshot reads as series points.
   'hsl-doses-*-*': ['log', 'dose log per person per day → entries kind dose (series per medicine)'],
   'hsl-mood-*': ['log', 'mood check-ins → entries kind mood'],
   'hsl-nights-*': ['log', 'overnight cough/snore → entries kind night'],
@@ -93,6 +93,8 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-lock': ['setting', 'Face ID lock on/off'],
   'hsl-voice-mode': ['setting', 'voice mode prefs'],
   'hsl-map-view': ['setting', 'map view choice'],
+  'hsl-my-care-layout-v1': ['setting', 'Arrange My Care: section order, folded and hidden (screen state, no health data)'],
+  'hsl-search-recent-*': ['setting', 'Search my health: recent search words per person (screen state; private searches are never kept, search-health.ts)'],
   'hsl-pins': ['setting', 'pinned tools on Home'],
   'hsl-person-active': ['setting', 'which person is active (screen state)'],
   'hsl-graph-on': ['setting', 'graph feature switch'],
@@ -123,18 +125,23 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-cal-choice': ['setting', 'which calendar'],
   'hsl-visit-prep-on': ['setting', 'visit prep switch'],
   'hsl-visit-prep-notifs': ['setting', 'scheduled notification ids'],
+  'hsl-visit-backfill-v1-*': ['setting', 'one-time flag: visits read from already-pasted notes (the visits themselves are visit_summaries rows)'],
   'hsl-reminders': ['setting', 'scheduled reminder ids and times (the medicine times live in med_doses: see T1)'],
   'hsl-fall-on': ['setting', 'fall detection switch'],
   'hsl-trigger-warn': ['setting', 'weather warning switch'],
   'hsl-trigger-warn-day': ['setting', 'last day a warning was sent'],
   'hsl-nws-seen': ['setting', 'weather alerts already shown'],
   'hsl-nudge-snooze': ['setting', 'nudge snoozes (screen state)'],
+  'hsl-home-picks-hidden-*': ['setting', 'Home suggestions turned down and until when (screen state)'],
   'hsl-nudge-notif': ['setting', 'notification id'],
   'hsl-nudge-morning': ['setting', 'morning nudge switch'],
   'hsl-lab-arrival-last': ['setting', 'last arrival notice time'],
   'hsl-lab-fast-id': ['setting', 'fasting reminder notification id'],
   'hsl-pharmacy-last': ['setting', 'last arrival notice time'],
   'hsl-health-connected': ['setting', 'health store linked flag'],
+  'hsl-health-imported-at': ['setting', 'when readings were last brought in from the phone health app (the readings are vitals rows)'],
+  'hsl-last-backup': ['setting', 'when the last backup file was made (the file itself is never kept by the app)'],
+  'hsl-restored-at': ['setting', 'a backup was just restored: reminders need their alarms set again'],
   'hsl-health-last-sync': ['setting', 'last health store sync time'],
   'hsl-auth-last': ['setting', 'last sign-in method'],
   'hsl-interview-done': ['setting', 'interview finished flag (its answers are saved as records)'],
@@ -212,6 +219,12 @@ Object.assign(KEYS, {
   'hsl-steady-*': ['web', 'web: steady_checks'],
   'hsl-symptom-days-*': ['web', 'web: symptom_days'],
   'hsl-weather-days': ['web', 'web: weather_days (public weather)'],
+} satisfies Record<string, [Kind, string]>);
+// Database upkeep (repo/tuning.ts, repo/codes.ts): when jobs last ran and their result, no health data.
+Object.assign(KEYS, {
+  'db-care': ['setting', 'database upkeep state: vacuum mode, last quick_check time and result, backup file name'],
+  'codes-backfill': ['setting', 'which version of the bundled code lists last coded every row'],
+  'codes-backfill-at': ['setting', 'when the codes backfill last ran (the incremental pass starts there)'],
 } satisfies Record<string, [Kind, string]>);
 
 /** Tables created in src/lib that the graph does not read: personal data still to bring in (gap), or not personal. */
@@ -399,11 +412,11 @@ for (const x of real) {
   }
 }
 // logInfo really routes the 'log' keys (db.ts), so they are rows the graph reads.
-const dbTs = SRC.get('src/lib/db.ts') ?? '';
+const dbTs = SRC.get('src/lib/log-lists.ts') ?? '';
 for (const [k, [kind]] of Object.entries(KEYS)) {
   if (kind !== 'log' && !['hsl-refills'].includes(k)) continue;
   const stem = k.replace(/^hsl-/, '').replace(/-\*.*$/, '');
-  ok(dbTs.includes(`'${k}'`) || new RegExp(`hsl-(?:\\(|[a-z|]*\\|)?[a-z|]*${stem}`).test(dbTs) || (stem === 'doses' && dbTs.includes('hsl-doses-')), `${k}: db.ts logInfo routes it into entries`);
+  ok(dbTs.includes(`'${k}'`) || new RegExp(`hsl-(?:\\(|[a-z|]*\\|)?[a-z|]*${stem}`).test(dbTs) || (stem === 'doses' && dbTs.includes('hsl-doses-')), `${k}: log-lists.ts logInfo routes it into entries`);
 }
 const stale = Object.keys(KEYS).filter((k) => !seen.has(k));
 for (const k of stale) console.log(`note: '${k}' (${KEYS[k][0]}) is in the allowlist but no write was found; remove it if it moved into the graph`);

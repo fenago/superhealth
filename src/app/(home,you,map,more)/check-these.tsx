@@ -9,6 +9,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { backend } from '@/lib/graph-tools/backend';
 import type { ReviewItem } from '@/lib/graph-tools/types';
+import { onModelReady } from '@/lib/health-graph/learn';
 import type { DecisionBody } from '@/lib/pocket-graph/core/decisions';
 import { openThing } from '@/lib/graph-ui/data';
 import { usePeople } from '@/lib/people';
@@ -33,13 +34,34 @@ export default function CheckTheseScreen() {
       .catch(() => setItems({ person: active, xs: [] }));
   }, [active]);
   useEffect(load, [load]);
+  // The on-phone model works in the background: its suggestions join the end of the list when ready, so nothing moves
+  // under the person's finger.
+  useEffect(
+    () =>
+      onModelReady((person) => {
+        if (person !== active) return;
+        backend
+          .reviewItems(active)
+          .then((xs) =>
+            setItems((s) => {
+              if (s?.person !== active) return { person: active, xs };
+              const have = new Set(s.xs.map((x) => x.id));
+              const more = xs.filter((x) => x.origin && !have.has(x.id));
+              return more.length ? { ...s, xs: [...s.xs, ...more] } : s;
+            }),
+          )
+          .catch(() => {});
+      }),
+    [active],
+  );
   const list = items?.person === active ? items.xs : null;
 
   const answer = async (it: ReviewItem, d: DecisionBody | null) => {
     if (!d) return;
     // The item leaves the list at once; the decision is saved behind it.
     setItems((s) => (s ? { ...s, xs: s.xs.filter((x) => x.id !== it.id) } : s));
-    const { id } = await backend.decide(active, d);
+    // A model suggestion keeps its source (model version, head) with the answer: the on-phone scoreboard reads it.
+    const { id } = await backend.decide(active, d, 'person', it.origin ? { ...it.origin } : undefined);
     show({
       text: gt('done'),
       undo: () =>
@@ -52,15 +74,18 @@ export default function CheckTheseScreen() {
 
   // Accept all: say yes to every item that has a yes, with one Undo for the whole batch.
   const [busy, setBusy] = useState(false);
+  // Medicine fixes (remove, merge, rename) are never in Accept all: each one is its own tap.
+  const bulkOk = (x: { yes?: unknown; type?: string }) => !!x.yes && x.type !== 'med_fix';
   const acceptAll = async () => {
-    const xs = (list ?? []).filter((x) => x.yes);
+    const xs = (list ?? []).filter(bulkOk);
     if (!xs.length || busy) return;
     setBusy(true);
-    setItems((s) => (s ? { ...s, xs: s.xs.filter((x) => !x.yes) } : s));
+    setItems((s) => (s ? { ...s, xs: s.xs.filter((x) => !bulkOk(x)) } : s));
     const ids: string[] = [];
     for (const it of xs) {
       try {
-        ids.push((await backend.decide(active, it.yes!)).id);
+        // 'bulk': one tap answered many, so the on-phone learner counts each of these less than a single Yes.
+        ids.push((await backend.decide(active, it.yes!, 'person', { via: 'bulk', ...it.origin })).id);
       } catch {
         /* one failure leaves the others saved; the item comes back on reload */
       }
@@ -76,7 +101,7 @@ export default function CheckTheseScreen() {
     });
     if (ids.length < xs.length) load();
   };
-  const yesCount = (list ?? []).filter((x) => x.yes).length;
+  const yesCount = (list ?? []).filter(bulkOk).length;
   const acceptAllButton = (where: string) =>
     yesCount > 1 ? (
       <BigChoice
@@ -110,7 +135,11 @@ export default function CheckTheseScreen() {
             {list.map((it) => {
               const q = words(it.question);
               const v = it.question.vars ?? {};
-              const names = it.type === 'duplicate' ? [v.a, v.b] : it.type === 'ai_suggestion' && v.name ? [v.name] : v.a ? [`${v.a} → ${v.rel} → ${v.b}`] : [];
+              const names =
+                it.type === 'duplicate' ? [v.a, v.b] : it.type === 'med_fix' ? (v.b ? [v.a, `→ ${v.b}`] : []) : it.type === 'ai_suggestion' && v.name ? [v.name] : v.a ? [`${v.a} → ${v.rel} → ${v.b}`] : [];
+              // Medicine questions say what the button does ("Remove from my list", "Merge"), not just Yes / No.
+              const yesWord = it.labels?.yes ? gt(it.labels.yes) : gt('yes');
+              const noWord = it.labels?.no ? gt(it.labels.no) : gt('no');
               return (
                 <GlassCard key={it.id} gap={10} testID={`check-${it.id}`}>
                   <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
@@ -133,8 +162,8 @@ export default function CheckTheseScreen() {
                     </Pressable>
                   ) : null}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {it.yes ? <BigChoice testID={`check-yes-${it.id}`} tone="yes" title={gt('yes')} label={`${gt('yes')}. ${q}`} onPress={() => void answer(it, it.yes)} /> : null}
-                    {it.no ? <BigChoice testID={`check-no-${it.id}`} tone="no" title={gt('no')} label={`${gt('no')}. ${q}`} onPress={() => void answer(it, it.no)} /> : null}
+                    {it.yes ? <BigChoice testID={`check-yes-${it.id}`} tone="yes" title={yesWord} label={`${yesWord}. ${q}`} onPress={() => void answer(it, it.yes)} /> : null}
+                    {it.no ? <BigChoice testID={`check-no-${it.id}`} tone="no" title={noWord} label={`${noWord}. ${q}`} onPress={() => void answer(it, it.no)} /> : null}
                     {it.notMine ? <BigChoice testID={`check-notmine-${it.id}`} tone="plain" title={gt('notMine')} label={`${gt('notMine')}. ${q}`} onPress={() => void answer(it, it.notMine)} /> : null}
                   </View>
                 </GlassCard>

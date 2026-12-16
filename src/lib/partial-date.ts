@@ -84,6 +84,15 @@ export function partialDate(input: unknown, saidAt: Date = new Date()): string |
 const check = (s: string) => (isPartialISO(s) ? s : null);
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** First and last day a partial date can mean: '2024-03' → 2024-03-01 to 2024-03-31. Null when it isn't a date. */
+export function partialRange(date: string | null | undefined): { from: string; to: string } | null {
+  if (!isPartialISO(date)) return null;
+  const [y, m, d] = String(date).split('-').map(Number);
+  if (d) return { from: date!, to: date! };
+  if (m) return { from: `${date}-01`, to: `${date}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}` };
+  return { from: `${date}-01-01`, to: `${date}-12-31` };
+}
+
 /** A date for a clinical column: partial ISO when it can be read, else the words as given (nothing is lost). */
 export const clinicalDate = (input: unknown, saidAt?: Date): string | null => {
   const raw = String(input ?? '').trim();

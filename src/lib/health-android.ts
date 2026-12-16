@@ -211,6 +211,20 @@ export async function stepsPerDay(days: number): Promise<{ start: Date; steps: n
   return out;
 }
 
+/** Each day's average, lowest and highest heart rate, worked out by Health Connect. */
+export async function readDailyHeart(from: Date, to: Date): Promise<{ day: string; avg: number; min: number; max: number; end: Date }[]> {
+  const m = hc();
+  if (!m || !(await init())) return [];
+  const out: { day: string; avg: number; min: number; max: number; end: Date }[] = [];
+  for (let start = new Date(from.getFullYear(), from.getMonth(), from.getDate()); start < to; start = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)) {
+    const next = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    const end = next < to ? next : to;
+    const r: any = await m.aggregateRecord({ recordType: 'HeartRate', timeRangeFilter: between(start, end) }).catch(() => null);
+    if (r?.BPM_AVG) out.push({ day: start.toLocaleDateString('en-CA'), avg: r.BPM_AVG, min: r.BPM_MIN ?? r.BPM_AVG, max: r.BPM_MAX ?? r.BPM_AVG, end: new Date(Math.min(end.getTime(), next.getTime() - 1000)) });
+  }
+  return out;
+}
+
 // Health Connect only gives apps 30 days before access was granted unless they ask for history; 90 days covers the rest.
 const LOOKBACK = 90 * DAY;
 

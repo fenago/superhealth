@@ -1,11 +1,11 @@
 import AsyncStorage from '@/lib/store';
 import { Camera } from 'expo-camera';
-import { router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,6 +16,7 @@ import { pulseHistory } from '@/lib/graph-gap-rows';
 import { success, tick } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
+import { phoneName, type RecordState } from '@/lib/readings';
 import { track } from '@/lib/progress';
 import { bpm, fingerOn, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
 import { analyzePulse, bpWorrying, spo2Worrying, type Why } from '@/lib/pulse-math';
@@ -47,6 +48,7 @@ export default function Pulse() {
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
   // From the same recording: heart rate variability, and (behind CAMERA_ESTIMATES) the two camera estimates.
   const [extra, setExtra] = useState<ReturnType<typeof analyzePulse> | null>(null);
+  const [saved, setSaved] = useState<RecordState>(null);
   const [history, setHistory] = useState<Saved[]>([]);
   const { active } = usePeople();
   const [why, setWhy] = useState<'finger' | 'signal'>('signal');
@@ -107,15 +109,20 @@ export default function Pulse() {
     // Saved as a heart-rate reading in the person's record (My Care, Vitals), not only on this screen.
     const now = new Date();
     const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    let failed = false;
     const save = (name: string, value_text: string, unit: string, context: string) =>
       repo.vitals
-        .add(active, { name, value_text, unit, measured_on: ymd, measured_at: now.getTime(), status: 'confirmed', source: 'other', source_detail: 'camera', context } as never)
-        .catch((e) => console.warn(`pulse: save ${name} failed`, e));
-    await save('Heart rate', String(r.bpm), 'bpm', 'resting, fingertip camera check');
+        .add(active, { device: phoneName(), name, value_text, unit, measured_on: ymd, measured_at: now.getTime(), status: 'confirmed', source: 'other', source_detail: 'camera', context } as never)
+        .catch((e) => {
+          failed = true;
+          console.warn(`pulse: save ${name} failed`, e);
+        });
+    await save('Heart rate', String(r.bpm), 'bpm', rs.length >= 3 ? `resting, fingertip camera check (middle of ${rs.length} steady readings)` : `resting, fingertip camera check (signal quality ${Math.round(r.quality * 100)}%)`);
     if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check (RMSSD over ${x.hrv.used} beat pairs)`);
     // Their own names, so care rules, trends and alarms never read them as real readings (camera-estimates.ts).
-    if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', 'camera estimate, not reliable');
-    if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', 'camera estimate, not reliable');
+    if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', `camera estimate, not reliable (color ratio ${x.spo2.ratio.toFixed(2)})`);
+    if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', `camera estimate, not reliable (pulse rise ${Math.round(x.bp.rise * 1000)} ms)`);
+    if (dbAvailable) setSaved(failed ? 'failed' : 'saved');
   };
 
   const start = async () => {
@@ -132,6 +139,7 @@ export default function Pulse() {
     finished.current = false;
     fingerSeen.current = false;
     setResult(null);
+    setSaved(null);
     setExtra(null);
     setLive(null);
     setElapsed(0);
@@ -239,8 +247,7 @@ export default function Pulse() {
               <Muted style={{ fontSize: 14 }}>{t('tools.pulseHrvWhat')}</Muted>
             </View>
           ) : null}
-          <Muted>{t('toolsb.pulseSaved')}</Muted>
-          <GlassButton testID="pulse-see" title={t('toolsb.pulseSee')} variant="glass" onPress={() => router.push('/you' as never)} />
+          <SavedToRecord state={saved} testID="pulse-saved" />
         </GlassCard>
       ) : null}
 

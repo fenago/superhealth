@@ -26,11 +26,14 @@ for (const id of FEATURES.map((f) => f.id)) ok(skillIds.includes(id) !== not.has
 for (const id of not) ok(allIds.has(id), `NOT_SKILLS ${id} is a real feature`);
 
 const count = (k: string) => SKILLS.filter((s) => s.kind === k).length;
-ok(count('answer') === 22, `22 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49) (got ${count('answer')})`);
+ok(count('answer') === 24, `24 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49; search my health in 50; fall risk signs in 50) (got ${count('answer')})`);
+ok(getSkill('search_my_health')?.kind === 'answer' && getSkill('search_my_health')?.writes.length === 0, 'search my health reads the record and writes nothing');
 ok(count('action') === 31, `31 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48; check these and change history in 49) (got ${count('action')})`);
 ok(count('camera') === 9, `9 camera skills (got ${count('camera')})`);
 ok(count('measure') === 33, `33 measurement skills (swelling, breathing and joint range from the depth sensor added; walking speed and balance, reaction time added; chair stand, up and go, chest heartbeat, foot feeling added; outdoors added; lung estimate and sleep breathing added; tapping, spiral, thinking, color vision added; face pulse, pupil light check, eye and skin color estimate added) (got ${count('measure')})`);
 ok(count('session') === 6, `6 live sessions (got ${count('session')})`);
+ok(count('setting') === 2, `2 screen settings: Arrange My Care, Back up my record (got ${count('setting')})`);
+ok(getSkill('arrangecare')?.confirm === true && getSkill('arrangecare')?.writes.length === 0, 'Arrange My Care waits for a tap and writes no health data');
 
 // The rules.
 const toolNames = new Set([...fs.readFileSync('src/lib/sensor-tools.ts', 'utf8').matchAll(/^ {4}name: '([a-z_]+)'/gm)].map((m) => m[1]));
@@ -68,6 +71,7 @@ ok(top('I need my lab results from my doctor').some((id) => id === 'requestlabs'
 ok(top('I want a cholesterol test without a doctor').includes('labtests'), 'cholesterol test → labtests');
 ok(top('remind me to take my pills').includes('reminders'), 'remind me → reminders');
 ok(top('hello').length === 0, 'small talk picks nothing');
+ok(top('move my medicines to the top of My Care').includes('arrangecare'), `move medicines to the top → arrangecare (got ${top('move my medicines to the top of My Care')})`);
 ok(pickSkills('what should I eat at this restaurant').every((s) => !s.parked), 'parked skills are never picked');
 ok(pickSkills('my metformin is too expensive', { max: 1 }).length === 1, 'max is respected');
 

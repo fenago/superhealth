@@ -163,6 +163,39 @@ ok('firstJSON', firstJSON<{ a: number }>('```json\n{"a":1}\n```')?.a === 1 && fi
 }
 
 /* ------------------------------ privacy: a cloud AI never sees a private test ------------------------------ */
+// Pasted visit notes become visits (My Care's "No doctor visit saved" was wrong after a paste).
+async function pastedVisits() {
+  const { extractFacts, visitsByRules } = require('@/lib/extract') as typeof import('@/lib/extract');
+  const { newVisitDay, savedVisitDays, visitDayOf } = require('@/lib/visit-days') as typeof import('@/lib/visit-days');
+  const note = `Quest Diagnostics / Sunrise Family Clinic
+Patient: Rosa Test
+Date of Service: 11/20/2026
+Provider: Dr. Ana Ruiz
+Reason for visit: Yearly check-up
+Blood pressure 128/82. Follow up in 6 months.`;
+  const r = await extractFacts(note, { rulesOnly: true });
+  const visits = r.items.filter((f) => f.type === 'visit');
+  ok('pasted note: one visit with its date', visits.length === 1 && visits[0].date === '2026-11-20', visits);
+  ok('pasted note: doctor and reason kept', visits[0]?.detail === 'Dr. Ana Ruiz' && visits[0]?.name === 'Yearly check-up', visits[0]);
+  ok('pasted note: the date line is not also a loose fact', !r.items.some((f) => f.type === 'fact' && /date of service/i.test(f.name)), r.items.map((f) => f.name));
+  const noDate = await extractFacts('Saw Dr. Ana Ruiz for a check-up. Blood pressure 128/82. Follow up in 6 months.', { rulesOnly: true });
+  ok('no date → no visit (never today)', !noDate.items.some((f) => f.type === 'visit'), noDate.items);
+  const today = new Date('2026-12-15T12:00:00');
+  ok('other date forms', ['Visit date: Nov 20, 2026', 'Encounter Date - 2026-11-20', 'Seen on 11/20/26', 'Fecha de la visita: 20 de noviembre de 2026'].every((x) => visitsByRules(x, today)[0]?.date === '2026-11-20'), ['Visit date: Nov 20, 2026', 'Seen on 11/20/26'].map((x) => visitsByRules(x, today)));
+  ok('an upcoming appointment is not a visit', visitsByRules('Appointment date: 01/10/2027', today).length === 0);
+  ok('two headers, same day → one visit', visitsByRules('Date of service: 11/20/2026\nVisit date: 11/20/2026', today).length === 1);
+  ok('month only → the 15th; year only → none', visitDayOf('2026-11') === '2026-11-15' && visitDayOf('2026') === null && visitDayOf('') === null);
+  const saved = savedVisitDays([{ values: { visited_on: '2026-11-20' } }]);
+  ok('a day that already has a visit is not saved twice', newVisitDay('2026-11-20', saved, '2026-12-15') === null);
+  ok('a new past day is saved once', newVisitDay('2026-10-02', saved, '2026-12-15') === '2026-10-02' && newVisitDay('2026-10-02', saved, '2026-12-15') === null);
+  ok('a future day is not a visit', newVisitDay('2027-01-10', saved, '2026-12-15') === null);
+  // The rules and the AI both found the visit: one per day, the one naming the doctor kept.
+  const rv: Found = { key: 'r1', type: 'visit', name: 'Doctor visit', date: '2026-11-20', on: true };
+  const av: Found = { key: 'a1', type: 'visit', name: 'Yearly check-up', detail: 'Dr. Ana Ruiz', date: '2026-11-20', on: true };
+  const merged = checkSaid(note, [rv], [av]).items.filter((f) => f.type === 'visit');
+  ok('rules + AI: one visit per day', merged.length === 1 && merged[0].detail === 'Dr. Ana Ruiz', merged);
+}
+
 async function privacy() {
   const { checkLabText } = require('@/lib/reader/labs') as typeof import('@/lib/reader/labs');
   const TEXT = 'Collected 10/02/2026\nGlucose 95 mg/dL 65-99\nHIV-1/2 Antigen and Antibodies Non Reactive Non Reactive\nChlamydia trachomatis, NAA Negative Negative\nTSH 1.9 uIU/mL 0.45-4.50';
@@ -180,6 +213,17 @@ async function privacy() {
   ok('on the phone: Gemma may see everything', seen.some((u) => /hiv/i.test(u)));
 }
 
+// Pill-bottle labels print the patient's name next to the drug ("ROSUVASTATIN LEE"): never part of the name.
+{
+  const { tidyMedText, cleanMedName, splitMedText } = require('@/lib/med-name') as typeof import('@/lib/med-name');
+  ok('label: "Rosuvastatin Lee 40mg" with last name Lee → "Rosuvastatin 40mg"', tidyMedText('Rosuvastatin Lee 40mg', ['Rosa Lee']).raw_text === 'Rosuvastatin 40mg');
+  ok('label: the reader\'s patient field comes off the name', cleanMedName('ROSUVASTATIN TEST', ['Rosa Test']) === 'ROSUVASTATIN');
+  ok('label: a name alone is never emptied', cleanMedName('Lee', ['Rosa Lee']) === 'Lee');
+  const parts = splitMedText('OZEMPIC · 0.25 mg · Administer 0.5 mg under the skin weekly');
+  ok('label: name, strength and directions split', parts.name === 'OZEMPIC' && parts.strength === '0.25 mg' && /under the skin/.test(parts.directions), parts);
+}
+
 await privacy();
+await pastedVisits();
 console.log(`reader-check: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

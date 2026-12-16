@@ -10,8 +10,9 @@ const KIND: Record<SkillKind, [string, string]> = {
   camera: ['Camera skills', 'A photo goes in; suggested points and links come out through the builder.'],
   measure: ['Measurement skills', 'Run a check on the phone; the result is saved as a dated reading.'],
   session: ['Live sessions', 'Stay screens; their transcript or photos feed the builder.'],
+  setting: ['Screen settings', 'Change how a screen is laid out (never health data). The person taps to confirm.'],
 };
-const order: SkillKind[] = ['action', 'answer', 'camera', 'measure', 'session'];
+const order: SkillKind[] = ['action', 'answer', 'camera', 'measure', 'session', 'setting'];
 
 let md = `# Skills map
 

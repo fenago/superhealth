@@ -12,7 +12,11 @@ import { worstFirst } from '@/lib/graph-tools/core';
 import { applyFix, markSeen, runDoctor, type DoctorProgress } from '@/lib/graph-tools/doctor';
 import type { CheckOutcome, Finding } from '@/lib/graph-tools/types';
 import { openThing } from '@/lib/graph-ui/data';
+import type { GraphHealth } from '@/lib/graph/health';
 import { usePeople } from '@/lib/people';
+import { dbCareStatus } from '@/lib/repo/db-care';
+import type { DbCare } from '@/lib/repo/tuning';
+import { graphHealthOf } from '@/lib/repo/graph-health';
 
 /**
  * Check my graph (the graph doctor, graph tools §2): every rule that must always hold, checked on this
@@ -30,6 +34,12 @@ export default function GraphDoctorScreen() {
   const stop = useRef(false);
   const { toast, show } = useUndoToast();
   const total = backend.checks().length;
+  const [health, setHealth] = useState<GraphHealth | null>(null);
+  const [care, setCare] = useState<DbCare | null>(null);
+  const loadHealth = useCallback(() => {
+    void graphHealthOf(active).then(setHealth).catch(() => setHealth(null));
+    void dbCareStatus().then(setCare).catch(() => setCare(null));
+  }, [active]);
 
   const run = useCallback(async () => {
     stop.current = false;
@@ -39,12 +49,13 @@ export default function GraphDoctorScreen() {
       const r = await runDoctor(active, { onProgress: setProgress, onResult: (o) => setResults((xs) => [...xs, o]), stop: () => stop.current });
       setState(r.stopped ? 'stopped' : 'done');
       void markSeen(active);
+      loadHealth();
     } catch {
       setState('stopped');
     } finally {
       setProgress(null);
     }
-  }, [active]);
+  }, [active, loadHealth]);
   // Runs as soon as the screen opens (and again for another person).
   useEffect(() => {
     const id = setTimeout(() => void run(), 0);
@@ -101,6 +112,8 @@ export default function GraphDoctorScreen() {
           )}
         </GlassCard>
 
+        <GraphHealthCard health={health} care={care} />
+
         {(state === 'running' ? results : worstFirst(results)).map((o) => {
           const lines = o.findings.map((f) => [f, lineOf(o, f)] as const).filter(([, l]) => !!l);
           return (
@@ -129,5 +142,31 @@ export default function GraphDoctorScreen() {
       </Screen>
       <UndoToast toast={toast} onClose={() => show(null)} />
     </View>
+  );
+}
+
+/** The graph health numbers (graph/health.ts) and the weekly database check, in a few plain lines. */
+function GraphHealthCard({ health, care }: { health: GraphHealth | null; care: DbCare | null }) {
+  const c = useTheme();
+  const { gt } = useGtWords();
+  if (!health && !care?.problem) return null;
+  // A number worth a look is in bold (not only a color); a database problem is in the danger color and bold.
+  const line = (text: string, look = false, bad = false) => (
+    <Text style={{ color: bad ? c.danger : c.text, fontSize: 15.5, fontWeight: look || bad ? '700' : '400' }}>{text}</Text>
+  );
+  return (
+    <GlassCard gap={6} testID="doctor-health">
+      <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+        {gt('healthTitle')}
+      </Text>
+      {care?.problem ? line(`${gt('dbProblemTitle')}. ${gt(care.backup ? 'dbProblemKept' : 'dbProblemNoCopy')}`, true, true) : null}
+      {health && !health.records ? line(gt('healthEmpty')) : null}
+      {health && health.sourcedPct != null ? line(gt('healthSourced', { pct: health.sourcedPct }), health.level.sourced === 'look') : null}
+      {health && health.codedPct != null ? line(gt('healthCoded', { pct: health.codedPct, coded: health.coded, codable: health.codable }), health.level.coded === 'look') : null}
+      {health && health.graphRecords ? line(gt('healthUnlinked', { n: health.unlinked }), health.level.unlinked === 'look') : null}
+      {health ? line(gt('healthDuplicates', { n: health.duplicates }), health.level.duplicates === 'look') : null}
+      {health ? line(gt('healthNegatives', { n: health.negatives })) : null}
+      {care?.checkedAt && care.checkOk ? <Muted style={{ fontSize: 14 }}>{gt('dbChecked', { when: new Date(care.checkedAt).toLocaleDateString() })}</Muted> : null}
+    </GlassCard>
   );
 }

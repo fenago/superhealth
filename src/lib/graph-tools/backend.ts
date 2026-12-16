@@ -15,7 +15,7 @@
  * checked but never listed. Nothing here sends anything off the phone.
  */
 import AsyncStorage from '@/lib/store';
-import type { DecisionBody, DecisionBy, EdgeKey } from '@/lib/pocket-graph/core/decisions';
+import type { DecideOptions, DecisionBody, DecisionBy, EdgeKey } from '@/lib/pocket-graph/core/decisions';
 import type { Why } from '@/lib/pocket-graph/core/history';
 import { parseOrigin, type GEdge, type GNode } from '@/lib/pocket-graph/core/model';
 import type { Ask } from '@/lib/pocket-graph/core/query';
@@ -28,6 +28,7 @@ import { kbSearch } from '@/lib/kb/phone';
 import { staleNoDoctor } from '@/lib/stale-facts';
 import { isNegatedText, keysOf, levelOf, NEGATABLE_KINDS, openItems, OWN_HEALTH_KINDS, POSITIVE_RELS, RELATIVE_OK_RELS, type LiveDecision } from './core';
 import { groupOf } from './focus';
+import { medCheckItems } from './med-checks';
 import type { CheckDef, CheckId, CheckOutcome, Finding, GraphStatus, HistoryEntry, HistoryKind, ReviewItem, ToolEdge, ToolGraph, ToolNode, Words } from './types';
 
 export interface CheckRun {
@@ -44,7 +45,8 @@ export interface GraphToolsBackend {
   /** Load once, then run each check (the screen shows "3 of 12" between them). */
   openRun(person: string): Promise<CheckRun>;
   reviewItems(person: string): Promise<ReviewItem[]>;
-  decide(person: string, d: DecisionBody, by?: DecisionBy): Promise<{ id: string }>;
+  /** `o.via: 'bulk'` when one tap answered many ("Accept all"): the learner weighs those answers less. */
+  decide(person: string, d: DecisionBody, by?: DecisionBy, o?: DecideOptions): Promise<{ id: string }>;
   /** Several decisions, one rebuild (the doctor's fixes). */
   decideMany(person: string, ds: readonly DecisionBody[], by?: DecisionBy): Promise<{ ids: string[] }>;
   undo(decisionId: string): Promise<void>;
@@ -545,6 +547,15 @@ async function reviewItems(person: string): Promise<ReviewItem[]> {
       at: Number(r.at) || 0,
     });
   }
+  // The medicines list: not-a-medicine rows, the same medicine twice, names with label words (med-checks.ts).
+  out.push(...(await medCheckItems(rt.sql, person).catch(() => [])));
+  // The on-phone graph model's suggestions (build 50), after its safety gates; none when there is no model file.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { checkTheseNow } = require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn');
+    // the last finished ones, at once; the list hears onModelReady when there are new ones
+    for (const it of checkTheseNow(person)) out.push({ ...it, at: Date.now() });
+  } catch {}
   const seen = new Set<string>();
   return openItems(out, decided)
     .filter((x) => !seen.has(x.id) && !!seen.add(x.id))
@@ -596,6 +607,14 @@ async function why(person: string, id: string): Promise<{ why: Why; docs: Record
 
 // ---------- the adapter ----------
 
+/** Refit the on-phone model's personal layer from the decisions (§6), in the background; nothing without a model file. */
+function relearn(person: string) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn')).modelPassSoon(person, { answers: true });
+  } catch {}
+}
+
 export const backend: GraphToolsBackend = {
   name: 'pocket-graph',
   async graph(person) {
@@ -622,10 +641,11 @@ export const backend: GraphToolsBackend = {
   checks: () => CHECKS,
   openRun,
   reviewItems,
-  async decide(person, d, by = 'person') {
+  async decide(person, d, by = 'person', o) {
     const rt = await need(person);
-    const r = await rt.decisions.decide(person, d, by);
+    const r = await rt.decisions.decide(person, d, by, o);
     changed(person);
+    relearn(person);
     return { id: r.id };
   },
   async decideMany(person, ds, by = 'person') {
@@ -633,6 +653,7 @@ export const backend: GraphToolsBackend = {
     const rt = await need(person);
     const r = await rt.decisions.decideMany(person, ds, by);
     changed(person);
+    relearn(person);
     return { ids: r.ids };
   },
   async undo(id) {
@@ -642,6 +663,7 @@ export const backend: GraphToolsBackend = {
     const dec = await rt.decisions.get(id);
     await rt.decisions.undo(id);
     changed(dec?.scope);
+    if (dec?.scope) relearn(dec.scope);
   },
   history,
   async undoRun(person, runId) {

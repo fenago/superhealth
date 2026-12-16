@@ -44,10 +44,13 @@ export type GoldLink = {
 };
 export type GoldSame = { a: string; b: string; why: string };
 export type GoldNever = { a: string; b: string; why: string };
+export type GoldOdd = { a: string; rel: string; b: string; why: string };
 export type Gold = {
   links: GoldLink[];
   same: GoldSame[];
   never_same: GoldNever[];
+  /** Edges made wrong on purpose by noise.ts (oddity labels; converter 0.3.0). */
+  odd?: GoldOdd[];
   reasons_unmatched: number;
 };
 

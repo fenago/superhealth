@@ -44,6 +44,18 @@ export const DECISION_KINDS: readonly DecisionKind[] = ['merge', 'split', 'not_m
 /** Who made it: the person, a safe fix made by the graph check (the app may call it anything), or a move from the old graph. */
 export type DecisionBy = 'person' | 'check' | 'migrated';
 
+/**
+ * How the person gave the answer: one tap on one item ('single', the default), or one tap that answered many
+ * ('bulk', e.g. "Accept all"). Kept in pg_decisions.payload; a learner weighs bulk answers less (learn/personal.ts).
+ */
+export type DecisionVia = 'single' | 'bulk';
+/**
+ * Where a suggestion came from, kept with the answer: the model file's id (`model@version`), the head and the item.
+ * A learner uses it for per-head scores and to drop answers to a model version that was rolled back.
+ */
+export type DecisionSource = { model?: string; head?: string; item?: string };
+export type DecideOptions = { via?: DecisionVia } & DecisionSource;
+
 /** One row of pg_decisions. */
 export type Decision = DecisionBody & {
   id: string;
@@ -58,6 +70,10 @@ export type Decision = DecisionBody & {
   undoes: string | null;
   /** Its target is gone; kept (it applies again if the target comes back). */
   dormant_since: number | null;
+  /** 'bulk' when it came from one tap that answered many; absent = 'single'. */
+  via?: DecisionVia;
+  /** The suggestion's source (a model id, head, item), when the answer was to a model suggestion. */
+  source?: DecisionSource;
 };
 
 /** What the plug-in did with a decision that rows can hold. 'graph': rows can't hold it, keep it as a graph decision. */
@@ -68,7 +84,7 @@ export type RecordDecisionHook = (scope: string, d: DecisionBody) => Promise<Rec
 /** The decisions API (lane WP4 implements it). */
 export interface DecisionsApi {
   /** Check against the schema, route to the app's rows if they can hold it, save, and rebuild the scope. */
-  decide(scope: string, d: DecisionBody, by?: DecisionBy): Promise<{ id: string; rebuilt: boolean; handledByRecords: boolean }>;
+  decide(scope: string, d: DecisionBody, by?: DecisionBy, o?: DecideOptions): Promise<{ id: string; rebuilt: boolean; handledByRecords: boolean }>;
   undo(id: string): Promise<void>;
   redo(id: string): Promise<{ id: string }>;
   list(scope: Scope, o?: { includeUndone?: boolean; about?: ThingKey | RecordRef }): Promise<Decision[]>;

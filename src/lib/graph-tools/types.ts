@@ -75,7 +75,7 @@ export type DoctorSummary = { person: string; at: number; needsYou: number; prob
 
 // ---------- Check these ----------
 
-export type ReviewType = 'ai_suggestion' | 'duplicate' | 'visit_link' | 'quarantine';
+export type ReviewType = 'ai_suggestion' | 'duplicate' | 'visit_link' | 'quarantine' | 'med_fix';
 /** A question as an i18n key and its values (names are the person's own words, never translated). */
 export type Words = { key: string; vars?: Record<string, string | number> };
 export type ReviewItem = {
@@ -93,7 +93,11 @@ export type ReviewItem = {
   yes: DecisionBody | null;
   no: DecisionBody | null;
   notMine: DecisionBody | null;
+  /** Button words when Yes / No don't fit (i18n keys: "Remove from my list" / "Keep"). */
+  labels?: { yes?: string; no?: string };
   at: number;
+  /** A model suggestion's source (model version, head, item): saved with the answer (decisions payload). */
+  origin?: { model: string; head: string; item?: string };
 };
 
 // ---------- change history ----------

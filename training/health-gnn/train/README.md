@@ -7,8 +7,13 @@ Synthetic people only. No network calls. All outputs go outside the repo (the sc
 
 | File | What |
 |---|---|
-| `data.py` | streaming shard reader (zstd JSON lines, one person at a time), person-level split (seed 50: 80/10/10), §4c node features, link and same-thing candidates with their pair facts, DataLoader |
-| `model.py` | 2-layer relation-aware GraphSAGE with 4 shared bases, layer norm, residuals; link / same / oddity / re-rank heads; asserts ≤ 250k parameters (73k at d=48, 0.15 MB float16) |
+| `data.py` | streaming shard reader (zstd JSON lines, one person at a time, + the extras label file), person-level split (seed 50: 80/10/10), §4c node features, link and same-thing candidates with their pair facts (look-alike hard negatives, typo augmentation), synthetic re-rank searches, the prediction-head views, DataLoader |
+| `tasks.py` | the 14 prediction heads: vocabularies, the time-split view, labels from the extras file, `HEADS` in the phone's header contract |
+| `heads.py` | per-head losses (BCE, Gaussian NLL, censored regression, soft-target softmax), value-of-information targets for `next_question`, re-rank listwise loss |
+| `eval_heads.py` | per-head metrics vs a plain rule, Platt calibration and precision-0.8 thresholds per head and item, re-rank MRR |
+| `model.py` | 2-layer relation-aware GraphSAGE with 4 shared bases, layer norm, residuals; link / same / oddity / re-rank heads + 14 prediction-head MLPs; asserts ≤ 250k parameters (125,000 at d=48, 0.25 MB float16; `--code-hash` adds 66k) |
+| `test_heads.py` | pytest: header contract, size budget, hash, labels and the time split on real shards (`SHARDS=dir`), one training step through every head |
+| `run_full.sh` | the full run on the A10 (checks every batch has the frozen converter first) |
 | `train.py` | CLI; JSON log line every `--log-every` steps and per epoch with people/sec; checkpoint per epoch; `--resume`; bf16/fp16 on CUDA |
 | `eval.py` | thresholds on validation people (precision ≥ 0.9 per link rel with the proof gate, ≥ 0.95 same-thing, ≥ 0.8 oddity), then test (+ `--heldout`) metrics, rules-only vs model, `report.json` + `report.md` with a "does NOT beat rules" list |
 | `export.py` | `.pgw` + `.pgw.sha256` + `.ref.json` (2 synthetic people: graph, features, outputs from the float16 weights) |
@@ -66,7 +71,43 @@ python export.py --ckpt ~/work/runs/r1/best.pt $SH --out ~/work/runs/r1 --report
 Copy back `~/work/runs/r1/` (`report.md`, `report.json`, `log.jsonl`, `health-gnn-50.pgw*`, `*.ref.json`, `best.pt`)
 with `rsync`, then terminate the instance.
 
-### Measured throughput and the A10 estimate
+## Full run on all ~1M people (all heads) — ready, not started
+
+Data: 80 batches × 12,500 people (`~/work/million/shards/b001..b080`) + Colorado held-out (`heldout`, 20,000), all
+made by the frozen converter (`converter_version` in each `manifest.json`; `synthea/check_shards.py` verifies). One
+line, in a tmux session on the box, after `logs/rerun.log` says VERIFIED:
+
+```bash
+bash ~/work/app/training/health-gnn/train/run_full.sh ~/work/million ~/work/runs/full 10
+```
+
+It trains 10 epochs (all heads; ~810k training people), evaluates test + held-out, calibrates and sets thresholds,
+and exports `health-gnn-50.pgw` + `.ref.json` (check parity on the Mac with `scripts/pg-learn/parity.ts`).
+
+GPU smoke (2026-12-16, A10, 6 niced workers while generation used ~25 of 30 cores; b054 + b055 + b001, 9,000
+people, 1 epoch): 180-250 people/s, train 80 s, eval 111 s, export 4 s; all 14 heads + re-rank trained, evaluated
+and exported. The prediction-head views cost ~1.5x the graph-only build per person (two time-cut graphs for adults).
+
+Estimate for the full run on the idle box (26 workers): ~1,800-2,600 people/s → **5-8 min per epoch**, 10 epochs +
+validation ≈ 1.2-1.6 h, eval + export ≈ 20 min: **about 1.5-2 h, $2-2.60 at $1.29/h**. The first `epoch` log line
+gives the real number. Pytest on the box: `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` (Lambda Stack's system plugins break it).
+
+### Time estimate with the v2 inputs (replaces any earlier one)
+
+A rehearsal of this script's steps (12k people, 26 workers, while the regeneration used the CPUs) trained at 350 people/s
+including start-up. For ~0.9M training people that is 15 to 42 min an epoch (the low end assumes about 1,000 people/s on
+a free machine, not measured), so 2.5 to 7 h for 10 epochs, plus evaluation. Read `people_per_s` in the first 10 minutes.
+
+### v2 inputs (2026-12-16)
+
+Negative evidence (none facts on the person node, `rejected_same` / `rejected_link` answer edges) is always on.
+Standard codes (`--code-hash`) and time on links (`--edge-time`) are flags; `run_full.sh` passes the ones the A/B
+smoke turned on. The exact phone contract is in `docs/architecture/gnn-build-50.md` "v2 inputs" and in the exported
+`header.v2_inputs`. `app_codes.json` is the app's own name-to-code lookup; rebuild it with `synthea/app_codes.ts` and
+retrain when `src/data/codes.ts` changes. Every checkpoint and `.pgw` carries a stamp (`header.model`): trained_at, the shards'
+converter_version, a sha256 of this folder's code, and the git HEAD when there is one.
+
+### Measured throughput and the A10 estimate (graph heads only, before the prediction heads)
 
 Measured on the owner's Mac (16 cores) with the pilot shard: building one person's inputs costs ~4 ms in Python
 (250-270 people/s per worker; 1,900 people/s with 8 workers reading 8 files); the model's forward + backward runs

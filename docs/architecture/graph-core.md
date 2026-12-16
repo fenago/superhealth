@@ -233,7 +233,9 @@ A point is a row, addressed by a **ref**: `<table>:<id>`, for example `medicatio
 | chat_summaries | chat summary | "Week of Dec 1: asked about cheaper inhalers" | period_end |
 | entries (logs) | **one series point per kind**, not one per entry | "Blood pressure readings: 42, last Dec 12" | last entry |
 
-The `entries` table holds thousands of logged readings, so each reading is not a point. Each (person, kind) series is one point, and its numbers are read by code when the walk reaches it (trend, last value, count).
+The `entries` table holds thousands of logged readings, so in the walk each (person, kind) series is one point, and its numbers are read by code when the walk reaches it (trend, last value, count).
+
+**In the graph database (pg_*) every reading counts (2026-12-16).** It used to skip series points, so watch readings, steps, hearing, vision, mood, night sounds and doses never reached it. Now `graph/logged-readings.ts` turns both sources into readings: this month and last month one by one, older months one record per reading kind (average, or total for counts, with the range and how many). The raw rows are never thinned. `scripts/logged-readings-selftest.ts` follows each kind from the saved row to the graph.
 
 **Not points:** kv (settings), provenance, field_history, conflicts, answered_none and record_none. They are bookkeeping, but the walk reads provenance for evidence (section 8).
 

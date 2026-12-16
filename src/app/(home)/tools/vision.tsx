@@ -8,7 +8,7 @@ import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
-import { dbAvailable } from '@/lib/db';
+import { dbAvailable, LOG_CAP } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
 import type { RecordState } from '@/lib/readings';
 import { activeId } from '@/lib/people';
@@ -43,7 +43,7 @@ export default function VisionScreen() {
   const finish = (size: number | null) => {
     setSmallest(size);
     const r: Result = { t: Date.now(), ...marks, smallest: size };
-    const list = [...past, r].slice(-20);
+    const list = [...past, r].slice(-LOG_CAP);
     setPast(list);
     // The list is kept in the health record (the entries table: My Care, Readings, "Vision checks").
     setRec(null);

@@ -170,7 +170,7 @@ async function woundToRecords(item: SnapItem): Promise<void> {
   const row = await repo.vitals.add(item.personId, { ...woundVital(item.id, size, at), status: 'confirmed', source: 'other' } as never);
   const cond = await db().getFirstAsync<{ id: string }>('SELECT id FROM conditions WHERE code = ? AND deleted_at IS NULL', spotCode(item.parentId));
   if (!cond) return;
-  const have = await db().getFirstAsync<{ id: string }>("SELECT id FROM graph_links WHERE a_ref = ? AND rel = 'for' AND b_ref = ? AND deleted_at IS NULL", `vitals:${row.id}`, `conditions:${cond.id}`);
+  const have = await db().getFirstAsync<{ id: string }>("SELECT id FROM graph_links WHERE person_id = ? AND a_ref = ? AND rel = 'for' AND b_ref = ? AND deleted_at IS NULL", item.personId, `vitals:${row.id}`, `conditions:${cond.id}`);
   if (have) return;
   const { addLink } = require('@/lib/graph/store') as typeof import('@/lib/graph/store');
   await addLink(item.personId, `vitals:${row.id}`, 'for', `conditions:${cond.id}`, 'person');

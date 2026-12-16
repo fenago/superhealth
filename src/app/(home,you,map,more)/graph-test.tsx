@@ -8,6 +8,7 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { ModelSpeedCard } from '@/components/model-speed';
 import { cleanTemp, resultText, runDeviceTest, type DeviceRun, type DevProgress } from '@/lib/graph-tools/devtest';
 
 /**
@@ -81,6 +82,7 @@ export default function GraphTestScreen() {
             {err ? <Text style={{ color: c.danger, fontSize: 15.5 }}>{gt('testError', { reason: err })}</Text> : null}
           </GlassCard>
         )}
+        {Platform.OS === 'web' ? null : <ModelSpeedCard />}
         {runs.map((r, i) => (
           <GlassCard key={i} gap={4} testID={`test-result-${i}`}>
             <Text style={[Type.headline, { color: c.text }]}>{gt('testScale', { scale: r.scale })}</Text>

@@ -5,7 +5,7 @@ import { FactEditor } from "@/components/fact-editor";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
-import { FOUND_ORDER, type Found, type FoundType } from "@/lib/extract";
+import { FOUND_ORDER, VISIT_NAME, type Found, type FoundType } from "@/lib/extract";
 import { foundKind, foundQuote, foundToValue, valueToFound } from "@/lib/fact-edit";
 import { tick } from "@/lib/haptics";
 
@@ -34,6 +34,8 @@ export function useFoundText() {
         };
       case "contact":
         return { main: join(f.name, f.org), sub: join(f.detail, f.phone && (f.ext ? `${f.phone} ext. ${f.ext}` : f.phone), f.email) };
+      case "visit":
+        return { main: join(f.date, f.detail), sub: f.name === VISIT_NAME ? "" : f.name };
       default:
         return { main: f.name, sub: f.date ?? "" };
     }

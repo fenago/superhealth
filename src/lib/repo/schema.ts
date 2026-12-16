@@ -1036,8 +1036,12 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS orders_open ON care_orders (person_id, state, due_by) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS bills_open ON bills (person_id, state, due_on) WHERE deleted_at IS NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS vitals_ext ON vitals (person_id, external_source, external_id) WHERE external_id IS NOT NULL;
-  CREATE INDEX IF NOT EXISTS gl_a ON graph_links (person_id, a_ref) WHERE deleted_at IS NULL;
-  CREATE INDEX IF NOT EXISTS gl_b ON graph_links (person_id, b_ref) WHERE deleted_at IS NULL;
+  -- Graph walks along stored links, both ways: (person, from, link type, to), live links only. Replaces gl_a / gl_b
+  -- (their columns are the start of these).
+  DROP INDEX IF EXISTS gl_a;
+  DROP INDEX IF EXISTS gl_b;
+  CREATE INDEX IF NOT EXISTS gl_a_rel ON graph_links (person_id, a_ref, rel, b_ref) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS gl_b_rel ON graph_links (person_id, b_ref, rel, a_ref) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
   CREATE INDEX IF NOT EXISTS prov_run ON provenance (run_id) WHERE run_id IS NOT NULL;
 `;
@@ -1058,6 +1062,26 @@ export function stableHash(s: string): string {
   }
   return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
 }
+
+/**
+ * Standard codes on records (v3, made by repo/tuning.ts migrateToV3, filled by repo/codes.ts): RxNorm, LOINC,
+ * ICD-10-CM, SNOMED CT, CVX and NPI, several per record. STRICT (new table). Not in the additive registry: the v3
+ * step owns it, so its stamp doesn't change when this does.
+ */
+export const RECORD_CODES_DDL = `
+  CREATE TABLE IF NOT EXISTS record_codes (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    entity_table TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    system TEXT NOT NULL,
+    code TEXT NOT NULL,
+    display TEXT,
+    how TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (entity_table, entity_id, system, code)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS codes_person ON record_codes (person_id, system, code);
+`;
 
 export const SCHEMA_STAMP_KEY = 'schema-additive';
 /** The value of the run-once stamp for this build: changes whenever the registry or any DDL changes. */

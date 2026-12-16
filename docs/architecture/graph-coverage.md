@@ -18,7 +18,7 @@ allowlist entries with no write left).
   care_contacts, contact_events, visit_summaries, lab_reports, lab_results, vitals, vaccines, procedures,
   coverages, bills, care_orders, documents, facts, loose_facts, chat_summaries.
 - **Side tables** (`graph/store.ts` `loadSnapshot`): provenance, graph_links.
-- **Series**: `entries` (last 400 days, one series point per kind) and `symptom_days` (Triggers checklist).
+- **Series**: `entries` (all of them; one series point per kind for the walk, readings and monthly averages in pg_*) and `symptom_days` (Triggers checklist).
   `entries` is filled by `db.ts` `logInfo`: any kv write to `hsl-doses-<pid>-<day>`,
   `hsl-mood|nights|hearing|vision|journal-<pid>`, `hsl-checkins`, `hsl-readings`, `hsl-wins`, `hsl-refills`
   becomes rows. So those keys are in the graph, but the last four are pinned to person `me` (see G8, G9, G2).
@@ -99,3 +99,18 @@ source `migrated` so the person can merge them in "Check these".
 
 Test limits: the scan sees direct writes and the wrappers listed in `DYNAMIC`; a new wrapper whose key is a
 parameter fails until it is listed. Files and SQLite tables outside `src/lib` are not scanned.
+
+## Size, growth and backup (2026-12-16)
+
+Measured with `bun scripts/db-growth-bench.ts` (made-up person with a full chart, a watch and daily checks, 13 readings a day):
+
+| Years | Readings | Records | Graph + search | Full graph rebuild (Mac) |
+|---|---|---|---|---|
+| 0 | 46 | 0.9 MB | 9.3 MB | 0.3 s |
+| 1 | 4,791 | 2.9 MB | 12.8 MB | 0.3 s |
+| 5 | 23,771 | 10.9 MB | 16.3 MB | 0.4 s |
+| 10 | 47,496 | 20.9 MB | 20.6 MB | 0.6 s |
+
+Photos and documents are separate files. **Back up my record** (`backup.ts`, More tab and the first start screen) puts the
+database and those files in one file locked with the person's password (SQLCipher); restore checks it, then swaps it in
+(`repo/db-swap.ts`) and keeps the previous record until the new one has opened. Rules: `scripts/backup-selftest.ts`.

@@ -275,6 +275,9 @@ export default function More() {
           onPress={() => router.push("/you/web-research" as never)}
         />
       </View>
+      <View style={group}>
+        <Row testID="more-backup" title={tr('backup.title')} sub={tr('backup.rowSub')} onPress={() => router.push('/more/backup' as never)} />
+      </View>
       <GraphSettingsSection />
       <View style={{ alignItems: 'flex-start' }}>
         <ShareButton kind="invite" variant="link" testID="more-invite" />

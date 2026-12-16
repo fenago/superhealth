@@ -22,7 +22,8 @@ import { AddToCalendar } from "@/components/add-to-calendar";
 import { ShareButton } from "@/components/share-button";
 import { learningAllowedNow } from "@/lib/learn-prefs";
 import { ActionPill, LearnedChip } from "@/components/care-ui";
-import { loadCareTeam, sameDoctor } from "@/lib/care-team";
+import { careTeamOf, loadCareTeam, sameDoctor } from "@/lib/care-team";
+import { partialDate } from "@/lib/partial-date";
 import { learnFromExchange } from "@/lib/learn-exchange";
 import { localeOf } from "@/lib/format";
 
@@ -43,8 +44,12 @@ export default function VisitSummaryScreen() {
   const { lang } = useLang();
   const { active } = usePeople();
   const { data } = useYou(active);
-  const params = useLocalSearchParams<{ video?: string }>();
+  const params = useLocalSearchParams<{ video?: string; quick?: string }>();
   const video = params.video === "1";
+  // ?quick=1 (My Care's "I had a visit"): just the date, the doctor and why. Notes stay one tap away.
+  const [quick, setQuick] = useState(params.quick === "1");
+  const [reason, setReason] = useState("");
+  const [dateErr, setDateErr] = useState("");
   const [text, setText] = useState("");
   const [day, setDay] = useState<"today" | "yesterday" | "other">("today");
   const [otherDate, setOtherDate] = useState("");
@@ -62,6 +67,52 @@ export default function VisitSummaryScreen() {
   const [doctorId, setDoctorId] = useState<string | null>(null);
   const [docId, setDocId] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ visit: VisitSummary; doctor: string; date: string; followOn?: string; orderId: string | null } | null>(null);
+
+  // Quick mode starts with their primary doctor filled in (they can change it).
+  const primaryName = data ? ((careTeamOf(data).find((m) => m.isPrimary && m.kind !== "telehealth") ?? careTeamOf(data).find((m) => m.kind === "doctor"))?.name ?? "") : "";
+  const [doctorTouched, setDoctorTouched] = useState(false);
+  const doctorQ = doctorTouched ? doctor : doctor || primaryName;
+
+  const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(localeOf(lang), { month: "long", day: "numeric", year: "numeric" });
+
+  /** Quick save: a past visit with no notes, saved as a visit (no AI). */
+  const saveQuick = async () => {
+    let visitedOn = visitDate();
+    if (day === "other") {
+      const p = partialDate(otherDate.trim().replace(/^(\d{1,2}\/\d{1,2}\/)(\d{2})$/, (_, a: string, y: string) => `${a}20${y}`));
+      if (!p || !DATE_RE.test(p)) {
+        setDateErr(t("care.quickVisitDateBad"));
+        return;
+      }
+      if (p > iso(new Date())) {
+        setDateErr(t("care.quickVisitFuture"));
+        return;
+      }
+      visitedOn = p;
+    }
+    setDateErr("");
+    setBusy(true);
+    try {
+      await saveVisit(active, {
+        summary: reason.trim() || t("care.quickVisitDefault"),
+        visitedOn,
+        doctor: doctorQ.trim() || undefined,
+        found: [],
+        medChanges: [],
+        tests: [],
+        raw: "",
+      });
+      const msg = t("care.quickVisitSaved", { date: fmtDay(visitedOn) });
+      setDone(msg);
+      announce(msg);
+      success();
+    } catch (e) {
+      console.warn("quick visit save", e);
+      setDateErr(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   /** The visit date, worked out when it is used (not during render). */
   const visitDate = () => {
@@ -90,8 +141,14 @@ export default function VisitSummaryScreen() {
           })
         : { items: [] as Found[] };
       await markExtracted(doc, ex.items.length ? "done" : "skipped");
+      // This screen saves the visit itself: a date the notes give fills in "When" (if left on today).
+      const noted = ex.items.find((x) => x.type === "visit" && x.date && DATE_RE.test(x.date));
+      if (noted?.date && day === "today" && noted.date < iso(new Date())) {
+        setDay("other");
+        setOtherDate(noted.date);
+      }
       setResult(r);
-      setItems(ex.items);
+      setItems(ex.items.filter((x) => x.type !== "visit"));
       setFollowDate(r.visit.followUp?.date ?? "");
       if (!doctor && r.visit.doctor) setDoctor(r.visit.doctor);
       // Medicines the doctor said to stop that are in the record: offer "Mark as stopped".
@@ -246,20 +303,86 @@ export default function VisitSummaryScreen() {
               testID="visit-share"
             />
           ) : null}
-          <GlassButton title={t("you.visitSee")} onPress={() => router.replace("/you/visits" as never)} />
+          {quick ? (
+            <GlassButton testID="visit-quick-back" title={t("care.re_done")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/you" as never))} />
+          ) : (
+            <GlassButton title={t("you.visitSee")} onPress={() => router.replace("/you/visits" as never)} />
+          )}
         </GlassCard>
       </Screen>
     );
 
   return (
     <Screen noTopInset>
-      <Text key="intro" style={[Type.body, { color: c.textSecondary }]}>
-        {video ? t("you.visitIntroVideo") : t("you.visitIntro")}
-      </Text>
+      {quick ? null : (
+        <Text key="intro" style={[Type.body, { color: c.textSecondary }]}>
+          {video ? t("you.visitIntroVideo") : t("you.visitIntro")}
+        </Text>
+      )}
       <View key="body" style={{ gap: 16 }}>
         {flag?.level ? <RedFlagCard key="flag" flag={flag} /> : null}
 
-        {!result ? (
+        {quick && !result ? (
+          <GlassCard key="quick" gap={12} testID="visit-quick">
+            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+              {t("care.quickVisitTitle")}
+            </Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary, fontWeight: "600" }]}>{t("care.quickVisitWhen")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {(["today", "yesterday", "other"] as const).map((d) => (
+                <Chip key={d} label={t(`you.visitDay_${d}` as never)} selected={day === d} onPress={() => setDay(d)} />
+              ))}
+            </View>
+            {day === "other" ? (
+              <TextInput
+                testID="visit-quick-date"
+                accessibilityLabel={t("care.quickVisitWhen")}
+                placeholder={t("care.quickVisitDatePh")}
+                placeholderTextColor={c.textSecondary}
+                value={otherDate}
+                onChangeText={(x) => {
+                  setOtherDate(x);
+                  setDateErr("");
+                }}
+                keyboardType="numbers-and-punctuation"
+                style={inputStyle}
+              />
+            ) : null}
+            {dateErr ? (
+              <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={[Type.subheadline, { color: c.danger }]}>
+                {dateErr}
+              </Text>
+            ) : null}
+            <TextInput
+              testID="visit-quick-doctor"
+              accessibilityLabel={t("you.visitDoctorPh")}
+              placeholder={t("you.visitDoctorPh")}
+              placeholderTextColor={c.textSecondary}
+              value={doctorQ}
+              onChangeText={(x) => {
+                setDoctor(x);
+                setDoctorTouched(true);
+              }}
+              style={inputStyle}
+            />
+            <TextInput
+              testID="visit-quick-reason"
+              accessibilityLabel={t("care.quickVisitReason")}
+              placeholder={t("care.quickVisitReason")}
+              placeholderTextColor={c.textSecondary}
+              value={reason}
+              onChangeText={setReason}
+              style={inputStyle}
+            />
+            <GlassButton testID="visit-quick-save" title={t("care.quickVisitSave")} onPress={saveQuick} loading={busy} disabled={busy} />
+            <View style={{ flexDirection: "row" }}>
+              <ActionPill testID="visit-quick-notes" label={t("care.quickVisitNotes")} onPress={() => {
+                  setDoctor(doctorQ);
+                  setQuick(false);
+                }} />
+            </View>
+          </GlassCard>
+        ) : !result ? (
           <GlassCard key="input" gap={12} testID="visit-input">
             <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
               {t("you.visitTitle")}

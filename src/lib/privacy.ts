@@ -8,7 +8,7 @@ import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 import { forgetEverything } from '@/lib/repo/forget';
 
 /** Privacy policy shown in the app (More > Privacy policy) and published at docs/privacy.html. Keep both in sync. */
-export const PRIVACY_UPDATED = 'December 15, 2026';
+export const PRIVACY_UPDATED = 'December 16, 2026';
 
 const PRIVACY_IOS: { h: string; p: string }[] = [
   {
@@ -53,7 +53,7 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
   },
   {
     h: 'Apple Health',
-    p: 'If you connect Apple Health, Super Health reads only the numbers you allow (such as steps, flights climbed, heart rate, blood pressure, weight, blood sugar and sleep, and from an Apple Watch or AirPods: time in daylight, wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests) to show them to you. It writes to Apple Health only when you tap Save on a blood pressure or blood sugar reading. Apple Health data is never sent to us, never used for advertising and never sold. It is sent to Google only if you use your own Google key and turn on “Apple Health and readings”.',
+    p: 'If you connect Apple Health, Super Health reads only the numbers you allow (such as steps, flights climbed, heart rate, blood pressure, weight, blood sugar and sleep, and from an Apple Watch or AirPods: time in daylight, wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests) to show them to you and keep them in your record on this phone. Once connected, new readings (up to a year back the first time) are added each time you open the app. It writes to Apple Health only when you tap Save on a blood pressure or blood sugar reading. Apple Health data is never sent to us, never used for advertising and never sold. It is sent to Google only if you use your own Google key and turn on “Apple Health and readings”.',
   },
   {
     h: 'Public lookups',

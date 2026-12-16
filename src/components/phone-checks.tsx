@@ -10,7 +10,10 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { CAMERA_ESTIMATES } from '@/lib/camera-estimates';
-import { dbAvailable } from '@/lib/db';
+import { dbAvailable, query } from '@/lib/db';
+import { entryReadings } from '@/lib/graph/logged-readings';
+import type { Row } from '@/lib/graph/points';
+import type { VitalRow } from '@/lib/repo';
 import { getFeature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 
@@ -20,20 +23,23 @@ import { useLang } from '@/lib/i18n';
  * tap so the screen stays short. Each row shows the latest result from the person's record (every check saves
  * vitals rows the graph is built from); a check not done yet shows what it does.
  */
-type Check = { id: string; route: string; vital?: string };
+/** `vital`: the reading a check saves. `detail`: how it was taken, when another check saves the same reading. */
+type Check = { id: string; route: string; vital?: string; detail?: string };
+type Saved = { name: string; source_detail?: string | null };
+const isOf = (ck: Check, r: Saved) => !!ck.vital && r.name === ck.vital && (!ck.detail || r.source_detail === ck.detail);
 type Group = { key: string; checks: Check[] };
 
 const GROUPS: Group[] = [
   {
     key: 'heart',
     checks: [
-      { id: 'pulse', route: '/tools/pulse', vital: 'Heart rate variability' },
-      { id: 'facepulse', route: '/tools/face-pulse' },
-      { id: 'scg', route: '/tools/scg' },
+      { id: 'pulse', route: '/tools/pulse', vital: 'Heart rate', detail: 'camera' },
+      { id: 'facepulse', route: '/tools/face-pulse', vital: 'Heart rate', detail: 'face_camera' },
+      { id: 'scg', route: '/tools/scg', vital: 'Heart rate', detail: 'chest_motion' },
       { id: 'breathing', route: '/tools/breathing', vital: 'Breathing rate' },
       { id: 'lung', route: '/tools/lung', vital: 'Peak flow (phone estimate)' },
       { id: 'sleepbreath', route: '/tools/sleep-breathing', vital: 'Breathing pauses per hour (phone estimate)' },
-      { id: 'night', route: '/tools/night' },
+      { id: 'night', route: '/tools/night', vital: 'Coughs overnight' },
     ],
   },
   {
@@ -52,8 +58,8 @@ const GROUPS: Group[] = [
   {
     key: 'senses',
     checks: [
-      { id: 'hearing', route: '/tools/hearing' },
-      { id: 'vision', route: '/tools/vision' },
+      { id: 'hearing', route: '/tools/hearing', vital: 'Hearing check (right ear)' },
+      { id: 'vision', route: '/tools/vision', vital: 'Vision grid marks (right eye)' },
       { id: 'colorvision', route: '/tools/color-vision', vital: 'Color vision' },
       { id: 'pupil', route: '/tools/pupil', vital: 'Pupil response' },
       { id: 'footfeel', route: '/tools/foot-feel', vital: 'Foot vibration feel (left)' },
@@ -79,7 +85,19 @@ const GROUPS: Group[] = [
   },
 ];
 
+/** Results of the checks that keep their own list (hearing, vision, nights), as readings. */
+export async function listChecks(personId: string): Promise<VitalRow[]> {
+  const rows = await query<Row>("SELECT id, person, kind, at, day, data FROM entries WHERE person = ? AND kind IN ('hearing','vision','night')", personId).catch(() => [] as Row[]);
+  return rows.flatMap(entryReadings) as unknown as VitalRow[];
+}
+
 type Latest = Record<string, { text: string; on: string | null }>;
+
+/** "N of M done" for My Care's Your basics card: the checks turned on, and how many have a saved result (same rule as the groups below). */
+export function phoneCheckProgress(rows: Saved[]): { done: number; total: number } {
+  const checks = GROUPS.flatMap((g) => g.checks).filter((ck) => getFeature(ck.id));
+  return { done: checks.filter((ck) => rows.some((r) => isOf(ck, r))).length, total: checks.length };
+}
 
 export function PhoneChecks({ personId }: { personId: string }) {
   const c = useTheme();
@@ -92,13 +110,13 @@ export function PhoneChecks({ personId }: { personId: string }) {
     if (!dbAvailable) return;
     let live = true;
     import('@/lib/repo')
-      .then((repo) => repo.vitals.list(personId))
+      .then(async (repo) => [...(await repo.vitals.list(personId)), ...(await listChecks(personId))])
       .then((rows) => {
         const out: Latest = {};
         for (const ck of GROUPS.flatMap((g) => g.checks)) {
           if (!ck.vital) continue;
           const r = rows
-            .filter((v) => v.name === ck.vital)
+            .filter((v) => isOf(ck, v))
             .sort((a, b) => (b.measured_at ?? b.created_at) - (a.measured_at ?? a.created_at))[0];
           if (r) out[ck.id] = { text: `${r.value_text}${r.unit ? ` ${r.unit}` : ''}`, on: r.measured_on };
         }

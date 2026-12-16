@@ -33,6 +33,7 @@ import {
   type YouRow,
 } from "@/lib/you";
 import { localeOf } from "@/lib/format";
+import { editText, readStart, showPartial } from "@/lib/med-start-input";
 import { CopyTap } from "@/components/copy-tap";
 import type { Suggestion, SuggestKind } from "@/lib/lab-words-core";
 
@@ -81,22 +82,27 @@ export function RowForm({
   kind,
   personId,
   row,
+  only,
   onDone,
   onSaved,
 }: {
   kind: YouKind;
   personId: string;
   row?: YouRow;
+  /** Ask just this one field ("Add the date you started"), ready to type. */
+  only?: string;
   onDone: () => void;
   /** After a new row is added: its id and the values typed (medicines then ask when they're taken). */
   onSaved?: (id: string | null, vals: Record<string, string>) => void;
 }) {
   const c = useTheme();
   const t = useT();
-  const fields = FIELDS[kind];
+  const { lang } = useLang();
+  const fields = only ? FIELDS[kind].filter((f) => f.key === only) : FIELDS[kind];
   const [vals, setVals] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((f) => [f.key, row?.values[f.key] ?? ""])),
+    Object.fromEntries(fields.map((f) => [f.key, f.key === "started_on" && row?.values[f.key] ? editText(row.values[f.key], localeOf(lang)) : (row?.values[f.key] ?? "")])),
   );
+  const [startWas] = useState(vals.started_on);
   const [ck, setCk] = useState<ContactKind>(row?.contactKind ?? "doctor");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,6 +112,8 @@ export function RowForm({
   const nameKey = fields[0]?.key ?? "";
   const [picked, setPicked] = useState<Suggestion | null>(null);
   const label = (k: string) => t(`you.f_${k}` as never);
+  const medTitle = row?.title ?? "";
+  const startRead = kind === "meds" ? readStart(vals.started_on ?? "", new Date(), row?.stoppedOn).date : null;
 
   /** The code columns to save: the picked suggestion's code, or none when the name changed by hand. */
   const codeColumns = (): Record<string, unknown> => {
@@ -129,13 +137,24 @@ export function RowForm({
       setErr(t("you.required", { field: label(missing.key) }));
       return;
     }
+    let out = vals;
+    if (kind === "meds" && row && vals.started_on === startWas) out = { ...vals, started_on: row.values.started_on ?? "" };
+    else if (kind === "meds") {
+      const start = readStart(vals.started_on ?? "", new Date(), row?.stoppedOn);
+      if (start.problem) {
+        setErr(t(`you.start_${start.problem}` as never));
+        return;
+      }
+      out = { ...vals, started_on: start.date ?? "" };
+    }
     setBusy(true);
     try {
       const extra = kind === "contacts" ? { kind: ck } : codeColumns();
-      if (row) await editRow(kind, row.id, vals, extra);
+      // Only what changed is saved: editing a date must not clear the medicine's drug code.
+      if (row) await editRow(kind, row.id, Object.fromEntries(Object.entries(out).filter(([k, v]) => v.trim() !== (row.values[k] ?? "").trim())), extra);
       else {
-        const id = await addRow(kind, personId, vals, extra);
-        onSaved?.(id, vals);
+        const id = await addRow(kind, personId, out, extra);
+        onSaved?.(id, out);
       }
       onDone();
     } catch (e) {
@@ -161,19 +180,32 @@ export function RowForm({
           </Text>
           <TextInput
             testID={`you-field-${f.key}`}
-            accessibilityLabel={label(f.key)}
+            accessibilityLabel={only === "started_on" && row ? t("you.startAskLabel", { name: medTitle }) : label(f.key)}
+            autoFocus={!!only}
+            returnKeyType={only ? "done" : undefined}
+            onSubmitEditing={only ? save : undefined}
             accessibilityLabelledBy={`lbl-${kind}-${f.key}`}
             value={vals[f.key]}
             onChangeText={(v) => setVals((x) => ({ ...x, [f.key]: v }))}
             multiline={f.multiline}
             keyboardType={f.numeric ? "decimal-pad" : "default"}
+            placeholder={f.key === "started_on" ? t("you.startPlaceholder") : undefined}
             placeholderTextColor={c.textSecondary}
             style={[
               inputStyle(c),
               f.multiline ? { minHeight: 80, textAlignVertical: "top" } : null,
             ]}
           />
-          {suggestKind && f.key === nameKey ? (
+          {f.key === "started_on" ? (
+            <Text
+              testID="you-start-note"
+              accessibilityLiveRegion="polite"
+              style={[Type.footnote, { color: c.textSecondary }]}
+            >
+              {startRead ? t("you.startRead", { date: showPartial(startRead, localeOf(lang)) }) : t("you.startHint")}
+            </Text>
+          ) : null}
+          {suggestKind && f.key === nameKey && (!row || vals[f.key] !== row.values[f.key]) ? (
             <CodeSuggest
               kind={suggestKind}
               text={vals[f.key] ?? ""}
@@ -275,10 +307,12 @@ export function FactRow({
 }) {
   const c = useTheme();
   const t = useT();
+  const { lang } = useLang();
   const title = useRowTitle()(row);
   const sourceLine = useSourceLine()(row);
   const doseText = useDoseText();
   const [editing, setEditing] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const [doseOpen, setDoseOpen] = useState(false);
   const [big, setBig] = useState(false);
   const canEdit = FIELDS[row.kind].length > 0;
@@ -375,6 +409,23 @@ export function FactRow({
           {t("you.visitFollowLine", { what: row.followUp })}
         </Text>
       ) : null}
+      {row.kind === "meds" && row.values.started_on ? (
+        <Text testID={`med-start-${row.id}`} style={[Type.subheadline, { color: c.textSecondary }]}>
+          {t("you.startedOn", { date: showPartial(row.values.started_on, localeOf(lang)) })}
+        </Text>
+      ) : isMed && startOpen ? (
+        <RowForm kind="meds" personId={personId} row={row} only="started_on" onDone={() => setStartOpen(false)} />
+      ) : isMed ? (
+        <Text
+          testID={`med-start-ask-${row.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={t("you.startAskLabel", { name: title })}
+          onPress={() => setStartOpen(true)}
+          style={[Type.subheadline, { color: c.link, fontWeight: "600", paddingVertical: 8 }]}
+        >
+          {t("you.startAsk")}
+        </Text>
+      ) : null}
       {row.stoppedOn ? (
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>
           {t("you.stoppedOn", { date: row.stoppedOn })}
@@ -438,14 +489,14 @@ export function FactRow({
         ) : null}
         <Text
           accessibilityRole="button"
-          accessibilityLabel={t("you.deleteLabel", { name: title })}
+          accessibilityLabel={row.kind === "meds" ? t("you.removeMedLabel", { name: title }) : t("you.deleteLabel", { name: title })}
           onPress={del}
           style={[
             Type.subheadline,
             { color: c.danger, fontWeight: "600", paddingVertical: 8 },
           ]}
         >
-          {t("you.delete")}
+          {row.kind === "meds" ? t("you.removeMed") : t("you.delete")}
         </Text>
       </View>
     </View>

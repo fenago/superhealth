@@ -11,6 +11,8 @@
  * Education only. It measures how much the phone shook, not why. Never a diagnosis.
  */
 
+import { partialRange } from '@/lib/partial-date';
+
 export type Sample = { t: number; x: number; y: number; z: number };
 export type Mode = 'rest' | 'arm';
 
@@ -278,12 +280,16 @@ export const RISE_MIN_MG = 3;
 export function changeAfterMed(checks: SteadyCheck[], meds: MedStart[], windowDays = 60): MedChange | null {
   const win = windowDays * 86_400_000;
   const starts = meds
-    .map((m) => ({ name: m.name, at: Date.parse(`${m.startedOn}T00:00:00`) }))
+    // A start known only to the month: before is before that month, after is after it. Only a year says too little.
+    .map((m) => {
+      const r = m.startedOn.length >= 7 ? partialRange(m.startedOn.slice(0, 10)) : null;
+      return { name: m.name, at: r ? Date.parse(`${r.from}T00:00:00`) : NaN, done: r ? Date.parse(`${r.to}T00:00:00`) + (r.from === r.to ? 0 : 86_400_000) : NaN };
+    })
     .filter((m) => m.name && Number.isFinite(m.at))
     .sort((a, b) => b.at - a.at);
   for (const m of starts) {
     const before = checks.filter((c) => c.at < m.at && c.at >= m.at - win).map((c) => c.rmsMg);
-    const after = checks.filter((c) => c.at >= m.at && c.at <= m.at + win).map((c) => c.rmsMg);
+    const after = checks.filter((c) => c.at >= m.done && c.at <= m.done + win).map((c) => c.rmsMg);
     if (before.length < MIN_EACH_SIDE || after.length < MIN_EACH_SIDE) continue;
     const b = avg(before)!;
     const a = avg(after)!;

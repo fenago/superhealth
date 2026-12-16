@@ -2,6 +2,7 @@
 import { isSensitiveName } from "@/lib/sensitive";
 import { isUnconfirmed } from "@/lib/condition-status";
 import { isGenericMed, niceMedName, rangeOf } from "@/lib/said-rules";
+import { looksLikeMedicine } from "@/lib/med-name";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 
@@ -17,6 +18,8 @@ import {
 import { classifyLooseFact, doctorLinks, isLooseCategory, roleFromText } from "@/lib/care-parse";
 import { labKeyOrSlug, matchLabTest } from "@/lib/lab-name";
 import { clinicalDate } from "@/lib/partial-date";
+import { startQuote } from "@/lib/med-start-input";
+import { newVisitDay, savedVisitDays } from "@/lib/visit-days";
 import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
@@ -93,7 +96,7 @@ export type FieldSpec = {
   multiline?: boolean;
 };
 export const FIELDS: Record<YouKind, FieldSpec[]> = {
-  meds: [{ key: "raw_text", required: true }, { key: "dose_text" }],
+  meds: [{ key: "raw_text", required: true }, { key: "dose_text" }, { key: "started_on" }],
   conditions: [{ key: "label", required: true }, { key: "since" }],
   allergies: [{ key: "substance", required: true }, { key: "reaction" }],
   labs: [
@@ -692,7 +695,9 @@ export async function addRow(
   if (kind === "conditions" && !cols.category) cols.category = "condition";
   let id: string | null = null;
   if (dbAvailable) {
-    const r = (await R(kind).add(personId, cols)) as { id?: string } | null;
+    // A start date typed with a new medicine is a real start (med-start.ts reads the words kept with it).
+    const said = kind === "meds" && values.started_on && cols.started_on && !cols.quote ? { quote: startQuote(String(cols.started_on)) } : {};
+    const r = (await R(kind).add(personId, { ...cols, ...said })) as { id?: string } | null;
     id = r?.id ?? null;
   } else {
     const w = await webLoad();
@@ -763,9 +768,17 @@ export async function editRow(
   values: Record<string, string>,
   extra: Record<string, unknown> = {},
 ) {
-  const cols = { ...toColumns(kind, values), ...extra };
-  if (dbAvailable) await R(kind).update(id, cols);
-  else {
+  const cols: Record<string, unknown> = { ...toColumns(kind, values), ...extra };
+  if (!Object.keys(cols).length) return;
+  if (dbAvailable) {
+    await R(kind).update(id, cols);
+    // A start date the person gave is a real start, not a fill or order date: keep their answer as its source.
+    if (kind === "meds" && cols.started_on) {
+      const med = await repo.medications.get(id);
+      if (med)
+        await repo.writeProvenance({ personId: med.person_id, table: "medications", entityId: id, field: "started_on", source: "typed", status: "confirmed", quote: startQuote(String(cols.started_on)) });
+    }
+  } else {
     const r = await webFind(kind, id);
     if (r) Object.assign(r, cols, { updated_at: Date.now() });
     await webSave();
@@ -1025,6 +1038,7 @@ export async function saveFound(
   const known = (kind: YouKind, title: string) =>
     cur[kind].some((r) => loose(r.title) === loose(title) || loose(r.values.name) === loose(title));
   const base0 = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
+  const visitDays = savedVisitDays(cur.visits);
   let n = 0;
   for (let f of keep) {
     // Provenance keeps what the source said; a person's fix (FactEditor) is marked as theirs.
@@ -1053,7 +1067,7 @@ export async function saveFound(
           break;
         case "medication": {
           // A list word ("medicines") is not a medicine; "OZEMPIC" is saved as "Ozempic".
-          if (isGenericMed(f.name)) break;
+          if (isGenericMed(f.name) || !looksLikeMedicine(f.name)) break;
           f = { ...f, name: niceMedName(f.name) };
           const name = [f.name, f.detail].filter(Boolean).join(" ");
           if (known("meds", name) || known("meds", f.name)) break;
@@ -1079,6 +1093,23 @@ export async function saveFound(
           await addRow("allergies", personId, { substance: f.name, reaction: f.detail ?? "" }, base, true);
           n++;
           break;
+        case "visit": {
+          // A pasted visit note ("Date of Service: 11/20/2026") is a visit: My Care's last-visit cue reads it.
+          const day = newVisitDay(f.date, visitDays, today());
+          if (!day) break;
+          await saveVisit(personId, {
+            summary: f.name || "Doctor visit",
+            visitedOn: day,
+            doctor: f.detail || undefined,
+            found: [],
+            medChanges: [],
+            tests: [],
+            raw: "",
+            docId: opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null,
+          });
+          n++;
+          break;
+        }
         case "procedure":
           if (known("procedures", f.name)) break;
           await addRow("procedures", personId, { name: f.name, done_on: f.date ?? "" }, base, true);

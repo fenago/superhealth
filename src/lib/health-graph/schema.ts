@@ -129,13 +129,15 @@ const ALLERGY_PROPS: KindDef['props'] = {
 
 const KINDS: Record<string, KindDef> = {
   // Both a row of the person's and a real thing.
-  person: k(['record', 'thing'], 'person'),
+  // none: what the person said they have none of ("allergies,medicines,conditions"), only while no such record exists.
+  person: k(['record', 'thing'], 'person', { props: { none: { type: 'string' } } }),
   condition: k(['record', 'thing'], 'condition', { codes: ['name', 'icd10', 'snomed'] }),
   symptom: k(['record', 'thing'], 'symptom', { codes: ['name', 'icd10', 'snomed'] }),
   // Never the person's own condition: a family member's (ontology review §0 Blocker). Key fhx:<condition>.
   family_history: k(['record', 'thing'], 'family history', { codes: ['icd10', 'snomed', 'name'], props: { relative: { type: 'string' }, onset_age: { type: 'number' } } }),
   allergy: k(['record', 'thing'], 'allergy', { codes: ['rxnorm', 'name'], props: ALLERGY_PROPS, required: ['type'] }),
-  medicine: k(['record', 'thing'], 'medicine', { codes: ['rxnorm', 'ndc', 'name'] }),
+  // start_stated: the source's words say it started on first_on (med-start.ts); absent = the date may be a fill or written date.
+  medicine: k(['record', 'thing'], 'medicine', { codes: ['rxnorm', 'ndc', 'name'], props: { start_stated: { type: 'boolean' } } }),
   supplement: k(['record', 'thing', 'approved'], 'supplement', { codes: ['rxnorm', 'ndc', 'name'] }),
   doctor: k(['record', 'thing'], 'doctor', { codes: ['npi', 'name'] }),
   pharmacy: k(['record', 'thing'], 'pharmacy', { codes: ['npi', 'name'] }),
@@ -143,7 +145,12 @@ const KINDS: Record<string, KindDef> = {
   clinic: k(['record', 'thing'], 'clinic', { codes: ['npi', 'name'] }),
   vaccine: k(['record', 'thing'], 'vaccine', { codes: ['cvx', 'name'] }),
   procedure: k(['record', 'thing'], 'procedure', { codes: ['cpt', 'snomed', 'icd10', 'name'] }),
-  vital: k(['record', 'thing'], 'reading', { codes: ['loinc', 'name'], props: { value: { type: 'number' }, unit: { type: 'string' }, observed_on: { type: 'day' } } }),
+  vital: k(['record', 'thing'], 'reading', { codes: ['loinc', 'name'], props: {
+    value: { type: 'number' }, value2: { type: 'number' }, unit: { type: 'string' }, observed_on: { type: 'day' }, measured_at: { type: 'string' },
+    context: { type: 'string' }, tool: { type: 'string' }, device: { type: 'string' }, estimate: { type: 'boolean' }, readings: { type: 'number' },
+    // the same on every reading taken in one check (heart rate, oxygen and blood pressure from one fingertip recording)
+    check: { type: 'string', indexed: true },
+  } }),
   // Rows only.
   prescription: k('record', 'prescription', { codes: ['rxnorm', 'ndc'] }),
   // A price says what, how much, when checked and where from (approved price pages too: the library's checked day and url).
@@ -246,7 +253,8 @@ const RELS: Record<string, RelDef> = {
   // "For", split by what it starts at (ontology review §4); all read "for" on screen. Each needs its words:
   // the reason field, a reader's or the AI's quote, or the person's decision. A rule-made "for" (a medicine's
   // reason sharing only a word with a condition) is always suggested; derive marks it.
-  for: r([...MEDS, 'prescription', 'device'], WHY, ['record', 'rule', 'reader', 'ai', 'decision'], { temporal: true, aiMay: 'suggest', proof: 'required', label: 'for' }),
+  // 'vital': a measurement taken for something (a wound's size for its skin spot, snap-store.ts).
+  for: r([...MEDS, 'prescription', 'device', 'vital'], WHY, ['record', 'rule', 'reader', 'ai', 'decision'], { temporal: true, aiMay: 'suggest', proof: 'required', label: 'for' }),
   'test for': r(['lab_result', 'lab_report', 'order'], WHY, STATED, { aiMay: 'suggest', proof: 'required', label: 'for' }),
   'visit for': r(['visit', 'visit_summary', 'procedure'], WHY, STATED, { aiMay: 'suggest', proof: 'required', label: 'for' }),
   'referral for': r(['order'], WHY, STATED, { aiMay: 'suggest', proof: 'required', label: 'for' }),

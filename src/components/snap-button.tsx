@@ -59,10 +59,16 @@ export function TalkButton(p: CornerProps) {
   return <CornerButton {...p} sf="mic.fill" testID="talk-button" label={t('voice.fab')} hint={t('voice.fabHint')} onPress={() => openVoiceMode(true)} />;
 }
 
-/** Every tool, searchable: opens the Every tool page with its search box ready to type. */
+/** Search my health: one search over the person's own record and the app's tools (app/(home,you,map,more,ask)/search.tsx). */
 export function SearchButton(p: CornerProps) {
   const t = useT();
-  return <CornerButton {...p} sf="magnifyingglass" testID="search-button" label={t('tools.searchChip')} hint={t('tools.searchChipHint')} onPress={() => router.push({ pathname: '/tools', params: { search: '1' } } as never)} />;
+  return <CornerButton {...p} sf="magnifyingglass" testID="search-button" label={t('search.title')} hint={t('search.hint')} onPress={() => router.push('/search' as never)} />;
+}
+
+/** "Everything Super Health can do": the grid of every tool, in the same spot as on Home. */
+export function EverythingButton(p: CornerProps) {
+  const t = useT();
+  return <CornerButton {...p} sf="square.grid.2x2" testID="everything-button" label={t('home.everything')} hint={t('tools.mEverythingSub')} onPress={() => router.push('/tools' as never)} />;
 }
 
 /** Add a record from every screen: a photo, a file (PDF, Word, a hospital or VA download), talking or typing. */
@@ -77,12 +83,13 @@ export function AddRecordButton(p: CornerProps) {
   );
 }
 
-/** The top-right corner of a screen without a header: search every tool, talk, Magic Snap, then "Emergency?". */
+/** The top-right corner of a screen without a header: add a record, Search my health, every tool, talk, Magic Snap, then "Emergency?". */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, style]}>
       <AddRecordButton />
       <SearchButton />
+      <EverythingButton />
       <TalkButton />
       <SnapButton />
       <EmergencyLink />
@@ -93,16 +100,20 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
 /**
  * How many header buttons fit and still leave the title room to be read: the back arrow and the
  * "Emergency?" link always stay; Talk goes first when the floating chat button is on (it opens the
- * same chat), then Add. At font scale 1.3 on a 411 dp wide Android phone only Search and Snap stay
+ * same chat), then Everything, then Add. At font scale 1.3 on a 411 dp wide Android phone only Search and Snap stay
  * next to Emergency, so "Chat with…" and "Everything" are no longer cut to a few letters.
  */
-export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean } {
-  // Room the title needs: about 12 characters of the 20-point title at this font scale.
-  const title = 12 * 11 * Math.max(1, fontScale);
+export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean; all: boolean } {
+  // Room the title needs: about 10 characters of the 20-point title at this font scale (a longer title wraps
+  // to two lines and shrinks a little, see stack-options.ts).
+  const title = 10 * 11 * Math.max(1, fontScale);
   const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* Emergency */ - n * 44;
-  if (room(4) >= title) return { add: true, talk: true };
-  if (fab && room(3) >= title) return { add: true, talk: false };
-  return { add: false, talk: !fab && room(3) >= title };
+  // Search and Snap always show. Then, as room allows: Everything (the grid of every tool, as on Home), then Add,
+  // then Talk (dropped first when the floating chat button is on, since that opens the same chat).
+  if (room(5) >= title) return { add: true, talk: true, all: true };
+  if (room(4) >= title) return { add: true, talk: false, all: true };
+  if (room(3) >= title) return { add: false, talk: false, all: true };
+  return { add: false, talk: false, all: false };
 }
 
 /** The header's right side on every screen that has one (fewer buttons when the title needs the room). */
@@ -114,6 +125,7 @@ export function HeaderActions() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       {show.add ? <AddRecordButton compact /> : null}
       <SearchButton compact />
+      {show.all ? <EverythingButton compact /> : null}
       {show.talk ? <TalkButton compact /> : null}
       <SnapButton compact />
       <EmergencyLink compact />

@@ -16,18 +16,74 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 };
 
-/** Group boxes into rows (same height on the page), each row left to right. */
+/**
+ * How the page's lines slope in a photo: a tilt (s0) plus, for a phone held at an angle, lines that fan out
+ * from top to bottom (s1). Lines are read as y - (s0 + s1·(y - 0.5))·x, with the pair that makes box centers
+ * pile up most tightly into lines (a projection profile). [0, 0] for a straight page or too few boxes.
+ * Measured on synthetic lab photos (scripts/lab-photo-bench-selftest.ts): without it, a 2-3° tilt puts each
+ * result on the next test's line.
+ */
+export function ocrSlope(boxes: OcrBox[], mh: number): [number, number] {
+  if (boxes.length < 8) return [0, 0];
+  const bin = Math.max(mh / 2, 0.002);
+  const cx = boxes.map((b) => b.x + b.w / 2);
+  const cy = boxes.map((b) => b.y + b.h / 2);
+  const counts = new Map<number, number>();
+  const score = (s0: number, s1: number) => {
+    counts.clear();
+    for (let i = 0; i < boxes.length; i++) {
+      const k = Math.round((cy[i] - (s0 + s1 * (cy[i] - 0.5)) * cx[i]) / bin);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    let sum = 0;
+    for (const n of counts.values()) sum += n * n;
+    return sum;
+  };
+  const flat = score(0, 0);
+  let best: [number, number] = [0, 0];
+  let bestScore = flat;
+  // A table's evenly spaced rows also line up at a wrong slope (one row per column). A tilted wide line's box is
+  // taller by about width x tilt, so the boxes' own shapes bound the tilt: search only up to that (plus a margin).
+  const short = median(boxes.filter((b) => b.w < 0.06).map((b) => b.h)) || mh;
+  const wide = boxes.filter((b) => b.w >= 0.12);
+  const tilt = wide.length >= 3 ? median(wide.map((b) => Math.max(0, b.h - short) / b.w)) : 0.2;
+  const lim = Math.min(0.2, tilt + 0.025);
+  // Coarse, then fine around the best.
+  for (let s0 = -lim; s0 <= lim + 1e-9; s0 += 0.008)
+    for (let s1 = -0.24; s1 <= 0.2401; s1 += 0.04) {
+      const v = score(s0, s1);
+      if (v > bestScore) {
+        best = [s0, s1];
+        bestScore = v;
+      }
+    }
+  const [c0, c1] = best;
+  for (let s0 = c0 - 0.008; s0 <= c0 + 0.0081; s0 += 0.002)
+    for (let s1 = c1 - 0.04; s1 <= c1 + 0.0401; s1 += 0.01) {
+      const v = score(s0, s1);
+      if (v > bestScore) {
+        best = [s0, s1];
+        bestScore = v;
+      }
+    }
+  // Only when clearly better than reading it flat (a straight page stays exactly as before).
+  return bestScore > flat * 1.15 ? best : [0, 0];
+}
+
+/** Group boxes into rows (same height on the page, after undoing a tilt), each row left to right. */
 export function ocrRows(items: OcrBox[]): OcrBox[][] {
   const boxes = items.filter((b) => b.text.trim() && b.h > 0);
   if (!boxes.length) return [];
   const mh = median(boxes.map((b) => b.h)) || 0.01;
+  const [s0, s1] = ocrSlope(boxes, mh);
+  const yOf = (b: OcrBox) => b.y + b.h / 2 - (s0 + s1 * (b.y + b.h / 2 - 0.5)) * (b.x + b.w / 2);
   const rows: { cy: number; items: OcrBox[] }[] = [];
-  for (const b of [...boxes].sort((p, q) => p.y + p.h / 2 - (q.y + q.h / 2))) {
-    const cy = b.y + b.h / 2;
+  for (const b of [...boxes].sort((p, q) => yOf(p) - yOf(q))) {
+    const cy = yOf(b);
     const row = rows.find((r) => Math.abs(r.cy - cy) < mh * 0.5);
     if (row) {
       row.items.push(b);
-      row.cy = row.items.reduce((s, x) => s + x.y + x.h / 2, 0) / row.items.length;
+      row.cy = row.items.reduce((s, x) => s + yOf(x), 0) / row.items.length;
     } else rows.push({ cy, items: [b] });
   }
   return rows.sort((a, b) => a.cy - b.cy).map((r) => r.items.sort((a, b) => a.x - b.x));
@@ -41,6 +97,12 @@ export function ocrClean(s: string): string {
     .split(' ')
     .map((w) => (/[A-Za-z0-9]/.test(w) ? w.replace(/[АВЕКМНОРСТХаеорсх×‐–—]/g, (ch) => LOOKALIKE[ch] ?? ch) : w))
     .join(' ')
+    // Stray accented letters Vision sometimes adds after a number or unit ("20-32ł", "mg/dłął"); measured on
+    // synthetic lab photos (scripts/lab-photo-bench-selftest.ts). Only glued to a token with a digit or a slash.
+    .replace(/([\d/][A-Za-z]?)[ąćęłńśźżĄĆĘŁŃŚŹŻ]+(?=\s|$)/g, (_m, pre: string) => (pre.endsWith('d') ? `${pre}L` : pre))
+    .replace(/\b([mnpu]?g)\/[ao]L\b/g, '$1/dL')
+    .replace(/\bmmo[IlV1|]\/L\b/g, 'mmol/L')
+    .replace(/\bTU\/L\b/g, 'IU/L')
     .replace(/\bu[lI1]U\/mL\b/g, 'uIU/mL')
     .replace(/\bm[lI1]U\/mL\b/g, 'mIU/mL')
     .replace(/\bx\s?10E(\d)/g, 'x10E$1')

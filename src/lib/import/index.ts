@@ -174,6 +174,8 @@ export function importRunner(): ImportRunner | null {
           (require('@/lib/graph') as typeof import('@/lib/graph')).ingestFacts([], 'document', p).catch(() => {});
         } catch {}
       }
+      // A batch of files changed many rows: refresh SQLite's statistics (repo/db-care.ts; cheap, never throws).
+      if (people.length) void (require('@/lib/repo/db-care') as typeof import('@/lib/repo/db-care')).optimizeNow();
     },
   });
   return runner;

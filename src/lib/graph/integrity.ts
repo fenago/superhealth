@@ -85,7 +85,7 @@ export type Code = { system: 'loinc' | 'rxnorm' | 'npi' | 'name'; code: string }
 /** A lab result's LOINC: the saved one, else from the catalog test it matches. */
 export function loincOf(r: Row): string | null {
   if (r.loinc) return String(r.loinc);
-  const t = (r.catalog_id && testById(String(r.catalog_id))) || LAB_TESTS.find((x) => x.engine === r.test_key) || testById(String(r.test_key ?? '')) || (r.name ? matchTest(String(r.name)) : null);
+  const t = (r.catalog_id && testById(String(r.catalog_id))) || (r.test_key ? LAB_TESTS.find((x) => x.engine === r.test_key) || testById(String(r.test_key)) : null) || (r.name ? matchTest(String(r.name)) : null);
   return t ? CATALOG_LOINC[t.id] ?? null : null;
 }
 

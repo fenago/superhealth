@@ -34,8 +34,12 @@ async function save(personId: string, it: FhirItem): Promise<boolean> {
       await repo.vitals.add(personId, { ...it.data, status: 'suggested', external_source: SOURCE, external_id: it.ref, ...base } as never);
       return true;
     }
-    case 'medications':
-      return !!(await repo.medications.suggest(personId, { ...it.data, kind: 'rx', sensitive: it.sensitive ? 1 : 0, ...base } as never));
+    case 'medications': {
+      const { start_stated, ...d } = it.data;
+      // the record's own start goes into the words kept with it, so the graph knows this date is a real start
+      const quote = start_stated ? { quote: `${d.raw_text}. Start: ${d.started_on}` } : {};
+      return !!(await repo.medications.suggest(personId, { ...d, ...quote, kind: 'rx', sensitive: it.sensitive ? 1 : 0, ...base } as never));
+    }
     case 'conditions':
       // category 'about': a fact about the person (smoking, a private screening score), not a diagnosis.
       return !!(await repo.conditions.suggest(personId, { ...it.data, category: it.data.category ?? 'condition', sensitive: it.sensitive ? 1 : 0, ...base } as never));

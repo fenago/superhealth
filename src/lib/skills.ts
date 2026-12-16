@@ -10,6 +10,7 @@
  * - camera:  a photo goes in; suggested points and links come out through the builder.
  * - measure: runs a check on the phone; the result is saved as a dated reading.
  * - session: a live screen (visit, interpreter); its transcript or photos feed the builder.
+ * - setting: changes how a screen is laid out (never health data), only after the person taps to confirm.
  *
  * New features ship as a skill here (AGENTS.md). Pure: no native modules, so
  * scripts/skills-selftest.ts checks it with bun.
@@ -17,7 +18,7 @@
 import { APP_FEATURES, appFeature, suggestFeatures, type Pillar } from '@/lib/app-features';
 import type { PointKind } from '@/lib/health-graph/schema';
 
-export type SkillKind = 'answer' | 'action' | 'camera' | 'measure' | 'session';
+export type SkillKind = 'answer' | 'action' | 'camera' | 'measure' | 'session' | 'setting';
 
 /** The point kinds of the graph (graph-core.md §3). 'approved' is the read-only approved layer. One list, in the health schema (graph-db-v3 §3). */
 export type { PointKind };
@@ -53,14 +54,16 @@ const ANSWER: Record<string, Def> = {
   explain: { reads: ['document', 'coverage', 'bill', 'approved'], tools: ['health_topic'] },
   lookups: { reads: ['medicine', 'doctor'], tools: ['check_drug_recalls', 'lookup_medicine', 'find_doctor'] },
   labresults: { reads: ['lab_result', 'lab_report', 'condition', 'supplement', 'approved'], tools: ['explain_lab_test'] },
-  prevention: { reads: ['person', 'vaccine', 'procedure', 'lab_result', 'condition', 'approved'], tools: ['recommended_screenings'] },
+  // + family_screenings (family-screening.ts): screenings to ask about earlier because of relatives' history.
+  prevention: { reads: ['person', 'vaccine', 'procedure', 'lab_result', 'condition', 'family_history', 'approved'], tools: ['recommended_screenings', 'family_screenings', 'graph_model_hints'] },
   hometests: { reads: ['condition', 'symptom', 'approved'] },
   labcorp: { reads: ['condition', 'lab_result', 'price', 'approved'] },
   card: { reads: ['coverage', 'document'], tools: ['check_coverage'] },
   coverage: { reads: ['person', 'coverage'], tools: ['check_coverage'] },
   triage: { reads: ['person', 'coverage', 'condition', 'symptom', 'clinic', 'doctor'], tools: ['get_location', 'find_care_nearby', 'find_care'] },
   weekly: { reads: ['medicine', 'prescription', 'lab_result', 'order', 'bill', 'series', 'fact'] },
-  insights: { reads: ['person', 'condition', 'medicine', 'supplement', 'lab_result', 'fact', 'approved'] },
+  // + the on-phone graph model's gated hints and changes from the person's own usual (health-graph/learn.ts, build 50).
+  insights: { reads: ['person', 'condition', 'medicine', 'supplement', 'lab_result', 'fact', 'vital', 'approved'], tools: ['graph_model_hints', 'phone_check_changes'] },
   brief: { reads: ['medicine', 'order', 'series', 'fact'], tools: ['get_weather', 'get_steps', 'get_reminders'] },
   wins: { reads: ['price', 'bill', 'series', 'fact'] },
   history: { reads: ['series', 'document', 'visit'] },
@@ -72,9 +75,14 @@ const ANSWER: Record<string, Def> = {
   findspecialist: { reads: ['person', 'doctor'] },
   // Web research with their own Firecrawl key: only the words they type are sent, nothing from the record; results are shown, never saved.
   webresearch: { reads: ['person'] },
+  // Fall-risk nudge (fall-risk.ts fallRiskNudge): the latest walking, chair stand, up-and-go and balance readings, changes
+  // from the person's own usual and medicines linked to falls; plain words, never a percentage, never "stop a medicine".
+  fallrisk: { reads: ['person', 'vital', 'medicine'] },
   // The graph doctor: runs every check on the phone and reports in plain words. Its safe fixes are undoable
   // decisions made by the check itself; anything else waits for the person on the screen (Fix / Show me).
   graphdoctor: { reads: ['medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary'] },
+  // Search my health (the magnifying glass): finds records and tools, writes nothing (recent searches are a screen setting).
+  search_my_health: { reads: ['medicine', 'supplement', 'prescription', 'condition', 'symptom', 'allergy', 'doctor', 'pharmacy', 'clinic', 'lab', 'lab_result', 'lab_report', 'vital', 'series', 'visit', 'visit_summary', 'document', 'fact'] },
 };
 
 const ACTION: Record<string, Def> = {
@@ -97,7 +105,7 @@ const ACTION: Record<string, Def> = {
   profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
   bodybasics: { reads: ['person'], writes: ['person', 'vital'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
-  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'fact', 'document'] },
+  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'visit_summary', 'fact', 'document'] },
   // Bulk import: the person picks the files (that is the confirm); each becomes a document, read on the phone with no AI.
   // Hospital files come in as suggestions; lab reports wait for the lab reader's review before results are saved.
   importfiles: { reads: ['person', 'document'], writes: ['document', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'] },
@@ -161,7 +169,7 @@ const MEASURE: Record<string, Def> = {
   mood: { reads: ['series'], writes: ['series'] },
   fast: { reads: ['person', 'vital'], writes: ['series', 'vital'] }, // + 'Face symmetry' vs the saved normal face (front-camera landmarks)
   fall: { reads: ['person'], writes: ['series'], tools: ['get_motion'] },
-  technique: { reads: ['medicine'], writes: ['series'] },
+  technique: { reads: ['medicine'], writes: ['series', 'vital'] }, // the inhaler breath check saves 'Inhaler breath length'
   steps: { reads: ['series'], writes: ['series'], tools: ['get_steps'] },
   checkin: { reads: ['series', 'symptom'], writes: ['series'] },
   // Depth-sensor checks (LiDAR / body tracking, with phone-only fallbacks): readings saved as vitals.
@@ -178,6 +186,15 @@ const SESSION: Record<string, Def> = {
   journal: { reads: ['document'], writes: ['document', 'series'] },
   handsfree: { reads: ['person'] },
   voice: { reads: ['medicine'], writes: ['medicine', 'supplement'] },
+};
+
+/** Screen settings the AI may offer to change (lib/my-care-layout.ts); the person confirms on the screen. */
+const SETTING: Record<string, Def> = {
+  // "Move medicines to the top of My Care": opens My Care asking "Move Medicines to the top?" (or the Arrange sheet).
+  arrangecare: { reads: ['person'] },
+  // Back up my record: opens the screen; the person chooses the password and where the file goes, and confirms a restore.
+  // The whole record is copied as it is: the AI never sees the password or the file.
+  backup: { reads: ['person', 'document'] },
 };
 
 /** Settings and displays: they stay screens, not skills. The Deep memory screen becomes the health map. */
@@ -204,6 +221,7 @@ const KINDS: [SkillKind, Record<string, Def>][] = [
   ['camera', CAMERA],
   ['measure', MEASURE],
   ['session', SESSION],
+  ['setting', SETTING],
 ];
 
 export const SKILLS: Skill[] = KINDS.flatMap(([kind, defs]) =>
@@ -222,7 +240,7 @@ export const SKILLS: Skill[] = KINDS.flatMap(([kind, defs]) =>
         reads: d.reads,
         writes,
         // A check the person just ran is saved by its own Save step; everything else waits for a tap.
-        confirm: writes.length > 0 && kind !== 'measure',
+        confirm: kind === 'setting' || (writes.length > 0 && kind !== 'measure'),
         ...(d.drafts ? { drafts: true } : {}),
         ...(d.autoSaves ? { autoSaves: d.autoSaves } : {}),
         ...(d.tools ? { tools: d.tools } : {}),
@@ -256,7 +274,14 @@ const WHEN_WORDS = new Map(SKILLS.map((s) => [s.id, new Set(words(`${s.title} ${
 
 export type PickOptions = {
   /** Skills close in meaning to the question (EmbeddingGemma 2 on the phone), best first. */
-  meaning?: { id: string; score: number }[]; screen?: string; hub?: Pillar; lang?: string; meds?: string[]; uninsured?: boolean; max?: number };
+  meaning?: { id: string; score: number }[]; screen?: string; hub?: Pillar; lang?: string; meds?: string[]; uninsured?: boolean; max?: number;
+  /**
+   * The question router's confident first guess (src/lib/router/router.ts routeQuestion, kind 'skill'): it leads,
+   * and the word rules and meaning above still add the rest. Never passed when the 911/988 rules fired.
+   */
+  router?: { id: string; p: number; alt?: { id: string; p: number }[] };
+  /** How much the router's guess counts (routerWeight in router.ts: 12 when confident, less when not). */
+  routerWeight?: number };
 
 /** The best 1 to 3 skills for a question, best first. Empty when nothing fits. */
 export function pickSkills(text: string, o: PickOptions = {}): Skill[] {
@@ -275,6 +300,11 @@ export function pickSkills(text: string, o: PickOptions = {}): Skill[] {
   // within 0.03 of it add 3, 2, 1. Below that (e.g. chest pain → "night checks") meaning adds nothing.
   const top = o.meaning?.[0]?.score ?? 0;
   if (top >= 0.74) (o.meaning ?? []).filter((m) => m.score >= top - 0.03).slice(0, 3).forEach((m, i) => add(m.id, 3 - i));
+  // Router (measured on held-out set B, scripts/question-router-selftest.ts): its guess leads; its runners-up add a little.
+  if (o.router) {
+    add(o.router.id, o.routerWeight ?? 12);
+    (o.router.alt ?? []).filter((x) => x.p >= 0.15).forEach((x) => add(x.id, 2));
+  }
   if (o.screen && score.has(o.screen)) add(o.screen, 2);
   if (o.hub) for (const id of score.keys()) if (getSkill(id)?.promise === o.hub) add(id, 1);
   return [...score.entries()]

@@ -9,6 +9,7 @@ import { loadPharmacy, type Pharmacy } from '@/lib/pharmacy';
 import { loadRefills, refillDaysLeft } from '@/lib/refills';
 import { isSensitiveName } from '@/lib/sensitive';
 import { buildCandidates, isDue, loadCheckIn, pickQuestions, type CheckInInput, type CheckInState, type CheckQ } from '@/lib/profile-checkin';
+import { backfillPastedVisits } from '@/lib/visit-backfill';
 import { doseOf, loadYou, useYou, type YouData } from '@/lib/you';
 
 /**
@@ -171,6 +172,10 @@ export function useCare(personId: string) {
   useEffect(() => {
     if (data) reload();
   }, [data, reload]);
+  // Once: visits in notes pasted before visits were read from them (visit-backfill.ts).
+  useEffect(() => {
+    backfillPastedVisits(personId).catch(() => {});
+  }, [personId]);
   const care = useMemo(() => summarize(data, extras), [data, extras]);
   return { data, care, reload };
 }

@@ -501,6 +501,34 @@ export const SENSOR_TOOLS: SensorTool[] = [
     },
   },
   {
+    name: 'family_screenings',
+    consent: 'list',
+    label: '👪 Family history',
+    description:
+      'Screenings to ask a doctor about EARLIER because of the person’s family history (relatives, their conditions and ages at diagnosis), from published guidance (colon, breast, prostate, diabetes, heart, aortic aneurysm; genetic counseling for BRCA and Lynch). Use for "my dad had colon cancer, when should I get checked?". Each item is phrased as something to ask; never say the person has a disease or a gene change.',
+    parameters: { type: 'object', properties: { spanish: { type: 'boolean', description: 'true for Spanish' }, creole: { type: 'boolean', description: 'true for Haitian Creole' } } },
+    run: async (a, ctx) => {
+      const fs = require('@/lib/family-screening') as typeof import('@/lib/family-screening');
+      const { conditions: conds } = require('@/lib/repo') as typeof import('@/lib/repo');
+      const f = await loadForm();
+      const age = parseInt(f?.age ?? '', 10);
+      const sex = f?.sex === 'F' ? 'female' : f?.sex === 'M' ? 'male' : null;
+      const hide = hideSensitiveFor(!!ctx?.cloud);
+      const rows = (await conds.list(activeId())).filter((r) => r.category === 'family_history' && !(hide && r.sensitive === 1));
+      if (!rows.length) return { result: 'No family history saved yet. Ask who in the family had what, and at what age; it can be added in the profile.' };
+      const steps = fs.familySteps(
+        rows.map((r) => ({ label: r.label, code: r.code, relative: r.relative, onsetAge: r.onset_age })),
+        { age: age > 0 ? age : null, sex, bmi: null },
+      );
+      const lang = a.creole === true || a.creole === 'true' ? 'ht' : a.spanish === true || a.spanish === 'true' ? 'es' : 'en';
+      // Genetic counseling items are sensitive: a cloud AI sees them only when the person allowed it (sensitive-cloud.ts).
+      const items = fs.familyForAI(steps, lang, !hide);
+      return items.length
+        ? { steps: items, note: 'From the family history the person saved, with published guidance. Things to ask a doctor about, not a diagnosis. Never put genetic counseling items in reminders or notifications.' }
+        : { result: 'Nothing in the saved family history changes when to start screenings.' };
+    },
+  },
+  {
     name: 'find_doctor',
     label: '🩺 NPI Registry',
     description: 'Find licensed doctors and other clinicians near the person by specialty (e.g. "cardiology", "family medicine", "dermatology"), or check that a named doctor is licensed, from the national NPI Registry.',
@@ -517,6 +545,51 @@ export const SENSOR_TOOLS: SensorTool[] = [
       }
       const r = await findClinicians({ specialty: a.specialty as string, last: a.last_name as string, first: a.first_name as string, ...where });
       return r.length ? { clinicians: r, note: 'Listed in the NPI Registry means licensed and billing; call to ask if they take new patients and the person’s insurance or a sliding fee.' } : { result: 'No matches nearby. Try a broader specialty or a ZIP code.' };
+    },
+  },
+  {
+    // The on-phone graph model (build 50, health-graph/learn.ts): safe, gated hints only; nothing leaves the phone to make them.
+    name: 'graph_model_hints',
+    consent: 'health',
+    label: '🕸️ Patterns',
+    description: 'Hints the on-phone model found in the person’s health graph: lab tests and next care steps worth asking a doctor about, possible savings on medicines, refills that may run out, and what people in a similar spot often pay. Already worded safely; repeat them as suggestions to ask about, never as a diagnosis or a risk number.',
+    parameters: noArgs,
+    run: async (_a, ctx) => {
+      const L = require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn');
+      const me = activeId();
+      // An answer never waits for a model pass: it goes on without the hints, and the pass runs behind it.
+      if ((await L.modelId()) && !(await L.modelReady(me))) return { result: 'The on-phone patterns are still being worked out. Answer without them.' };
+      // Sent to the person's cloud key: nothing sensitive, as on Home.
+      const surface = ctx?.cloud ? 'home' : 'screen';
+      // Each hint with its short "because" (the person's own records that made it show).
+      const why = (x: { because?: { en: string }[] }) => (x.because ?? []).slice(0, 1).map((b) => ` ${b.en}`).join('');
+      const say = (xs: { say: { en: string }; because?: { en: string }[] }[] | null) => (xs ?? []).map((x) => x.say.en + why(x));
+      const [labs, steps, visit, early, savings, refills, effects, oop] = await Promise.all([
+        L.missingLabs(me, { surface }),
+        L.nextCareSteps(me, { surface }),
+        L.visitRiskNudge(me, { surface }),
+        L.earlyRiskNudges(me, { surface }),
+        L.medicineSavings(me, { surface }),
+        L.refillGapRisk(me, { surface }),
+        L.possibleSideEffects(me, { surface }),
+        L.oopYear(me),
+      ]);
+      if (labs === null && steps === null && visit === null && savings === null) return { result: 'There is no on-phone model on this phone yet.' };
+      const hints = [...say(labs), ...say(steps), ...(visit ? [visit.say.en + why(visit)] : []), ...say(early), ...say(savings), ...say(refills), ...say(effects), ...(oop ? oop.say.map((s) => s.en) : [])];
+      return hints.length ? { hints, note: 'Patterns from people with similar records, not a diagnosis. Emergencies always go to 911.' } : { result: 'Nothing stood out.' };
+    },
+  },
+  {
+    // Personal baselines (health-graph/learn.ts personalBaselineChanges): learned on the phone from the phone checks.
+    name: 'phone_check_changes',
+    consent: 'health',
+    label: '📉 Changes from usual',
+    description: 'Phone checks (walking speed, balance, reaction time, voice, finger taps, breathing rate, peak flow and others) that have stayed above or below the person’s own usual for 2 weeks or more. Not a diagnosis; a change worth mentioning to a doctor.',
+    parameters: noArgs,
+    run: async () => {
+      const { personalBaselineChanges } = require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn');
+      const ch = await personalBaselineChanges(activeId());
+      return ch?.length ? { changes: ch.map((c) => c.say.en), note: 'Compared with their own usual, not with other people. Worth mentioning to a doctor; never a diagnosis.' } : { result: 'No phone check has moved away from their usual.' };
     },
   },
 ];

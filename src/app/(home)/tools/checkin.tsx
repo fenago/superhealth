@@ -12,7 +12,7 @@ import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
-import { dbAvailable } from '@/lib/db';
+import { dbAvailable, LOG_CAP } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { addFacts } from '@/lib/memory';
@@ -70,7 +70,7 @@ export default function CheckInScreen() {
     const flag = detectRedFlags(note);
     if (flag.level) {
       // Keep the taps and the note on this phone. No AI summary, no saved "fact", no celebration.
-      const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-120);
+      const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-LOG_CAP);
       await keep(list);
       setHistory(list);
       setFlagged(flag);
@@ -82,7 +82,7 @@ export default function CheckInScreen() {
         await runAI([{ type: 'text', text: `Someone wrote this end-of-day health note: "${note.trim()}". Mood ${v.mood || '?'} of 5, energy ${v.energy || '?'} of 5, pain ${v.pain || '?'} of 5. In one short sentence, note anything health-related worth remembering (symptoms, sleep, what helped). If nothing, reply "nothing".` }]).catch(() => '')
       ).trim();
     }
-    const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-120);
+    const list = [...history.filter((x) => x.day !== entry.day), entry].slice(-LOG_CAP);
     if (!(await keep(list))) return;
     const fact = entry.summary && !/^nothing/i.test(entry.summary) ? entry.summary : entry.pain >= 4 ? `Pain ${entry.pain}/5 on ${entry.day}` : '';
     if (fact) await addFacts([{ kind: entry.pain >= 3 ? 'symptom' : 'life', text: `${entry.day}: ${fact}` }], 'you');

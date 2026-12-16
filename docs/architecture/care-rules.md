@@ -224,3 +224,30 @@ Differences from the architect's sketch in next-steps-engine.md §2d, on purpose
 2. Point tests at real ids. If Jason/Quest can't sell it, say so in `gap`; for a visit or imaging test, set `cost`.
 3. Add a `TEST_EDU` entry (or reuse one with `edu`), and `why` in en, es and ht.
 4. Add a persona to the selftest and run `bun scripts/care-rules-selftest.ts`, `npx tsc --noEmit`, and eslint.
+
+## Possible side effects: when a pair is asked about (src/lib/health-graph/learn-facts.ts, med-start.ts)
+
+The on-phone model ranks "ask your doctor or pharmacist if it could be related" pairs; two fixed rules decide what it may
+ask. **NEEDS CLINICIAN REVIEW.**
+
+- A medicine and a symptom are asked about once, however many records each has (its best-scoring pair).
+- A symptom that clearly began before the medicine is left out, only when the source's own words state the medicine's
+  start (a new dose or a restart with its own date is a start too). A fill, written, import or added date rules nothing
+  out. Month or year only: left out only when it is earlier at that precision. The same symptom recorded again after the
+  start still counts, by that later record.
+
+Test: `bun scripts/pg-learn-selftest.ts` (section 16).
+
+## Family history → earlier screenings (src/lib/family-screening.ts)
+
+Pure rules over the family part of the graph (`conditions` rows with category `family_history`: relative, side,
+onset age). Each step says whose history and what to ask ("Because of your dad's colon cancer at 52, ask your doctor
+about starting colon screening ... at 42"), never a diagnosis, in English, Spanish and Haitian Creole, with sources:
+colon (USMSTF 2017: first-degree relative under 60 or two relatives → colonoscopy every 5 years from 40 or 10 years
+before the youngest diagnosis), breast (ACR 2023 / USPSTF 2024), BRCA and Lynch counseling (USPSTF 2019, NCCN,
+Amsterdam II; **sensitive**: never in notifications or on Home, AI only with the person's consent), prostate (ACS),
+diabetes (ADA 2026), early heart disease (ACC/AHA 2018, Lp(a) per NLA 2024), AAA (SVS 2018). `familyFlags` feeds the
+`FamilyFlag[]` these care rules take. A learned prior from license-filtered Hetionet (`src/data/family-kg.ts`,
+built by `training/family-kg/plausibility.py`, CC0/CC BY only) only adds "tell your doctor about it" for a family
+condition no rule names; it is never quoted as a fact or used in a reason. The AI reaches it through the
+`family_screenings` tool on the `prevention` skill. Test: `bun scripts/family-screening-selftest.ts` (88 checks).

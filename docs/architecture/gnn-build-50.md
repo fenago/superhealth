@@ -236,6 +236,144 @@ label, as today. The model file contains numbers, not a copy of any source.
 | **Oddity** | an existing edge (or node) | 1 − plausibility of the edge given the rest of the graph | a graph-doctor row "This link looks unusual" |
 | **Re-rank** | a question vector and up to 50 candidates from today's fusion search | a new score per candidate | the order of search results and the passages given to Ask |
 
+Re-rank is now trained on **synthetic searches** (a node's name made messy: a typo, one or two of its words; the
+candidates are the 12 names that share most words / letter triples, in a jittered "fused" order; the answer is the
+node the question came from). Its five extra inputs are defined in `header.features.rerank_recipe`: fusion =
+1 − rank/n, words = token Jaccard, vector = cosine (0 without name vectors), hops = min(hops from the person, 3)/3,
+recency = log1p(days since last seen)/10. The question-vector term trains only when `--name-vectors` is given.
+
+#### Prediction heads (time split; `training/health-gnn/train/tasks.py`)
+
+Every prediction head is trained on a **time split**: the graph the phone would have held on a cut day C (nodes
+first seen after C removed, later dates clamped, later edges and passages removed) is the input; what happened in
+the person's full Synthea history after C is the label. C = the record's last day − 365 (12-month and 90-day
+heads) or − 1,095 (the 3-year early-risk head, for adults without the condition at C). Labels come from the
+converter's `extras-NNNNN.jsonl.zst` (one person's full, noise-free history; never graph rows, never on the phone).
+Facts the heads read (age, sex, payer type, counts) are things the phone has. Each head is one small MLP
+(Linear → ReLU → Linear, 32 hidden) over the parts named in `header.heads[].input`; item heads either output one
+number per item or take an 8-number item embedding (`heads.<name>_items.weight`).
+
+| # | Head (`header.heads[].name`) | Type, on | Predicts | Label source | App wording |
+|---|---|---|---|---|---|
+| 1 | `missing_labs` | ranking, person; 14 lab groups | lab tests the record lacks and that get ordered in the next 12 months (groups done in the last 12 months masked) | lab events after C; guideline pairs (medicine/condition → lab, e.g. metformin → A1c, statin → lipid panel) as weak positives (0.3) | "you may be due for …"; offer the lab price, never the result |
+| 2 | `lab_trajectory` | regression, person × 6 measures (A1c, LDL, eGFR, creatinine, systolic, diastolic) | next value, mean + 80% interval (`next_z`, `log_std`; z = 1.2816) | the next value after C (units normalised: mmol/L, µmol/L converted) | "your next reading may be about …, between … and …" |
+| 3 | `next_care_step` | ranking, person; 20 steps (vaccines, dental, screenings, wellness / follow-up visits, medicine review) | which steps happen in the next 12 months (and which first) | encounters, immunizations, procedures after C | "people like you often have this next"; a reminder, never an order |
+| 4 | `er_visit_12m` | binary, person (calibrated) | an emergency or inpatient visit in the next 12 months | encounter class after C | **never show the number**; only "a primary care visit could help" |
+| 5 | `early_risk_3y` | binary, person × diabetes / kidney disease / high blood pressure (calibrated) | onset within 3 years, for people without it at C | condition onset | "worth asking your doctor about a test"; **never a diagnosis** |
+| 6 | `medicine_savings` | regression + binary, medicine node | the person's out-of-pocket $/month for this medicine (log scale) and "≥ $30/month" | medication rows (total cost − payer coverage, per month) | app subtracts its own price file to show savings |
+| 7 | `refill_gap` | binary + regression, medicine node | a gap > 30 days or stop within 90 days; days until the gap (censored at 365) | continuous runs of medication rows | "time to refill?" |
+| 8 | `side_effect` | pairwise, (medicine, condition/symptom) | the condition starting 1–90 days after the medicine, not its stated reason, not injury/dental/pregnancy | timing rules (Synthea has no adverse-event model) | "ask your doctor or pharmacist if it could be related"; never "side effect of" |
+| 9 | `cost_of_care` | regression, person × 5 visit types (primary care, urgent care, ER, telehealth, hospital stay) | out-of-pocket $ per visit of that type, mean + interval | encounter claim − payer coverage after C | "a visit like this has cost people like you about …" |
+| 13 | `next_question` | ranking, person × 8 fact kinds | the drop in the other heads' loss if this fact were known (value of information) | computed in training: one fact kind hidden, second encoder pass, loss rise of heads 1, 2, 3, 4, 15 | the one question to ask next |
+| 14 | `repeat_too_soon` | binary, lab-result node | this test was repeated sooner than half its usual interval | full lab history; usual intervals per group and condition | "ask if you need it again" |
+| 15 | `oop_year` | regression, person | total out of pocket next year (mean + interval), share in the first quarter, month the plan starts paying | encounters + medicines; plan-year costs (`patient_expenses.csv`, frozen converter) | "you may spend about … this year; your plan may start paying around …" |
+| 16 | `helped_reach_goal` | ranking, person × 6 action types (more visits, regular refills, new test, new medicine, care plan, telehealth) | for people above BP or A1c goal at C: did people with this action reach goal within 12 months | vitals / A1c after C | "people with your pattern often …"; **never medical advice** |
+| 17 | `where_to_go` | ranking (softmax), condition/symptom node × primary care / urgent care / telehealth / ER | where people with this problem went (ER if escalated within 7 days) | encounter class and reason | orders non-emergency options only; **911 / emergency rules are hard-coded in the app and always win; the head never overrides them** |
+
+Heads 10–12 and 18–20 belong to other packages (not in this trainer). Head names match `HEAD_NAMES` in
+`src/lib/health-graph/learn.ts`.
+
+#### v2 inputs (header contract for the phone runtime; `export.py` writes it to `header.v2_inputs`)
+
+The contract is written by `training/health-gnn/train/export.py`; `header.cfg.code_hash` / `header.cfg.edge_time`
+say whether the optional two are in the model. When a flag is false its tensors are absent and the input is not
+built. `<name>.ref.json` carries the graphs that exercise them (rejected edges, `props.none`, codes, dates).
+
+**1. Negative evidence (always on).**
+- *None facts.* Three node features appended to `features.node` (now 27): `none:allergies`, `none:medicines`,
+  `none:conditions`. On person-kind nodes only: 1 when the person node's `props.none` (a list) holds
+  `"allergies"` / `"medicines"` / `"conditions"` (the person said they have none), else 0; 0 on every other node.
+  The app writes `props.none` from the answer (`record_none` → the person record and thing, `noneProps` in
+  `health-graph/records.ts`) as comma text, since stored props are plain values; `features.ts` reads text or a list.
+- *Answers as typed edges.* Two rels appended to `vocab.rels` (`vocab.neg_rels`): `rejected_same` (a → b the
+  person said are different things) and `rejected_link` (a → b, a suggested link the person said No to). One message
+  edge per answer, both directions like every edge (`n_rel` grows by 2; `rel_other` is still `n_rel − 1`). They are
+  **not** counted in the degree features, origins, adjacency, or the link/same candidate rules and pair facts.
+- Training: `none` is set (for a random half) only when it is true **as of the graph's own date**: past views work it
+  out again at their cut, so the flag cannot reveal what starts later. "Conditions" means disorders (Synthea also files
+  life events and to-dos there), and the flag is never set when the graph holds a record of that kind. The phone must
+  keep to the same rule: drop the `props.none` entry once such a record exists. Never-same look-alike pairs become
+  `rejected_same` (p 0.3); for each link rel, half the time, one random record pair that is neither stated nor a gold
+  link becomes `rejected_link`. Eval shows the none facts but no rejected edges, so their effect is not measured there.
+
+**2. Standard codes (`cfg.code_hash`).** Tensor `code.weight` [4096, 16]. Key = `'<system>:<code>'` from the
+node's own `code_system` / `code`, else (records) its thing's (the node its `is` edge points at); system
+lower-cased and trimmed, code trimmed (case kept). Systems: `rxnorm, loinc, snomed, icd10, cvx` (read
+them from `header.v2_inputs.code_hash.code_systems`; `name`, `npi` and others give no key: an NPI is a one-off id with
+nothing to learn, and thousands of them would drown the buckets). Bucket = 0 without a key, else
+`1 + fnv1a32(key) mod 4095`, FNV-1a 32 over the UTF-16 code units (offset 2166136261, prime 16777619, unsigned
+32-bit). Input: `code.weight[bucket]` (16 numbers) between `kind_emb` and `feat` in the `inp` concat (`inp` then takes
+16 + 16 + 27 + 64).
+
+*Which code a thing gets in training.* The shards are not what the phone holds: they carry product-level RxNorm, LOINC
+for labs, NPI, and **no SNOMED, ICD-10 or CVX at all**. So the trainer works out each thing's key when it reads the
+shards (`data.py thing_code`; the shards and the converter are unchanged):
+- `train/app_codes.json` = the app's own lookup (`lib/codes.ts`, one code per thing in the app's order: ICD-10 before
+  SNOMED, RxNorm ingredient, CVX, LOINC for readings) run over the shards' names by `synthea/app_codes.ts`. **Rerun it
+  and retrain when `src/data/codes.ts` changes.** Names the app does not know stay uncoded, as on the phone.
+- Per thing, once per person, shared by the thing, its records and the past views: no code (p 0.15); else the general
+  code where the list below has one (p 0.4); a medicine's product code, as a saved rxcui (p 0.35); else the app's code.
+  Labs keep their LOINC.
+
+| Synthea name | General code |
+|---|---|
+| Essential hypertension | snomed 38341003 |
+| Type 2 diabetes | snomed 73211009 |
+| Hyperlipidemia (the plain words "high cholesterol") | snomed 13644009 |
+| Ischemic heart disease (the plain words "coronary artery disease") | snomed 53741008 |
+| HIV infection | snomed 86406008 |
+| Obstructive sleep apnea | icd10 G47.30 |
+| Chronic kidney disease stage 1-5 | icd10 N18.9 |
+| Osteoarthritis of knee, hip, hand | icd10 M19.90 |
+| Atopic dermatitis (plain "eczema") | icd10 L30.9 |
+| Childhood asthma | icd10 J45.909 |
+| Major depression | icd10 F32.A |
+| Congestive heart failure | icd10 I50.9 |
+| Migraine, any type | icd10 G43.909 |
+| Alzheimer's disease | icd10 F03.90 |
+| Chronic low back pain | icd10 M54.50 |
+| BMI 30+ / 40+ | icd10 E66.9 |
+| Allergic rhinitis, any type | icd10 J30.9 |
+
+*Codes training never saw.* Any bucket seen on fewer than 200 training nodes is exported as a copy of bucket 0 ("no
+code"), so a code the phone has and Synthea never emits does no harm. It can still share a bucket with a learned code.
+The phone needs no change for this. Eval can score four styles with `CODE_STYLE=app|general|exact|none`.
+
+**3. Time on links (`cfg.edge_time`).** Tensors `layers.<l>.time.weight` [d, 5] / `.bias` [d]. For each stored edge
+a → b: `da`, `db` = node day (`last_on`, else `first_on`; partial dates as the trainer's `day()`: `YYYY` → July 1,
+`YYYY-MM` → the 15th). `both` = both known. Five numbers, in order:
+`t:both_dated` = both ? 1 : 0; `t:gap` = both ? log1p(|db − da|)/10 : 0; `t:order` = both ? sign(db − da) : 0;
+`t:edge_dated` = `valid_from` known ? 1 : 0; `t:edge_age` = te known ? log1p(max(0, today − te))/10 : 0, with
+te = `valid_from`, else the later known node day; today = `header.features.today` (the phone: its own date).
+In layer l the message along the edge is `h[src] + layers.l.time(tf)` instead of `h[src]`; the reverse-direction
+message uses the same tf with `t:order` negated. Everything else in the layer is unchanged.
+
+**Decision (2026-12-16): codes and dates are both ON, together.** Four settings, four paired seeds, 16k people, 2
+epochs. Rule fixed before seeds 52-53 ran: on only if the gains hold and no link, same-thing or oddity metric drops by
+more than 2 standard errors (SE). Mean change against base, +- SE:
+
+| Metric | Codes only | Dates only | Both |
+|---|---|---|---|
+| medicine_savings AUC (base 0.732) | +0.123 +-0.010 | +0.002 +-0.007 | **+0.108 +-0.006** |
+| repeat_too_soon AUC (0.834) | +0.030 +-0.020 | +0.015 +-0.010 | **+0.044 +-0.015** |
+| missing_labs AP (0.595) | +0.034 +-0.017 | +0.017 +-0.013 | **+0.039 +-0.018** |
+| refill_gap AUC (0.905) | +0.017 +-0.014 | +0.029 +-0.012 | **+0.019 +-0.007** |
+| where_to_go top-1 (0.819) | +0.007 +-0.000 | -0.001 +-0.000 | **+0.009 +-0.001** |
+| side_effect AUC (0.959) | +0.005 +-0.004 | +0.003 +-0.003 | +0.004 +-0.003 |
+| oddity AUC (0.836) | **-0.013 +-0.005** | **-0.015 +-0.003** | +0.007 +-0.016 |
+| early_risk diabetes AUC (0.837) | **-0.012 +-0.005** | +0.001 +-0.006 | -0.002 +-0.005 |
+| early_risk blood pressure AUC (0.621) | **-0.015 +-0.004** | +0.016 +-0.009 | +0.001 +-0.005 |
+| link "for" AP (0.379) | -0.001 +-0.009 | -0.013 +-0.011 | -0.013 +-0.014 |
+| same-thing AP (0.977) | -0.001 +-0.007 | +0.002 +-0.005 | -0.008 +-0.007 |
+
+On the app-style general codes the result is the same or better (both: medicine_savings +0.112, where_to_go +0.029).
+Lab trajectories barely move. Not settled: a small loss on link "for" cannot be ruled out; compare it in the full run.
+With four seeds and about 30 metrics, a few 2-SE results are expected by chance, so trust the large ones.
+
+**4. Model stamp.** `header.model` is now an object: `{name: "health-gnn", version, trained_at,
+converter_version: [..], converter: [..], train_code_sha256, git_head, cfg: {d, code_hash, edge_time}}`. The runtime's
+learner id must use `header.model.name` (it used `${header.model}`).
+
 ### 4b. Architecture
 
 - **Inductive heterogeneous message passing**: two layers of relation-aware GraphSAGE (mean aggregation per
@@ -399,6 +537,41 @@ same-thing) on held-out people **and** on the blind test; oddity precision ≥ 0
 re-rank improves MRR on the kb test set with no floor lost; zero safety violations; the §4e budget measured on the
 two older phones in a Release build.
 
+### 7a-2. Prediction-head evaluation, calibration and thresholds (`train/eval_heads.py`)
+
+Every prediction head is reported on test and held-out people **next to a plain rule**, and the report lists where
+the model does not beat it: popularity (labs, care steps), guideline pairs (labs), last value (trajectories), the
+prior-year ER rule computed on the full history (ER), timing only (side effects), the median (costs, deductible
+month), always "primary care" (where to go). Metrics: AP and recall@3 (rankings), MRR of the first next step, MAE in
+real units, 80%-interval coverage and width, direction accuracy (trajectories), AUC, ECE before / after
+calibration, Brier (binary).
+
+Calibration: Platt scaling (`p = sigmoid(a · logit + b)`, slope kept positive) per head, output and item, fitted
+on validation people; the four graph heads get the same (`header.calibration`). Thresholds: the lowest calibrated
+probability with precision ≥ 0.8 on validation, per head and item. **A null threshold means never show**; a risk
+head with no threshold says nothing. (Runtime note: `headThreshold` must treat null as "never", not fall back to
+its default.)
+
+### 7a-3. The model that ships (trained 2026-12-16)
+
+`assets/models/health-gnn-50.pgw`: version 50.0, 192,056 parameters, 415 KB, epoch 7 of 10, 1,000,000 synthetic people
+(100,255 test, 20,000 held-out Colorado). Run folder: `~/ClaudeProjects/synthea-work/full-run-50` (report, checkpoint,
+a 10% data slice; the rest of the data went with the rented machine and can be generated again).
+
+| Part | Result on unseen people | In the app |
+|---|---|---|
+| Same doctor / clinic | precision 0.96 / 0.99 | on, one threshold per kind (`train/refit_same.py`) |
+| Odd links | 0.86 precision at the threshold | on |
+| Search re-rank | MRR 0.84 vs 0.69 (synthetic searches) | on |
+| "for" / "visit for" links | AP 0.45 / 0.11, never reaches 0.9 precision | **off**: rules only |
+| Labs, next steps, early risk, ER, refill, savings | beat their baselines (§7a-2 report) | on, behind `learn-rules.ts` |
+| ER / hospital / telehealth cost, LDL / eGFR / creatinine forecast, most "what helped" | worse than a plain guess, too wide, or too little proof | **off** (`train/gate_heads.py`) |
+
+**Scores on tidy synthetic people did not predict behavior on messy records.** On the kb-testset people it called type 2
+diabetes a side effect of metformin and offered a 12-year-old adult labs. `src/lib/health-graph/learn-rules.ts` now
+limits what it may choose from; `scripts/shipped-model-selftest.ts` runs the shipped file on those people. Run it
+after every retrain, before anything else.
+
 ### 7b. Safety gates (code, outside the model; `src/lib/health-graph/learn.ts`)
 
 From the ontology review, enforced after the model and tested by the safety cases:
@@ -551,6 +724,16 @@ are checked.
 | Personal layer is a cache refitted from decisions | undo, reset and upgrades are exact | storing gradients or a separate label log |
 | Model bundled as an asset | offline from minute one, 0.5 MB | a download on first use |
 | Proof-required rels need a passage, even from the model | the schema's own rule | relaxing proof for model suggestions |
+| Prediction heads trained on a time split, labels from a separate extras file | the input is exactly what the phone had on the cut day; labels never leak into graphs | labels inside graph rows |
+| Converter frozen once (2026-12-16, `converter_version` = content hash of the converter files, in every manifest); every older batch regenerated with the same seeds | every one of the ~1M people has every label; owner asked for one regeneration, never again | mixing converter versions; partial label coverage |
+| Noise v2: typos, abbreviations (HTN, HCTZ…), unit variants and conversions, look-alike medicines and doctors, same-class medicines, a seller written as prescriber | real phones are messier than v1 | — |
+| Hard negatives for same-thing: look-alike names, same last name, same class | the model must not merge look-alikes | random negatives only |
+| `prescribed by` added as a link rel, **scored for oddity only, never suggested** | catches a pharmacy or seller written as the prescriber | suggesting prescribers |
+| Side-effect labels are timing rules; SIDER (CC BY-NC-SA) stays blocked by the license filter | no license-clean adverse-event source; proposed later: public-domain DailyMed / openFDA labels | SIDER |
+| No lab costs (Synthea does not cost observations), no exported deductibles (plans apply them; "plan starts paying" is read from coverage) | Synthea limits | inventing prices |
+| Code-hash node embedding (4,096 buckets, FNV-1a) built but **off by default** (`--code-hash`) | the phone runtime does not read it yet; turning it on needs `gnn.ts` to add `code[hk]` to the input | silently changing the encoder |
+| On-device learning per head: frozen input = activation entering the last Linear (32 numbers), base = the shipped last layer; "Accept all" answers weigh 0.3, single taps 1.0 | bulk accepts are weaker evidence | equal weights |
+| ER, early-risk, side-effect, goal and where-to-go wording fixed in `header.safety` and each head's `phrasing` | the app must never diagnose or override emergency rules | free wording |
 
 Open question for WP2/WP4 owners: a person's own `confirm` of a proof-required rel with no passage (e.g. a thing-page
 "Yes") should count as its own proof (origin `decision:`). Proposed: yes; the schema check treats a decision as proof.

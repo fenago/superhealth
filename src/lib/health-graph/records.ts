@@ -6,11 +6,15 @@
  *   (a receipt, a letter, a visit note), not the day they were saved, unless that is later than the save.
  * - Every other row is a record with one passage: its one-line description (graph/points.ts).
  */
-import { buildPointsSteps, iso, type Point, type Row, type Snapshot } from '@/lib/graph/points';
+import { isCameraEstimate } from '@/lib/camera-estimates';
+import { vitalNumbers } from '@/lib/vital-numbers';
+import { loggedReadings } from '@/lib/graph/logged-readings';
+import { buildPointsSteps, isDeviceVital, iso, type Point, type Row, type Snapshot } from '@/lib/graph/points';
 import type { RecordIn } from '@/lib/pocket-graph/core/plugin';
 import type { Origin, Props } from '@/lib/pocket-graph/core/model';
 import { dayIn } from './dates';
 import { resolveContact } from './derive';
+import { startStated } from './med-start';
 
 export type Prepared = { mine: Snapshot; points: Point[]; byRef: Map<string, Point>; birth: string | null };
 
@@ -32,6 +36,11 @@ export function* prepareSteps(snap: Snapshot, person: string): Generator<void, P
   if (!p) {
     const mine: Snapshot = {};
     for (const [t, rows] of Object.entries(snap)) mine[t] = (rows ?? []).filter((r) => (t === 'people' ? r.id === person : r.person_id === person || r.person_id == null) && !r.deleted_at && r.status !== 'rejected' && !r.merged_into);
+    yield;
+    // Readings that come every day (watch, cuff, scale, steps, sleep) and the checks that keep their own lists
+    // (hearing, vision, nights, mood, check-ins, symptoms, doses): each recent one, and one record a month before that.
+    const logged = loggedReadings((mine.vitals ?? []).filter(isDeviceVital), (mine.entries ?? []).filter((r) => r.person === person));
+    if (logged.length) mine.vitals = [...(mine.vitals ?? []).filter((r) => !isDeviceVital(r)), ...logged];
     yield;
     const points = (yield* buildPointsSteps(mine)).filter((x) => x.person === person && !x.ref.startsWith('series:'));
     const me = (mine.people ?? []).find((r) => r.id === person);
@@ -95,9 +104,21 @@ function propsOf(p: Point): Props {
     put('flag', r.flag ? String(r.flag) : null);
     put('observed_on', iso(r.observed_on));
   } else if (p.table === 'vitals') {
-    put('value', num(r.value));
+    const [a, b] = vitalNumbers(r.value_text);
+    put('value', num(r.value_num) ?? a);
+    put('value2', num(r.value2_num) ?? b); // the bottom number of a blood pressure
     put('unit', r.unit == null ? null : String(r.unit));
     put('observed_on', p.date);
+    put('context', r.context ? String(r.context) : null);
+    put('tool', r.source_detail ? String(r.source_detail) : null);
+    put('device', r.device ? String(r.device) : null);
+    if (isCameraEstimate(r.name)) out.estimate = true;
+    put('readings', num(r._rolled)); // how many readings a month's average or total stands for
+    const at = num(r.measured_at);
+    if (at && at > 0 && at < 8.64e15) {
+      put('measured_at', new Date(at).toISOString());
+      put('check', `${r.source_detail ?? r.source ?? 'typed'}:${at}`);
+    }
   } else if (p.table === 'allergies') {
     Object.assign(out, allergyProps(r));
   } else if (p.table === 'conditions' && r.category === 'family_history') {
@@ -123,6 +144,24 @@ export function doseProps(d: Row | undefined): Props {
   } catch {}
   const times = (Array.isArray(ts) ? ts : []).map(String).filter((t) => /^\d{1,2}:\d{2}$/.test(t));
   return d.mode === 'as_needed' ? { dose_mode: 'as_needed' } : times.length ? { dose_mode: 'times', dose_times: times.join(',') } : {};
+}
+
+const NONE_WORD: Record<string, string> = { allergies: 'allergies', meds: 'medicines', conditions: 'conditions' };
+/**
+ * What the person said they have none of (record_none), for the model: { none: 'allergies,medicines' }. An answer is
+ * dropped as soon as a record of that kind exists, even a suggested one: the records always win.
+ */
+export function noneProps(points: readonly Point[]): Props {
+  const said = new Set<string>();
+  const held = new Set<string>();
+  for (const p of points) {
+    if (p.table === 'record_none') said.add(NONE_WORD[String(p.row?.what)] ?? '');
+    else if (p.table === 'allergies') held.add('allergies');
+    else if (p.table === 'medications' || p.table === 'prescriptions') held.add('medicines');
+    else if (p.table === 'conditions' && p.row && conditionKind(p.row) === 'condition') held.add('conditions');
+  }
+  const none = Object.values(NONE_WORD).filter((w) => said.has(w) && !held.has(w));
+  return none.length ? { none: none.join(',') } : {};
 }
 
 /** Rows → record and source nodes, documents first (in their table's order), then the rest (points order). */
@@ -167,6 +206,23 @@ export function* healthRecordSteps(snap: Snapshot, person: string): Generator<vo
   }
   const contacts = (mine.care_contacts ?? []).filter((c) => c.kind === 'pharmacy' || c.kind === 'clinic' || c.kind === 'chc');
   const doses = new Map((mine.med_doses ?? []).map((d) => [String(d.medication_id ?? d.id), d]));
+  // What each medicine's source said, to tell a stated start from a fill, written or added date (med-start.ts).
+  const medSaid = new Map<string, Row[]>();
+  for (const r of mine.provenance ?? []) {
+    if (r.entity_table !== 'medications') continue;
+    const id = String(r.entity_id);
+    const l = medSaid.get(id);
+    if (l) l.push(r);
+    else medSaid.set(id, [r]);
+  }
+  const docText = new Map<string, string>(); // lower case, once per document a medicine came from
+  const textOf = (id: string) => {
+    let t = docText.get(id);
+    if (t === undefined) docText.set(id, (t = String((mine.documents ?? []).find((d) => String(d.id) === id)?.extracted_text ?? '').toLowerCase()));
+    return t;
+  };
+  const none = noneProps(points);
+  const startProps = (r: Row): Props => (startStated(r, medSaid.get(String(r.id)) ?? [], textOf) ? { start_stated: true } : {});
   for (const p of points) {
     if (++k % 2000 === 0) yield;
     if (p.table === 'documents') continue;
@@ -175,7 +231,7 @@ export function* healthRecordSteps(snap: Snapshot, person: string): Generator<vo
       if (c) sellerIsContact.set(p.row, String(c.id));
     }
     const kind = p.table === 'conditions' && p.row ? conditionKind(p.row) : p.kind;
-    const props = p.table === 'medications' && p.row ? { ...propsOf(p), ...doseProps(doses.get(p.row.id)) } : propsOf(p);
+    const props = p.table === 'medications' && p.row ? { ...propsOf(p), ...doseProps(doses.get(p.row.id)), ...startProps(p.row) } : p.table === 'people' ? { ...propsOf(p), ...none } : propsOf(p);
     const r: RecordIn = { ref: p.ref, layer: 'record', kind, name: p.label, text: p.text, date: p.date, ended: endedOf(p), sensitive: p.sensitive, suggested: p.suggested, props, origin: `record:${p.ref}` as Origin };
     pointOf.set(r, p);
     out.push(r);

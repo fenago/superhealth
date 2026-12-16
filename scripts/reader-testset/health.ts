@@ -32,12 +32,12 @@ export const HEALTH_CASES: HealthCase[] = [
     ],
   },
   {
-    id: 'health: newest per day kept, half a blood pressure dropped',
+    id: 'health: every reading of a day kept, half a blood pressure dropped',
     samples: {
       // Newest first, as the store gives them.
       glucose: [sample('glucose', at(2026, 11, 22, 19), 142, 'mg/dL'), sample('glucose', at(2026, 11, 22, 7), 98, 'mg/dL'), sample('glucose', at(2026, 11, 21, 7), 101, 'mg/dL')],
       bloodPressure: [sample('bloodPressure', at(2026, 11, 22, 8), 131, 'mmHg'), sample('bloodPressure', at(2026, 11, 21, 8), 135, 'mmHg', 88)],
     },
-    want: [vital('Blood sugar', '142', 'mg/dL', '2026-11-22'), vital('Blood sugar', '101', 'mg/dL', '2026-11-21'), vital('Blood pressure', '135/88', 'mmHg', '2026-11-21')],
+    want: [vital('Blood sugar', '142', 'mg/dL', '2026-11-22'), vital('Blood sugar', '98', 'mg/dL', '2026-11-22'), vital('Blood sugar', '101', 'mg/dL', '2026-11-21'), vital('Blood pressure', '135/88', 'mmHg', '2026-11-21')],
   },
 ];

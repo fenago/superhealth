@@ -11,7 +11,7 @@
  * The rebuild itself is the derivation's (lane WP3): pass it as `rebuild`. It calls `applyDecisions` with
  * `active(scope)` and then `noteResults` so dormant decisions are marked.
  */
-import { DECISION_KINDS, type Decision, type DecisionBody, type DecisionBy, type DecisionsApi, type EdgeKey, type RecordDecisionHook } from '../core/decisions';
+import { DECISION_KINDS, type DecideOptions, type Decision, type DecisionSource, type DecisionBody, type DecisionBy, type DecisionsApi, type EdgeKey, type RecordDecisionHook } from '../core/decisions';
 import type { GEdge, Scope } from '../core/model';
 import type { CompiledSchema } from '../core/schema';
 import type { Sql } from '../core/sql';
@@ -56,7 +56,7 @@ type Row = {
 /** The decisions API, plus what the derivation, the graph check and History need. */
 export type Decisions = DecisionsApi & {
   /** Save several decisions with one rebuild (undo of a whole run, the migration of old links). */
-  decideMany(scope: string, ds: readonly DecisionBody[], by?: DecisionBy): Promise<{ ids: string[]; rebuilt: boolean }>;
+  decideMany(scope: string, ds: readonly DecisionBody[], by?: DecisionBy, o?: DecideOptions): Promise<{ ids: string[]; rebuilt: boolean }>;
   /** The decisions in force for a build, in seq order. */
   active(scope: string): Promise<Decision[]>;
   get(id: string): Promise<Decision | null>;
@@ -123,7 +123,38 @@ const toDecision = (r: Row): Decision =>
     undone_at: r.undone_at ?? null,
     undoes: r.undoes ?? null,
     dormant_since: r.dormant_since ?? null,
+    ...(viaOf(r.payload) === 'bulk' ? { via: 'bulk' } : {}),
+    ...(sourceOf(r.payload) ? { source: sourceOf(r.payload) } : {}),
   }) as Decision;
+
+/** The suggestion's source from the payload (model, head, item), or undefined. */
+function sourceOf(payload: string | null): DecisionSource | undefined {
+  if (!payload) return undefined;
+  try {
+    const p = JSON.parse(payload) as DecisionSource;
+    const o: DecisionSource = {};
+    for (const k of ['model', 'head', 'item'] as const) if (typeof p[k] === 'string') o[k] = p[k];
+    return Object.keys(o).length ? o : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 'bulk' when the payload says the answer came from one tap that answered many. */
+function viaOf(payload: string | null): 'single' | 'bulk' {
+  if (!payload) return 'single';
+  try {
+    return (JSON.parse(payload) as { via?: string }).via === 'bulk' ? 'bulk' : 'single';
+  } catch {
+    return 'single';
+  }
+}
+/** The payload column: what the API knows about a decision (rows took it; made in bulk). */
+const payloadOf = (routed: boolean, o?: DecideOptions) => {
+  const p: Record<string, unknown> = { ...(routed ? { routed: true } : {}), ...(o?.via === 'bulk' ? { via: 'bulk' } : {}) };
+  for (const k of ['model', 'head', 'item'] as const) if (typeof o?.[k] === 'string' && o[k]) p[k] = o[k];
+  return Object.keys(p).length ? JSON.stringify(p) : null;
+};
 
 export function createDecisions(o: DecisionsOptions): Decisions {
   const { sql } = o;
@@ -176,7 +207,7 @@ export function createDecisions(o: DecisionsOptions): Decisions {
     return (await o.onRecordDecision(scope, d)) === 'handled';
   };
 
-  const insert = async (scope: string, d: DecisionBody, by: DecisionBy, routed: boolean, undoes: string | null) => {
+  const insert = async (scope: string, d: DecisionBody, by: DecisionBy, routed: boolean, undoes: string | null, opts?: DecideOptions) => {
     const id = newId();
     await sql.tx(async () => {
       const [m] = await sql.all<{ s: number | null }>('SELECT max(seq) AS s FROM pg_decisions WHERE scope = ?', scope);
@@ -187,7 +218,7 @@ export function createDecisions(o: DecisionsOptions): Decisions {
         (m?.s ?? 0) + 1,
         d.kind,
         JSON.stringify(bodyOf(d)),
-        routed ? JSON.stringify({ routed: true }) : null,
+        payloadOf(routed, opts),
         by,
         now(),
         undoes,
@@ -217,20 +248,20 @@ export function createDecisions(o: DecisionsOptions): Decisions {
   };
 
   const api: Decisions = {
-    async decide(scope, d, by = 'person') {
+    async decide(scope, d, by = 'person', opts) {
       await ensure();
       await check(scope, d);
       const handledByRecords = await route(scope, d);
-      const id = await insert(scope, d, by, handledByRecords, null);
+      const id = await insert(scope, d, by, handledByRecords, null, opts);
       o.log?.(`decisions: ${d.kind} saved${handledByRecords ? ' (rows took it)' : ''}`);
       return { id, rebuilt: await rebuild(scope, id), handledByRecords };
     },
 
-    async decideMany(scope, ds, by = 'person') {
+    async decideMany(scope, ds, by = 'person', opts) {
       await ensure();
       for (const d of ds) await check(scope, d);
       const ids: string[] = [];
-      for (const d of ds) ids.push(await insert(scope, d, by, await route(scope, d), null));
+      for (const d of ds) ids.push(await insert(scope, d, by, await route(scope, d), null, opts));
       return { ids, rebuilt: ids.length ? await rebuild(scope, ids[ids.length - 1]) : false };
     },
 

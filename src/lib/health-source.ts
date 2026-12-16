@@ -27,11 +27,14 @@ type Adapter = {
   readHealth: () => Promise<HealthSummary>;
   healthTrends: () => Promise<HealthTrends>;
   readRange: (type: HealthType, from: Date, to: Date) => Promise<HealthSample[]>;
+  readDailyHeart?: (from: Date, to: Date) => Promise<DayHeart[]>;
   readExtra?: (type: ExtraType, from: Date, to: Date) => Promise<ExtraSample[]>;
   saveBloodPressure: (sys: number, dia: number, when?: Date) => Promise<boolean>;
   saveGlucose: (mgdl: number, when?: Date) => Promise<boolean>;
   openHealthSettings: () => void;
 };
+
+export type DayHeart = { day: string; avg: number; min: number; max: number; end: Date };
 
 const empty: Adapter = {
   healthAvailable: () => false,
@@ -85,6 +88,9 @@ export async function requestAccess(): Promise<AccessResult> {
 
 /** Raw samples of one type between two dates, newest first. Empty when not allowed or not available. */
 export const readRange = (type: HealthType, from: Date, to: Date): Promise<HealthSample[]> => adapter().readRange(type, from, to).catch(() => []);
+
+/** Each day's average, lowest and highest heart rate between two dates (worked out by the store itself). */
+export const readDailyHeart = (from: Date, to: Date): Promise<DayHeart[]> => (adapter().readDailyHeart?.(from, to) ?? Promise.resolve([])).catch(() => []);
 
 /**
  * Extra kinds (flights, daylight, wrist temperature, breathing, sleep apnea and hypertension
@@ -151,10 +157,9 @@ const ios: HealthSource = {
   available: () => isAvailable(),
   async steps(days) {
     if (!(await linked())) return [];
-    // healthTrends gives the last 7 days, oldest first, ending today.
-    const tr = await healthTrends().catch(() => null);
-    const xs = tr?.stepsByDay ?? [];
-    return xs.map((d, i) => ({ day: localDay(Date.now() - (xs.length - 1 - i) * 86_400_000), steps: d.steps })).slice(-days);
+    const { stepsPerDay } = require('@/lib/health-ios') as typeof import('@/lib/health-ios');
+    const xs = await stepsPerDay(days).catch(() => []);
+    return xs.map((d) => ({ day: localDay(d.start.getTime()), steps: d.steps }));
   },
   async bloodPressure() {
     // Unchanged for now: saved readings cover blood pressure on iPhone. readRange('bloodPressure', …) could fill this.

@@ -14,6 +14,9 @@ import { useT, type MessageKey } from '@/i18n';
 import { BreathTracker, feedbackFor, type BreathResult, type TrackerState } from '@/lib/breath-audio';
 import { press, success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
+import { saveReading, type RecordState } from '@/lib/readings';
+import { activeId } from '@/lib/people';
+import { SavedToRecord } from '@/components/saved-to-record';
 import { DEVICE_ORDER, DEVICES, isDevice, type Art, type DeviceId, type Step } from '@/lib/technique';
 import { sayOut, stopSaying, useScreenReader } from '@/lib/voice-mode';
 
@@ -381,6 +384,7 @@ function BreathCheck() {
   const recorder = useAudioRecorder({ ...RecordingPresets.LOW_QUALITY, isMeteringEnabled: true });
   const [state, setState] = useState<TrackerState | null>(null);
   const [result, setResult] = useState<BreathResult | null>(null);
+  const [rec, setRec] = useState<RecordState>(null);
   const [problem, setProblem] = useState<'' | 'mic' | 'app'>('');
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const running = useRef(false);
@@ -407,6 +411,12 @@ function BreathCheck() {
         if (fb === 'good') success();
         else press();
         sayOut(words, lang);
+        // The numbers only, never the sound. Nothing heard is not a reading.
+        if (r.verdict !== 'none') {
+          const how = { tooFast: 'too fast', tooShort: 'too short', whistle: 'whistle heard (too fast)', good: 'good' }[r.verdict];
+          const row = await saveReading(activeId(), { name: 'Inhaler breath length', value: (r.durationMs / 1000).toFixed(1), unit: 's', context: `inhaler practice, heard by the phone microphone, a rough check; result: ${how}`, tool: 'technique' }).catch(() => undefined);
+          setRec(row === undefined ? 'failed' : row ? 'saved' : null);
+        }
       }
     },
     [recorder, t, lang],
@@ -422,6 +432,7 @@ function BreathCheck() {
   const start = async () => {
     setProblem('');
     setResult(null);
+    setRec(null);
     stopSaying();
     const p = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
     if (!p.granted) return setProblem('mic');
@@ -478,6 +489,7 @@ function BreathCheck() {
           {resText}
         </Text>
       ) : null}
+      <SavedToRecord state={rec} testID="technique-saved" />
       {problem === 'mic' ? (
         <>
           <Text style={[Type.subheadline, { color: c.danger }]}>{t('coach.micOff')}</Text>

@@ -1,6 +1,6 @@
 import { openDocument } from '@/lib/open-document';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionPill, CueCard, SectionHead, Sparkline, useFmtDate } from '@/components/care-ui';
@@ -59,24 +59,39 @@ function labTrends(d: YouData) {
 }
 
 /** What needs you, from the record: the recommendations (one action each) and the check-in. */
-export function NextSteps({ care }: { care: CareSummary }) {
+/** Urgent cues (red flags, danger-tinted): My Care pins these at the top; they can't be hidden or folded. */
+export const urgentCues = (care: CareSummary) => care.cues.filter((q) => q.tint === 'danger');
+
+/**
+ * only: 'urgent' shows just the urgent cues (no check-in); 'rest' everything else. head={false}: My Care's
+ * section frame draws the title, so a "See all" link sits under the cues instead.
+ */
+export function NextSteps({ care, only, head = true }: { care: CareSummary; only?: 'urgent' | 'rest'; head?: boolean }) {
   const c = useTheme();
   const t = useT();
   const [allCues, setAllCues] = useState(false);
-  const cues = allCues ? care.cues : care.cues.slice(0, 2);
+  const pool = only === 'urgent' ? urgentCues(care) : only === 'rest' ? care.cues.filter((q) => q.tint !== 'danger') : care.cues;
+  // Urgent ones all show, always.
+  const cues = allCues || only === 'urgent' ? pool : pool.slice(0, 2);
+  const more = only !== 'urgent' && pool.length > 2;
   return (
     <>
       {/* Next step: the recommendations, one action each */}
-      {care.cues.length ? (
-        <View style={{ gap: 10 }} testID="you-cues">
-          <SectionHead title={t('care.nextStep')} count={care.cues.length > 2 ? care.cues.length : undefined} action={care.cues.length > 2 ? (allCues ? t('care.less') : t('care.seeAll')) : undefined} onAction={() => setAllCues((a) => !a)} />
+      {pool.length ? (
+        <View style={{ gap: 10 }} testID={only === 'urgent' ? 'you-urgent' : 'you-cues'}>
+          {head ? <SectionHead title={t('care.nextStep')} count={more ? pool.length : undefined} action={more ? (allCues ? t('care.less') : t('care.seeAll')) : undefined} onAction={() => setAllCues((a) => !a)} /> : null}
           {cues.map((q) => (
             <CueCard key={q.id} cue={q} />
           ))}
+          {!head && more ? (
+            <Pressable accessibilityRole="button" onPress={() => setAllCues((a) => !a)} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: c.link, fontWeight: '700' }}>{allCues ? t('care.less') : `${t('care.seeAll')} · ${pool.length}`}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
-      {care.checkInDue && care.questions.length ? (
+      {only !== 'urgent' && care.checkInDue && care.questions.length ? (
         <GlassCard gap={8} tint="primary" testID="you-checkin">
           <Text style={[Type.headline, { color: c.text }]}>{care.questions.length === 6 ? t('care.ciCard') : t('care.ciCardN', { count: care.questions.length })}</Text>
           <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.ciCardSub')}</Text>
@@ -105,7 +120,7 @@ function GlanceTile({ icon, label, value, sub, onPress, testID }: { icon: string
 }
 
 /** Your care at a glance: the three promises plus the pharmacy, each one tap from its page (or from getting one). */
-export function AtAGlance({ data, care }: { data: YouData; care: CareSummary }) {
+export function AtAGlance({ data, care, head = true }: { data: YouData; care: CareSummary; head?: boolean }) {
   const c = useTheme();
   const t = useT();
   const fmt = useFmtDate();
@@ -118,7 +133,7 @@ export function AtAGlance({ data, care }: { data: YouData; care: CareSummary }) 
   const team = care.doctors.length + orgs.reduce((n, o) => n + o.people.length, 0);
   return (
     <View style={{ gap: 10 }} testID="you-glance">
-      <SectionHead title={t('care.yourCare')} />
+      {head ? <SectionHead title={t('care.yourCare')} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <GlanceTile
           testID="glance-doctor"
@@ -162,15 +177,20 @@ export function AtAGlance({ data, care }: { data: YouData; care: CareSummary }) 
   );
 }
 
+/** One part of My Care's record: its title, a count for the folded header, one header action, and what it shows (null: nothing to show, so it is left out). */
+export type RecordSection = { title: string; count?: number; action?: { label: string; onPress: () => void }; body: ReactNode | null };
+export type RecordSectionId = 'visit' | 'meds' | 'supps' | 'conditions' | 'labs' | 'docs' | 'about';
+
 /**
- * The You tab as an actionable dashboard: "Your care" (doctor, pharmacy, last visit, next step),
- * recommendations with one action each, the check-in, blood type, then compact sections (medicines,
- * conditions, labs, documents, about you). The full record stays one tap away.
+ * My Care's record as separate parts, so each can be moved, folded or hidden (Arrange My Care): last visit,
+ * medicines (cards with a price button), vitamins and supplements, conditions and allergies, latest labs with a
+ * small trend, documents as thumbnails, and About you. The headers are drawn by My Care's section frame.
  */
-export function YouDashboard({ personId, data, care }: { personId: string; data: YouData; care: CareSummary }) {
-  const c = useTheme();
-  const t = useT();
-  const fmt = useFmtDate();
+export function recordSections(
+  data: YouData,
+  care: CareSummary,
+  { c, t, fmt }: { c: ReturnType<typeof useTheme>; t: ReturnType<typeof useT>; fmt: ReturnType<typeof useFmtDate> },
+): Record<RecordSectionId, RecordSection> {
   const v = care.lastVisit;
   const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
   const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
@@ -179,99 +199,111 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
   const trends = labTrends(data);
   const docs = data.documents.filter((d) => d.thumb);
   const loose = data.loose;
+  const go = (route: string) => () => router.push(route as never);
+  const seeAll = (route: string) => ({ label: t('care.seeAll'), onPress: go(route) });
 
-  return (
-    <View style={{ gap: 16 }} testID="you-dashboard">
-      <SectionHead title={t('care.yourRecord')} />
-
-      {/* Last visit (doctor, pharmacy, medicines and labs are at a glance above). */}
-      <GlassCard gap={8} testID="you-last-visit">
-        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('care.lastVisit')}</Text>
-        {v ? (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/you/visits' as never)} style={{ gap: 2 }}>
-            <Text style={[Type.headline, { color: c.text }]}>
-              {fmt(v.date)}
-              {v.doctor ? ` · ${t('care.visitWith', { name: v.doctor })}` : ''}
-            </Text>
-            {v.summary ? (
-              <Text numberOfLines={2} style={[Type.subheadline, { color: c.textSecondary }]}>
-                {v.summary}
+  return {
+    // Last visit (doctor, pharmacy, medicines and labs are at a glance above).
+    visit: {
+      title: t('care.lastVisit'),
+      body: (
+        <GlassCard gap={8} testID="you-last-visit">
+          {v ? (
+            <Pressable accessibilityRole="button" onPress={go('/you/visits')} style={{ gap: 2 }}>
+              <Text style={[Type.headline, { color: c.text }]}>
+                {fmt(v.date)}
+                {v.doctor ? ` · ${t('care.visitWith', { name: v.doctor })}` : ''}
               </Text>
-            ) : null}
-            {v.followUpOn ? <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.followUpDue', { date: fmt(v.followUpOn) })}</Text> : null}
-          </Pressable>
-        ) : (
-          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noVisit')}</Text>
-        )}
-        <View style={{ flexDirection: 'row' }}>
-          <ActionPill label={t('care.tellVisit')} onPress={() => router.push('/you/visit' as never)} />
-        </View>
-      </GlassCard>
-
-
-      {/* Medicines: cards with dose times and a price button */}
-      <View style={{ gap: 8 }}>
-        <SectionHead title={t('care.medicines')} count={meds.length || undefined} action={t('care.seeAll')} onAction={() => router.push('/you/meds' as never)} />
-        {meds.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingEnd: 8 }}>
-            {meds.slice(0, 8).map((m) => (
-              <GlassCard key={m.id} padding={12} gap={6} testID={`you-med-${m.id}`}>
-                <View style={{ width: 170, gap: 4 }}>
-                  <Text numberOfLines={2} style={[Type.headline, { color: c.text }]}>
-                    {m.title}
-                  </Text>
-                  <Text numberOfLines={2} style={[Type.footnote, { color: c.textSecondary }]}>
-                    {m.values.dose_text || t('care.noTime')}
-                  </Text>
-                  <View style={{ flexDirection: 'row', marginTop: 4 }}>
-                    <ActionPill label={t('care.prices')} a11y={`${t('care.prices')}: ${m.title}`} onPress={() => router.push(`/tools/cheaper?q=${encodeURIComponent(m.title)}` as never)} />
-                  </View>
-                </View>
-              </GlassCard>
-            ))}
-          </ScrollView>
-        ) : (
-          <ActionPill label={t('care.addNew')} onPress={() => router.push('/you/meds' as never)} />
-        )}
-      </View>
-
-      {supps.length ? (
-        <View style={{ gap: 8 }} testID="you-supplements">
-          <SectionHead title={t('care.supplements')} count={supps.length} action={t('care.seeAll')} onAction={() => router.push('/you/meds' as never)} />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {supps.map((m) => (
-              <ActionPill key={m.id} label={m.title} a11y={m.title} onPress={() => router.push('/you/meds' as never)} />
-            ))}
+              {v.summary ? (
+                <Text numberOfLines={2} style={[Type.subheadline, { color: c.textSecondary }]}>
+                  {v.summary}
+                </Text>
+              ) : null}
+              {v.followUpOn ? <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.followUpDue', { date: fmt(v.followUpOn) })}</Text> : null}
+            </Pressable>
+          ) : (
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noVisit')}</Text>
+          )}
+          <View style={{ flexDirection: 'row' }}>
+            <ActionPill label={t('care.tellVisit')} onPress={go('/you/visit')} />
           </View>
-        </View>
-      ) : null}
-
-      {/* Conditions and allergies as chips */}
-      {data.conditions.length || data.allergies.length ? (
-        <GlassCard gap={10}>
-          {data.conditions.length ? (
-            <>
-              <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
-                {t('care.conditions')}
-              </Text>
-              <Chips rows={data.conditions} route="/you/conditions" title={(r) => (r.unconfirmed ? `${r.title} (${t('you.notConfirmed')})` : r.title)} />
-            </>
-          ) : null}
-          {data.allergies.length ? (
-            <>
-              <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
-                {t('care.allergies')}
-              </Text>
-              <Chips rows={data.allergies} route="/you/allergies" title={(r) => r.title} />
-            </>
-          ) : null}
         </GlassCard>
-      ) : null}
-
-      {/* Latest labs with a small trend */}
-      {trends.length ? (
+      ),
+    },
+    // Medicines: cards with dose times and a price button.
+    meds: {
+      title: t('care.medicines'),
+      count: meds.length || undefined,
+      action: seeAll('/you/meds'),
+      body: meds.length ? (
+        <ScrollView testID="you-meds" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingEnd: 8 }}>
+          {meds.slice(0, 8).map((m) => (
+            <GlassCard key={m.id} padding={12} gap={6} testID={`you-med-${m.id}`}>
+              <View style={{ width: 170, gap: 4 }}>
+                <Text numberOfLines={2} style={[Type.headline, { color: c.text }]}>
+                  {m.title}
+                </Text>
+                <Text numberOfLines={2} style={[Type.footnote, { color: c.textSecondary }]}>
+                  {m.values.dose_text || t('care.noTime')}
+                </Text>
+                <View style={{ flexDirection: 'row', marginTop: 4 }}>
+                  <ActionPill label={t('care.prices')} a11y={`${t('care.prices')}: ${m.title}`} onPress={go(`/tools/cheaper?q=${encodeURIComponent(m.title)}`)} />
+                </View>
+              </View>
+            </GlassCard>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={{ flexDirection: 'row' }}>
+          <ActionPill label={t('care.addNew')} onPress={go('/you/meds')} />
+        </View>
+      ),
+    },
+    supps: {
+      title: t('care.supplements'),
+      count: supps.length || undefined,
+      action: seeAll('/you/meds'),
+      body: supps.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} testID="you-supplements">
+          {supps.map((m) => (
+            <ActionPill key={m.id} label={m.title} a11y={m.title} onPress={go('/you/meds')} />
+          ))}
+        </View>
+      ) : null,
+    },
+    // Conditions and allergies as chips.
+    conditions: {
+      title: t('care.arCondAll'),
+      count: data.conditions.length + data.allergies.length || undefined,
+      body:
+        data.conditions.length || data.allergies.length ? (
+          <GlassCard gap={10}>
+            {data.conditions.length ? (
+              <>
+                <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+                  {t('care.conditions')}
+                </Text>
+                <Chips rows={data.conditions} route="/you/conditions" title={(r) => (r.unconfirmed ? `${r.title} (${t('you.notConfirmed')})` : r.title)} />
+              </>
+            ) : null}
+            {data.allergies.length ? (
+              <>
+                <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+                  {t('care.allergies')}
+                </Text>
+                <Chips rows={data.allergies} route="/you/allergies" title={(r) => r.title} />
+              </>
+            ) : null}
+          </GlassCard>
+        ) : null,
+    },
+    // Latest labs with a small trend.
+    labs: {
+      title: t('care.latestLabs'),
+      count: trends.length || undefined,
+      action: seeAll('/tools/lab-results'),
+      body: trends.length ? (
         <GlassCard gap={8} testID="you-labs">
-          <SectionHead title={t('care.latestLabs')} action={t('care.seeAll')} onAction={() => router.push('/tools/lab-results' as never)} />
           {trends.map((g) => (
             <View key={g.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
               <View style={{ flex: 1 }}>
@@ -285,39 +317,45 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
             </View>
           ))}
         </GlassCard>
-      ) : null}
-
-      {/* Documents as thumbnails */}
-      {docs.length ? (
-        <View style={{ gap: 8 }}>
-          <SectionHead title={t('care.documents')} count={data.documents.length} action={t('care.seeAll')} onAction={() => router.push('/you/documents' as never)} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {docs.slice(0, 10).map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" accessibilityLabel={t(`you.k_documents` as MessageKey)} onPress={() => openDocument(d.id)}>
-                <Thumb uri={d.thumb!} size={72} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      {/* About you: personal facts as chips, grouped */}
-      <GlassCard gap={10} testID="you-about">
-        <SectionHead title={t('care.aboutYou')} action={loose.length ? t('care.seeAll') : undefined} onAction={() => router.push('/you/loose' as never)} />
-        {loose.length ? (
-          LOOSE_CATEGORIES.map((cat) => {
-            const rows = loose.filter((r) => (r.values.category || 'other') === cat);
-            return rows.length ? (
-              <View key={cat} style={{ gap: 6 }}>
-                <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t(`care.cat_${cat}` as MessageKey)}</Text>
-                <Chips rows={rows} route="/you/loose" n={5} title={(r) => r.title} />
-              </View>
-            ) : null;
-          })
-        ) : (
-          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.aboutYouSub')}</Text>
-        )}
-      </GlassCard>
-    </View>
-  );
+      ) : null,
+    },
+    // Documents as thumbnails.
+    docs: {
+      title: t('care.documents'),
+      count: data.documents.length || undefined,
+      action: seeAll('/you/documents'),
+      body: docs.length ? (
+        <ScrollView testID="you-docs" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {docs.slice(0, 10).map((d) => (
+            <Pressable key={d.id} accessibilityRole="button" accessibilityLabel={t(`you.k_documents` as MessageKey)} onPress={() => openDocument(d.id)}>
+              <Thumb uri={d.thumb!} size={72} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null,
+    },
+    // About you: personal facts as chips, grouped.
+    about: {
+      title: t('care.aboutYou'),
+      count: loose.length || undefined,
+      action: loose.length ? seeAll('/you/loose') : undefined,
+      body: (
+        <GlassCard gap={10} testID="you-about">
+          {loose.length ? (
+            LOOSE_CATEGORIES.map((cat) => {
+              const rows = loose.filter((r) => (r.values.category || 'other') === cat);
+              return rows.length ? (
+                <View key={cat} style={{ gap: 6 }}>
+                  <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t(`care.cat_${cat}` as MessageKey)}</Text>
+                  <Chips rows={rows} route="/you/loose" n={5} title={(r) => r.title} />
+                </View>
+              ) : null;
+            })
+          ) : (
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.aboutYouSub')}</Text>
+          )}
+        </GlassCard>
+      ),
+    },
+  };
 }

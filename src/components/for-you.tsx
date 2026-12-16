@@ -16,6 +16,8 @@ import { getNeed, hubTools, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { describe, loadReminders, upcoming } from '@/lib/reminders';
+import type { HomePick } from '@/lib/home-picks';
+import { useHomePicks } from '@/lib/use-home-picks';
 
 type Item = { key: string; title: string; sub: string; sf: string; emoji: string; route: string; tint: 'primary' | 'accent' | 'human' | 'danger' };
 
@@ -96,19 +98,14 @@ export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boole
     }, [needs, active, noAsk, t]),
   );
 
-  if (!items.length) return null;
-  const heading = person.id === 'me' ? t('home.forYou') : t('home.forName', { name: person.name });
-  return (
-    <View testID="for-you" style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Text accessibilityRole="header" style={scene ? { color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow } : [Type.title3, { color: c.text }]}>
-          {heading}
-        </Text>
-        <PressableScale accessibilityRole="link" haptic="selection" hitSlop={8} onPress={() => router.push('/tools/insights' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
-          <Text style={scene ? { color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow } : [Type.subheadline, { color: c.link, fontWeight: '600' }]}>{t('home.allPicks')} ›</Text>
-        </PressableScale>
-      </View>
-      {items.map((it) => (
+  // The graph model's suggestions (Home only), each with its button; the other rows make room for them.
+  const { picks, take, no } = useHomePicks(active);
+  const cards = scene ? picks : [];
+  if (!items.length && !cards.length) return null;
+  // A care cue that can't wait (a missed follow-up, a result to talk about) stays above the model's ideas.
+  const urgent = cards.length ? items.filter((x, i) => i === 0 && x.tint === 'danger' && x.key.startsWith('cue-')) : [];
+  const row = (it: Item) => (
+
         <PressableScale
           key={it.key}
           testID={`foryou-${it.key}`}
@@ -138,7 +135,59 @@ export function ForYou({ needs, scene, noAsk }: { needs: NeedId[]; scene?: boole
             </GlassCard>
           )}
         </PressableScale>
+  );
+  const heading = person.id === 'me' ? t('home.forYou') : t('home.forName', { name: person.name });
+  return (
+    <View testID="for-you" style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text accessibilityRole="header" style={scene ? { color: OnScene.text, fontSize: 22, fontWeight: '600', ...sceneShadow } : [Type.title3, { color: c.text }]}>
+          {heading}
+        </Text>
+        <PressableScale accessibilityRole="link" haptic="selection" hitSlop={8} onPress={() => router.push('/tools/insights' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={scene ? { color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow } : [Type.subheadline, { color: c.link, fontWeight: '600' }]}>{t('home.allPicks')} ›</Text>
+        </PressableScale>
+      </View>
+      {urgent.map(row)}
+      {cards.map((p) => (
+        <PickCard key={p.id} p={p} onTake={() => take(p)} onNo={() => void no(p)} />
       ))}
+      {items.slice(urgent.length, 3 - cards.length).map(row)}
     </View>
+  );
+}
+
+const PICK_SF = { doctor: 'stethoscope', medicine: 'pills', labs: 'drop' } as const;
+
+/** One model suggestion: what, why, one button that gets it done, and "Not for me". */
+function PickCard({ p, onTake, onNo }: { p: HomePick; onTake: () => void; onNo: () => void }) {
+  const t = useT();
+  const title = t(p.title, { ...p.vars, ...(p.word ? { [p.word.slot]: t(p.word.key) } : null) });
+  return (
+    <Frost radius={20} style={{ padding: 14, gap: 12 }}>
+      <View testID={`pick-${p.id}`} style={{ flexDirection: 'row', gap: 12 }}>
+        <Icon sf={PICK_SF[p.promise]} size={20} color={OnScene.text} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: OnScene.text, fontSize: 16, fontWeight: '600', lineHeight: 21 }}>{title}</Text>
+          <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 19 }}>{t(p.why.key, p.why.vars)}</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <PressableScale
+          testID={`pick-go-${p.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${t(p.action)}. ${title}`}
+          haptic="selection"
+          onPress={() => {
+            onTake();
+            router.push(p.route as never);
+          }}
+          style={{ minHeight: 44, justifyContent: 'center', borderRadius: 999, paddingHorizontal: 18, backgroundColor: '#FFFFFF' }}>
+          <Text style={{ color: '#1B2033', fontSize: 15, fontWeight: '700' }}>{t(p.action)}</Text>
+        </PressableScale>
+        <PressableScale testID={`pick-no-${p.id}`} accessibilityRole="button" accessibilityLabel={`${t('home.pickNo')}. ${title}`} accessibilityHint={t('home.pickNoHint')} haptic="selection" onPress={onNo} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
+          <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600' }}>{t('home.pickNo')}</Text>
+        </PressableScale>
+      </View>
+    </Frost>
   );
 }

@@ -176,8 +176,10 @@ export const POINT_SOURCES: Record<string, Source> = {
   },
   vitals: {
     kind: () => 'vital',
-    label: (r) => join(`${r.name}: ${r.value_text}${r.unit ? ` ${r.unit}` : ''}`, iso(r.measured_on)),
+    label: (r) => join(`${r.name}: ${r.value_text}${r.unit ? ` ${r.unit}` : ''}${r._rolled ? ` (${r._sum ? 'total' : 'average'} for the month)` : ''}`, r._rolled ? String(iso(r.measured_on) ?? '').slice(0, 7) : iso(r.measured_on)),
     date: (r) => iso(r.measured_on),
+    // How it was taken, so an answer can say so ("resting, fingertip camera check", "camera estimate, not reliable").
+    more: (r) => join(r.context, r.device ? `taken with ${r.device}` : ''),
   },
   vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: () => 'shot' },
   procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: () => 'procedure screening' },
@@ -257,7 +259,8 @@ export const SERIES_NAMES: Record<string, string> = {
  * A reading typed by the person, or from a hospital record, stays its own point.
  */
 export const DEVICE_SOURCES = new Set(['healthkit', 'health_connect']);
-export const isDeviceVital = (r: Row) => DEVICE_SOURCES.has(String(r.external_source ?? '')) || DEVICE_SOURCES.has(String(r.source_detail ?? r.source ?? ''));
+/** `_one`: a row logged-readings.ts already chose to be a point of its own (a recent reading or a month's average). */
+export const isDeviceVital = (r: Row) => !r._one && (DEVICE_SOURCES.has(String(r.external_source ?? '')) || DEVICE_SOURCES.has(String(r.source_detail ?? r.source ?? '')));
 const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reading';
 function vitalRows(rows: Row[]): Row[] {
   return rows

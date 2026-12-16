@@ -1,5 +1,7 @@
 # Training the graph model on a rented GPU (Lambda)
 
+> Start with [playbook.md](playbook.md): the whole process for a new use case, from framing tasks to tuning after launch.
+
 How to train a `@pocket-graph/learn` model when your own computer doesn't have the disk or the power.
 Prices and steps were checked on **December 15, 2026** against lambda.com/pricing and docs.lambda.com.
 Prices change: look again before you start.

@@ -7,6 +7,7 @@
  * Nothing here is ever saved as confirmed: every fact becomes a 'suggested' row that waits for a yes.
  */
 import { aiLanguageName } from '@/lib/languages';
+import { looksLikeMedicine } from '@/lib/med-name';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 export type NoticedKind = 'med' | 'allergy' | 'condition' | 'lab' | 'goal' | 'worry' | 'money' | 'life' | 'symptom' | 'care' | 'insurance' | 'other'
@@ -109,6 +110,8 @@ export function parseSummary(raw: string): ChatSummary | null {
     let kind = String(f.kind ?? '').toLowerCase() as NoticedKind;
     let text = clean(f.text, 120);
     if (!NOTICED_KINDS.includes(kind) || text.length < 3 || UNSAFE.test(text)) continue;
+    // A question or a sentence ("What's going on with my overall health") is never a medicine.
+    if (kind === 'med' && !looksLikeMedicine(text)) continue;
     // Unsure diagnoses never become a condition (B-083).
     if (kind === 'condition' && /\b(possible|might|maybe|may have|thinks|quiz[aá]s|tal vez|petèt)\b/i.test(text)) {
       kind = 'worry';
@@ -137,7 +140,7 @@ export function factsFromMemoryBlock(m: { profile?: { meds?: string[] | string; 
   const out: ProposedFact[] = [];
   const p = m.profile ?? {};
   const meds = Array.isArray(p.meds) ? p.meds : p.meds ? String(p.meds).split(',') : [];
-  for (const x of meds) if (x.trim()) out.push({ kind: 'med', text: clean(x, 120), promise: 'medicine' });
+  for (const x of meds) if (x.trim() && looksLikeMedicine(x)) out.push({ kind: 'med', text: clean(x, 120), promise: 'medicine' });
   if (p.allergy) for (const a of String(p.allergy).split(',')) if (a.trim()) out.push({ kind: 'allergy', text: clean(a, 80) });
   for (const [k, v] of Object.entries(p.labs ?? {})) {
     const value = Number(v);

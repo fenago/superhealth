@@ -2,6 +2,8 @@
 import { Platform } from 'react-native';
 
 import { ensureSchema, migrateToV2, SCHEMA_VERSION, V1_DDL } from '@/lib/repo/schema';
+import { dropOld, hasOld, settleSwap, undoSwap } from '@/lib/repo/db-swap';
+import { ensureV3Objects, migrateToV3, OPEN_OPTIMIZE, OPEN_PRAGMAS, V3_VERSION } from '@/lib/repo/tuning';
 
 /**
  * Super Health's on-phone database (SQLite). One file inside the app's private folder: nothing in
@@ -50,21 +52,33 @@ export function getDB(): DB | null {
   // synchronous NORMAL is the safe pairing with WAL (no loss on an app crash; faster writes). temp_store keeps sort and
   // index scratch in memory instead of temp files.
   d.execSync('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;');
+  // 8 MB page cache, WAL cut back to 4 MB after checkpoints (repo/tuning.ts). wal_autocheckpoint stays at its default.
+  d.execSync(OPEN_PRAGMAS);
   const v = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
   if (v < 1) d.execSync(V1_DDL + 'PRAGMA user_version = 1;');
   if (v < 2) migrateToV2(d);
-  // Future schema changes go here as `if (v < 3) { ... }`, each in one transaction.
-  if (v > SCHEMA_VERSION) console.warn(`Database is v${v}, newer than this app (v${SCHEMA_VERSION}).`);
+  // Future schema changes go below as `if (v < 4) { ... }`, each in one transaction. v3 runs after ensureSchema.
+  if (v > V3_VERSION) console.warn(`Database is v${v}, newer than this app (v${V3_VERSION}; v2 tables: ${SCHEMA_VERSION}).`);
   // Every additive table, column and index (repo/schema.ts registry). Runs once per build: a kv
   // stamp makes later opens skip it. Purge and backfills run after first paint (repo/maintenance.ts).
+  let schemaRan = false;
   try {
-    ensureSchema(d);
+    schemaRan = ensureSchema(d).ran;
   } catch (e) {
     console.warn('Schema update failed', e);
   }
   try { (require('@/lib/weekly-table') as typeof import('@/lib/weekly-table')).ensureWeeklyTable(d); } catch (e) { console.warn('Weekly table failed', e); }
   try { (require('@/lib/snap-store') as typeof import('@/lib/snap-store')).ensureSnapTables(d); } catch (e) { console.warn('Snap tables failed', e); }
   try { (require('@/lib/sensor-store') as typeof import('@/lib/sensor-store')).ensureSensorTables(d); } catch (e) { console.warn('Sensor tables failed', e); }
+  // v3 (repo/tuning.ts): record_codes and the negative_facts view, after every table they read exists.
+  try {
+    if (v < V3_VERSION) migrateToV3(d);
+    else if (schemaRan) ensureV3Objects(d); // a new build: refresh the view (it lists the tables this build has)
+  } catch (e) {
+    console.warn('Schema v3 failed', e);
+  }
+  // SQLite's once-per-open optimize (cheap: only stale statistics, with a limit).
+  try { d.execSync(OPEN_OPTIMIZE); } catch {}
   db = d;
   return d;
 }
@@ -83,26 +97,50 @@ function open(SQLite: typeof import('expo-sqlite')): DB {
   if (!cipher) {
     console.warn('SQLCipher is not in this build, so the database is not encrypted. Set useSQLCipher in app.json and rebuild.');
     mode = 'plain';
-    return SQLite.openDatabaseSync(PLAIN_DB, opts);
+    const plain = SQLite.openDatabaseSync(PLAIN_DB, opts);
+    try {
+      plain.execSync('PRAGMA auto_vacuum = INCREMENTAL');
+    } catch {}
+    return plain;
   }
 
   const key = readOrCreateKey();
+  // A restore that was cut off: finish it or clear it away (repo/db-swap.ts).
+  settleSwap(ENC_DB);
   const openKeyed = () => {
     const d = SQLite.openDatabaseSync(ENC_DB, opts);
     // A 64-hex-digit raw key (validated in readOrCreateKey), so interpolation is safe. No PBKDF2 at startup.
     d.execSync(`PRAGMA key = "x'${key}'"`);
+    // A brand-new file starts in incremental auto-vacuum; an existing one is switched in idle time (repo/db-care.ts).
+    // Never fatal: with a lost key this throws, and the check below handles that case.
+    try {
+      d.execSync('PRAGMA auto_vacuum = INCREMENTAL');
+    } catch {}
     return d;
   };
+  const check = (x: DB) => x.getFirstSync('SELECT count(*) AS n FROM sqlite_master');
   let d = openKeyed();
   try {
-    d.getFirstSync('SELECT count(*) AS n FROM sqlite_master');
+    check(d);
   } catch (e) {
-    // Wrong or lost key: the file can't be read by anyone. Start a new empty one rather than lock the person out.
-    console.warn('Encrypted database could not be opened with the saved key; starting fresh.', e);
     d.closeSync();
-    SQLite.deleteDatabaseSync(ENC_DB);
-    d = openKeyed();
+    if (hasOld()) {
+      // A restored record that can't be read: back to the one that was here before.
+      console.warn('The restored database could not be opened; going back to the previous one.', e);
+      undoSwap(ENC_DB);
+      d = openKeyed();
+      check(d);
+    } else {
+      // Only "not a database" means a wrong or lost key (a new phone set up from an old phone's backup): nobody can read
+      // that file, so start a new empty one rather than lock the person out. Anything else (disk or memory trouble) may
+      // pass: keep the record and throw, and the next call tries again.
+      if (!/not a database|code 26|encrypted/i.test(String(e))) throw e;
+      console.warn('Encrypted database could not be opened with the saved key; starting fresh.', e);
+      SQLite.deleteDatabaseSync(ENC_DB);
+      d = openKeyed();
+    }
   }
+  if (hasOld()) dropOld();
 
   const imported = (() => {
     try {
@@ -149,6 +187,9 @@ function importPlaintext(d: DB) {
   d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', ENC_MARKER, String(Date.now()));
 }
 
+/** This phone's database key, for the restored copy (backup.ts). Never shown, logged or stored anywhere else. */
+export const dbKey = () => readOrCreateKey();
+
 function readOrCreateKey(): string {
   const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
   const options = { ...KEY_OPTIONS, keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
@@ -186,43 +227,7 @@ export function serialWrite<T>(f: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Health log lists, by storage key. Anything else is stored in kv. */
-export function logInfo(key: string): { kind: string; person: string } | null {
-  let m = /^hsl-doses-([a-z0-9]+)-\d{4}-\d{2}-\d{2}$/i.exec(key);
-  if (m) return { kind: 'dose', person: m[1] };
-  m = /^hsl-(mood|nights|hearing|vision|journal)-([a-z0-9]+)$/i.exec(key);
-  if (m) return { kind: m[1] === 'nights' ? 'night' : m[1], person: m[2] };
-  if (key === 'hsl-checkins') return { kind: 'checkin', person: 'me' };
-  // A family member's evening check-ins are theirs (graph-coverage.md G8).
-  m = /^hsl-checkins-([a-z0-9]+)$/i.exec(key);
-  if (m) return { kind: 'checkin', person: m[1] };
-  if (key === 'hsl-readings') return { kind: 'reading', person: 'me' };
-  if (key === 'hsl-wins') return { kind: 'win', person: 'me' };
-  // Refill countdowns (Refills tool, pill scan): one row each, so My Care shows them as "Medicine refills".
-  if (key === 'hsl-refills') return { kind: 'refill', person: 'me' };
-  return null;
-}
-
-const localDay = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-
-export function rowFor(kind: string, item: any): { at: number; day: string; value: number | null } {
-  const at = Number(item?.t ?? item?.end ?? item?.start ?? item?.filled ?? (item?.day ? new Date(`${item.day}T20:00:00`).getTime() : Date.now()));
-  const day = typeof item?.day === 'string' ? item.day : localDay(at);
-  const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : null);
-  const value =
-    kind === 'mood' || kind === 'checkin'
-      ? num(item?.mood)
-      : kind === 'reading'
-        ? num(item?.sys ?? item?.mgdl)
-        : kind === 'win'
-          ? num(item?.saved)
-          : kind === 'night'
-            ? num(item?.coughs)
-            : kind === 'vision'
-              ? num(item?.smallest)
-              : null;
-  return { at, day, value };
-}
+export { LOG_CAP, logInfo, rowFor } from '@/lib/log-lists';
 
 /** Run a read-only query, for History, trends and reports. Returns [] on web. */
 export async function query<T>(sql: string, ...params: (string | number | null)[]): Promise<T[]> {

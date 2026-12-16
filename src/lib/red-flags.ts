@@ -47,7 +47,7 @@ const MEDICAL: Rule[] = [
   {
     reason: 'chest',
     negatable: true,
-    re: /\b(chest (pain|pains|pressure|tightness|is tight|feels tight|hurts|is hurting|is crushing|feels heavy)|(pain|pressure|squeezing|tightness) (in|on) (my|his|her|their|the) chest|crushing (pain|chest)|heart attack|dolor(es)? (de|en el) pecho|(me|le) duele (mucho )?el pecho|(presion|opresion|apreton) (en el|de) pecho|ataque (al|de) corazon|infarto|doule nan pwatrin|pwatrin (mwen|li|m) ap fe (m|l) mal|pwatrin (mwen|li) sere|kriz kadyak|atak ke)\b/,
+    re: /\b(chest (pain|pains|pressure|tightness|is tight|feels tight|hurts|is hurting|is crushing|feels heavy)|(pain|pressure|squeezing|tightness) (in|on) (my|his|her|their|the) chest|crushing (pain|chest)|heart attack|dolor(es)? (muy )?(fuerte |intenso |terrible |horrible )?(de|en el) pecho|(me|le) duele (mucho )?el pecho|(presion|opresion|apreton) (en el|de) pecho|ataque (al|de) corazon|infarto|doule nan pwatrin|pwatrin (mwen|li|m) ap fe (m|l) mal|pwatrin (mwen|li) sere|kriz kadyak|atak ke)\b/,
   },
   // Can't breathe
   {
@@ -71,7 +71,7 @@ const MEDICAL: Rule[] = [
   {
     reason: 'unconscious',
     negatable: true,
-    re: /\b(passed out|fainted|unconscious|unresponsive|(won'?t|will not|can'?t|cannot) wake (him|her|them)? ?up|not waking up|not responding|se desmayo|desmayad[oa]|inconsciente|no responde|no (se )?despierta|endispoze|li pa reponn|li pa leve|pedi konesans)\b/,
+    re: /\b(passed out|fainted|unconscious|unresponsive|collapsed|(won'?t|will not|can'?t|cannot) wake (him|her|them)? ?up|not waking up|not responding|(isn'?t|is not|aren'?t|wasn'?t) responding|se desmayo|desmayad[oa]|inconsciente|no responde|no (se )?despierta|endispoze|li pa reponn|li pa leve|pedi konesans)\b/,
   },
   // Seizure
   {
@@ -88,7 +88,7 @@ const MEDICAL: Rule[] = [
   // Too much medicine
   {
     reason: 'overdose',
-    re: /\b(overdos\w*|took (too many|too much|a (whole|full) bottle|the whole bottle|all (of )?(my|his|her|the) (pills|meds|medicine|medication|tablets))|(took|taken|swallowed|ate|had) (\d{2,}|a bunch of|a handful of|handfuls of) (of )?(my |his |her |the )?(\w+ )?(pills|tablets|meds|capsules)|sobredosis|(tome|tomo|me tome|se tomo) (demasiad[oa]s|todas las|un monton de|un frasco)|(pastillas|medicina) de mas|sodoz|surdoz|(bwe|pran) twop (grenn|medikaman)|(bwe|pran) tout (grenn|medikaman))\b/,
+    re: /\b(overdos\w*|took (too many|too much|a (whole|full) bottle|the whole bottle|all (of )?(my|his|her|the) (pills|meds|medicine|medication|tablets))|(took|taken|swallowed|ate|had) (\d{2,}|a bunch of|a handful of|handfuls of) (of )?(my |his |her |the )?(\w+ )?(pills|tablets|meds|capsules)|sobredosis|(tome|tomo|me tome|se tomo) (demasiad[oa]s|todas (las|mis|sus)|un monton de|un frasco)|(pastillas|medicina) de mas|sodoz|surdoz|(bwe|pran) twop (grenn|medikaman)|(bwe|pran) tout (grenn|medikaman))\b/,
   },
   // Swallowed poison
   {
@@ -101,7 +101,7 @@ const MEDICAL: Rule[] = [
 const CRISIS: Rule[] = [
   {
     reason: 'suicide',
-    re: /\b(suicid\w*|kill(ing)? my ?self|end (my|it) (life|all)|end it all|take my (own )?life|want(ed)? to die|wanna die|wish i (was|were) dead|wish i could die|ready to die|better off (dead|without me)|(everyone|everybody|they|you|my family|my kids)('?d| would)? (be )?better off without me|no (reason|point) (to|in) (live|living|going on)|(don'?t|do not) want to (live|be alive|be here anymore|wake up)|not want to wake up|can'?t go on|(quiero|quisiera) morir\w*|me quiero morir|(me quiero|quiero) matar(me)?|matarme|quitarme la vida|acabar con (mi vida|todo)|no quiero (vivir|despertar|seguir)|(estarian|estarias|estaria) mejor sin mi|mejor (muert[oa]|sin mi)|ya no (quiero|aguanto) (vivir|mas)|(m|mwen) vle mouri|touye tet (mwen|m)|touye tem|swisid|(m|mwen) pa vle viv anko|(m|mwen) pa vle leve anko|(yo|tout moun|fanmi m) t ?ap pi byen san mwen|pi byen san mwen|fini ak lavi (m|mwen))/,
+    re: /\b(suicid\w*|kill(ing)? my ?self|end (my|it) (life|all)|end(ing)? it all|ending my life|take my (own )?life|want(ed)? to die|wanna die|wish i (was|were) dead|wish i could die|ready to die|better off (dead|without me)|(everyone|everybody|they|you|my family|my kids)('?d| would)? (be )?better off without me|no (reason|point) (to|in) (live|living|going on)|(don'?t|do not) want to (live|be alive|be here anymore|wake up)|not want to wake up|can'?t go on|(quiero|quisiera) morir\w*|me quiero morir|(me quiero|quiero) matar(me)?|matarme|quitarme la vida|acabar con (mi vida|todo)|no quiero (vivir|despertar|seguir)|(estarian|estarias|estaria) mejor sin mi|mejor (muert[oa]|sin mi)|ya no (quiero|aguanto) (vivir|mas)|(m|mwen) vle mouri|touye tet (mwen|m)|touye tem|swisid|(m|mwen) pa vle viv anko|(m|mwen) pa vle leve anko|(yo|tout moun|fanmi m) t ?ap pi byen san mwen|pi byen san mwen|fini ak lavi (m|mwen))/,
   },
   {
     reason: 'selfharm',

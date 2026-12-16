@@ -4,6 +4,7 @@
  * older names, kept for one release so callers keep working; new code calls `syncGraph` and `embedPassages`
  * (pocket-graph/store) with the health plug-in directly.
  */
+import { detailFrom } from '@/lib/graph/logged-readings';
 import type { Snapshot } from '@/lib/graph/points';
 import { healthPlugin } from '@/lib/health-graph/plugin';
 import { HEALTH_SCHEMA, healthSchema } from '@/lib/health-graph/schema';
@@ -53,11 +54,15 @@ export function snapshotSig(snap: Snapshot): string {
       let ids = '';
       for (const r of rows) {
         max = Math.max(max, Number(r.updated_at ?? r.created_at ?? 0));
+        // Its standard codes too: a later backfill must reach the graph even when the row itself didn't change.
         ids += r.id;
+        // Check lists (entries) have no change time, and a list saved again can reuse its row ids.
+        if (t === 'entries') ids += `${r.at}${r.data ?? ''}`;
+        if (r._codes) ids += (r._codes as { system: string; code: string }[]).map((c) => `${c.system}:${c.code}`).sort().join();
       }
       return `${t}:${rows.length}:${max}:${hash(ids)}`;
     });
-  return `pg${PG_VERSION}|${HEALTH_SCHEMA.rev}|${hash(parts.join('|'))}`;
+  return `pg${PG_VERSION}|${HEALTH_SCHEMA.rev}|${detailFrom()}|${hash(parts.join('|'))}`;
 }
 
 /** The names last found in each stored passage, read back from pg_mentions. */

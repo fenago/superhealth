@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import { sleepNights } from '@/lib/health-days';
 import { Linking } from 'react-native';
 
 import { requireOptionalNativeModule } from 'expo';
@@ -106,10 +107,10 @@ export async function readHealth(): Promise<HealthSummary> {
   // Sleep since 6 pm yesterday.
   const since = new Date(midnight.getTime() - 6 * 60 * 60 * 1000);
   const sleep = await m.queryCategorySamples(SLEEP, { limit: 0, filter: { date: { startDate: since, endDate: now } } }).catch(() => []);
-  const ms = sleep
-    .filter((s: any) => ASLEEP.has(s.value))
-    .reduce((a: number, s: any) => a + (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()), 0);
-  if (ms > 0) out.sleepHours = Math.round((ms / 3_600_000) * 10) / 10;
+  // Times a phone and a watch both logged count once.
+  const nights = sleepNights(sleep.filter((s: any) => ASLEEP.has(s.value)).map((s: any) => ({ start: new Date(s.startDate), end: new Date(s.endDate) })));
+  const hours = nights.sort((a, b) => (a.day < b.day ? 1 : -1))[0]?.hours ?? 0;
+  if (hours > 0) out.sleepHours = hours;
 
   return out;
 }
@@ -244,6 +245,38 @@ export async function readRange(type: HealthType, from: Date, to: Date): Promise
     value: type === 'oxygen' && s.quantity <= 1 ? Math.round(s.quantity * 1000) / 10 : s.quantity,
     unit: UNIT[type],
   }));
+}
+
+/** Steps for each of the last `days` days (oldest first, today last), from Apple Health's totals, which skip double counts. */
+export async function stepsPerDay(days: number): Promise<{ start: Date; steps: number }[]> {
+  const m = hk();
+  if (!m) return [];
+  const now = new Date();
+  const out: { start: Date; steps: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const end = i === 0 ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() - i + 1);
+    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+    out.push({ start, steps: Math.round(s?.sumQuantity?.quantity ?? 0) });
+  }
+  return out;
+}
+
+/** Each day's average, lowest and highest heart rate, worked out by Apple Health. */
+export async function readDailyHeart(from: Date, to: Date): Promise<{ day: string; avg: number; min: number; max: number; end: Date }[]> {
+  const m = hk();
+  if (!m) return [];
+  const out: { day: string; avg: number; min: number; max: number; end: Date }[] = [];
+  for (let start = new Date(from.getFullYear(), from.getMonth(), from.getDate()); start < to; start = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)) {
+    const next = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    const end = next < to ? next : to;
+    const s = await m
+      .queryStatisticsForQuantity(Q.hr, ['discreteAverage', 'discreteMin', 'discreteMax'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count/min' })
+      .catch(() => null);
+    const avg = s?.averageQuantity?.quantity;
+    if (avg) out.push({ day: start.toLocaleDateString('en-CA'), avg, min: s?.minimumQuantity?.quantity ?? avg, max: s?.maximumQuantity?.quantity ?? avg, end: new Date(Math.min(end.getTime(), next.getTime() - 1000)) });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- extra kinds (health-import importHealthExtras)

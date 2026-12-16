@@ -120,7 +120,7 @@ export default function Home() {
               <PressableScale testID="home-snap" accessibilityRole="button" accessibilityLabel={t('screens.tileSnap')} accessibilityHint={t('screens.tileSnapSub')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/snap' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="camera.fill" size={17} color={OnScene.text} />
               </PressableScale>
-              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('tools.searchChip')} accessibilityHint={t('tools.searchChipHint')} hitSlop={4} haptic="selection" onPress={() => router.push({ pathname: '/tools', params: { search: '1' } } as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('search.title')} accessibilityHint={t('search.hint')} hitSlop={4} haptic="selection" onPress={() => router.push('/search' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
               </PressableScale>
               <PressableScale accessibilityRole="button" accessibilityLabel={t('home.everything')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>

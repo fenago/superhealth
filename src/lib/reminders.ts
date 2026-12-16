@@ -93,6 +93,22 @@ export async function removeReminder(id: string): Promise<Reminder[]> {
   return next;
 }
 
+/**
+ * After a restore the list came from the file, but this phone has no alarms for it yet: set them again. The person is
+ * asked for permission only if there is something to remind about. False = permission not given, try again next start.
+ */
+export async function rescheduleReminders(): Promise<boolean> {
+  const list = upcoming(await loadReminders());
+  if (!supported || !list.length) return true;
+  if (!(await askPermission())) return false;
+  for (const r of list) {
+    if (r.notifId) await Notifications.cancelScheduledNotificationAsync(r.notifId).catch(() => {});
+    r.notifId = await Notifications.scheduleNotificationAsync({ content: { title: r.title, body: 'Super Health reminder', sound: true }, trigger: trigger(r) });
+  }
+  await store(list);
+  return true;
+}
+
 /** Drop one-time reminders that already went off. */
 export function upcoming(list: Reminder[]) {
   return list.filter((r) => r.repeat !== 'once' || (r.date ?? 0) > Date.now());

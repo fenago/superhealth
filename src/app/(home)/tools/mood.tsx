@@ -14,7 +14,7 @@ import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { parseJSON, runAI, useAI } from '@/lib/ai';
-import { dbAvailable } from '@/lib/db';
+import { dbAvailable, LOG_CAP } from '@/lib/db';
 import { success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
 import type { RecordState } from '@/lib/readings';
@@ -107,7 +107,7 @@ Reply with ONLY a JSON object: {"mood": 1-5, "energy": 1-5, "words": [...], "not
       }
       if (!j?.mood) throw new Error(t('toolsb.moodCantRead'));
       const e: Entry = { day: today(), t: Date.now(), mood: clamp(j.mood), energy: clamp(j.energy), words: (j.words ?? []).slice(0, 4), note: j.note ?? '' };
-      const next = [...list.filter((x) => x.day !== e.day), e].slice(-120);
+      const next = [...list.filter((x) => x.day !== e.day), e].slice(-LOG_CAP);
       setList(next);
       // The list is kept in the health record (the entries table: My Care, Readings, "Mood check-ins").
       setSaveState(null);

@@ -24,8 +24,9 @@ import numpy as np
 import torch
 
 import data as D
+import eval_heads as EH
 from metrics import at, average_precision, ece, roc_auc, threshold_for_precision
-from model import HealthGNN, to
+from model import HealthGNN, fold_rare_codes, to
 
 TARGET = {'link': 0.9, 'same': 0.95, 'odd': 0.8}
 R = lambda x, n=4: None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), n)  # noqa: E731
@@ -35,8 +36,8 @@ def load(ckpt, dev):
     ck = torch.load(ckpt, map_location=dev, weights_only=False)
     if ck['schema_rev'] != D.SCHEMA_REV:
         raise SystemExit(f'checkpoint schema rev {ck["schema_rev"]} != {D.SCHEMA_REV}')
-    m = HealthGNN(**{k: ck['cfg'][k] for k in ('d', 'bases', 'layers')}).to(dev)
-    m.load_state_dict(ck['model']); m.eval()
+    m = HealthGNN(**{k: ck['cfg'][k] for k in ('d', 'bases', 'layers')}, heads=ck['cfg'].get('heads', True), code_hash=ck['cfg'].get('code_hash', False), edge_time=ck['cfg'].get('edge_time', False)).to(dev)
+    m.load_state_dict(fold_rare_codes(ck['model'], ck.get('code_seen'))); m.eval()
     return m, ck
 
 
@@ -46,7 +47,7 @@ def collect(model, dirs, split, mode, args, dev, seed_extra=0):
     L = {k: [] for k in ('s', 'y', 'r', 'gate', 'rule', 'p')}
     S = {k: [] for k in ('s', 'y', 'k', 'p')}
     meta, base = [], 0
-    for b in D.loader(dirs, split, args.seed + seed_extra, args.batch, mode, args.max_people, 0, args.workers):
+    for b in D.loader(dirs, split, args.seed + seed_extra, args.batch, mode, args.max_people, 0, args.workers, None, 'none'):
         b = to(b, dev)
         _, ll, sl = model(b)
         L['s'].append(torch.sigmoid(ll.float()).cpu().numpy()); L['y'].append(b['ly'].cpu().numpy())
@@ -157,6 +158,8 @@ def honest(rep) -> list[str]:
     out = []
     for name, sets in rep['sets'].items():
         for r, x in sets['link'].items():
+            if not D.LINK_SUGGEST.get(r):
+                continue  # scored for the oddity head only, never suggested
             mg, ru = x['model_gated'], x['rules_only']
             if x['threshold'] is None:
                 out.append(f'{name} / {r}: no threshold reaches precision {TARGET["link"]} on validation with the proof '
@@ -178,9 +181,13 @@ def honest(rep) -> list[str]:
             out.append(f'{name} / oddity: top-1 {o["top1_hit_rate"]} is not clearly above a random pick ({o["rules_only_top1"]}).')
         if o['precision_top3_at_threshold'] is None or o['precision_top3_at_threshold'] < TARGET['odd']:
             out.append(f'{name} / oddity: precision at the threshold ({o["precision_top3_at_threshold"]}) is under {TARGET["odd"]}.')
-    out.append('re-rank: not trained or measured (the shards hold no questions or fusion-search candidates).')
-    out.append('oddity is measured on corruptions made here, not the converter\'s §2e corruptions (not built yet), '
-               'and not on seller-as-orderer.')
+    for name, sets in rep['sets'].items():
+        r = sets.get('rerank') or {}
+        if r.get('searches') and (r.get('mrr') or 0) <= (r.get('mrr_fusion_order') or 0):
+            out.append(f'{name} / re-rank: MRR {r["mrr"]} does not beat today\'s fused order ({r["mrr_fusion_order"]}).')
+    out.append('re-rank is trained and measured on synthetic searches (messy node names), not real questions.')
+    out.append('oddity: shards from converter >= 0.3.0 add the converter\'s seller-written-as-prescriber edges as '
+               'positives; the rest are corruptions made here.')
     return out
 
 
@@ -214,6 +221,12 @@ def md(rep) -> str:
               f'- {o["people"]} people, {o["links_scored"]} links scored, AUC {o["auc"]}',
               f'- wrong link ranked first: model {o["top1_hit_rate"]} vs rules (random) {o["rules_only_top1"]}',
               f'- top-3 flags at threshold {o["threshold"]}: {o["flags_top3_per_person"]} shown, precision {o["precision_top3_at_threshold"]}', '']
+        rr = s.get('rerank') or {}
+        if rr.get('searches'):
+            L += ['### Re-rank (synthetic searches)', '', f"- {rr['searches']} searches: MRR {rr['mrr']} vs fused order "
+                  f"{rr['mrr_fusion_order']}; top-1 {rr['top1']} vs {rr['top1_fusion_order']}", '']
+        if s.get('heads'):
+            L += ['', '### Prediction heads (time split; see tasks.py)', '', '```json', json.dumps(s['heads'], indent=1)[:20000], '```', '']
     L += ['## Where the model does NOT beat rules (or misses the bar)', ''] + [f'- {x}' for x in rep['honest']]
     return '\n'.join(L) + '\n'
 
@@ -242,19 +255,40 @@ def main():
     g = same_gate(vS)
     th_same = threshold_for_precision(vS['y'][g], vS['s'][g], TARGET['same'])
     th_odd = threshold_for_precision(oL['y'], 1 - oL['s'], TARGET['odd'])
+    # (d) Platt calibration of the four graph heads on validation people (probabilities stay ordered, thresholds
+    # above are on the raw probabilities and stay valid; the calibrated numbers are what "confident" means)
+    lg = lambda p: np.log(np.clip(p, 1e-6, 1 - 1e-6) / np.clip(1 - p, 1e-6, 1))  # noqa: E731
+    cal_old = {'link': {}, 'same': None, 'odd': None}
+    for ri, r in enumerate(D.LINK_RELS):
+        m = (vL['r'] == ri) & vL['gate']
+        a_, b_ = EH.platt(lg(vL['s'][m]), vL['y'][m])
+        cal_old['link'][r] = {'a': R(a_, 5), 'b': R(b_, 5)}
+    a_, b_ = EH.platt(lg(vS['s'][g]), vS['y'][g])
+    cal_old['same'] = {'a': R(a_, 5), 'b': R(b_, 5)}
+    a_, b_ = EH.platt(lg(1 - oL['s']), oL['y'])
+    cal_old['odd'] = {'a': R(a_, 5), 'b': R(b_, 5), 'note': 'on logit(1 - link probability)'}
+    has_heads = bool(model.heads) and D.has_extras(args.shards) > 0
+    hv = EH.collect(model, args.shards, 'val', args, dev) if has_heads else {}
+    hfit = EH.fit(hv) if hv else {}
+    pop = {k: hv[k]['y'][:, :hv[k]['o'].shape[1]].mean(0) for k in ('missing_labs', 'next_care_step') if k in hv}
     sets = {}
     for name, dirs, split in [('test', args.shards, 'test')] + ([('heldout', args.heldout, None)] if args.heldout else []):
         L, S, meta = collect(model, dirs, split, 'eval', args, dev)
         O, _, _ = collect(model, dirs, split, 'odd', args, dev, 1)
         sets[name] = {'people': len(meta), 'link': link_report(L, meta, th), 'same': same_report(S, meta, th_same),
-                      'odd': odd_report(O, th_odd), 'rerank': 'not trained: no question/candidate data in shards'}
+                      'odd': odd_report(O, th_odd), 'rerank': EH.rerank_report(model, dirs, split, args, dev)}
+        if has_heads or (name == 'heldout' and model.heads and D.has_extras(dirs)):
+            hd = EH.collect(model, dirs, split, args, dev)
+            sets[name]['heads'] = {h: EH.report(h, d, hfit, pop) for h, d in hd.items()}
     rep = {'ckpt': os.path.abspath(args.ckpt), 'epoch': ck['epoch'], 'params': model.n_params(), 'schema_rev': D.SCHEMA_REV,
            'val_people': len(vmeta), 'targets': TARGET,
            'thresholds': {'link': {r: {k: R(v) for k, v in x.items()} for r, x in th.items()}, 'same': R(th_same), 'odd': R(th_odd)},
+           'calibration': cal_old, 'heads_fit': hfit, 'heads_target_precision': EH.TARGET,
+           'heads_val_rows': {h: int(len(d['o'])) for h, d in hv.items()},
            'sets': sets, 'heldout_note': None if args.heldout else
            'no held-out state shards given (§7a wants Colorado people converted separately; pass --heldout DIR)',
            'seconds': round(time.time() - t0, 1)}
-    rep['honest'] = honest(rep)
+    rep['honest'] = honest(rep) + EH.honest({k: v.get('heads', {}) for k, v in sets.items()})
     json.dump(rep, open(os.path.join(args.out, 'report.json'), 'w'), indent=1)
     open(os.path.join(args.out, 'report.md'), 'w').write(md(rep))
     print(md(rep))

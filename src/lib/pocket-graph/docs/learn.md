@@ -1,5 +1,7 @@
 # @pocket-graph/learn: a small graph model that suggests, on the phone
 
+> Start with [playbook.md](playbook.md): the whole process for a new use case, from framing tasks to tuning after launch.
+
 Status: design, December 15, 2026. Optional package of pocket-graph. Nothing here is built yet.
 Examples use the made-up **field-notes** domain (people, places, plants, trips, notes, sightings) that the rest of
 pocket-graph uses. Synthetic data only.
@@ -137,7 +139,7 @@ export interface Learner {
   readonly id: string;                         // 'field-notes-gnn@1.0'; also the Suggestion origin
   readonly heads: readonly LearnHead[];
   load(weights: ArrayBuffer): void;            // the app reads the file; the package never touches files
-  /** Node vectors for a scope; only nodes whose h changed (and their 2-hop neighbors) are recomputed. */
+  /** Node vectors for a scope. After a change only what it reaches is computed (gnn.ts updateEncode), with `tick` between slices of about 5 ms. */
   refresh(scope: string, o?: { tick?: () => Promise<void> }): Promise<{ computed: number; ms: number }>;
   /** Score candidates and return what passes the thresholds and the plug-in's gates. */
   suggest(scope: string, o?: { limit?: number; heads?: LearnHead[] }): Promise<LearnedSuggestion[]>;

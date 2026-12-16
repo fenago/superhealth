@@ -193,6 +193,10 @@ export async function writeHistory(table: string, before: Record<string, unknown
   }
 }
 
+/** Standard codes for the row just written (repo/codes.ts; lazy, so this file stays free of import cycles). Never throws. */
+const codeRowLater = (table: string, id: string): Promise<void> =>
+  (require('@/lib/repo/codes') as typeof import('@/lib/repo/codes')).codeRow(table, id).catch(() => {});
+
 const clean = (v: unknown): Bind => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : (v as Bind));
 
 type Spec<R> = {
@@ -257,6 +261,7 @@ export function makeRepo<R extends RowBase>(spec: Spec<R>) {
           extractor: o.extractor,
           valueSeen: o.value_seen,
         });
+      await codeRowLater(table, id);
       return (await repo.get(id))!;
     },
     /** Change some fields. `by` is kept in field_history: user (default) | merge | extract | import | undo. */
@@ -276,17 +281,21 @@ export function makeRepo<R extends RowBase>(spec: Spec<R>) {
           id,
         ),
       );
+      await codeRowLater(table, id);
     },
     /** Soft delete (undo with restore; purged after 7 days). */
     async remove(id: string): Promise<void> {
       await write(() => db().runAsync(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, now(), now(), id));
+      await codeRowLater(table, id);
     },
     async restore(id: string): Promise<void> {
       await write(() => db().runAsync(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`, now(), id));
+      await codeRowLater(table, id);
     },
     /** Hard delete right away ("Forget this"). */
     async forget(id: string): Promise<void> {
       await write(() => db().runAsync(`DELETE FROM ${table} WHERE id = ?`, id));
+      await codeRowLater(table, id);
     },
   };
   return repo;

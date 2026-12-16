@@ -102,7 +102,8 @@ export type CareResult = { items: CareDue[]; minor: boolean; scores: ScoreReadin
 // ---------- dates (ISO YYYY-MM-DD, UTC, no time zones) ----------
 
 const DAY = 86_400_000;
-const toMs = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z');
+/** A date known only to the month or year ('2024-03') reads as its first day. */
+const toMs = (iso: string) => Date.parse(`${/^\d{4}$/.test(iso) ? `${iso}-01-01` : /^\d{4}-\d{2}$/.test(iso) ? `${iso}-01` : iso.slice(0, 10)}T00:00:00Z`);
 const toIso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export function addMonths(iso: string, months: number): string {
   const d = new Date(toMs(iso));

@@ -34,6 +34,7 @@ import { DIM, docText, fit, queryText } from '@/lib/graph/vectors';
 import type { KbCache } from './build';
 import { AppState } from 'react-native';
 import { forgetVectors, searchKb, type KbResult } from './search';
+import { fillNearWords } from './trigram';
 import { dropPerson, ensureKb, healthStore, type Sql } from './store';
 import { embedKb, snapshotSig, syncKb, type KbEmbedder } from './write';
 
@@ -111,6 +112,7 @@ export function resumeKb() {
       .catch(() => false)
       .then(() => ensurePersonKb(p))
       .catch(() => {});
+  nearWordsInBackground();
 }
 /**
  * Run `fn` (a bulk import) with rebuilds held, then bring `person`'s knowledge base up to date once
@@ -200,6 +202,7 @@ export function ensurePersonKb(person: string, o: { cause?: ChangeCause } = {}):
     }
     // Meaning-numbers in the background, never holding up an answer.
     void embedInBackground(person);
+    nearWordsInBackground();
     return true;
   })().finally(() => building.delete(person));
   building.set(person, job);
@@ -242,6 +245,11 @@ function afterBuild(person: string, rt: GraphRuntime) {
     }, 5000);
   }
   later(() => purgeWeekly(rt.sql, rt.history), 8000);
+  // The on-phone model takes in the change (its own idle slices; nothing waits for it, nothing without a model file).
+  later(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn')).modelPassSoon(person);
+  }, 700);
   later(() => idleAi(person, rt), 15000);
 }
 
@@ -262,6 +270,24 @@ async function idleAi(person: string, rt: GraphRuntime) {
   } finally {
     idleRunning = false;
   }
+}
+
+let filling = false;
+/**
+ * A few seconds after a build: fill the misspelling index (trigram.ts) in small chunks. Gives way to an import, a
+ * build, or the app leaving the screen; the next build or question starts it again where it stopped.
+ */
+function nearWordsInBackground() {
+  if (filling) return;
+  filling = true;
+  const stop = () => holds > 0 || building.size > 0 || AppState.currentState === 'background';
+  setTimeout(() => {
+    const sql = stop() ? null : phoneSql();
+    void (sql ? fillNearWords(sql, { stop }) : Promise.resolve(0))
+      .then((n) => __DEV__ && n && console.log(`[kb] misspelling index: ${n} passages added`))
+      .catch((e) => __DEV__ && console.warn('[kb] misspelling index:', e instanceof Error ? e.message : e))
+      .finally(() => (filling = false));
+  }, 3000);
 }
 
 let embedding = false;

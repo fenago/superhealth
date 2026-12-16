@@ -40,6 +40,8 @@ export function Screen({
       style={{ flex: 1, backgroundColor: 'transparent' }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
+      // iPhone: the field being typed in scrolls above the keyboard (Android resizes the window itself).
+      automaticallyAdjustKeyboardInsets
       contentContainerStyle={{
         paddingTop: noTopInset ? Spacing.three : insets.top + Spacing.two,
         // Room for the tab bar and the floating chat button, so the last card is never under it.

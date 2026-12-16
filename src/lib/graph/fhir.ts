@@ -28,7 +28,7 @@ type J = Record<string, any>;
 /** A lab line in the same shape a photographed report gives (lab-import.ts ReviewRow), ready for cleanRow. */
 export type FhirLab = { name: string; value: string; unit: string; range: string; flag: string; panel: string; observed_on: string | null; loinc: string | null };
 export type FhirVital = { name: string; value_text: string; unit: string | null; measured_on: string | null; measured_at: number | null };
-export type FhirMed = { raw_text: string; display: string; rxcui: string | null; sig: string | null; started_on: string | null; stopped_on: string | null; taking: 'yes' | 'no' | null };
+export type FhirMed = { raw_text: string; display: string; rxcui: string | null; sig: string | null; started_on: string | null; stopped_on: string | null; taking: 'yes' | 'no' | null; /** The record gives the time it was taken (not only the day an order was written). */ start_stated?: boolean };
 /** `category: 'about'` is a fact about the person (smoking, a screening score), not a diagnosis (F4). */
 export type FhirCondition = { label: string; code: string | null; since: string | null; clinical_status: 'active' | 'resolved' | 'suspected' | null; category?: 'about' };
 export type FhirAllergy = { substance: string; reaction: string | null; severity: 'mild' | 'moderate' | 'severe' | null };
@@ -269,6 +269,7 @@ function medication(o: J, meds: Map<string, J>): FhirItem | null {
       started_on: day(o.authoredOn ?? o.effectivePeriod?.start ?? o.effectiveDateTime),
       stopped_on: done ? day(o.effectivePeriod?.end) : null,
       taking: done ? 'no' : s(o.status) === 'active' ? 'yes' : null,
+      ...(!o.authoredOn && day(o.effectivePeriod?.start) ? { start_stated: true } : {}),
     },
   };
 }

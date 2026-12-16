@@ -127,7 +127,7 @@ export default function Health() {
         <Muted>
           {isAndroid
             ? 'Super Health can read steps, heart rate, sleep, blood pressure, weight, blood sugar, oxygen, flights climbed and skin temperature from Health Connect. It only reads, and nothing leaves your phone.'
-            : 'Super Health can read steps, heart rate (including from AirPods), sleep, blood pressure, weight, blood sugar, oxygen and flights climbed from the Health app, and with an Apple Watch or AirPods: time in daylight, sleeping wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests. It only reads, never writes, and nothing leaves your phone.'}
+            : 'Super Health can read steps, heart rate (including from AirPods), sleep, blood pressure, weight, blood sugar, oxygen and flights climbed from the Health app, and with an Apple Watch or AirPods: time in daylight, sleeping wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests. New readings join your record by themselves each time you open the app. Nothing is written to your health app from here, and nothing leaves your phone.'}
         </Muted>
         <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : t('steps.hConnect')} onPress={load} />
         {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}

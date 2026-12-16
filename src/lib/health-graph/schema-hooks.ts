@@ -13,6 +13,7 @@
 import { TOPICS } from '@/data/approved-links';
 import { LAB_TESTS, testById } from '@/data/lab-catalog';
 import { codeOf, loincOf } from '@/lib/graph/integrity';
+import { vitalLoinc } from '@/lib/codes';
 import { allergyWord, type Point, type Row } from '@/lib/graph/points';
 import { BRANDS, canon, fixSpelling, genericName, norm, sameAs, toks } from '@/lib/kb/vocab';
 import type { EdgeIn, RecordIn, TextThing, ThingKeyOut } from '@/lib/pocket-graph/core/plugin';
@@ -60,6 +61,16 @@ export function allergenKeyOf(r: Row): { key: string; drug: boolean; generic: st
   return whole ? { key: whole, drug: false, generic: g } : null;
 }
 
+/** A standard code the row carries from record_codes (`_codes`, graph/store.ts), first of the given systems. */
+const stdCode = (r: Row, systems: string[]): { system: string; code: string } | null => {
+  const cs = (r._codes ?? []) as { system: string; code: string }[];
+  for (const s of systems) {
+    const c = cs.find((x) => x.system === s);
+    if (c) return { system: s, code: c.code };
+  }
+  return null;
+};
+
 /** Which thing a row is, as a stable key, a kind, a display name and the names it goes by. Null for event rows. */
 export function thingOfPoint(p: Point): ThingKeyOut | null {
   const r = p.row;
@@ -87,7 +98,7 @@ export function thingOfPoint(p: Point): ThingKeyOut | null {
         key: `med:${g}`,
         kind: p.kind === 'supplement' ? 'supplement' : 'medicine',
         name: cap(g),
-        code: r.rxcui ? { system: 'rxnorm', code: String(r.rxcui) } : { system: 'name', code: `med:${g}` },
+        code: r.rxcui ? { system: 'rxnorm', code: String(r.rxcui) } : (stdCode(r, ['rxnorm']) ?? { system: 'name', code: `med:${g}` }),
         names: [g, raw.replace(/\s+\d.*$/, ''), ...(brand ? [brand] : []), ...brandsOf(g)],
       };
     }
@@ -126,16 +137,16 @@ export function thingOfPoint(p: Point): ThingKeyOut | null {
       if (kind === 'fact') return null;
       const k = condKey(label);
       // A family member's condition is its own thing: "Do I have diabetes?" is never answered by it.
-      if (kind === 'family_history') return { key: `fhx:${k}`, kind, name: `Family history: ${label}`, code: code && code.system !== 'name' ? code : null, names: [`family history ${label}`, `family history of ${label}`] };
-      return { key: `${kind}:${k}`, kind, name: label, code, names: [label, ...sameAs(label), ...(canon(label) !== norm(label) ? [canon(label)] : [])] };
+      if (kind === 'family_history') return { key: `fhx:${k}`, kind, name: `Family history: ${label}`, code: stdCode(r, ['icd10']) ?? (code && code.system !== 'name' ? code : null), names: [`family history ${label}`, `family history of ${label}`] };
+      return { key: `${kind}:${k}`, kind, name: label, code: stdCode(r, ['icd10', 'snomed']) ?? code, names: [label, ...sameAs(label), ...(canon(label) !== norm(label) ? [canon(label)] : [])] };
     }
     case 'allergies': {
       const a = allergenKeyOf(r);
-      return a ? { key: `allergy:${a.key}`, kind: 'allergy', name: `${allergyWord(r.type)}: ${r.substance}`, code, names: [String(r.substance), ...(a.drug ? [a.generic] : [])] } : null;
+      return a ? { key: `allergy:${a.key}`, kind: 'allergy', name: `${allergyWord(r.type)}: ${r.substance}`, code: code?.system === 'name' ? (stdCode(r, ['rxnorm']) ?? code) : code, names: [String(r.substance), ...(a.drug ? [a.generic] : [])] } : null;
     }
     case 'vaccines': {
       const n = canon(String(r.name ?? '').replace(/\b(vaccine|shot|dose|booster)\b/gi, ''));
-      return n ? { key: `vx:${n}`, kind: 'vaccine', name: String(r.name), code: null, names: [String(r.name), n] } : null;
+      return n ? { key: `vx:${n}`, kind: 'vaccine', name: String(r.name), code: stdCode(r, ['cvx']), names: [String(r.name), n] } : null;
     }
     case 'procedures':
       return r.name ? { key: `proc:${canon(r.name)}`, kind: 'procedure', name: String(r.name), code: null, names: [String(r.name)] } : null;
@@ -145,7 +156,10 @@ export function thingOfPoint(p: Point): ThingKeyOut | null {
     }
     case 'vitals': {
       const n = String(r.name ?? r.kind ?? '');
-      return n ? { key: `vital:${canon(n)}`, kind: 'vital', name: n, code: null, names: [n] } : null;
+      // Blood pressure has three codes (panel, top, bottom): the thing is the panel, the first in the list.
+      const main = vitalLoinc(n)[0];
+      const vcode = main && ((r._codes ?? []) as { code: string }[]).some((c) => c.code === main) ? { system: 'loinc', code: main } : stdCode(r, ['loinc']);
+      return n ? { key: `vital:${canon(n)}`, kind: 'vital', name: n, code: vcode, names: [n] } : null;
     }
     case 'people':
       return { key: `person:${r.id}`, kind: 'person', name: String(r.name ?? 'Me'), code: null, names: [] };
@@ -162,6 +176,7 @@ export const thingKey = (r: RecordIn): ThingKeyOut | null => {
 /** Props a thing takes from its rows: an allergy's type and severity. */
 export function thingProps(r: RecordIn, t: ThingKeyOut, had: Props = {}): Props {
   const row = pointOf.get(r)?.row;
+  if (t.kind === 'person') return r.kind === 'person' && r.props.none ? { none: r.props.none } : {};
   if (t.kind === 'allergy') {
     if (had.type != null) return {};
     return row ? allergyProps(row) : { type: 'allergy' };

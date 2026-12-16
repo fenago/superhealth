@@ -67,7 +67,8 @@ const noneOnText = (it: ReaderItem, source: string) => {
 
 /** Providers, contacts, family history: the name is in the text. Loose facts are sentences, not records: not checked. */
 const otherOnText = (it: ReaderItem, source: string) => {
-  if (it.fields.type === 'fact') return { quote: '' };
+  // A visit is found by its dated header (extract.ts visitsByRules or the AI's date): not by a name.
+  if (it.fields.type === 'fact' || it.fields.type === 'visit') return { quote: '' };
   const at = locate(source, it, { span: 2 });
   return at ?? (nameIn(it.name, source) ? { quote: '' } : null);
 };
@@ -117,7 +118,15 @@ export function checkSaid(text: string, rules: Found[], ai: Found[]): SaidCheck 
     if (it.status === 'suggested' && it.kind !== 'other') f.suggested = true;
     return f;
   });
-  return { items, result, counts: result.counts };
+  // One visit per day: the rules and the AI both found it. Keep the one that names the doctor or reason.
+  const visitDays = new Map<string, Found>();
+  for (const f of items)
+    if (f.type === 'visit' && f.date) {
+      const had = visitDays.get(f.date);
+      if (!had || (!had.detail && f.detail)) visitDays.set(f.date, f);
+    }
+  const kept = items.filter((f) => f.type !== 'visit' || !f.date || visitDays.get(f.date) === f);
+  return { items: kept, result, counts: result.counts };
 }
 
 export type CheckedExtract = ExtractResult & { counts?: CrossCounts; checked: boolean };

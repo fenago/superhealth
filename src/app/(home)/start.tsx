@@ -272,6 +272,11 @@ export default function Start() {
               </PressableScale>
             </View>
           ) : null}
+          {qn === 1 && s !== 'reveal' && Platform.OS !== 'web' ? (
+            <PressableScale testID="st-have-backup" accessibilityRole="button" hitSlop={8} haptic="selection" onPress={() => router.push('/more/backup' as never)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
+              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline', ...sceneShadow }}>{t('backup.haveBackup')}</Text>
+            </PressableScale>
+          ) : null}
 
           {s === 'reveal' ? <LearnIntroCard /> : null}
           {s === 'reveal' ? (

@@ -15,6 +15,7 @@
  */
 import { canon, fixSpelling, isKnownPhrase, isSensitiveName, isToc, norm, sameAs, toks, BRANDS, CLASS_WORDS, KNOWN_WORDS } from './vocab';
 import { kbVectorGen, type Sql } from './store';
+import { nearWordPassages } from './trigram';
 import type { KbEmbedder } from './write';
 import { graphOf, planPins } from './plan';
 export { isToc };
@@ -362,6 +363,15 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
       const alts = [w, ...sameAs(w), BRANDS[w] ?? ''].filter(Boolean).map((t) => `"${norm(t)}"`).join(' OR ');
       const has = await sql.all<{ n: number }>(`SELECT count(*) AS n FROM (SELECT 1 FROM pg_fts WHERE pg_fts MATCH ? AND scope = ? LIMIT 1)`, alts, q.person);
       if (!has[0]?.n) missing.push(w);
+    }
+    // A word the exact index doesn't have: look for near spellings in their own passages (trigram index), so a
+    // misspelling or a name typed another way still finds its note, and "not in your records" isn't said wrongly.
+    for (const w of [...missing]) {
+      if (w.includes(' ')) continue;
+      const near = await nearWordPassages(sql, q.person, w);
+      if (!near.length) continue;
+      lists.push({ name: 'words', ids: near, weight: 1 });
+      missing.splice(missing.indexOf(w), 1);
     }
   }
   timing.words = Date.now() - t0;

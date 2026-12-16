@@ -4,6 +4,7 @@
 import { DAY, dayStart, daysSupply, priceSnapRow, pulseHistory, refillDaysLeft, refillRunsOut, refillToRx, rxToRefill, sameRefill, spotCondition, ymdLocal } from '../src/lib/graph-gap-rows';
 import { buildPoints, doseWords, noneText, type Snapshot } from '../src/lib/graph/points';
 import { doseProps, healthRecords } from '../src/lib/health-graph/records';
+import { cleanMedName, looksLikeMedicine, medKey, priceListNames, tidyMedText } from '../src/lib/med-name';
 
 declare const process: { exit(code: number): never };
 let pass = 0;
@@ -93,6 +94,38 @@ const recs = healthRecords(snap, 'me');
 const medRec = recs.find((r) => r.ref === 'medications:m1');
 ok(medRec?.props.dose_mode === 'times' && medRec.props.dose_times === '08:00,20:00', 'medicine record: dose props');
 ok(recs.some((r) => r.ref === 'record_none:none-allergies' && r.kind === 'fact'), 'none answer: a record node');
+
+/* ---------------- medicines list: guard, names, duplicates, the price box (owner report, Dec 15) ---------------- */
+const OWNER = [
+  'Rosuvastatin Lee · 40mg · Take 1 tablet by mouth every day at bedtime',
+  'OZEMPIC · 0.25 mg · Administer 0.5 mg under the skin weekly',
+  'rosuvastatin',
+  "What's going on with my overall health",
+  'vitamin D',
+  'vitamin C',
+];
+ok(!looksLikeMedicine("What's going on with my overall health"), 'guard: a question is not a medicine');
+ok(!looksLikeMedicine('How do I take this?') && !looksLikeMedicine('Should I stop metformin') && !looksLikeMedicine('¿Qué me pasa?'), 'guard: questions (en/es) are not medicines');
+ok(!looksLikeMedicine('hello') && !looksLikeMedicine('Thanks!') && !looksLikeMedicine('medicines'), 'guard: greetings and list words are not medicines');
+ok(!looksLikeMedicine('I feel tired all the time and my back hurts a lot'), 'guard: a long sentence is not a medicine');
+ok(!looksLikeMedicine('blood pressure') && !looksLikeMedicine('my overall health'), 'guard: everyday words with no drug word are not medicines');
+ok(['metformin', 'Tylenol', 'vitamin D', 'fish oil', 'water pill', 'Metformin ER 500 mg', 'Lisinopril 10 mg: take 1 daily', 'ROSUVASTATIN CA 10MG TAB', 'insulin glargine'].every(looksLikeMedicine), 'guard: real medicines pass');
+ok(looksLikeMedicine('Zorvexa') && looksLikeMedicine('Leqembi Iqlik'), 'guard: an unknown single word (a new medicine) passes');
+const lee = tidyMedText('Rosuvastatin Lee 40mg', ['Ernesto Lee']);
+ok(lee.raw_text === 'Rosuvastatin 40mg' && lee.changed, `tidy: person's last name Lee comes off ("${lee.raw_text}")`);
+const label = tidyMedText(OWNER[0], ['Ernesto Lee']);
+ok(label.raw_text === 'Rosuvastatin 40mg' && label.directions === 'Take 1 tablet by mouth every day at bedtime', 'tidy: name · strength · directions split, name off');
+ok(!tidyMedText('Metformin 500 mg', ['Ernesto Lee']).changed, 'tidy: a clean text is saved exactly as typed');
+ok(tidyMedText('LEE, ERNESTO ROSUVASTATIN 40MG', ['Ernesto Lee']).raw_text === 'Rosuvastatin 40MG', 'tidy: "LEE, FIRSTNAME" before the drug comes off');
+ok(cleanMedName('Rosuvastatin Rx# 123456 Qty: 30 CVS', []) === 'Rosuvastatin', 'tidy: Rx number, quantity and pharmacy come off');
+ok(medKey(label.raw_text) === medKey('rosuvastatin'), 'dedupe: the label row and "rosuvastatin" are one medicine once the name is off');
+ok(medKey('Metformin ER') !== medKey('Metformin') && medKey('simvastatin') !== medKey('rosuvastatin'), 'dedupe: different medicines never match');
+ok(medKey('Vitamin D · take daily') === 'vitamin d', 'dedupe: " · " ends the name');
+const pf = priceListNames(OWNER.map((raw_text) => ({ raw_text })), ['Ernesto Lee']);
+ok(pf.join(', ') === 'Rosuvastatin 40 mg, Ozempic 0.25 mg, Vitamin D, Vitamin C', `price box: clean names, one per drug ("${pf.join(', ')}")`);
+const pf2 = priceListNames(OWNER.map((raw_text) => ({ raw_text })), ['Ernesto']);
+ok(pf2.join(', ') === 'Rosuvastatin 40 mg, Ozempic 0.25 mg, Vitamin D, Vitamin C', 'price box: label name off even when the profile has no last name');
+ok(priceListNames([{ raw_text: 'Lisinopril 10 mg', stopped_on: '2026-01-02' }, { raw_text: 'Metformin', taking: 'no' }, { raw_text: 'Aspirin 81 mg' }]).join() === 'Aspirin 81 mg', 'price box: stopped medicines are left out');
 
 console.log(`${fail ? '✗' : '✓'} graph gaps (meds): ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

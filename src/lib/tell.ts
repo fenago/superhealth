@@ -1,4 +1,5 @@
 import { aiReady, aiState, parseJSON, runAI } from '@/lib/ai';
+import { looksLikeMedicine } from '@/lib/med-name';
 import type { YouKind } from '@/lib/you';
 
 /**
@@ -111,7 +112,10 @@ export async function hear(
     return [{ kind: 'notes', text, values: { text }, extra: { kind: 'other' }, ref: 'tell:language' }];
   }
   if (meansNone(topic, a)) return [];
-  const items = (await aiItems(topic, question, a)) ?? splitAnswer(a);
+  const items = ((await aiItems(topic, question, a)) ?? splitAnswer(a)).filter(
+    // A question or a sentence is never offered as a medicine (the repository refuses it too).
+    (text) => (topic !== 'meds' && topic !== 'supplements') || looksLikeMedicine(text),
+  );
   return items.map((text): Heard => {
     if (topic === 'meds') return { kind: 'meds', text, values: { raw_text: text } };
     // Vitamins and supplements are medicines with kind 'supplement' (graph-core.md §3).

@@ -26,7 +26,10 @@ const key = () => `hsl-journal-${activeId()}`;
 
 async function load(): Promise<Entry[]> {
   const s = await AsyncStorage.getItem(key()).catch(() => null);
-  return s ? JSON.parse(s) : [];
+  const list: Entry[] = s ? JSON.parse(s) : [];
+  // The app's folder has a new path after an update, a new phone or a restore: look the photo up by its name.
+  if (Platform.OS !== 'web') for (const e of list) if (e.uri.includes('/journal/')) e.uri = new File(Paths.document, 'journal', e.uri.split('/').pop()!).uri;
+  return list;
 }
 async function store(list: Entry[]) {
   await AsyncStorage.setItem(key(), JSON.stringify(list));

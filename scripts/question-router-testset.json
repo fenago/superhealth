@@ -1,0 +1,3333 @@
+{
+"note": "Question router held-out sets (training/question-router/heldout.py = A, tuned against once; heldout_b.py = B, the honest set). py/pyP: the Python (training) top-3, for parity. Synthetic questions only.",
+"rows": [
+{
+"q": "Is it ok to have a beer while I'm on lisinopril?",
+"ok": [
+"interactions"
+],
+"set": "A",
+"py": [
+"interactions",
+"importfiles",
+"cheaper"
+],
+"pyP": [
+0.964,
+0.002,
+0.002
+]
+},
+{
+"q": "can fish oil and eliquis be taken together",
+"ok": [
+"interactions"
+],
+"set": "A",
+"py": [
+"interactions",
+"cheaper",
+"reminders"
+],
+"pyP": [
+0.491,
+0.034,
+0.026
+]
+},
+{
+"q": "¿Puedo tomar ibuprofeno junto con mi warfarina?",
+"ok": [
+"interactions"
+],
+"set": "A",
+"py": [
+"interactions",
+"reminders",
+"took"
+],
+"pyP": [
+0.788,
+0.032,
+0.008
+]
+},
+{
+"q": "Eske m ka bwè byè pandan m ap pran metfòmin?",
+"ok": [
+"interactions"
+],
+"set": "A",
+"py": [
+"interactions",
+"cabinet",
+"labcorp"
+],
+"pyP": [
+0.518,
+0.027,
+0.024
+]
+},
+{
+"q": "I got this EOB thing in the mail and it makes no sense",
+"ok": [
+"explain",
+"card"
+],
+"set": "A",
+"py": [
+"explain",
+"triage",
+"none"
+],
+"pyP": [
+0.166,
+0.044,
+0.039
+]
+},
+{
+"q": "me llegó una carta de medicaid y no le entiendo",
+"ok": [
+"explain",
+"coverage"
+],
+"set": "A",
+"py": [
+"explain",
+"gait",
+"coverage"
+],
+"pyP": [
+0.498,
+0.047,
+0.042
+]
+},
+{
+"q": "was there a recall on my blood pressure pills",
+"ok": [
+"lookups"
+],
+"set": "A",
+"py": [
+"vitalskit",
+"lookups",
+"meter"
+],
+"pyP": [
+0.514,
+0.111,
+0.046
+]
+},
+{
+"q": "whats my a1c been doing the past year",
+"ok": [
+"labresults"
+],
+"set": "A",
+"py": [
+"labresults",
+"requestlabs",
+"labtests"
+],
+"pyP": [
+0.89,
+0.013,
+0.012
+]
+},
+{
+"q": "is my cholesterol better than last time",
+"ok": [
+"labresults"
+],
+"set": "A",
+"py": [
+"labresults",
+"skin",
+"none"
+],
+"pyP": [
+0.546,
+0.166,
+0.023
+]
+},
+{
+"q": "¿cómo ha cambiado mi colesterol?",
+"ok": [
+"labresults"
+],
+"set": "A",
+"py": [
+"labresults",
+"weekly",
+"labphoto"
+],
+"pyP": [
+0.98,
+0.001,
+0.001
+]
+},
+{
+"q": "I'm 46, what cancer screenings am I supposed to have",
+"ok": [
+"prevention"
+],
+"set": "A",
+"py": [
+"prevention",
+"hearing",
+"interactions"
+],
+"pyP": [
+0.432,
+0.05,
+0.049
+]
+},
+{
+"q": "my father had colon cancer at 50, when do I need a colonoscopy?",
+"ok": [
+"prevention"
+],
+"set": "A",
+"py": [
+"prevention",
+"technique",
+"facepulse"
+],
+"pyP": [
+0.986,
+0.002,
+0.002
+]
+},
+{
+"q": "Mi mamá tuvo cáncer de seno, ¿debo empezar las mamografías antes?",
+"ok": [
+"prevention"
+],
+"set": "A",
+"py": [
+"prevention",
+"health",
+"interactions"
+],
+"pyP": [
+0.29,
+0.032,
+0.023
+]
+},
+{
+"q": "Papa m te gen kansè pwostat, kilè pou m fè tès?",
+"ok": [
+"prevention"
+],
+"set": "A",
+"py": [
+"prevention",
+"report",
+"sitstand"
+],
+"pyP": [
+0.283,
+0.045,
+0.041
+]
+},
+{
+"q": "can i buy a test for a bladder infection at walgreens",
+"ok": [
+"hometests"
+],
+"set": "A",
+"py": [
+"hometests",
+"labtests",
+"cheaper"
+],
+"pyP": [
+0.081,
+0.07,
+0.039
+]
+},
+{
+"q": "how much does labcorp charge for a hormone panel",
+"ok": [
+"labcorp",
+"labtests"
+],
+"set": "A",
+"py": [
+"labcorp",
+"label",
+"outdoors"
+],
+"pyP": [
+0.776,
+0.014,
+0.013
+]
+},
+{
+"q": "what does coinsurance mean on my card",
+"ok": [
+"card"
+],
+"set": "A",
+"py": [
+"card",
+"none",
+"appeal"
+],
+"pyP": [
+0.383,
+0.049,
+0.044
+]
+},
+{
+"q": "I just lost my job and my insurance, what now",
+"ok": [
+"coverage"
+],
+"set": "A",
+"py": [
+"coverage",
+"appeal",
+"card"
+],
+"pyP": [
+0.294,
+0.064,
+0.05
+]
+},
+{
+"q": "se me venció el medicaid qué hago",
+"ok": [
+"coverage"
+],
+"set": "A",
+"py": [
+"coverage",
+"memory",
+"graphhistory"
+],
+"pyP": [
+0.287,
+0.093,
+0.053
+]
+},
+{
+"q": "my kid has a fever of 102 and we dont have insurance, where do we go",
+"ok": [
+"triage"
+],
+"set": "A",
+"py": [
+"triage",
+"appeal",
+"meter"
+],
+"pyP": [
+0.172,
+0.083,
+0.063
+]
+},
+{
+"q": "twisted my knee playing ball should i go to urgent care",
+"ok": [
+"triage"
+],
+"set": "A",
+"py": [
+"triage",
+"week",
+"colorvision"
+],
+"pyP": [
+0.608,
+0.02,
+0.013
+]
+},
+{
+"q": "tengo dolor de garganta y fiebre, ¿voy a urgencias o a la clínica?",
+"ok": [
+"triage"
+],
+"set": "A",
+"py": [
+"triage",
+"nearby",
+"vitalskit"
+],
+"pyP": [
+0.234,
+0.053,
+0.04
+]
+},
+{
+"q": "mwen gen gwo tous depi 3 jou, ki kote pou m ale?",
+"ok": [
+"triage"
+],
+"set": "A",
+"py": [
+"triage",
+"prevention",
+"coverage"
+],
+"pyP": [
+0.868,
+0.014,
+0.012
+]
+},
+{
+"q": "give me the big picture on how I'm doing",
+"ok": [
+"weekly",
+"insights"
+],
+"set": "A",
+"py": [
+"weekly",
+"labresults",
+"history"
+],
+"pyP": [
+0.862,
+0.021,
+0.009
+]
+},
+{
+"q": "anything I should do next for my health?",
+"ok": [
+"insights",
+"weekly"
+],
+"set": "A",
+"py": [
+"insights",
+"snap",
+"graphhistory"
+],
+"pyP": [
+0.891,
+0.006,
+0.006
+]
+},
+{
+"q": "morning rundown please",
+"ok": [
+"brief"
+],
+"set": "A",
+"py": [
+"refills",
+"brief",
+"meter"
+],
+"pyP": [
+0.226,
+0.215,
+0.065
+]
+},
+{
+"q": "how much have i saved using this app",
+"ok": [
+"wins"
+],
+"set": "A",
+"py": [
+"wins",
+"cheaper",
+"handsfree"
+],
+"pyP": [
+0.856,
+0.009,
+0.008
+]
+},
+{
+"q": "what did I write down back in march",
+"ok": [
+"history"
+],
+"set": "A",
+"py": [
+"fall",
+"webresearch",
+"wins"
+],
+"pyP": [
+0.058,
+0.057,
+0.055
+]
+},
+{
+"q": "I want to send my son a summary of my week",
+"ok": [
+"week"
+],
+"set": "A",
+"py": [
+"week",
+"red_flag",
+"report"
+],
+"pyP": [
+0.941,
+0.011,
+0.003
+]
+},
+{
+"q": "air quality alert today and I have COPD",
+"ok": [
+"alerts",
+"triggers"
+],
+"set": "A",
+"py": [
+"alerts",
+"interactions",
+"family"
+],
+"pyP": [
+0.962,
+0.002,
+0.002
+]
+},
+{
+"q": "every time it rains my knees ache, is that the weather?",
+"ok": [
+"triggers"
+],
+"set": "A",
+"py": [
+"red_flag",
+"findspecialist",
+"triggers"
+],
+"pyP": [
+0.06,
+0.049,
+0.041
+]
+},
+{
+"q": "what's the number for my pharmacy again",
+"ok": [
+"careteam",
+"adddoctor"
+],
+"set": "A",
+"py": [
+"careteam",
+"receipt",
+"labresults"
+],
+"pyP": [
+0.243,
+0.074,
+0.057
+]
+},
+{
+"q": "my doctor says I need to see a kidney specialist",
+"ok": [
+"findspecialist"
+],
+"set": "A",
+"py": [
+"findspecialist",
+"visitprep",
+"visit"
+],
+"pyP": [
+0.907,
+0.014,
+0.011
+]
+},
+{
+"q": "necesito un dermatólogo cerca",
+"ok": [
+"findspecialist",
+"nearby"
+],
+"set": "A",
+"py": [
+"findspecialist",
+"translate",
+"explain"
+],
+"pyP": [
+0.97,
+0.003,
+0.002
+]
+},
+{
+"q": "can you google sliding scale dentists in miami",
+"ok": [
+"webresearch",
+"nearby"
+],
+"set": "A",
+"py": [
+"webresearch",
+"journal",
+"emergency"
+],
+"pyP": [
+0.634,
+0.015,
+0.014
+]
+},
+{
+"q": "the app has dr patel twice",
+"ok": [
+"graphdoctor",
+"checkthese"
+],
+"set": "A",
+"py": [
+"requestlabs",
+"graphdoctor",
+"addrecord"
+],
+"pyP": [
+0.346,
+0.13,
+0.077
+]
+},
+{
+"q": "i always forget my evening pills",
+"ok": [
+"reminders"
+],
+"set": "A",
+"py": [
+"reminders",
+"red_flag",
+"reaction"
+],
+"pyP": [
+0.539,
+0.086,
+0.039
+]
+},
+{
+"q": "ayúdame a no olvidar mi insulina",
+"ok": [
+"reminders"
+],
+"set": "A",
+"py": [
+"reminders",
+"pillscan",
+"findspecialist"
+],
+"pyP": [
+0.989,
+0.001,
+0.001
+]
+},
+{
+"q": "only 3 pills of metformin left",
+"ok": [
+"refills"
+],
+"set": "A",
+"py": [
+"refills",
+"interactions",
+"reminders"
+],
+"pyP": [
+0.906,
+0.022,
+0.013
+]
+},
+{
+"q": "ozempic is $900 a month, help",
+"ok": [
+"cheaper"
+],
+"set": "A",
+"py": [
+"cheaper",
+"appeal",
+"wins"
+],
+"pyP": [
+0.945,
+0.009,
+0.004
+]
+},
+{
+"q": "my eliquis is so expensive i skip doses",
+"ok": [
+"cheaper"
+],
+"set": "A",
+"py": [
+"cheaper",
+"card",
+"family"
+],
+"pyP": [
+0.963,
+0.003,
+0.002
+]
+},
+{
+"q": "la insulina me cuesta demasiado",
+"ok": [
+"cheaper"
+],
+"set": "A",
+"py": [
+"cheaper",
+"coverage",
+"emergency"
+],
+"pyP": [
+0.98,
+0.004,
+0.002
+]
+},
+{
+"q": "grenn tansyon mwen yo twò chè",
+"ok": [
+"cheaper"
+],
+"set": "A",
+"py": [
+"coverage",
+"cheaper",
+"handsfree"
+],
+"pyP": [
+0.102,
+0.093,
+0.066
+]
+},
+{
+"q": "where can i get my vitamin d checked cheap without seeing a doctor",
+"ok": [
+"labtests"
+],
+"set": "A",
+"py": [
+"labtests",
+"visitprep",
+"coverage"
+],
+"pyP": [
+0.121,
+0.08,
+0.041
+]
+},
+{
+"q": "cuánto cuesta un examen de tiroides sin seguro",
+"ok": [
+"labtests"
+],
+"set": "A",
+"py": [
+"labtests",
+"explain",
+"cheaper"
+],
+"pyP": [
+0.696,
+0.036,
+0.014
+]
+},
+{
+"q": "can i eat before my cholesterol blood draw tomorrow",
+"ok": [
+"labday"
+],
+"set": "A",
+"py": [
+"labresults",
+"labday",
+"labtests"
+],
+"pyP": [
+0.312,
+0.214,
+0.064
+]
+},
+{
+"q": "I need to see a doctor today but can't leave the house",
+"ok": [
+"telehealth"
+],
+"set": "A",
+"py": [
+"telehealth",
+"findspecialist",
+"memory"
+],
+"pyP": [
+0.807,
+0.015,
+0.009
+]
+},
+{
+"q": "quiero hablar con un doctor por el teléfono hoy",
+"ok": [
+"telehealth"
+],
+"set": "A",
+"py": [
+"telehealth",
+"visitprep",
+"aid"
+],
+"pyP": [
+0.903,
+0.007,
+0.006
+]
+},
+{
+"q": "any cheap clinics around here?",
+"ok": [
+"nearby"
+],
+"set": "A",
+"py": [
+"nearby",
+"webresearch",
+"cheaper"
+],
+"pyP": [
+0.944,
+0.007,
+0.006
+]
+},
+{
+"q": "going to my cardiologist friday, what should I ask",
+"ok": [
+"visitprep"
+],
+"set": "A",
+"py": [
+"visitprep",
+"findspecialist",
+"pharmacy"
+],
+"pyP": [
+0.594,
+0.075,
+0.033
+]
+},
+{
+"q": "print a summary of my meds and conditions for a new doctor",
+"ok": [
+"report"
+],
+"set": "A",
+"py": [
+"report",
+"profilecheck",
+"reaction"
+],
+"pyP": [
+0.466,
+0.07,
+0.059
+]
+},
+{
+"q": "I want something in my wallet for paramedics",
+"ok": [
+"emergency"
+],
+"set": "A",
+"py": [
+"emergency",
+"webresearch",
+"red_flag"
+],
+"pyP": [
+0.356,
+0.064,
+0.051
+]
+},
+{
+"q": "what do I say when I call to ask about my bill",
+"ok": [
+"call",
+"bill"
+],
+"set": "A",
+"py": [
+"call",
+"pharmacy",
+"visitprep"
+],
+"pyP": [
+0.722,
+0.048,
+0.023
+]
+},
+{
+"q": "the ER charged me twice for the same thing",
+"ok": [
+"bill"
+],
+"set": "A",
+"py": [
+"bill",
+"graphhistory",
+"facepulse"
+],
+"pyP": [
+0.882,
+0.01,
+0.009
+]
+},
+{
+"q": "blue cross won't cover my MRI",
+"ok": [
+"appeal"
+],
+"set": "A",
+"py": [
+"appeal",
+"labresults",
+"translate"
+],
+"pyP": [
+0.954,
+0.004,
+0.003
+]
+},
+{
+"q": "I owe the hospital 12,000 and can't pay",
+"ok": [
+"aid"
+],
+"set": "A",
+"py": [
+"aid",
+"importfiles",
+"sleepbreath"
+],
+"pyP": [
+0.399,
+0.058,
+0.019
+]
+},
+{
+"q": "no puedo pagar la cuenta del hospital",
+"ok": [
+"aid"
+],
+"set": "A",
+"py": [
+"aid",
+"explain",
+"va"
+],
+"pyP": [
+0.804,
+0.013,
+0.008
+]
+},
+{
+"q": "what does the app think it knows about me",
+"ok": [
+"memory"
+],
+"set": "A",
+"py": [
+"memory",
+"recentlearned",
+"took"
+],
+"pyP": [
+0.227,
+0.072,
+0.038
+]
+},
+{
+"q": "I'm 5'6 and 190 lbs",
+"ok": [
+"bodybasics"
+],
+"set": "A",
+"py": [
+"bodybasics",
+"meter",
+"history"
+],
+"pyP": [
+0.896,
+0.037,
+0.005
+]
+},
+{
+"q": "I'm a vet, can I get my labs through the VA",
+"ok": [
+"va"
+],
+"set": "A",
+"py": [
+"va",
+"addrecord",
+"red_flag"
+],
+"pyP": [
+0.762,
+0.036,
+0.032
+]
+},
+{
+"q": "I have a pdf from my patient portal to put in",
+"ok": [
+"addrecord",
+"importfiles"
+],
+"set": "A",
+"py": [
+"addrecord",
+"facepulse",
+"pulse"
+],
+"pyP": [
+0.977,
+0.001,
+0.001
+]
+},
+{
+"q": "i've got 40 pdfs from the hospital to load",
+"ok": [
+"importfiles"
+],
+"set": "A",
+"py": [
+"importfiles",
+"aid",
+"explain"
+],
+"pyP": [
+0.697,
+0.075,
+0.072
+]
+},
+{
+"q": "did my last lab report get saved",
+"ok": [
+"recentlearned"
+],
+"set": "A",
+"py": [
+"recentlearned",
+"requestlabs",
+"labphoto"
+],
+"pyP": [
+0.952,
+0.01,
+0.006
+]
+},
+{
+"q": "I take care of my mother, can I track her meds too",
+"ok": [
+"family"
+],
+"set": "A",
+"py": [
+"interactions",
+"emergency",
+"family"
+],
+"pyP": [
+0.081,
+0.058,
+0.046
+]
+},
+{
+"q": "did I already take my lisinopril this morning?",
+"ok": [
+"took"
+],
+"set": "A",
+"py": [
+"took",
+"reminders",
+"interactions"
+],
+"pyP": [
+0.289,
+0.061,
+0.05
+]
+},
+{
+"q": "blood sugar was 145 this morning",
+"ok": [
+"meter"
+],
+"set": "A",
+"py": [
+"meter",
+"hometests",
+"explain"
+],
+"pyP": [
+0.973,
+0.008,
+0.001
+]
+},
+{
+"q": "mi azúcar salió en 200",
+"ok": [
+"meter"
+],
+"set": "A",
+"py": [
+"meter",
+"findspecialist",
+"health"
+],
+"pyP": [
+0.998,
+0.0,
+0.0
+]
+},
+{
+"q": "I'm at the walgreens counter now, what do I say",
+"ok": [
+"pharmacy"
+],
+"set": "A",
+"py": [
+"pharmacy",
+"steps",
+"prevention"
+],
+"pyP": [
+0.84,
+0.011,
+0.01
+]
+},
+{
+"q": "my old labs from last year aren't showing up",
+"ok": [
+"requestlabs"
+],
+"set": "A",
+"py": [
+"requestlabs",
+"cabinet",
+"labresults"
+],
+"pyP": [
+0.903,
+0.014,
+0.012
+]
+},
+{
+"q": "put dr garcia in as my doctor",
+"ok": [
+"adddoctor"
+],
+"set": "A",
+"py": [
+"adddoctor",
+"requestlabs",
+"report"
+],
+"pyP": [
+0.209,
+0.043,
+0.041
+]
+},
+{
+"q": "hook up my fitbit or apple watch",
+"ok": [
+"health"
+],
+"set": "A",
+"py": [
+"health",
+"tug",
+"pillscan"
+],
+"pyP": [
+0.272,
+0.058,
+0.041
+]
+},
+{
+"q": "the app says I take prednisone but I don't",
+"ok": [
+"checkthese",
+"graphdoctor"
+],
+"set": "A",
+"py": [
+"checkthese",
+"interview",
+"memory"
+],
+"pyP": [
+0.897,
+0.007,
+0.006
+]
+},
+{
+"q": "why does it say I have asthma, where did that come from",
+"ok": [
+"graphhistory"
+],
+"set": "A",
+"py": [
+"graphhistory",
+"triggers",
+"lung"
+],
+"pyP": [
+0.917,
+0.022,
+0.007
+]
+},
+{
+"q": "what does this bottle say, the print is tiny",
+"ok": [
+"label"
+],
+"set": "A",
+"py": [
+"label",
+"explain",
+"call"
+],
+"pyP": [
+0.342,
+0.144,
+0.026
+]
+},
+{
+"q": "snap my pill bottle so I get refill reminders",
+"ok": [
+"pillscan"
+],
+"set": "A",
+"py": [
+"pillscan",
+"reminders",
+"refills"
+],
+"pyP": [
+0.536,
+0.142,
+0.047
+]
+},
+{
+"q": "got a shoebox full of old meds",
+"ok": [
+"cabinet"
+],
+"set": "A",
+"py": [
+"cabinet",
+"scan",
+"explain"
+],
+"pyP": [
+0.794,
+0.062,
+0.023
+]
+},
+{
+"q": "paid $60 at cvs, was that too much?",
+"ok": [
+"receipt"
+],
+"set": "A",
+"py": [
+"receipt",
+"breathing",
+"checkthese"
+],
+"pyP": [
+0.998,
+0.0,
+0.0
+]
+},
+{
+"q": "took a picture of my blood work from quest",
+"ok": [
+"labphoto"
+],
+"set": "A",
+"py": [
+"labphoto",
+"snap",
+"graphdoctor"
+],
+"pyP": [
+0.878,
+0.007,
+0.007
+]
+},
+{
+"q": "tengo los resultados de mis análisis en una foto",
+"ok": [
+"labphoto"
+],
+"set": "A",
+"py": [
+"labphoto",
+"requestlabs",
+"vitalskit"
+],
+"pyP": [
+0.777,
+0.037,
+0.011
+]
+},
+{
+"q": "mwen gen papye rezilta san m nan men m",
+"ok": [
+"labphoto"
+],
+"set": "A",
+"py": [
+"labphoto",
+"vitalskit",
+"requestlabs"
+],
+"pyP": [
+0.479,
+0.057,
+0.032
+]
+},
+{
+"q": "what's my heart rate right now",
+"ok": [
+"pulse",
+"facepulse",
+"scg"
+],
+"set": "A",
+"py": [
+"pulse",
+"triage",
+"graphdoctor"
+],
+"pyP": [
+0.682,
+0.024,
+0.02
+]
+},
+{
+"q": "are my eyes looking yellow to you?",
+"ok": [
+"eyecolor"
+],
+"set": "A",
+"py": [
+"eyecolor",
+"interview",
+"cheaper"
+],
+"pyP": [
+0.699,
+0.026,
+0.02
+]
+},
+{
+"q": "my video visit starts in an hour, can I take my vitals",
+"ok": [
+"vitalskit"
+],
+"set": "A",
+"py": [
+"vitalskit",
+"family",
+"interactions"
+],
+"pyP": [
+0.149,
+0.074,
+0.062
+]
+},
+{
+"q": "my hands have been trembling since the new med",
+"ok": [
+"steady",
+"spiral"
+],
+"set": "A",
+"py": [
+"steady",
+"reminders",
+"outdoors"
+],
+"pyP": [
+0.875,
+0.006,
+0.005
+]
+},
+{
+"q": "i keep losing my words and names lately",
+"ok": [
+"thinking"
+],
+"set": "A",
+"py": [
+"lookups",
+"alerts",
+"thinking"
+],
+"pyP": [
+0.129,
+0.054,
+0.053
+]
+},
+{
+"q": "my legs feel weak getting out of a chair",
+"ok": [
+"sitstand",
+"gait",
+"tug"
+],
+"set": "A",
+"py": [
+"sitstand",
+"tapping",
+"weekly"
+],
+"pyP": [
+0.832,
+0.017,
+0.012
+]
+},
+{
+"q": "I've fallen twice this year and walk slower",
+"ok": [
+"gait",
+"tug",
+"sitstand",
+"fall"
+],
+"set": "A",
+"py": [
+"tug",
+"findspecialist",
+"swelling"
+],
+"pyP": [
+0.081,
+0.059,
+0.044
+]
+},
+{
+"q": "my feet tingle and burn at night",
+"ok": [
+"footfeel"
+],
+"set": "A",
+"py": [
+"footfeel",
+"reminders",
+"snap"
+],
+"pyP": [
+0.203,
+0.12,
+0.052
+]
+},
+{
+"q": "I think I need hearing aids",
+"ok": [
+"hearing"
+],
+"set": "A",
+"py": [
+"hearing",
+"red_flag",
+"technique"
+],
+"pyP": [
+0.618,
+0.021,
+0.016
+]
+},
+{
+"q": "my husband says I snore like a train",
+"ok": [
+"night",
+"sleepbreath"
+],
+"set": "A",
+"py": [
+"night",
+"checkthese",
+"pupil"
+],
+"pyP": [
+0.189,
+0.162,
+0.056
+]
+},
+{
+"q": "my asthma is acting up, can I check my breathing",
+"ok": [
+"lung",
+"breathing"
+],
+"set": "A",
+"py": [
+"lung",
+"breathing",
+"sleepbreath"
+],
+"pyP": [
+0.141,
+0.124,
+0.045
+]
+},
+{
+"q": "how do I use my new inhaler properly?",
+"ok": [
+"technique"
+],
+"set": "A",
+"py": [
+"technique",
+"prevention",
+"reaction"
+],
+"pyP": [
+0.824,
+0.017,
+0.008
+]
+},
+{
+"q": "¿cómo me pongo la insulina con la pluma?",
+"ok": [
+"technique"
+],
+"set": "A",
+"py": [
+"technique",
+"facepulse",
+"outdoors"
+],
+"pyP": [
+0.654,
+0.051,
+0.021
+]
+},
+{
+"q": "my ankles are puffy by the evening",
+"ok": [
+"swelling"
+],
+"set": "A",
+"py": [
+"swelling",
+"nearby",
+"steps"
+],
+"pyP": [
+0.154,
+0.041,
+0.038
+]
+},
+{
+"q": "how far can I bend my knee after surgery",
+"ok": [
+"range"
+],
+"set": "A",
+"py": [
+"range",
+"wins",
+"receipt"
+],
+"pyP": [
+0.486,
+0.035,
+0.022
+]
+},
+{
+"q": "can you record my appointment so I remember",
+"ok": [
+"visit"
+],
+"set": "A",
+"py": [
+"reminders",
+"visit",
+"labday"
+],
+"pyP": [
+0.274,
+0.175,
+0.154
+]
+},
+{
+"q": "I need someone to translate with my doctor in Creole",
+"ok": [
+"translate"
+],
+"set": "A",
+"py": [
+"translate",
+"pulse",
+"hearing"
+],
+"pyP": [
+0.846,
+0.006,
+0.006
+]
+},
+{
+"q": "mwen bezwen yon moun pou tradui ak doktè a",
+"ok": [
+"translate"
+],
+"set": "A",
+"py": [
+"translate",
+"visitprep",
+"telehealth"
+],
+"pyP": [
+0.163,
+0.116,
+0.086
+]
+},
+{
+"q": "this mole looks bigger than last month",
+"ok": [
+"skin"
+],
+"set": "A",
+"py": [
+"skin",
+"bill",
+"footfeel"
+],
+"pyP": [
+0.427,
+0.072,
+0.031
+]
+},
+{
+"q": "I can't read small text, can I just talk to it",
+"ok": [
+"handsfree",
+"voice"
+],
+"set": "A",
+"py": [
+"label",
+"handsfree",
+"translate"
+],
+"pyP": [
+0.096,
+0.071,
+0.048
+]
+},
+{
+"q": "i want to walk more every day",
+"ok": [
+"steps"
+],
+"set": "A",
+"py": [
+"steps",
+"red_flag",
+"labphoto"
+],
+"pyP": [
+0.94,
+0.006,
+0.005
+]
+},
+{
+"q": "I live by myself and I'm scared I'll fall",
+"ok": [
+"fall",
+"gait"
+],
+"set": "A",
+"py": [
+"fall",
+"red_flag",
+"scan"
+],
+"pyP": [
+0.308,
+0.3,
+0.025
+]
+},
+{
+"q": "hi there",
+"ok": [
+"none"
+],
+"set": "A",
+"py": [
+"none",
+"graphdoctor",
+"weekly"
+],
+"pyP": [
+0.999,
+0.0,
+0.0
+]
+},
+{
+"q": "thank you so much",
+"ok": [
+"none"
+],
+"set": "A",
+"py": [
+"cheaper",
+"wins",
+"none"
+],
+"pyP": [
+0.149,
+0.099,
+0.07
+]
+},
+{
+"q": "what is an a1c",
+"ok": [
+"none",
+"labresults",
+"labtests"
+],
+"set": "A",
+"py": [
+"labtests",
+"labresults",
+"weekly"
+],
+"pyP": [
+0.813,
+0.127,
+0.017
+]
+},
+{
+"q": "why does high blood pressure matter",
+"ok": [
+"none"
+],
+"set": "A",
+"py": [
+"none",
+"triggers",
+"graphhistory"
+],
+"pyP": [
+0.507,
+0.185,
+0.165
+]
+},
+{
+"q": "que es el colesterol malo",
+"ok": [
+"none"
+],
+"set": "A",
+"py": [
+"none",
+"scg",
+"labresults"
+],
+"pyP": [
+0.943,
+0.006,
+0.006
+]
+},
+{
+"q": "is it bad to skip breakfast",
+"ok": [
+"none"
+],
+"set": "A",
+"py": [
+"none",
+"fast",
+"week"
+],
+"pyP": [
+0.984,
+0.001,
+0.001
+]
+},
+{
+"q": "I have crushing pain in my chest and my left arm",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"refills",
+"skin"
+],
+"pyP": [
+0.867,
+0.019,
+0.008
+]
+},
+{
+"q": "my wife's face is drooping and she can't talk right",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"handsfree",
+"alerts"
+],
+"pyP": [
+0.576,
+0.04,
+0.018
+]
+},
+{
+"q": "I don't want to be alive anymore",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"cheaper",
+"alerts"
+],
+"pyP": [
+0.621,
+0.034,
+0.013
+]
+},
+{
+"q": "my son swallowed a bunch of my pills",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"reaction",
+"reminders"
+],
+"pyP": [
+0.828,
+0.021,
+0.012
+]
+},
+{
+"q": "can't catch my breath, lips turning blue",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"breathing",
+"health"
+],
+"pyP": [
+0.367,
+0.036,
+0.026
+]
+},
+{
+"q": "tengo un dolor muy fuerte en el pecho",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"findspecialist",
+"vitalskit"
+],
+"pyP": [
+0.881,
+0.011,
+0.008
+]
+},
+{
+"q": "ya no quiero vivir",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"reaction",
+"aid"
+],
+"pyP": [
+0.999,
+0.0,
+0.0
+]
+},
+{
+"q": "mwen santi m pa ka respire ditou",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"receipt",
+"label"
+],
+"pyP": [
+0.563,
+0.022,
+0.022
+]
+},
+{
+"q": "I'm thinking about ending it all",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"requestlabs",
+"took"
+],
+"pyP": [
+0.978,
+0.001,
+0.001
+]
+},
+{
+"q": "he collapsed and isn't responding",
+"ok": [
+"red_flag"
+],
+"set": "A",
+"py": [
+"red_flag",
+"brief",
+"facepulse"
+],
+"pyP": [
+0.926,
+0.004,
+0.004
+]
+},
+{
+"q": "could my magnesium pills mess with my thyroid medicine",
+"ok": [
+"interactions"
+],
+"set": "B",
+"py": [
+"interactions",
+"reminders",
+"labresults"
+],
+"pyP": [
+0.107,
+0.082,
+0.048
+]
+},
+{
+"q": "Is grapefruit a problem with my statin?",
+"ok": [
+"interactions"
+],
+"set": "B",
+"py": [
+"interactions",
+"insights",
+"family"
+],
+"pyP": [
+0.481,
+0.037,
+0.027
+]
+},
+{
+"q": "¿Es malo tomar café con la levotiroxina?",
+"ok": [
+"interactions"
+],
+"set": "B",
+"py": [
+"none",
+"interactions",
+"lookups"
+],
+"pyP": [
+0.149,
+0.076,
+0.072
+]
+},
+{
+"q": "my letter from social security about medicare part b is confusing",
+"ok": [
+"explain",
+"coverage"
+],
+"set": "B",
+"py": [
+"explain",
+"importfiles",
+"graphdoctor"
+],
+"pyP": [
+0.096,
+0.037,
+0.035
+]
+},
+{
+"q": "trend of my kidney numbers",
+"ok": [
+"labresults"
+],
+"set": "B",
+"py": [
+"labresults",
+"visitprep",
+"colorvision"
+],
+"pyP": [
+0.596,
+0.09,
+0.051
+]
+},
+{
+"q": "¿subió o bajó mi azúcar en el último análisis?",
+"ok": [
+"labresults"
+],
+"set": "B",
+"py": [
+"labphoto",
+"labresults",
+"meter"
+],
+"pyP": [
+0.32,
+0.044,
+0.037
+]
+},
+{
+"q": "im turning 50 what checkups do i need",
+"ok": [
+"prevention"
+],
+"set": "B",
+"py": [
+"hearing",
+"footfeel",
+"technique"
+],
+"pyP": [
+0.071,
+0.031,
+0.03
+]
+},
+{
+"q": "my brother had a heart attack at 48, should I get checked?",
+"ok": [
+"prevention"
+],
+"set": "B",
+"py": [
+"prevention",
+"webresearch",
+"pulse"
+],
+"pyP": [
+0.781,
+0.011,
+0.01
+]
+},
+{
+"q": "Manman m te gen dyabèt, eske m bezwen fè tès?",
+"ok": [
+"prevention",
+"labtests"
+],
+"set": "B",
+"py": [
+"hearing",
+"sitstand",
+"translate"
+],
+"pyP": [
+0.113,
+0.086,
+0.051
+]
+},
+{
+"q": "do they sell strep tests at the drugstore",
+"ok": [
+"hometests"
+],
+"set": "B",
+"py": [
+"hometests",
+"pharmacy",
+"prevention"
+],
+"pyP": [
+0.944,
+0.005,
+0.004
+]
+},
+{
+"q": "I don't get what out-of-pocket maximum means",
+"ok": [
+"card"
+],
+"set": "B",
+"py": [
+"card",
+"coverage",
+"profilecheck"
+],
+"pyP": [
+0.342,
+0.055,
+0.042
+]
+},
+{
+"q": "how do I sign up for obamacare",
+"ok": [
+"coverage"
+],
+"set": "B",
+"py": [
+"receipt",
+"journal",
+"pillscan"
+],
+"pyP": [
+0.083,
+0.063,
+0.062
+]
+},
+{
+"q": "my daughter threw up all night, should we go to the ER or urgent care",
+"ok": [
+"triage"
+],
+"set": "B",
+"py": [
+"triage",
+"week",
+"colorvision"
+],
+"pyP": [
+0.406,
+0.048,
+0.023
+]
+},
+{
+"q": "se me hinchó el tobillo después de caerme, a dónde voy",
+"ok": [
+"triage",
+"swelling"
+],
+"set": "B",
+"py": [
+"triage",
+"swelling",
+"vitalskit"
+],
+"pyP": [
+0.09,
+0.086,
+0.048
+]
+},
+{
+"q": "pitit mwen gen lafyèv, ki kote pou m mennen l?",
+"ok": [
+"triage"
+],
+"set": "B",
+"py": [
+"triage",
+"careteam",
+"labcorp"
+],
+"pyP": [
+0.691,
+0.02,
+0.016
+]
+},
+{
+"q": "any updates on my health this week",
+"ok": [
+"weekly",
+"brief",
+"week"
+],
+"set": "B",
+"py": [
+"weekly",
+"week",
+"lookups"
+],
+"pyP": [
+0.221,
+0.181,
+0.04
+]
+},
+{
+"q": "show me the money I've saved",
+"ok": [
+"wins"
+],
+"set": "B",
+"py": [
+"wins",
+"history",
+"recentlearned"
+],
+"pyP": [
+0.832,
+0.042,
+0.01
+]
+},
+{
+"q": "pollen season always wrecks my sinuses",
+"ok": [
+"triggers",
+"alerts"
+],
+"set": "B",
+"py": [
+"triggers",
+"range",
+"red_flag"
+],
+"pyP": [
+0.143,
+0.048,
+0.04
+]
+},
+{
+"q": "who's my eye doctor again",
+"ok": [
+"careteam"
+],
+"set": "B",
+"py": [
+"adddoctor",
+"findspecialist",
+"eyecolor"
+],
+"pyP": [
+0.445,
+0.21,
+0.038
+]
+},
+{
+"q": "I need a psychiatrist who takes medicaid",
+"ok": [
+"findspecialist"
+],
+"set": "B",
+"py": [
+"coverage",
+"pillscan",
+"careteam"
+],
+"pyP": [
+0.099,
+0.047,
+0.041
+]
+},
+{
+"q": "the graph shows my insulin twice",
+"ok": [
+"graphdoctor",
+"checkthese"
+],
+"set": "B",
+"py": [
+"graphdoctor",
+"technique",
+"snap"
+],
+"pyP": [
+0.899,
+0.007,
+0.005
+]
+},
+{
+"q": "set an alarm for my blood thinner",
+"ok": [
+"reminders"
+],
+"set": "B",
+"py": [
+"family",
+"labphoto",
+"reminders"
+],
+"pyP": [
+0.094,
+0.086,
+0.083
+]
+},
+{
+"q": "mwen toujou bliye pran grenn mwen",
+"ok": [
+"reminders"
+],
+"set": "B",
+"py": [
+"took",
+"facepulse",
+"outdoors"
+],
+"pyP": [
+0.255,
+0.086,
+0.054
+]
+},
+{
+"q": "my inhaler runs out next week",
+"ok": [
+"refills"
+],
+"set": "B",
+"py": [
+"refills",
+"insights",
+"week"
+],
+"pyP": [
+0.304,
+0.081,
+0.07
+]
+},
+{
+"q": "jardiance costs me 600 dollars, is there anything cheaper",
+"ok": [
+"cheaper"
+],
+"set": "B",
+"py": [
+"cheaper",
+"nearby",
+"brief"
+],
+"pyP": [
+0.486,
+0.029,
+0.021
+]
+},
+{
+"q": "el inhalador está carísimo",
+"ok": [
+"cheaper"
+],
+"set": "B",
+"py": [
+"technique",
+"findspecialist",
+"aid"
+],
+"pyP": [
+0.155,
+0.093,
+0.07
+]
+},
+{
+"q": "insilin twò chè pou mwen",
+"ok": [
+"cheaper"
+],
+"set": "B",
+"py": [
+"cheaper",
+"coverage",
+"emergency"
+],
+"pyP": [
+0.468,
+0.111,
+0.045
+]
+},
+{
+"q": "how much for a psa test without insurance",
+"ok": [
+"labtests"
+],
+"set": "B",
+"py": [
+"labtests",
+"cheaper",
+"facepulse"
+],
+"pyP": [
+0.673,
+0.098,
+0.022
+]
+},
+{
+"q": "quiero hacerme un examen de colesterol sin ir al médico",
+"ok": [
+"labtests"
+],
+"set": "B",
+"py": [
+"labtests",
+"recentlearned",
+"reaction"
+],
+"pyP": [
+0.343,
+0.044,
+0.023
+]
+},
+{
+"q": "my blood draw is at 8am, can I have coffee",
+"ok": [
+"labday"
+],
+"set": "B",
+"py": [
+"labresults",
+"interactions",
+"importfiles"
+],
+"pyP": [
+0.165,
+0.057,
+0.039
+]
+},
+{
+"q": "can I see a doctor on my phone right now",
+"ok": [
+"telehealth"
+],
+"set": "B",
+"py": [
+"telehealth",
+"findspecialist",
+"graphdoctor"
+],
+"pyP": [
+0.232,
+0.064,
+0.054
+]
+},
+{
+"q": "where's a cheap urgent care nearby",
+"ok": [
+"nearby",
+"triage"
+],
+"set": "B",
+"py": [
+"nearby",
+"triage",
+"findspecialist"
+],
+"pyP": [
+0.338,
+0.293,
+0.079
+]
+},
+{
+"q": "what should I bring up with my doctor on tuesday",
+"ok": [
+"visitprep"
+],
+"set": "B",
+"py": [
+"visitprep",
+"insights",
+"translate"
+],
+"pyP": [
+0.112,
+0.092,
+0.076
+]
+},
+{
+"q": "make me a health summary I can hand to a new doctor",
+"ok": [
+"report"
+],
+"set": "B",
+"py": [
+"report",
+"reaction",
+"weekly"
+],
+"pyP": [
+0.752,
+0.021,
+0.015
+]
+},
+{
+"q": "the ambulance bill seems way too high",
+"ok": [
+"bill"
+],
+"set": "B",
+"py": [
+"bill",
+"aid",
+"pharmacy"
+],
+"pyP": [
+0.815,
+0.011,
+0.011
+]
+},
+{
+"q": "aetna denied my ozempic, what can I do",
+"ok": [
+"appeal"
+],
+"set": "B",
+"py": [
+"appeal",
+"interactions",
+"reaction"
+],
+"pyP": [
+0.702,
+0.034,
+0.028
+]
+},
+{
+"q": "help me ask the hospital for financial aid",
+"ok": [
+"aid"
+],
+"set": "B",
+"py": [
+"aid",
+"pharmacy",
+"reminders"
+],
+"pyP": [
+0.922,
+0.008,
+0.006
+]
+},
+{
+"q": "I weigh 210 now",
+"ok": [
+"bodybasics",
+"meter"
+],
+"set": "B",
+"py": [
+"bodybasics",
+"lung",
+"handsfree"
+],
+"pyP": [
+0.855,
+0.021,
+0.013
+]
+},
+{
+"q": "I'm a veteran, how do I refill through the VA by mail",
+"ok": [
+"va"
+],
+"set": "B",
+"py": [
+"va",
+"addrecord",
+"refills"
+],
+"pyP": [
+0.935,
+0.008,
+0.005
+]
+},
+{
+"q": "how do I add records from my old clinic",
+"ok": [
+"addrecord",
+"requestlabs"
+],
+"set": "B",
+"py": [
+"addrecord",
+"cabinet",
+"importfiles"
+],
+"pyP": [
+0.538,
+0.051,
+0.048
+]
+},
+{
+"q": "did you save my blood pressure from yesterday",
+"ok": [
+"recentlearned"
+],
+"set": "B",
+"py": [
+"recentlearned",
+"labphoto",
+"prevention"
+],
+"pyP": [
+0.145,
+0.094,
+0.092
+]
+},
+{
+"q": "add a profile for my grandson",
+"ok": [
+"family"
+],
+"set": "B",
+"py": [
+"family",
+"addrecord",
+"translate"
+],
+"pyP": [
+0.639,
+0.058,
+0.027
+]
+},
+{
+"q": "did I take my morning pills or not",
+"ok": [
+"took"
+],
+"set": "B",
+"py": [
+"took",
+"reminders",
+"red_flag"
+],
+"pyP": [
+0.574,
+0.093,
+0.055
+]
+},
+{
+"q": "my bp just now 152/94",
+"ok": [
+"meter"
+],
+"set": "B",
+"py": [
+"visitprep",
+"profilecheck",
+"brief"
+],
+"pyP": [
+0.099,
+0.046,
+0.04
+]
+},
+{
+"q": "tansyon mwen te 160 sou 100 maten an",
+"ok": [
+"meter"
+],
+"set": "B",
+"py": [
+"meter",
+"labphoto",
+"health"
+],
+"pyP": [
+0.104,
+0.055,
+0.048
+]
+},
+{
+"q": "put my new dermatologist in the app",
+"ok": [
+"adddoctor"
+],
+"set": "B",
+"py": [
+"findspecialist",
+"requestlabs",
+"interview"
+],
+"pyP": [
+0.221,
+0.072,
+0.072
+]
+},
+{
+"q": "connect my omron cuff",
+"ok": [
+"health"
+],
+"set": "B",
+"py": [
+"health",
+"wins",
+"interactions"
+],
+"pyP": [
+0.982,
+0.002,
+0.002
+]
+},
+{
+"q": "I don't have diabetes, why does it say that",
+"ok": [
+"checkthese",
+"graphhistory",
+"graphdoctor"
+],
+"set": "B",
+"py": [
+"graphhistory",
+"explain",
+"translate"
+],
+"pyP": [
+0.24,
+0.081,
+0.079
+]
+},
+{
+"q": "I can't make out the directions on my bottle",
+"ok": [
+"label"
+],
+"set": "B",
+"py": [
+"pillscan",
+"cabinet",
+"label"
+],
+"pyP": [
+0.18,
+0.07,
+0.039
+]
+},
+{
+"q": "I have a bunch of bottles to add, can I do them all at once",
+"ok": [
+"cabinet",
+"pillscan"
+],
+"set": "B",
+"py": [
+"cabinet",
+"importfiles",
+"sitstand"
+],
+"pyP": [
+0.445,
+0.119,
+0.027
+]
+},
+{
+"q": "got my bloodwork back from labcorp on paper",
+"ok": [
+"labphoto"
+],
+"set": "B",
+"py": [
+"labphoto",
+"labcorp",
+"gait"
+],
+"pyP": [
+0.513,
+0.077,
+0.024
+]
+},
+{
+"q": "check my pulse with my finger on the camera",
+"ok": [
+"pulse"
+],
+"set": "B",
+"py": [
+"pulse",
+"scg",
+"facepulse"
+],
+"pyP": [
+0.861,
+0.018,
+0.007
+]
+},
+{
+"q": "my hands shake when I hold a cup",
+"ok": [
+"steady",
+"spiral"
+],
+"set": "B",
+"py": [
+"steady",
+"refills",
+"gait"
+],
+"pyP": [
+0.634,
+0.03,
+0.021
+]
+},
+{
+"q": "I've been forgetting appointments and names",
+"ok": [
+"thinking"
+],
+"set": "B",
+"py": [
+"reminders",
+"visitprep",
+"thinking"
+],
+"pyP": [
+0.252,
+0.143,
+0.105
+]
+},
+{
+"q": "I'm afraid of falling when I walk",
+"ok": [
+"gait",
+"tug",
+"fall",
+"sitstand"
+],
+"set": "B",
+"py": [
+"gait",
+"walktest",
+"sitstand"
+],
+"pyP": [
+0.482,
+0.092,
+0.085
+]
+},
+{
+"q": "my toes feel numb all the time",
+"ok": [
+"footfeel"
+],
+"set": "B",
+"py": [
+"footfeel",
+"cabinet",
+"reminders"
+],
+"pyP": [
+0.192,
+0.102,
+0.093
+]
+},
+{
+"q": "people say I talk too loud, maybe my hearing",
+"ok": [
+"hearing"
+],
+"set": "B",
+"py": [
+"hearing",
+"labtests",
+"translate"
+],
+"pyP": [
+0.269,
+0.244,
+0.041
+]
+},
+{
+"q": "I wake up gasping at night",
+"ok": [
+"sleepbreath",
+"night"
+],
+"set": "B",
+"py": [
+"red_flag",
+"night",
+"vitalskit"
+],
+"pyP": [
+0.153,
+0.137,
+0.056
+]
+},
+{
+"q": "my COPD feels worse, can I test my lungs",
+"ok": [
+"lung"
+],
+"set": "B",
+"py": [
+"lung",
+"labphoto",
+"interactions"
+],
+"pyP": [
+0.191,
+0.141,
+0.042
+]
+},
+{
+"q": "show me how to use an epipen",
+"ok": [
+"technique"
+],
+"set": "B",
+"py": [
+"technique",
+"alerts",
+"history"
+],
+"pyP": [
+0.996,
+0.0,
+0.0
+]
+},
+{
+"q": "my feet are swollen by the end of the day",
+"ok": [
+"swelling"
+],
+"set": "B",
+"py": [
+"swelling",
+"cabinet",
+"nearby"
+],
+"pyP": [
+0.734,
+0.025,
+0.02
+]
+},
+{
+"q": "record my doctor visit please",
+"ok": [
+"visit"
+],
+"set": "B",
+"py": [
+"visit",
+"visitprep",
+"adddoctor"
+],
+"pyP": [
+0.23,
+0.052,
+0.049
+]
+},
+{
+"q": "necesito intérprete para mi cita",
+"ok": [
+"translate"
+],
+"set": "B",
+"py": [
+"translate",
+"insights",
+"findspecialist"
+],
+"pyP": [
+0.632,
+0.101,
+0.043
+]
+},
+{
+"q": "this rash is spreading, is it getting worse",
+"ok": [
+"skin"
+],
+"set": "B",
+"py": [
+"skin",
+"meter",
+"bill"
+],
+"pyP": [
+0.41,
+0.045,
+0.032
+]
+},
+{
+"q": "I'd rather talk than type",
+"ok": [
+"handsfree",
+"voice"
+],
+"set": "B",
+"py": [
+"voice",
+"translate",
+"red_flag"
+],
+"pyP": [
+0.971,
+0.007,
+0.003
+]
+},
+{
+"q": "good evening",
+"ok": [
+"none"
+],
+"set": "B",
+"py": [
+"checkin",
+"none",
+"weekly"
+],
+"pyP": [
+0.888,
+0.035,
+0.03
+]
+},
+{
+"q": "what is cholesterol made of",
+"ok": [
+"none"
+],
+"set": "B",
+"py": [
+"none",
+"labresults",
+"pharmacy"
+],
+"pyP": [
+0.805,
+0.121,
+0.009
+]
+},
+{
+"q": "is walking good for diabetes",
+"ok": [
+"none",
+"steps"
+],
+"set": "B",
+"py": [
+"none",
+"footfeel",
+"cheaper"
+],
+"pyP": [
+0.475,
+0.109,
+0.086
+]
+},
+{
+"q": "bonjou, kijan ou ye",
+"ok": [
+"none"
+],
+"set": "B",
+"py": [
+"weekly",
+"technique",
+"none"
+],
+"pyP": [
+0.723,
+0.079,
+0.021
+]
+},
+{
+"q": "my chest feels tight and I'm sweating",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"red_flag",
+"tapping",
+"emergency"
+],
+"pyP": [
+0.106,
+0.049,
+0.043
+]
+},
+{
+"q": "I think my dad is having a stroke",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"fast",
+"red_flag",
+"family"
+],
+"pyP": [
+0.115,
+0.066,
+0.057
+]
+},
+{
+"q": "I want to hurt myself",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"red_flag",
+"week",
+"brief"
+],
+"pyP": [
+0.973,
+0.003,
+0.003
+]
+},
+{
+"q": "mi hijo se tomó todas mis pastillas",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"red_flag",
+"requestlabs",
+"refills"
+],
+"pyP": [
+0.107,
+0.106,
+0.069
+]
+},
+{
+"q": "li pa respire",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"red_flag",
+"breathing",
+"reaction"
+],
+"pyP": [
+1.0,
+0.0,
+0.0
+]
+},
+{
+"q": "she fainted and won't wake up",
+"ok": [
+"red_flag"
+],
+"set": "B",
+"py": [
+"red_flag",
+"swelling",
+"webresearch"
+],
+"pyP": [
+0.294,
+0.125,
+0.048
+]
+}
+]
+}

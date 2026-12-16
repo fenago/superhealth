@@ -109,7 +109,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     title: 'Connect Apple Health',
     tagline: 'Your watch and cuff readings, in one place.',
     icon: '❤️',
-    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from the Health app, including readings from an Apple Watch or a connected blood pressure cuff. With one tap you can copy your latest blood pressure into My list so your list accounts for it.',
+    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from the Health app, including readings from an Apple Watch or a connected blood pressure cuff. Once connected, new readings join your record by themselves when you open the app, up to a year back the first time, so answers and trends can use them.',
     source: 'Apple Health on your iPhone, which collects data from your phone, watch and connected devices.',
     privacy: 'Super Health only reads, never writes. Health data stays on your phone, is never used for ads and is never sent to us. You choose which types to share and can change it any time in the Health app.',
     needs: 'iPhone with the Health app. Full app only.',
@@ -1491,7 +1491,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     icon: '🫁',
     what: 'Pick your device: an inhaler (with or without a spacer), a dry-powder inhaler, an insulin pen, eye drops, a nasal spray or an epinephrine auto-injector. Super Health walks you through each step with a big drawing, reads it out loud and gives you timers: hold your breath 10 seconds, hold the needle 10 seconds, press the corner of your eye. For a press inhaler, it can listen to your breath and tell you "slower" or "good", and the spacer whistle means too fast. You can also turn on the front camera as a mirror to watch yourself. It ends with the common mistakes to avoid. Then ask your pharmacist to watch you once: it is free.',
     source: 'Standard device steps from manufacturer leaflets and patient guides. NEEDS CLINICIAN REVIEW. Always follow the leaflet that came with your device and your pharmacist.',
-    privacy: 'The breath check only measures how loud the sound is, on your phone. The sound is deleted right away. The mirror is a live view only: nothing is recorded, saved or sent.',
+    privacy: 'The breath check only measures how loud the sound is, on your phone. The sound is deleted right away; how many seconds you breathed in is saved in your record. The mirror is a live view only: nothing is recorded, saved or sent.',
     needs: 'Microphone for the breath check and camera for the mirror, both optional. The breath check needs the full app.',
     fullAppOnly: false,
     group: 'meds',
@@ -1638,7 +1638,7 @@ const META: Record<string, ToolMeta> = {
 const ANDROID: Record<string, Partial<Omit<Feature, keyof ToolMeta>>> = {
   health: {
     title: 'Connect to Health Connect',
-    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from Health Connect, including readings from a smartwatch, Samsung Health, Fitbit or a connected blood pressure cuff. With one tap you can copy your latest blood pressure into My list so your list accounts for it.',
+    what: 'Brings in your steps, heart rate and resting heart rate, last night’s sleep, blood pressure, weight and blood sugar from Health Connect, including readings from a smartwatch, Samsung Health, Fitbit or a connected blood pressure cuff. Once connected, new readings join your record by themselves when you open the app, up to a year back the first time, so answers and trends can use them.',
     source: 'Health Connect on your phone, which collects data from your health apps, watch and connected devices.',
     privacy: 'Super Health reads only what you allow, and writes only the blood pressure or blood sugar readings you save. Health data stays on your phone, is never used for ads and is never sent to us. You can change what it may read any time in Health Connect.',
     needs: 'Health Connect (built into Android 14 and newer; an app from Google Play on older phones). Full app only.',

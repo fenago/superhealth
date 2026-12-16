@@ -12,6 +12,14 @@
  *     scale set. Any misfit is printed: it is either a schema gap or a derivation bug.
  * Run: bun scripts/pg-schema-selftest.ts   (PG_SCHEMA_VERBOSE=1 prints every misfit)
  */
+import { healthPlugin } from '@/lib/health-graph/plugin';
+import { nodeFeatures } from '@/lib/pocket-graph/learn/features';
+import { BP_ESTIMATE_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
+import { checkTime } from '@/lib/vital-numbers';
+import { prepare } from '@/lib/health-graph/records';
+import { derive } from '@/lib/pocket-graph/derive/derive';
+import { spotCondition } from '@/lib/graph-gap-rows';
+import { woundVital } from '@/lib/depth-math';
 import { buildPoints, iso, type Point, type Snapshot } from '@/lib/graph/points';
 import { approvedPoints, buildEdges, libraryRef, APPROVED_RELS, STORED_RELS, type Edge } from '@/lib/graph/links';
 import { LIBRARY } from '@/lib/library';
@@ -398,6 +406,9 @@ const findings: string[] = [];
 function checkSet(name: string, snap: Snapshot): { misfits: Misfit[]; nodes: number; edges: number; ms: number } {
   const t = performance.now();
   const points = buildPoints(snap);
+  // The points the graph adds itself: each recent watch reading and the monthly averages (records.ts prepare).
+  const have = new Set(points.map((p) => p.ref));
+  for (const who of snap.people ?? []) for (const p of prepare(snap, who.id).points) if (!have.has(p.ref)) have.add(p.ref), points.push(p);
   const approved = approvedPoints();
   const all = buildEdges(snap, [...points, ...approved]);
   const byRef = new Map<string, Point>([...points, ...approved].map((p) => [p.ref, p]));
@@ -550,6 +561,66 @@ console.log('derivation findings for WP3 (reported, not failed):');
 for (const f of findings) console.log(`  ${f}`);
 
 const ms = Math.round(performance.now() - T0);
+// A wound's measured size stays linked "for" its skin spot (snap-store.ts woundToRecords), with its proof.
+{
+  const at = Date.parse('2026-12-01T12:00:00Z');
+  const base = { person_id: 'p', status: 'confirmed', created_at: at, updated_at: at };
+  const snap = {
+    people: [{ id: 'p', name: 'Test', ...base }],
+    conditions: [{ id: 'c1', ...spotCondition('s1', { kind: 'wound', area: 'arm', side: 'left' } as never, at), ...base }],
+    vitals: [{ id: 'v1', ...woundVital('ph1', { areaMm2: 120, lengthMm: 12, widthMm: 10, method: 'depth' } as never, at), ...base }],
+    graph_links: [{ id: 'l1', a_ref: 'vitals:v1', rel: 'for', b_ref: 'conditions:c1', made_by: 'person', ...base }],
+  };
+  const g = derive(healthPlugin, snap as never, 'p', { schema: healthSchema('quarantine'), onViolation: 'quarantine' }).graph;
+  const e = g.edges.find((x) => x.a === 'r:vitals:v1' && x.rel === 'for' && x.b === 'r:conditions:c1');
+  ok(!!e && g.proofs.some((x) => x.edge_id === e.id) && !g.quarantine.length, `a wound size keeps its link to the skin spot (${g.quarantine.map((q) => q.message).join('; ')})`);
+}
+
+// "I have no allergies" reaches the person node for the model, and goes away as soon as a record says otherwise.
+{
+  const at = Date.parse('2026-12-01T12:00:00Z');
+  const base = { person_id: 'p', status: 'confirmed', created_at: at, updated_at: at };
+  const noneOf = (more: object) => {
+    const snap = { people: [{ id: 'p', name: 'Test', ...base }], record_none: ['allergies', 'meds', 'conditions'].map((what) => ({ id: `none-${what}`, what, person_id: 'p', created_at: at })), ...more };
+    const g = derive(healthPlugin, snap as never, 'p', { schema: healthSchema('quarantine'), onViolation: 'quarantine' }).graph;
+    const people = g.nodes.filter((n) => n.kind === 'person');
+    ok(people.length === 2 && !g.quarantine.length && people.every((n) => (n.props?.none ?? '') === (people[0].props?.none ?? '')), 'none answers: the same on the person record and thing, nothing turned away');
+    const bits = (none: unknown) => {
+      const out = new Float32Array(256).fill(-1);
+      nodeFeatures({ ...people[0], props: { none } } as never, new Set(), [0], 20000, out, 0, ['allergies', 'medicines', 'conditions']);
+      return Array.from(out.slice(0, out.indexOf(-1))).slice(-3).join('');
+    };
+    ok(bits('allergies,conditions') === '101' && bits(['allergies', 'conditions']) === '101' && bits(undefined) === '000', 'none answers: the model reads the saved text and a list the same');
+    return String(people[0].props?.none ?? '');
+  };
+  ok(noneOf({}) === 'allergies,medicines,conditions', 'none answers: all three');
+  ok(noneOf({ allergies: [{ id: 'a1', substance: 'Penicillin', ...base }] }) === 'medicines,conditions', 'none answers: an allergy on file drops "no allergies"');
+  ok(noneOf({ medications: [{ id: 'm1', raw_text: 'Lisinopril', ...base, status: 'suggested' }] }) === 'allergies,conditions', 'none answers: even a suggested medicine drops "no medicines"');
+  ok(noneOf({ conditions: [{ id: 'c1', label: 'Asthma', category: 'condition', ...base }] }) === 'allergies,medicines', 'none answers: a condition drops "no conditions"');
+  ok(noneOf({ conditions: [{ id: 'c1', label: 'Family history: asthma', category: 'family_history', ...base }] }) === 'allergies,medicines,conditions', "none answers: a relative's condition does not");
+}
+
+// One fingertip check: every reading reaches the graph with its number, exact time, how it was taken, and the check it belongs to.
+{
+  const at = Date.parse('2026-12-16T06:20:00Z');
+  const base = { person_id: 'p', status: 'confirmed', created_at: at, updated_at: at, measured_on: '2026-12-16', measured_at: at, source: 'other', source_detail: 'camera', device: 'iPhone 17 Pro' };
+  const v = (id: string, name: string, value_text: string, unit: string, context: string) => ({ id, name, value_text, unit, context, ...base });
+  const est = 'camera estimate, not reliable';
+  const snap = {
+    people: [{ id: 'p', name: 'Test', created_at: at }],
+    vitals: [v('hr', 'Heart rate', '72', 'bpm', 'resting, fingertip camera check'), v('o2', SPO2_ESTIMATE_VITAL, '97', '%', est), v('bp', BP_ESTIMATE_VITAL, '121/78', 'mmHg', est), { ...v('late', 'Heart rate', '80', 'bpm', 'resting'), measured_at: at + 600_000 }],
+  };
+  const g = derive(healthPlugin, snap as never, 'p', { schema: healthSchema('quarantine'), onViolation: 'quarantine' }).graph;
+  const n = (id: string) => g.nodes.find((x) => x.id === `r:vitals:${id}`)?.props ?? {};
+  ok(!g.quarantine.length, `one check: nothing turned away (${g.quarantine.map((q) => q.message).join('; ')})`);
+  ok(n('hr').value === 72 && n('o2').value === 97 && n('bp').value === 121 && n('bp').value2 === 78, 'one check: the numbers are kept, both of a blood pressure');
+  ok(n('hr').measured_at === '2026-12-16T06:20:00.000Z' && n('hr').device === 'iPhone 17 Pro' && n('hr').tool === 'camera' && n('bp').context === est, 'one check: time, phone, tool and how it was taken are kept');
+  ok(!!n('hr').check && n('hr').check === n('o2').check && n('hr').check === n('bp').check && n('late').check !== n('hr').check, 'one check: its readings belong together, a later check does not');
+  ok(n('o2').estimate === true && n('bp').estimate === true && n('hr').estimate === undefined, 'one check: the estimates are marked as estimates');
+  ok(g.passages.some((x) => /not reliable/.test(x.text) && /121\/78/.test(x.text)), 'one check: the words an answer can quote say it is not reliable');
+  ok(checkTime('p|lung', 1000) === 1000 && checkTime('p|lung', 1400) === 1000 && checkTime('p|meter', 1500) === 1500 && checkTime('p|meter', 9000) === 9000, 'readings saved in a row by one tool share one time');
+}
+
 console.log(`pg-schema-selftest: ${pass} passed, ${fails.length} failed (${ms} ms)`);
 for (const f of fails) console.log('✗', f);
 process.exit(fails.length ? 1 : 0);

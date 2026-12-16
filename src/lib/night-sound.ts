@@ -1,3 +1,4 @@
+import { LOG_CAP } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 import { requireOptionalNativeModule } from 'expo';
 
@@ -157,7 +158,7 @@ export async function loadNights(): Promise<Night[]> {
 export async function saveNight(n: Night) {
   const list = (await loadNights()).filter((x) => x.id !== n.id);
   list.push(n);
-  await AsyncStorage.setItem(key(), JSON.stringify(list.slice(-60)));
+  await AsyncStorage.setItem(key(), JSON.stringify(list.slice(-LOG_CAP)));
   return list;
 }
 

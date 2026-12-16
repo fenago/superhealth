@@ -17,6 +17,7 @@ import type { DerivedGraph, GEdge, GNode, Passage, Quarantined, Scope } from '..
 import type { ChangeCause } from '../core/history';
 import { ensureDecisions } from '../decisions/ddl';
 import { ensureHistory } from '../history/ddl';
+import { ensureLearn, LEARN_TABLES } from '../learn/ddl';
 import { PG_DDL, PG_DERIVED_TABLES } from './ddl';
 
 export type SaveOpts = {
@@ -157,6 +158,7 @@ export class SqlGraphStore implements GraphStore {
     for (const q of [...QUERY_INDEXES, ...propIndexes(this.o.indexedProps ?? [])]) await sql.run(q);
     await ensureDecisions(sql);
     await ensureHistory(sql);
+    await ensureLearn(sql);
     ready.add(sql);
   }
 
@@ -433,7 +435,7 @@ export class SqlGraphStore implements GraphStore {
     await sql.tx(async () => {
       await dropRows(sql, scope);
       await sql.run('DELETE FROM pg_group_text WHERE group_id IN (SELECT id FROM pg_groups WHERE scope = ?)', scope);
-      for (const t of ['pg_vectors', 'pg_meta', 'pg_quarantine', 'pg_decisions', 'pg_suggestions', 'pg_runs', 'pg_changes', 'pg_groups']) await sql.run(`DELETE FROM ${t} WHERE scope = ?`, scope);
+      for (const t of ['pg_vectors', 'pg_meta', 'pg_quarantine', 'pg_decisions', 'pg_suggestions', 'pg_runs', 'pg_changes', 'pg_groups', ...LEARN_TABLES]) await sql.run(`DELETE FROM ${t} WHERE scope = ?`, scope);
     });
     vectorGen.n++;
   }

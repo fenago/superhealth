@@ -10,14 +10,15 @@ import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { runAI, useAI } from '@/lib/ai';
-import { dbAvailable } from '@/lib/db';
+import { dbAvailable, LOG_CAP } from '@/lib/db';
 import { success, tick } from '@/lib/haptics';
 import type { RecordState } from '@/lib/readings';
+import { HEARING_HZ } from '@/lib/graph/logged-readings';
 import { activeId } from '@/lib/people';
 import { useT } from '@/i18n';
 import { clearTones, playTone, prepareTones } from '@/lib/tones';
 
-const FREQS = [500, 1000, 2000, 4000, 6000];
+const FREQS = HEARING_HZ;
 const LEVELS = [-75, -65, -55, -45, -35, -25, -15];
 type Ear = 'left' | 'right';
 type Result = { t: number; left: (number | null)[]; right: (number | null)[] };
@@ -72,7 +73,7 @@ export default function HearingScreen() {
     setResult(r);
     setPhase('done');
     success();
-    const list = [...past, r].slice(-10);
+    const list = [...past, r].slice(-LOG_CAP);
     setPast(list);
     // The list is kept in the health record (the entries table: My Care, Readings, "Hearing screens").
     await AsyncStorage.setItem(key(), JSON.stringify(list))

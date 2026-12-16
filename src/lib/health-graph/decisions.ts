@@ -15,6 +15,7 @@
  */
 import type { DecisionBody, EdgeKey, RecordDecisionHook } from '@/lib/pocket-graph/core/decisions';
 import type { Sql } from '@/lib/pocket-graph/core/sql';
+import { splitMedText } from '@/lib/med-name';
 
 /**
  * Foreign key columns a person's link fix may set: (table, column, rel, the table it points at). The same
@@ -49,6 +50,15 @@ function fkOf(e: EdgeKey): { table: string; col: string; id: string; toTable: st
   if (!a || !b) return null;
   const f = FK_FIXABLE.find((x) => x.table === a.table && x.rel === e.rel && x.to === b.table);
   return f ? { table: f.table, col: f.col, id: a.id, toTable: f.to, to: b.id } : null;
+}
+
+/** The medicine row(s) a Check these medicine answer names, or null (graph-tools/med-checks.ts). */
+function medRow(d: DecisionBody): { a: string; b?: string } | null {
+  const id = (k: string) => (/^(medications|medname):/.test(k) ? k.replace(/^(medications|medname):/, '') : null);
+  if (d.kind === 'rename') return id(d.thing) && d.thing.startsWith('medications:') ? { a: id(d.thing)! } : null;
+  if (d.kind === 'confirm' && 'thing' in d.target) return id(d.target.thing) ? { a: id(d.target.thing)! } : null;
+  if (d.kind === 'merge' && d.into.startsWith('medications:') && d.from.startsWith('medications:')) return { a: id(d.into)!, b: id(d.from)! };
+  return null;
 }
 
 type Deps = { sql: Sql; now?: () => number; newId?: () => string };
@@ -96,6 +106,40 @@ export function healthDecisionHooks(deps: Deps): { onRecordDecision: RecordDecis
     });
   };
 
+  /**
+   * "Fix the name", "Merge" and "Keep" on a medicine row ("medications:<id>"), from Check these:
+   * - rename: the row's text becomes the fixed name ("Rosuvastatin 40 mg"); directions that were glued to
+   *   the name move to dose_text when it is empty;
+   * - merge: the other row is turned down and points at the kept one (merged_into); the kept row gets its
+   *   dose text when it has none. Nothing is deleted, so Undo puts both back;
+   * - confirm (Keep / Keep as is): nothing to change.
+   * Every change has a field_history row, so undo restores it.
+   */
+  const medDecision = async (scope: string, d: DecisionBody, ids: { a: string; b?: string }) => {
+    const a = await row(scope, 'medications', ids.a);
+    if (!a) return false;
+    if (d.kind === 'confirm') return true;
+    if (d.kind === 'rename') {
+      const name = d.name.trim().slice(0, 200);
+      if (!name || name === a.raw_text) return true;
+      const dirs = splitMedText(a.raw_text).directions;
+      await set(scope, 'medications', ids.a, 'raw_text', name, DECISION_BY, a);
+      if (a.display != null && a.display !== '') await set(scope, 'medications', ids.a, 'display', null, DECISION_BY, a);
+      if (dirs && (a.dose_text == null || a.dose_text === '')) await set(scope, 'medications', ids.a, 'dose_text', dirs.slice(0, 200), DECISION_BY, a);
+      return true;
+    }
+    if (d.kind === 'merge' && ids.b) {
+      const b = await row(scope, 'medications', ids.b);
+      if (!b) return false;
+      if ((a.dose_text == null || a.dose_text === '') && (b.dose_text || splitMedText(b.raw_text).directions))
+        await set(scope, 'medications', ids.a, 'dose_text', String(b.dose_text || splitMedText(b.raw_text).directions).slice(0, 200), DECISION_BY, a);
+      if (b.merged_into !== ids.a) await set(scope, 'medications', ids.b, 'merged_into', ids.a, DECISION_BY, b);
+      if (b.status !== 'rejected') await set(scope, 'medications', ids.b, 'status', 'rejected', DECISION_BY, b);
+      return true;
+    }
+    return false;
+  };
+
   const onRecordDecision: RecordDecisionHook = async (scope, d) => {
     if (d.kind === 'not_mine' && 'record' in d.target) {
       const r = parseRef(d.target.record);
@@ -111,6 +155,9 @@ export function healthDecisionHooks(deps: Deps): { onRecordDecision: RecordDecis
         .catch(() => {});
       return 'handled';
     }
+    // The medicines list's own questions (graph-tools/med-checks.ts) name medicine rows, not things.
+    const med = medRow(d);
+    if (med) return (await medDecision(scope, d, med)) ? 'handled' : 'graph';
     const fkSet = async (e: EdgeKey, value: 'to' | null, onlyIf: (cur: unknown, to: string) => boolean) => {
       const f = fkOf(e);
       if (!f) return false;
@@ -149,6 +196,22 @@ export function healthDecisionHooks(deps: Deps): { onRecordDecision: RecordDecis
   };
 
   const onUndoRecordDecision = async (scope: string, d: DecisionBody) => {
+    const med = medRow(d);
+    if (med) {
+      if (d.kind === 'rename') {
+        const before = await row(scope, 'medications', med.a);
+        const dose = before?.dose_text;
+        await revert(scope, 'medications', med.a, 'raw_text', d.name.trim().slice(0, 200));
+        await revert(scope, 'medications', med.a, 'display', null);
+        if (dose != null) await revert(scope, 'medications', med.a, 'dose_text', String(dose));
+      } else if (d.kind === 'merge' && med.b) {
+        await revert(scope, 'medications', med.b, 'status', 'rejected');
+        await revert(scope, 'medications', med.b, 'merged_into', med.a);
+        const kept = await row(scope, 'medications', med.a);
+        if (kept?.dose_text != null) await revert(scope, 'medications', med.a, 'dose_text', String(kept.dose_text));
+      }
+      return;
+    }
     if (d.kind === 'not_mine' && 'record' in d.target) {
       const r = parseRef(d.target.record);
       if (r) await revert(scope, r.table, r.id, 'status', 'rejected');
