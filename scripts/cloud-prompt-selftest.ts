@@ -81,6 +81,10 @@ const ASK: Record<string, string[]> = {
   [NINA]: ['What was my hCG?', 'Did my syphilis RPR come back ok?', 'What medicines do I take?', 'Am I pregnant?', 'What did Dr. Vidal say at my last visit?', 'Which vaccines did I get?', 'What is my blood pressure medicine for?'],
 };
 
+// Whole lists (facts.ts recordsIn) go through the same filter, for everyone.
+const LISTS = ['What is my health situation', 'summarize my health', 'what medicines do I take', 'what are my conditions', 'what are my allergies', 'show all my lab results', 'what was my last blood pressure', 'who are my doctors', 'when was my last visit', 'what vaccines have I had', 'what surgeries have I had', 'what follow ups are due', 'what does my insurance cover', 'cómo está mi salud', 'kijan sante mwen ye'];
+for (const p of PEOPLE) ASK[p] = [...(ASK[p] ?? []), ...LISTS];
+
 let foundOnPhone = 0;
 for (const [person, qs] of Object.entries(ASK)) {
   active = person;

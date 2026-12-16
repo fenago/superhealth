@@ -2763,7 +2763,7 @@
   "you.foundStopped": "Itinigil",
   "you.foundRange": "karaniwan {range}",
   "you.foundFailed": "Hindi nabasa ng AI ang {n} bahagi, kaya simpleng rules ang bumasa. Maaaring may kulang; naka-save ang text at mahahanap.",
-  "ai.phoneWindow": "Working memory: {k}K token, pinili para sa {ram} GB RAM ng phone na ito. Mas marami sa phone na mas malaki ang RAM (hanggang 128K).",
+  "ai.phoneWindow": "Working memory: {k}K token, pinili para sa {ram} GB RAM ng phone na ito. Mas marami sa phone na mas malaki ang RAM (hanggang 32K).",
   "care.mapToYou": "Mga linya papunta sa iyo (lahat dito ay iyo)",
   "care.mapShared": "Ipakita ang shared na link",
   "care.mapSharedHint": "{d} direktang link, {n} shared: dalawang bagay mula sa iisang report, doktor o paksa. I-tap ang tuldok para makita ang bawat link.",

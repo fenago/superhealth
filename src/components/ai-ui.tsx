@@ -10,6 +10,7 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { closeVoiceMode } from '@/lib/voice-mode';
 import { useT } from '@/i18n';
 import { aiDownloaded, aiReady, clearSwitchNote, deviceRamGB, modelOnPhone, needRamGB, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
@@ -35,10 +36,11 @@ export function AIGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // If the model was downloaded before, load it straight away (no big download).
-    if (supported && ai.status === 'off') aiDownloaded().then((d) => {
+    // Not after a refusal (hold: no free memory): starting again at once would loop forever.
+    if (supported && ai.status === 'off' && ai.hold === 'none') aiDownloaded().then((d) => {
       if (d) startAI();
     });
-  }, [supported, ai.status]);
+  }, [supported, ai.status, ai.hold]);
 
   // Ready, but the app had to change something (a smaller model on this phone): say so once, until dismissed.
   if (aiReady(ai))
@@ -177,7 +179,7 @@ export function DownloadPrecautions() {
  * code adds the visuals the model forgot and the safety lines it left out (lib/ai-format.ts).
  * While it is being written: how many seconds so far, and a Stop button (stopAI, or the screen's own onStop).
  */
-export function AIAnswer({ text, busy, title, emergency, onStop, stage }: { text: string; busy?: boolean; title?: string; emergency?: boolean; onStop?: () => void; stage?: string }) {
+export function AIAnswer({ text, busy, title, emergency, onStop, stage, noStop }: { text: string; busy?: boolean; title?: string; emergency?: boolean; onStop?: () => void; /** The screen has its own Stop button. */ noStop?: boolean; stage?: string }) {
   const c = useTheme();
   const t = useT();
   const who = cloudProvider(useAI());
@@ -229,7 +231,7 @@ export function AIAnswer({ text, busy, title, emergency, onStop, stage }: { text
           <Text accessibilityLiveRegion="none" style={{ color: c.textSecondary, fontSize: 13 }}>
             {t('ai.elapsed', { s: secs })}
           </Text>
-          <Pressable
+          {noStop ? null : <Pressable
             testID="ai-stop"
             accessibilityRole="button"
             accessibilityHint={t('ai.stopHint')}
@@ -240,7 +242,7 @@ export function AIAnswer({ text, busy, title, emergency, onStop, stage }: { text
             hitSlop={8}
             style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: Radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: c.danger }}>
             <Text style={{ color: c.danger, fontSize: 15, fontWeight: '700' }}>■ {t('ai.stop')}</Text>
-          </Pressable>
+          </Pressable>}
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -252,7 +254,10 @@ export function AIAnswer({ text, busy, title, emergency, onStop, stage }: { text
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
-            onPress={() => router.push({ pathname: '/more/report', params: { where: t('screens.aiWhereAnswer'), what: text.slice(0, 600) } })}>
+            onPress={() => {
+              closeVoiceMode();
+              router.push({ pathname: '/more/report', params: { where: t('screens.aiWhereAnswer'), what: text.slice(0, 600) } });
+            }}>
             <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{t('screens.aiReport')}</Text>
           </Pressable>
         ) : null}
@@ -337,6 +342,7 @@ export function FeatureChips({ features }: { features: Feature[] }) {
             hitSlop={4}
             onPress={() => {
               press();
+              closeVoiceMode(); // the chat over a page closes, so the screen that opens is what you see
               router.push(f.route as never);
             }}
             style={({ pressed }) => ({

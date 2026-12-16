@@ -221,6 +221,31 @@ const formRank = (name: string) =>
 
 const singleIngredient = (c: Concept) => !/\s\/\s/.test(c.name.replace(/\[[^\]]+\]/, '')) && !/\{/.test(c.name);
 
+const editDistance = (a: string, b: string): number => {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+};
+/**
+ * Is this candidate really what was typed? RxNav always offers something: "what is my health situation" came
+ * back as the brand "My Way" (levonorgestrel), matched on the word "my". A real match shares a main word
+ * (4+ letters, a typo or two allowed), or the typed text is a short name on its own ("HCTZ", "ASA").
+ */
+export function nameMatches(typed: string, candidate: string): boolean {
+  const ws = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const a = ws(typed).filter((w) => !/^\d/.test(w));
+  const b = ws(candidate);
+  if (!a.length) return false;
+  if (a.length === 1 && a[0].length <= 5) return true;
+  if (b.join(' ').startsWith(a.join(' '))) return true;
+  const near = (x: string, y: string) => x === y || (x.length >= 5 && y.length >= 5 && (editDistance(x, y) <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 4)) || (x.length >= 6 && y.startsWith(x))));
+  return a.some((x) => x.length >= 4 && b.some((y) => y.length >= 4 && near(x, y)));
+}
+
 /**
  * Turn what the person typed into an ingredient, its brands and its exact products.
  * Never throws: a network failure is `{ ok: false, reason: 'offline' }`.
@@ -229,8 +254,9 @@ export async function normalize(raw: string): Promise<Normalized> {
   const p = parseMed(raw);
   if (!p.name) return { ok: false, reason: 'not-found', suggestions: [] };
   try {
-    let cands = await approximate(p.term);
-    if (!cands.length && p.term !== p.name) cands = await approximate(p.name);
+    const real = (cs: Candidate[]) => cs.filter((c) => nameMatches(p.name, c.name));
+    let cands = real(await approximate(p.term));
+    if (!cands.length && p.term !== p.name) cands = real(await approximate(p.name));
     if (!cands.length) return { ok: false, reason: 'not-found', suggestions: [] };
 
     // Some candidates are retired concepts with no properties; take the first live one.

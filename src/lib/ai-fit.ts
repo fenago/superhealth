@@ -86,13 +86,15 @@ const PHONE_MIN_WINDOW = 8192;
 /**
  * The window to load Gemma 4 with on this phone. The model can take 128K, but its working memory
  * (the KV cache) grows with the window, so the size follows the phone's RAM: phones under 8 GB stay
- * at 8K (an iPhone 14 Pro Max has 6 GB), 8 GB phones get 32K, 12 GB 64K, 16 GB 128K. The bigger
+ * at 8K (an iPhone 14 Pro Max has 6 GB), 8 GB phones get 16K, 12 GB and up 32K. The bigger
  * model (e4b) gets half, since its weights already take more. If the phone still refuses, ai.ts halves it.
  * iPhones report a little under their size (8 GB reads about 7.5), so the steps start just below.
  */
 export function phoneWindowFor(ramGB: number | null | undefined, model: 'e2b' | 'e4b'): number {
   const r = ramGB ?? 0;
-  const e2b = r >= 15 ? 131072 : r >= 11 ? 65536 : r >= 7 ? 32768 : PHONE_MIN_WINDOW;
+  // Gemma runs at full precision (ai.ts), which doubles the memory of each token. Measured on a Mac for E2B:
+  // 8K 1.7 GB, 16K 2.9 GB, 32K 4.9 GB. A prompt never passes PHONE_PROMPT_CAP, so more room was never used.
+  const e2b = r >= 11 ? 32768 : r >= 7 ? 16384 : PHONE_MIN_WINDOW;
   return model === 'e4b' ? Math.max(PHONE_MIN_WINDOW, e2b / 2) : e2b;
 }
 

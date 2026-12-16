@@ -2763,7 +2763,7 @@
   "you.foundStopped": "Arrêté",
   "you.foundRange": "habituel {range}",
   "you.foundFailed": "L'IA n'a pas pu lire {n} partie(s) ; des règles simples les ont lues. Il peut manquer des faits ; le texte est enregistré et consultable.",
-  "ai.phoneWindow": "Mémoire de travail : {k}K jetons, choisie pour les {ram} Go de RAM de ce téléphone. Plus de RAM, plus de mémoire (jusqu'à 128K).",
+  "ai.phoneWindow": "Mémoire de travail : {k}K jetons, choisie pour les {ram} Go de RAM de ce téléphone. Plus de RAM, plus de mémoire (jusqu'à 32K).",
   "care.mapToYou": "Lignes vers vous (tout ici est à vous)",
   "care.mapShared": "Afficher les liens partagés",
   "care.mapSharedHint": "{d} liens directs, {n} partagés : deux éléments du même rapport, médecin ou sujet. Touchez un point pour voir chaque lien.",

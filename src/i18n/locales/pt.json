@@ -2763,7 +2763,7 @@
   "you.foundStopped": "Suspenso",
   "you.foundRange": "normal {range}",
   "you.foundFailed": "A IA não conseguiu ler {n} parte(s), então regras simples as leram. Podem faltar alguns dados; o texto está salvo e pesquisável.",
-  "ai.phoneWindow": "Memória de trabalho: {k}K tokens, escolhida para os {ram} GB de RAM deste celular. Celulares com mais RAM recebem mais (até 128K).",
+  "ai.phoneWindow": "Memória de trabalho: {k}K tokens, escolhida para os {ram} GB de RAM deste celular. Celulares com mais RAM recebem mais (até 32K).",
   "care.mapToYou": "Linhas até você (tudo aqui é seu)",
   "care.mapShared": "Mostrar ligações compartilhadas",
   "care.mapSharedHint": "{d} ligações diretas, {n} compartilhadas: duas coisas do mesmo relatório, médico ou tema. Toque num ponto para ver cada ligação.",

@@ -691,6 +691,28 @@ async function cloudSafe(sql: Sql, person: string, r: KbResult): Promise<KbResul
   return { ...r, hits, things, answers, links, covered: r.covered && hits.length > 0, missing: [], timing: { ...r.timing, cloud: Date.now() - t0 } };
 }
 
+/**
+ * Every node of a person that stays on the phone, and the names of the private things, by the same rule as
+ * cloudSafe: marked or read as private, for or about something private, or the same thing as a row that is ("Labetalol", when one
+ * of its rows says it is for blood pressure in pregnancy). For what doesn't come from a search: whole lists and group summaries.
+ */
+export async function privateNodes(sql: Sql, person: string): Promise<{ ids: Set<string>; names: string[] }> {
+  const things = await sql.all<{ id: string; name: string; sensitive: number }>("SELECT id, name, sensitive FROM pg_nodes WHERE scope = ? AND layer = 'thing'", person);
+  const about = new Set(things.filter((t) => t.sensitive || isPrivateText(t.name)).map((t) => t.id));
+  const rows = await sql.all<{ id: string; name: string; sensitive: number; text: string | null; ps: number | null }>(
+    "SELECT n.id, n.name, n.sensitive, p.text, p.sensitive AS ps FROM pg_nodes n LEFT JOIN pg_passages p ON p.id = 's:' || n.key || '#0' WHERE n.scope = ? AND n.layer = 'record'",
+    person,
+  );
+  const priv = new Set(rows.filter((r) => r.sensitive || r.ps || isPrivateText(r.name) || isPrivateText(r.text)).map((r) => r.id));
+  const edges = await sql.all<{ a: string; rel: string; b: string }>("SELECT a, rel, b FROM pg_edges WHERE scope = ? AND rel IN ('is', 'about', 'for') AND substr(a, 1, 2) = 'r:'", person);
+  for (const e of edges) if (about.has(e.b)) priv.add(e.a);
+  // A medicine, condition or test whose own rows are all the same thing: one private row makes it private.
+  const same = new Set(edges.filter((e) => e.rel === 'is' && priv.has(e.a) && /^r:(medications|conditions|prescriptions|lab_results)/.test(e.a)).map((e) => e.b));
+  for (const e of edges) if (e.rel === 'is' && same.has(e.b)) priv.add(e.a);
+  for (const id of [...about, ...same]) priv.add(id);
+  return { ids: priv, names: things.filter((t) => priv.has(t.id) && t.name.length > 2).map((t) => t.name) };
+}
+
 /** The kind of thing a question asks for: "which pharmacy…", "who prescribed…", "what medicine…". */
 const KIND_WORDS: [RegExp, string[]][] = [
   [/^(pharmacy|pharmacies|drugstore|farmacia|famasi|fills?|filled)$/, ['pharmacy']],

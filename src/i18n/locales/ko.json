@@ -2763,7 +2763,7 @@
   "you.foundStopped": "중단됨",
   "you.foundRange": "정상 {range}",
   "you.foundFailed": "AI가 {n}개 부분을 읽지 못해 간단한 규칙으로 읽었어요. 일부 내용이 빠졌을 수 있지만 글은 저장되어 검색할 수 있어요.",
-  "ai.phoneWindow": "작업 메모리: {k}K 토큰 (이 휴대폰 RAM {ram}GB에 맞춤). RAM이 더 큰 휴대폰은 더 많이 받아요 (최대 128K).",
+  "ai.phoneWindow": "작업 메모리: {k}K 토큰 (이 휴대폰 RAM {ram}GB에 맞춤). RAM이 더 큰 휴대폰은 더 많이 받아요 (최대 32K).",
   "care.mapToYou": "나와 잇는 선 (여기 있는 건 모두 내 것)",
   "care.mapShared": "공유 연결 보기",
   "care.mapSharedHint": "직접 연결 {d}개, 공유 {n}개: 같은 보고서·의사·건강 주제에서 나온 두 항목. 점을 누르면 연결을 볼 수 있어요.",

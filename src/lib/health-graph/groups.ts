@@ -12,6 +12,7 @@
  * Works on either grain the derivation makes: links between things (medicine `for` condition) and links between
  * records (a visit `with` a doctor's record); records are mapped to their thing through `is`.
  */
+import { isPrivateText } from '@/lib/kb/search';
 import type { GroupOut } from '@/lib/pocket-graph/core/plugin';
 import type { Ask, GraphQuery, Series } from '@/lib/pocket-graph/core/query';
 import type { GNode } from '@/lib/pocket-graph/core/model';
@@ -219,7 +220,10 @@ export function careTeamRecipe(): GroupRecipeAi {
         const label = kind === 'doctor' ? 'Doctors' : kind === 'clinic' ? 'Clinics' : kind === 'pharmacy' ? 'Pharmacies' : 'Labs';
         const items: string[] = [];
         for (const c of of) {
-          const h = await handled(q, c, a);
+          // A private test or medicine isn't named in a list of who treats them.
+          const open = (xs: GNode[]) => xs.filter((x) => !x.sensitive && !isPrivateText(x.name));
+          const all = await handled(q, c, a);
+          const h = { prescribes: open(all.prescribes), fills: open(all.fills), tests: open(all.tests) };
           const what: string[] = [];
           if (h.prescribes.length) what.push(`prescribes ${list(h.prescribes.map((x) => x.name), 4)}`);
           if (h.fills.length) what.push(`fills ${list(h.fills.map((x) => x.name), 4)}`);

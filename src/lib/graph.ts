@@ -26,7 +26,7 @@ import { buildPoints, type Point, type Snapshot } from '@/lib/graph/points';
 import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
-import { background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, whoIsAsked, type Asked, type Card } from '@/lib/health-graph/facts';
+import { listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -298,6 +298,22 @@ async function skillMeaning(question: string): Promise<{ id: string; score: numb
 
 // ---------- Ask ----------
 
+/** How to answer "what is my health situation": the whole picture, then what to do, from the numbered facts. */
+const wholeRule = (shown: boolean) =>
+  `They asked about their whole health. ${shown ? 'Under your answer the app itself shows their full lists of conditions, medicines, allergies, readings and results, so do NOT list them. ' : ''}Write a short summary, at most 8 bullets, each fact once: one bold sentence on the overall picture, naming what their records list; then "### What stands out": only the latest results or readings marked ABOVE or BELOW the range, with the number, the range and how it changed; then "### Still to do": what is open or due, with its date. End with the one most useful next step. Say "your records list", not "you have". Do not name a condition they have not been told about, and do not say they are fine or in danger.`;
+
+/** Under the answer the app shows the list itself, word for word: a small AI copying a list left a medicine out. */
+const LIST_RULE =
+  'Under your answer the app itself shows the full list from their records, word for word, so do NOT copy it out. Answer in 2 to 4 short bullets: what the list comes to (for medicines: what they are for, grouped), and anything in it worth asking a pharmacist or doctor about.';
+
+/** A question that leans on the one before ("what should I do first?"): the facts are for both. */
+const FOLLOW_UP_RULE =
+  'This is a follow-up in a conversation. The facts below are about what they asked before. Answer only the new question, from these facts and the conversation, in a few short lines. Do not repeat the last answer or list everything again.';
+
+/** "What is my health situation" with nothing saved yet. */
+const EMPTY_RECORD =
+  'They asked about their whole health, and nothing is saved in their record yet. Say that kindly, and say how to start: add their medicines, conditions and allergies, or take a photo of a lab report or a pill bottle. Do not guess anything about their health.';
+
 export type AskContext = { prompt: string; cites: Cite[]; covered: boolean; skills: { id: string; score: number }[]; asked: Asked };
 
 /** The knowledge base's result with what this audience may not read taken out (links named or proved by private or document passages). */
@@ -317,12 +333,17 @@ async function forAudience(kb: KbResult, o: { hide: boolean; notes: boolean; clo
  * worked out in code, a group summary for big-picture questions, reviewed background, and passages from
  * their documents, numbered once for citations ([n]) and chips.
  */
-export async function askContext(query: string, opts: { id?: string; screen?: string[] } = {}): Promise<AskContext> {
+export async function askContext(query: string, opts: { id?: string; screen?: string[]; about?: string | null; lists?: boolean } = {}): Promise<AskContext> {
+  // A follow-up names nothing itself: the search reads the question it leans on too.
+  const about = opts.about?.trim() || '';
+  const search = about ? `${about}\n${query}` : query;
   const asker = opts.id ?? activeId();
   const cloud = usingCloud(aiState());
   const skills = await skillMeaning(query).catch(() => []);
   // Whose question is it? Someone with no records here: never the asker's rows.
-  const asked = whoIsAsked(query, peopleNow(), asker);
+  // "Is it safe?" after "does my husband take…" is still about him; "and for me?" is not.
+  const now = whoIsAsked(query, peopleNow(), asker);
+  const asked = about && now.kind === 'self' && !/\b(i|me|my|mi|mis|yo|mwen|m)\b/i.test(query) ? whoIsAsked(about, peopleNow(), asker) : now;
   if (asked.kind === 'other') return { prompt: otherPersonRule(asked.who), cites: [], covered: false, skills, asked };
   const id = asked.kind === 'profile' ? asked.id : asker;
   // Another profile's private results never answer someone else's question.
@@ -331,30 +352,42 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const notes = !cloud || cloudAllows('notes');
   const today = new Date().toISOString().slice(0, 10);
   const rt = await liveGraph(id);
-  const kb0 = await kbSearch(id, query, { cloud: hide, k: 12 });
+  const kb0 = await kbSearch(id, search, { cloud: hide, k: 12 });
   const visible = new Map<string, boolean>();
   const isVisible = async (nid: string) => {
     if (!visible.has(nid)) visible.set(nid, !!(rt && (await rt.query.node(nid, ask))));
     return visible.get(nid)!;
   };
   const kb = kb0 ? await forAudience({ ...kb0, hits: kbHitsForAi(kb0.hits, cloud, notes) }, { hide, notes, cloud, isVisible }) : null;
-  const hiddenAsk = hide && isSensitiveName(query);
+  const hiddenAsk = hide && isSensitiveName(search);
 
   // Code facts for what is on screen and the records the search ranked first.
   const recRefs = [...(opts.screen ?? []), ...(kb?.hits ?? []).map((h) => h.source)].filter((r) => !r.startsWith('documents:') && !(cloud && !notes && r.startsWith('chat_summaries:')));
-  const facts = rt ? await codeFacts(rt, recRefs, ask, { today, n0: 1, max: 10 }) : [];
+  // "What is my health situation", "what do I take": whole lists, which a word search can't find.
+  const whole = isWholeHealth(query);
+  const bigPicture = whole || isWholeHealth(about);
+  const tables = isWholeHealth(about) && !whole ? tablesAsked(about) : tablesAsked(search);
+  const lists = rt && tables.length ? await recordsIn(rt, tables, ask).catch(() => []) : [];
+  const order = bigPicture || tables[0] === 'care_orders' ? [...lists, ...recRefs] : [...recRefs.slice(0, 6), ...lists, ...recRefs.slice(6)];
+  const facts = rt ? await codeFacts(rt, order, ask, { today, n0: 1, max: bigPicture ? 40 : lists.length ? 24 : 10 }) : [];
   const named = (kb?.things ?? []).map((t) => t.id);
-  const group = rt ? await groupSummary(rt, query, ask, named).catch(() => null) : null;
+  const group = rt ? await groupSummary(rt, search, ask, named).catch(() => null) : null;
   const gN = facts.length + 1;
   const bg = rt ? await background(rt, facts.map((f) => f.ref), ask, gN + (group ? 1 : 0)) : [];
   const covered = facts.length > 0 || !!kb?.covered || !!group;
   const cites: Cite[] = facts.map((f) => ({ n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: routeOf(f.ref) }));
   if (group) cites.push({ n: gN, ref: group.group_id, label: group.title, source: group.kind === 'ai' ? 'summary written on your phone' : 'summary from your records' });
   for (const b of bg) cites.push({ n: b.n, ref: b.ref, label: b.label, source: b.source });
-  let prompt = covered ? pack(facts, bg, { missing: hiddenAsk ? [] : kb?.missing, hidden: hiddenAsk, group: group ? { n: gN, title: group.title, text: group.text } : null }) : hiddenAsk ? PRIVATE_HIDDEN : NOT_COVERED;
+  let prompt = covered ? pack(facts, bg, { missing: hiddenAsk || bigPicture || about || lists.length ? [] : kb?.missing, hidden: hiddenAsk, group: group ? { n: gN, title: group.title, text: group.text } : null }) : hiddenAsk ? PRIVATE_HIDDEN : whole ? EMPTY_RECORD : NOT_COVERED;
 
-  // Passages from their documents and records, each cited with its page and exact words.
-  if (kb?.hits.length) {
+  if (whole && facts.length) prompt = `${wholeRule(!!opts.lists)}\n\n${prompt}`;
+  else if (about && facts.length) prompt = `${FOLLOW_UP_RULE}\n\n${prompt}`;
+  else if (opts.lists && facts.length && listsShown(query).length) prompt = `${LIST_RULE}\n\n${prompt}`;
+  const moved = rt && facts.length ? await trends(rt, facts, ask).catch(() => '') : '';
+  if (moved) prompt = `${prompt}\n\n${moved}`;
+
+  // Passages from their documents and records, each cited with its page and exact words. (Their whole health: the lists above are the answer.)
+  if (kb?.hits.length && !bigPicture) {
     const n0 = cites.reduce((m, c) => Math.max(m, c.n), 0) + 1;
     const block = kbSources(kb, n0, new Set(cites.map((c) => c.ref)));
     if (block.text) {
@@ -371,6 +404,41 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
     prompt = scrubPrivate(prompt, true, priv.map((p) => p.name));
   } else if (hide) prompt = scrubPrivate(prompt, true);
   return { prompt, cites, covered: covered || !!kb?.covered, skills, asked };
+}
+
+/**
+ * An answer straight from the saved records, with no AI: the lists the question asks to see, or the records a
+ * search finds. Used when the AI is off or fails, so the chat is never a dead end. Private items are counted,
+ * not listed. Read on the phone only.
+ */
+export type RecordsAnswer = { whole: boolean; groups: { table: string; items: { ref: string; label: string; suggested: boolean; on?: string }[] }[]; hidden: number; other?: string };
+export async function recordsAnswer(query: string, id = activeId(), about: string | null = null): Promise<RecordsAnswer> {
+  const asked = whoIsAsked(query, peopleNow(), id);
+  if (asked.kind === 'other') return { whole: false, groups: [], hidden: 0, other: asked.who };
+  const scope = asked.kind === 'profile' ? asked.id : id;
+  const rt = await liveGraph(scope);
+  if (!rt) return { whole: false, groups: [], hidden: 0 };
+  const ask: Ask = { scope, audience: 'device' };
+  const search = about ? `${about}\n${query}` : query;
+  const tables = isWholeHealth(about ?? '') ? tablesAsked(about!) : tablesAsked(search);
+  const refs = tables.length ? await recordsIn(rt, tables, ask) : ((await kbSearch(scope, search, { k: 8 }))?.hits ?? []).map((h) => h.source).filter((r) => SCREEN_OF[r.split(':')[0]] && !r.startsWith('documents:'));
+  const groups: RecordsAnswer['groups'] = [];
+  let hidden = 0;
+  for (const ref of [...new Set(refs)]) {
+    const n = await rt.query.node(`r:${ref}`, ask);
+    if (!n) continue;
+    if (n.sensitive || isSensitiveName(n.name)) {
+      hidden++;
+      continue;
+    }
+    const table = ref.split(':')[0];
+    let g = groups.find((x) => x.table === table);
+    if (!g) groups.push((g = { table, items: [] }));
+    g.items.push({ ref, label: n.name, suggested: n.suggested, on: n.last_on ?? n.first_on ?? '' });
+  }
+  // Found by a search: results and visits newest first.
+  if (!tables.length) for (const g of groups) if (g.table === 'lab_results' || g.table === 'vitals' || g.table === 'visit_summaries') g.items.sort((a, b) => (b.on ?? '').localeCompare(a.on ?? ''));
+  return { whole: isWholeHealth(query), groups, hidden };
 }
 
 /** The older name of askContext (one release). */

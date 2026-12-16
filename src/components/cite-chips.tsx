@@ -54,7 +54,11 @@ export function CiteChips({ cites }: { cites: Cite[] }) {
             accessibilityRole={x.route ? 'button' : 'text'}
             accessibilityLabel={x.route ? t('care.openRecord', { label: x.label }) : x.label}
             disabled={!x.route}
-            onPress={() => x.route && router.push(x.route as never)}
+            onPress={() => {
+              if (!x.route) return;
+              closeVoiceMode();
+              router.push(x.route as never);
+            }}
             style={{ maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6, borderRadius: Radius.control, borderWidth: 0.5, borderColor: c.glassStroke, backgroundColor: c.glassFill }}>
             <Text numberOfLines={2} style={[Type.footnote, { color: c.text }]}>
               <Text style={{ fontWeight: '700', color: c.primary }}>{x.n} </Text>

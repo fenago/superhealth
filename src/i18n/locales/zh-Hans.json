@@ -2763,7 +2763,7 @@
   "you.foundStopped": "已停用",
   "you.foundRange": "正常 {range}",
   "you.foundFailed": "AI 未能读取 {n} 个部分，已用简单规则读取。可能缺少部分信息；文字已保存，可搜索。",
-  "ai.phoneWindow": "工作内存：{k}K 词元，按本机 {ram} GB 内存选定。内存更大的手机可获得更多（最多 128K）。",
+  "ai.phoneWindow": "工作内存：{k}K 词元，按本机 {ram} GB 内存选定。内存更大的手机可获得更多（最多 32K）。",
   "care.mapToYou": "连到你的线（这里的一切都属于你）",
   "care.mapShared": "显示共同关联",
   "care.mapSharedHint": "{d} 条直接关联，{n} 条共同关联：来自同一报告、医生或健康主题的两项。点一个点查看每条关联。",

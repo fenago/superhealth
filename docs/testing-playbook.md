@@ -121,3 +121,13 @@ Keep it short and in plain words:
 5. **One question**, only if a decision is needed.
 
 Never say "should work". Say "I ran it and saw this" or "I have not tested this".
+
+## Testing an AI chat
+
+Checking that a question reaches the AI is not enough. Read what the AI answers.
+
+1. Keep a list of the plain questions people really ask, in every language, and run all of it after any change: alone, as a follow-up, and after an unfinished question.
+2. Run the list through the **real model** and read the answers (here: `scripts/chat-real-answers.py` and `.ts`). Check every number against the record.
+3. Let code do what must be exact: lists, dates, high or low, up or down, emergencies. The AI explains; it does not copy.
+4. Test it on screen with real typing: autocorrect, a fast return key, the keyboard closing, New chat mid-answer.
+5. Test when the AI is off, still loading, out of memory, offline and stopped. Each one gives an answer or a reason, never an endless wait.

@@ -23,10 +23,12 @@
  * agent.ts), the safety rules, and the profile block (ai-profile.ts, added in runAI, consent-aware).
  * Safety: the question is checked by code for emergency/crisis words before the AI answers.
  */
+import { answerNotes } from '@/lib/answer-notes';
+import { aboutEarlier } from '@/lib/follow-up';
 import { contextUse, type ContextUse } from '@/lib/ai-context';
 import { routeQuestion, ROUTER_MIN_P, type Route } from '@/lib/router/router';
 import { mergeActions, suggestFeatures } from '@/lib/app-features';
-import { describeSuggestion, parseReply, type Suggestion } from '@/lib/agent';
+import { describeSuggestion, isLooping, parseReply, type Suggestion } from '@/lib/agent';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
 import { AIStopped, aiReady, cloudProvider, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
@@ -54,6 +56,8 @@ export type AskAIInput = {
   /** Refs of what is on screen (a medicine, a lab result), so "this one" means it. */
   screen?: string[];
   tools?: boolean;
+  /** The caller shows the saved lists itself under the answer (the chat does), so the AI need not copy them. */
+  showsLists?: boolean;
   onToken?: (soFar: string) => void;
   onTool?: (label: string) => void;
   /** A short summary of the earlier conversation ("Compact"), sent instead of those messages. */
@@ -120,9 +124,11 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     .join('\n');
   // The super brain: their own records, found for this question in their health graph (graph.ts askContext), as numbered facts.
   const readMap = useProfile && graphOn() && (!usingCloud(aiState()) || cloudAllows('list'));
+  // "What should I do first?" is about the question before it.
+  const about = aboutEarlier(text, input.history ?? []);
   if (readMap) input.onStage?.('records');
   // Reading the map is quick; if it ever isn't (10 seconds), answer without it rather than wait.
-  const walked = readMap ? await Promise.race([askContext(text, { screen: input.screen }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]) : null;
+  const walked = readMap ? await Promise.race([askContext(text, { screen: input.screen, about, lists: input.showsLists }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]) : null;
   if (input.signal?.aborted) throw new AIStopped('stopped', 0, cloudProvider(aiState()) ?? 'phone');
   if (input.onEarly && !flag.level) {
     const snap = useProfile ? await loadProfileSnapshot().catch(() => ({}) as Awaited<ReturnType<typeof loadProfileSnapshot>>) : {};
@@ -137,7 +143,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   const asked = walked?.asked ?? whoIsAsked(text, peopleNow(), activeId());
   const graph = walked?.prompt ?? (asked.kind === 'other' ? otherPersonRule(asked.who) : '');
   const ownProfile = useProfile && asked.kind === 'self';
-  const note = safetyNoteForAI(flag);
+  const note = safetyNoteForAI(flag) || answerNotes(text, about, !!flag.level);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
   // The question router (router/router.ts) is the fast first guess; the word rules and meaning stay as the fallback.
   // It never runs past a 911/988 flag, and never steers a question it thinks sounds urgent.
@@ -158,15 +164,30 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     (graph ? `${graph}\n\n` : '') +
     (convo ? `${convo}Person: ${text}` : text) +
     (skills ? `\n\n${skills}` : '') +
-    (note ? `\n\n${note}` : '');
+    (note ? `\n\n${note}` : '') +
+    // A small model answers what it read last: the question, not the list above it.
+    (graph || convo ? `\n\nAnswer this now, and only this: "${text.slice(0, 600)}"` : '');
   // While the phone chat is open, Gemma already holds the earlier turns: send only the new question.
   const continued = (graph ? `${graph}\n\n` : '') + `Person: ${text}` + (skills ? `\n\n${skills}` : '') + (note ? `\n\n${note}` : '');
   const checked: string[] = [];
   let sent: { base: number; system: number; where: ContextUse['where'] } | null = null;
-  const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
+  // Stuck saying the same lines? Stop it there and keep what it said once.
+  let soFar = '';
+  const stop = new AbortController();
+  const pass = () => stop.abort();
+  input.signal?.addEventListener('abort', pass);
+  let looped = false;
+  const out = await runAI([{ type: 'text', text: prompt }], (so) => {
+    soFar = so;
+    if (!looped && isLooping(so)) {
+      looped = true;
+      stop.abort();
+    }
+    input.onToken?.(parseReply(so).text);
+  }, undefined, hubSystem(chatSystem(lang), input.hub), {
     tools: input.tools ?? true,
     profile: ownProfile,
-    signal: input.signal,
+    signal: stop.signal,
     question: text,
     keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${ownProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
     // Words must start soon. Your own key streams, so 15 seconds. Gemma on the phone reads everything
@@ -182,7 +203,12 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
         input.onTool?.(tool.label);
       }
     },
-  });
+  })
+    .catch((e) => {
+      if (looped && !input.signal?.aborted) return soFar.slice(0, soFar.lastIndexOf('\n'));
+      throw e;
+    })
+    .finally(() => input.signal?.removeEventListener('abort', pass));
   const r = parseReply(out);
   let actions = r.actions;
   if (!flag.level) {

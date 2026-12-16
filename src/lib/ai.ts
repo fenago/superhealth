@@ -4,6 +4,7 @@ import { DEVICE_CONTEXT, PHONE_CHAT_CAP, PHONE_PROMPT_CAP, phoneAnswerFor, phone
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import * as Device from 'expo-device';
 
 import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } from '@/lib/cloud-ai';
 import { engineKind } from '@/lib/ai-engine';
@@ -427,10 +428,13 @@ export async function startAI() {
     }
     set({ status: cached ? 'loading' : 'downloading', progress: 0, error: '', hold: 'none', waitingWifi: false, offWifi: false });
     llm = llm ?? L.createLLM();
+    // Full precision, always. Left unset, the graphics chip rounds to half precision and long prompts come back
+    // with wrong numbers (glucose 113 read as 13, 1000 mg as 10000). Measured with scripts/chat-real-answers.ts.
+    // The simulator reports a made-up 4 GB, so the memory check is skipped there (never on a phone).
     const load = (ctx: number, extra: Record<string, unknown> = {}) =>
       llm.loadModel(
         MODEL.url,
-        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, speculativeDecodingMode: specMode, ...extra },
+        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, speculativeDecodingMode: specMode, activationDataType: 'f32', ...(Device.isDevice ? {} : { forceLoad: true }), ...extra },
         {
           sha256: MODEL.sha256,
           onProgress: (p: number) => {
@@ -440,12 +444,12 @@ export async function startAI() {
         },
       );
     // The library refuses a load its memory check thinks won't fit. Before giving up on this size,
-    // try lighter settings: half the working space with smaller numbers, then the same on the CPU
+    // try lighter settings: half the working space, then the same on the CPU
     // (which needs less memory than the graphics chip, and is slower).
     // Bigger phones get a bigger window (ai-context.ts phoneWindowFor); each refusal halves it down to 8K first.
     const tries: { ctx: number; extra: Record<string, unknown> }[] = [];
     for (let w = phoneWindowFor(deviceRamGB(), MODEL.id); w >= DEVICE_CONTEXT; w /= 2) tries.push({ ctx: w, extra: {} });
-    tries.push({ ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16' } }, { ctx: DEVICE_CONTEXT / 2, extra: { activationDataType: 'f16', backend: 'cpu' } });
+    tries.push({ ctx: DEVICE_CONTEXT / 2, extra: {} }, { ctx: DEVICE_CONTEXT / 2, extra: { backend: 'cpu' } });
     for (let i = 0; ; i++) {
       try {
         await load(tries[i].ctx, tries[i].extra);

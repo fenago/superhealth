@@ -81,9 +81,9 @@ ok(JSON.stringify(rangeOf('Negative')) === '{}', 'word range has no numbers');
 // 7. The phone's window follows its RAM.
 ok(phoneWindowFor(5.9, 'e2b') === 8192, '6 GB iPhone: 8K');
 ok(phoneWindowFor(null, 'e2b') === 8192, 'unknown RAM: 8K');
-ok(phoneWindowFor(7.5, 'e2b') === 32768 && phoneWindowFor(7.5, 'e4b') === 16384, '8 GB iPhone: 32K small model, 16K big');
-ok(phoneWindowFor(11.6, 'e2b') === 65536, '12 GB: 64K');
-ok(phoneWindowFor(16, 'e2b') === 131072 && phoneWindowFor(16, 'e4b') === 65536, '16 GB: 128K small model');
+ok(phoneWindowFor(7.5, 'e2b') === 16384 && phoneWindowFor(7.5, 'e4b') === 8192, '8 GB iPhone: 16K small model, 8K big');
+ok(phoneWindowFor(11.6, 'e2b') === 32768, '12 GB: 32K');
+ok(phoneWindowFor(16, 'e2b') === 32768 && phoneWindowFor(16, 'e4b') === 16384, '16 GB: 32K small model, 16K big');
 ok(phoneAnswerFor(8192) === 1024 && phoneAnswerFor(32768) === 2048, 'longer replies on bigger windows');
 const big = phoneBudget(Math.min(131072, PHONE_PROMPT_CAP + 2048), 2048, 0);
 const small = phoneBudget(8192, 1024, 0);

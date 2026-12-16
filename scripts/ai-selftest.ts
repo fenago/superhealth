@@ -254,7 +254,7 @@ Next: Call your clinic today.`;
   walk('src');
   const off = files.filter((f) => f !== 'src/lib/ai-ask.ts' && /runAI\([\s\S]*?profile:\s*false/.test(readFileSync(f, 'utf8')));
   check('no entry point turns the profile off', off.length === 0, off);
-  check('chat screen uses askAI', /askAI\(/.test(readFileSync('src/app/(home)/tools/chat.tsx', 'utf8')));
+  check('the chat uses askAI', /askAI\(/.test(readFileSync('src/lib/chat.ts', 'utf8')));
 }
 // ---------------------------------------------------------------- Anthropic models under "Other options"
 // ---------------------------------------------------------------- no hard-coded cloud model ids (they come from each key's model list)

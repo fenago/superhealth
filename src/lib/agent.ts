@@ -61,6 +61,38 @@ function lenientJSON(s: string): any {
 }
 
 /** Split an AI reply into what to show, which tools to offer and what it suggests remembering. */
+const lineKey = (l: string) => l.replace(/\[[\d, ]+\]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+/** A small model can get stuck saying the same lines: true once three whole lines have come back again. */
+export function isLooping(text: string): boolean {
+  const seen = new Set<string>();
+  let again = 0;
+  for (const l of text.split('\n').slice(0, -1)) {
+    const k = lineKey(l);
+    if (k.length < 12) continue;
+    if (seen.has(k)) {
+      if (++again >= 3) return true;
+    } else seen.add(k);
+  }
+  return false;
+}
+/** Each bullet once. Visual blocks are left as they are. */
+export function dropRepeats(text: string): string {
+  const seen = new Set<string>();
+  let fence = false;
+  return text
+    .split('\n')
+    .filter((l) => {
+      if (/^\s*```/.test(l)) fence = !fence;
+      if (fence || !/^\s*[*•-]\s/.test(l)) return true;
+      const k = lineKey(l);
+      if (k.length < 12) return true;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .join('\n');
+}
+
 export function parseReply(raw: string): Parsed {
   let actions: Feature[] = [];
   let memory: Suggestion | null = null;
@@ -73,14 +105,23 @@ export function parseReply(raw: string): Parsed {
           .filter((f): f is Feature => !!f && !HIDDEN.has(f.id))
           .slice(0, 3);
       } else if (kind.toLowerCase() === 'memory' && j && typeof j === 'object') {
-        const facts = Array.isArray(j.facts) ? j.facts.filter((f: any) => f && typeof f.text === 'string' && f.text.trim()) : [];
+        const facts = Array.isArray(j.facts) ? j.facts.filter((f: any) => f && typeof f.text === 'string' && f.text.trim() && !/^</.test(f.text.trim())) : [];
         const profile: ProfileUpdate | undefined = j.profile && typeof j.profile === 'object' ? j.profile : undefined;
         if (facts.length || (profile && Object.keys(profile).length)) memory = { profile, facts };
       }
       return '';
     })
+    // Block names and JSON a small model wrote into its sentences, and "Next:" said twice or made a heading.
+    .replace(/\s*\[(compare|range|chart|flow|prices|timeline|actions|memory|change over time)(:[^\n]*)?\]?(?=[\s.,]|$)/gi, '')
+    .replace(/^#{1,4}\s*Next( steps?)?:?\s*\n+(?=Next:)/gim, '')
+    .replace(/^(#{1,4}\s*)?(Next:\s*)+/gim, 'Next: ')
+    // The screen's name, never its code name: 'Tap the "pillscan" action' -> 'Tap the "Add a medicine" button'.
+    .replace(/["“'`]([a-z][a-z0-9_-]{2,30})["”'`](\s+(?:action|feature|tool|skill)\b)?/g, (whole, id: string, word?: string) => {
+      const f = getFeature(id);
+      return f && f.title.toLowerCase() !== id ? `"${f.title}"${word ? ' button' : ''}` : whole;
+    })
     .trim();
-  return { text, actions, memory };
+  return { text: dropRepeats(text), actions, memory };
 }
 
 /** Plain-language list of what a suggestion would save, for the "Remember this?" card. */

@@ -2763,7 +2763,7 @@
   "you.foundStopped": "Đã ngừng",
   "you.foundRange": "bình thường {range}",
   "you.foundFailed": "AI không đọc được {n} phần nên đã dùng quy tắc đơn giản. Có thể thiếu một số thông tin; văn bản đã được lưu và tìm được.",
-  "ai.phoneWindow": "Bộ nhớ làm việc: {k}K token, chọn theo {ram} GB RAM của điện thoại này. Điện thoại nhiều RAM hơn sẽ được nhiều hơn (tối đa 128K).",
+  "ai.phoneWindow": "Bộ nhớ làm việc: {k}K token, chọn theo {ram} GB RAM của điện thoại này. Điện thoại nhiều RAM hơn sẽ được nhiều hơn (tối đa 32K).",
   "care.mapToYou": "Đường nối tới bạn (mọi thứ ở đây là của bạn)",
   "care.mapShared": "Hiện liên kết chung",
   "care.mapSharedHint": "{d} liên kết trực tiếp, {n} liên kết chung: hai mục từ cùng báo cáo, bác sĩ hoặc chủ đề. Chạm vào chấm để xem từng liên kết.",

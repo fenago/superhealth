@@ -1,0 +1,398 @@
+/**
+ * The chat. There is ONE conversation in the app: the Ask tab and the chat button on every screen show the
+ * same messages (components/chat-panel.tsx), so a question gets the same answer wherever it is asked.
+ *
+ * Every question goes to the AI with the person's whole record (ai-ask.ts askAI). Plain commands ("call my
+ * doctor", "find a cheaper price for metformin") are run by code (voice-intent.ts) and answer in the chat
+ * with a button; the page behind the chat never changes by itself. With the AI off or failing, the answer
+ * comes straight from the saved records (graph.ts recordsAnswer), with the reason said plainly.
+ *
+ * Settings and screen state only: nothing here is saved. What the chat learns goes through the "I noticed"
+ * inbox, as before.
+ */
+import { isJustList, listsShown, tablesAsked } from '@/lib/health-graph/facts';
+import { isExtraDose, smallTalk, namesNsaid } from '@/lib/answer-notes';
+import { aboutEarlier } from '@/lib/follow-up';
+import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
+import { Linking } from 'react-native';
+
+import { translate, type MessageKey, type Vars } from '@/i18n';
+import { aiDownloaded, aiReady, aiState, aiSupported, isAIStopped, startAI, stopAI, usingCloud } from '@/lib/ai';
+import { askAI, compactConversation } from '@/lib/ai-ask';
+import { tokens, type ContextUse } from '@/lib/ai-context';
+import type { Suggestion } from '@/lib/agent';
+import { forgetProfileBlock } from '@/lib/ai-profile';
+import { recordsSay, recordsUnder, friendlyDates } from '@/lib/chat-records';
+import { myMeds } from '@/lib/doses';
+import { getFeature, type Feature } from '@/lib/features';
+import { recordsAnswer, type Cite } from '@/lib/graph';
+import type { Lang } from '@/lib/i18n';
+import { learnFromExchange } from '@/lib/learn-exchange';
+import { addFacts, applyProfile } from '@/lib/memory';
+import { activeId } from '@/lib/people';
+import { track } from '@/lib/progress';
+import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
+import { normalize } from '@/lib/rx';
+import type { WordRoute } from '@/lib/route-words';
+import { isLongAnswer } from '@/lib/tell';
+import { bloodWords, doctorToCall, priceWords, resultsWords, tookWords, videoWords } from '@/lib/voice-actions';
+import { medReply, offlineIntent, sayPhone, speakable, voiceIntent, type VoiceIntent } from '@/lib/voice-intent';
+import { closeVoiceMode, sayOut, setVoicePrefs, stopSaying, voicePrefs } from '@/lib/voice-mode';
+import { saveSourceText } from '@/lib/you';
+
+/** A button under an answer: opens a screen, or dials. Nothing opens or dials without a tap (or a "yes"). */
+export type ChatLink = { label: string; href?: string; tel?: string };
+export type Msg = {
+  role: 'me' | 'ai';
+  text: string;
+  at: number;
+  flag?: RedFlag;
+  actions?: Feature[];
+  links?: ChatLink[];
+  /** Short replies to tap ("Metformin", "Lisinopril"). */
+  quick?: string[];
+  memory?: Suggestion | null;
+  saved?: 'yes' | 'no';
+  checked?: string[];
+  learned?: number;
+  cites?: Cite[];
+  /** Answered by the AI (its card, with the AI note) or by the app itself (plain text). */
+  by: 'ai' | 'app';
+  /** Their saved lists, shown under a whole-health answer (copied by the app, not read aloud). */
+  lists?: string;
+};
+export type ChatState = {
+  personId: string;
+  chatId: string;
+  msgs: Msg[];
+  asking: boolean;
+  /** What is happening now ("Reading your records"). */
+  stage: string;
+  live: string;
+  checking: string[];
+  early: { cites: Cite[]; actions: Feature[] } | null;
+  /** "Stopped.", said plainly, not as an error. */
+  note: string;
+  ctx: ContextUse | null;
+  summary: string;
+  /** Messages before this index are in the summary, not sent again. */
+  from: number;
+  compacting: boolean;
+  useProfile: boolean;
+  /** Goes up when a spoken answer has finished and the mic should listen again. */
+  listenN: number;
+};
+
+const fresh = (personId: string, useProfile = true): ChatState => ({
+  personId,
+  chatId: Date.now().toString(36),
+  msgs: [],
+  asking: false,
+  stage: '',
+  live: '',
+  checking: [],
+  early: null,
+  note: '',
+  ctx: null,
+  summary: '',
+  from: 0,
+  compacting: false,
+  useProfile,
+  listenN: 0,
+});
+let state: ChatState = fresh('me');
+const subs = new Set<() => void>();
+const set = (patch: Partial<ChatState>) => {
+  state = { ...state, ...patch };
+  subs.forEach((f) => f());
+};
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+export const chatState = () => state;
+export const useChat = () => useSyncExternalStore(subscribe, chatState, chatState);
+
+/** Set by the always-mounted host: summarizes the finished chat (ai-learn.ts). */
+let onEnd: () => void = () => {};
+export const setChatEnd = (f: () => void) => void (onEnd = f);
+
+/** One question at a time; a new chat or Stop makes the old answer's words go nowhere. */
+let run = 0;
+let ctl: AbortController | null = null;
+/** "Which medicine?" was asked. */
+let wantMed = false;
+/** The last answer offered something a "yes" can do. */
+let offer: ChatLink | null = null;
+/** Open a button's screen, or dial. The chat over a page closes first, so the screen is what you see. */
+export function openChatLink(l: ChatLink) {
+  if (l.tel) return void Linking.openURL(`tel:${l.tel}`).catch(() => {});
+  if (!l.href) return;
+  closeVoiceMode();
+  router.push(l.href as never);
+}
+
+const say = (m: Omit<Msg, 'role' | 'at'>, o: { lang: Lang; spoken?: boolean }) => {
+  const text = friendlyDates(m.text, o.lang);
+  set({ msgs: [...state.msgs, { role: 'ai', at: Date.now(), ...m, text, ...(m.lists ? { lists: friendlyDates(m.lists, o.lang) } : {}) }] });
+  if (voicePrefs().muted) return;
+  sayOut(speakable(text), o.lang, () => {
+    if (o.spoken && !state.asking) set({ listenN: state.listenN + 1 });
+  });
+};
+
+export function stopChat() {
+  ctl?.abort();
+  stopAI();
+}
+export function newChat() {
+  onEnd();
+  run++;
+  ctl?.abort();
+  if (state.asking) stopAI();
+  stopSaying();
+  wantMed = false;
+  offer = null;
+  set({ ...fresh(activeId(), state.useProfile) });
+}
+/** The person being looked after changed: their chat is not this person's chat. */
+export function chatForPerson(id: string) {
+  if (state.personId === id) return;
+  if (state.msgs.length || state.asking) newChat();
+  set({ personId: id });
+}
+export const setUseProfile = (on: boolean) => set({ useProfile: on, chatId: Date.now().toString(36) });
+
+export async function compactChat() {
+  if (state.compacting) return;
+  const { chatId, msgs, from, summary } = state;
+  set({ compacting: true });
+  try {
+    const sum = await compactConversation(msgs.slice(from).map((m) => ({ role: m.role, text: m.text })), summary);
+    if (state.chatId !== chatId) return;
+    const x = state.ctx;
+    set({ summary: sum, from: msgs.length, ctx: x ? { ...x, parts: { ...x.parts, conversation: tokens(sum) }, used: x.used - x.parts.conversation + tokens(sum) } : x });
+  } finally {
+    set({ compacting: false });
+  }
+}
+
+/** "Remember this?": yes saves it to their record, no leaves it. */
+export async function answerMemory(at: number, yes: boolean) {
+  const m = state.msgs.find((x) => x.at === at);
+  if (yes && m?.memory) {
+    if (m.memory.profile) await applyProfile(m.memory.profile);
+    if (m.memory.facts.length) await addFacts(m.memory.facts, 'ai');
+    forgetProfileBlock();
+  }
+  set({ msgs: state.msgs.map((x) => (x.at === at && x.memory ? { ...x, saved: yes ? 'yes' : 'no' } : x)) });
+}
+
+/** The AI on this phone was downloaded but isn't running yet: start it and wait, so the first question works. */
+async function wakeAI(alive: () => boolean): Promise<boolean> {
+  if (aiReady(aiState())) return true;
+  if (!aiSupported()) return false;
+  const s = aiState().status;
+  if (s === 'downloading') return false;
+  let settled = true; // startAI has finished, so a hold is its answer and not one left from before
+  if (s !== 'loading') {
+    if (!(await aiDownloaded().catch(() => false))) return false;
+    settled = false;
+    void startAI().finally(() => (settled = true));
+  }
+  const end = Date.now() + 120_000;
+  while (alive() && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = aiState();
+    if (aiReady(now)) return true;
+    if (now.status === 'error' || now.status === 'downloading' || (settled && now.hold !== 'none')) return false;
+  }
+  return false;
+}
+
+const FEATURE_OF: Record<WordRoute['kind'], string> = { triage: 'triage', cheaper: 'cheaper', labs: 'labtests', telehealth: 'telehealth' };
+
+/** Send one message: typed, tapped, or spoken (`spoken` keeps the hands-free back and forth going). */
+export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }): Promise<void> {
+  const said = text.trim();
+  if (!said || state.asking) return;
+  chatForPerson(activeId());
+  const t = (key: MessageKey, vars?: Vars) => translate(key, o.lang, vars);
+  const my = ++run;
+  const alive = () => my === run;
+  const person = state.personId;
+  const history = state.msgs.slice(state.from).slice(-6).map((m) => ({ role: m.role, text: m.text }));
+  const red = detectRedFlags(said);
+  const waiting = offer;
+  const wasMed = wantMed;
+  offer = null;
+  wantMed = false;
+  stopSaying();
+  ctl = new AbortController();
+  const { signal } = ctl;
+  set({ msgs: [...state.msgs, { role: 'me', text: said, at: Date.now(), by: 'app', flag: red.level ? red : undefined }], asking: true, note: '', stage: '', live: '', checking: [], early: null });
+  track('chat');
+  const reply = (m: Omit<Msg, 'role' | 'at' | 'by'>) => alive() && say({ ...m, by: 'app' }, o);
+  const openLink = (label: string, href: string): ChatLink => ({ label: t('ai.openFeature', { name: label }), href });
+
+  try {
+    const meds = await myMeds().catch(() => [] as string[]);
+    let i: VoiceIntent = voiceIntent(said, { meds, waiting: !!waiting });
+    // "Which medicine?": only a medicine's name is the answer. Anything else is a new message.
+    if (wasMed && (i.kind === 'ask' || i.kind === 'cheaper')) {
+      const med = medReply(said, meds);
+      // An unknown word or two is a medicine only if the drug lists know it ("Leqembi" yes, "knee hurts" no).
+      if (med) i = med.sure || (await normalize(med.med).catch(() => ({ ok: false }))).ok ? { kind: 'cheaper', med: med.med } : { kind: 'ask', text: said };
+    }
+    switch (i.kind) {
+      case 'emergency':
+        if (!red.level) {
+          const flag = i.flag;
+          set({ msgs: state.msgs.map((m, k) => (k === state.msgs.length - 1 ? { ...m, flag } : m)) });
+        }
+        return void reply({ text: t(i.flag.level === '988' ? 'voice.emergency988' : 'voice.emergency911') });
+      case 'yes':
+        if (waiting) return openChatLink(waiting);
+        break;
+      case 'no':
+        return void reply({ text: t('voice.cancelled') });
+      case 'repeat': {
+        const last = [...state.msgs].reverse().find((m) => m.role === 'ai');
+        return void reply({ text: last?.text ?? t('voice.nothingToRepeat') });
+      }
+      case 'slower':
+      case 'faster':
+        await setVoicePrefs({ slow: i.kind === 'slower' });
+        return void reply({ text: t(i.kind === 'slower' ? 'voice.slowerOn' : 'voice.fasterOn') });
+      case 'stop':
+        return void reply({ text: t('voice.bye') });
+      case 'help':
+        return void reply({ text: t('voice.cxHelp'), quick: [t('voice.cxStart_whole'), t('voice.start_medicine'), t('voice.start_labs')] });
+      case 'took':
+        return void reply({ text: await tookWords(o.lang), links: [openLink(t('voice.cxDoses'), '/tools/took')] });
+      case 'results':
+        return void reply({ text: await resultsWords(person, o.lang), links: [openLink(t('voice.cxResults'), '/tools/lab-results')] });
+      case 'cheaper': {
+        let med = i.med;
+        if (!med && meds.length === 1) med = meds[0];
+        if (!med) {
+          wantMed = true;
+          return void reply({ text: t(meds.length ? 'voice.cxWhichMed' : 'voice.cheaperAsk'), quick: meds.slice(0, 8) });
+        }
+        set({ stage: t('voice.cheaperLooking', { med }) });
+        const words = await priceWords(med, o.lang);
+        return void reply({ text: words, links: [openLink(t('voice.cxPrices'), `/tools/cheaper?q=${encodeURIComponent(med)}`)] });
+      }
+      case 'callDoctor': {
+        const doc = await doctorToCall(person);
+        if (!doc) return void reply({ text: t('voice.callNone'), links: [openLink(t('care.careTeam'), '/you/care-team')] });
+        offer = { label: t('voice.callBtn', { name: doc.name }), tel: doc.tel };
+        return void reply({ text: t('voice.cxCall', { name: doc.name, phone: o.spoken ? sayPhone(doc.phone) : doc.phone }), links: [offer] });
+      }
+      case 'bookVideo':
+        return void reply({ text: videoWords(o.lang), links: [openLink(t('voice.cxVideo'), '/doctor?tele=1')] });
+      case 'bloodType':
+        return void reply({ text: await bloodWords(person, o.lang) });
+      case 'readLabel':
+        return void reply({ text: t('voice.cxLabel'), links: [openLink(t('voice.cxCamera'), '/tools/label?voice=1')] });
+      case 'technique':
+        return void reply({ text: t('voice.cxTechnique'), links: [openLink(t('voice.cxCoach'), i.device ? `/tools/technique?device=${i.device}` : '/tools/technique')] });
+      case 'route': {
+        const f = getFeature(FEATURE_OF[i.route.kind]);
+        return void reply({ text: t('voice.cxRoute'), links: [{ ...openLink('', i.route.href), label: t('voice.cxRouteBtn') }], actions: f && f.route !== i.route.href ? [f] : undefined });
+      }
+      case 'ask':
+        break;
+    }
+
+    // A double dose: Poison Control first, at once, whatever the AI is doing.
+    if (isExtraDose(said)) return void reply({ text: t('voice.cxPoison'), links: [{ label: t('voice.callBtn', { name: t('voice.cxPoisonName') }), tel: 'tel:+18002221222' }] });
+    const small = smallTalk(said, [...history].reverse().find((m) => m.role === 'ai')?.text);
+    if (small) return void reply({ text: t(small === 'hello' ? 'voice.cxHello' : small === 'ok' ? 'voice.cxOk' : 'voice.cxWelcome'), quick: small === 'hello' ? [t('voice.cxStart_whole'), t('voice.start_medicine'), t('voice.start_labs')] : undefined });
+
+    // Only a list is wanted: the saved list itself, word for word, at once.
+    if (state.useProfile && isJustList(said)) {
+      const a = await recordsAnswer(said, person).catch(() => null);
+      if (!alive()) return;
+      const only = a && { ...a, groups: a.groups.filter((g) => listsShown(said).includes(g.table as never)) };
+      if (only?.groups.length) return void reply({ text: recordsSay(only, '', t), quick: only.groups[0].table === 'medications' ? [t('voice.cxAskFor'), t('voice.cxAskTogether')] : undefined });
+    }
+
+    // ---- a question ----
+    if (!aiReady(aiState())) set({ stage: t('voice.cxWaking') });
+    if (!(await wakeAI(() => alive() && !signal.aborted))) {
+      if (signal.aborted) return void (alive() && set({ note: t('ai.stopped') }));
+      const s = aiState();
+      const why = s.status === 'downloading' ? t('voice.cxWhyDownloading', { pct: Math.round(s.progress * 100) }) : s.status === 'error' && s.error ? t('voice.cxWhyError', { why: s.error }) : s.hold === 'memory' ? t('voice.cxWhyMemory') : t('voice.cxWhyOff');
+      return void (await fromRecords(said, meds, why, true));
+    }
+    // The AI on the phone writes Haitian Creole badly: it called a high A1c low (scripts/chat-real-answers.ts).
+    // So the records themselves answer questions about them, and any other answer says it may be wrong.
+    const weak = o.lang === 'ht' && !usingCloud(aiState()) && !red.level;
+    const leansOn = aboutEarlier(said, history);
+    if (weak && state.useProfile && (tablesAsked(said).length || (leansOn && tablesAsked(leansOn).length))) return void (await fromRecords(said, meds, t('voice.cxWeakRecords'), false, false));
+    const shown = listsShown(said);
+    if (state.useProfile) set({ stage: t('ai.stageRecords') });
+    try {
+      const r = await askAI({
+        text: said,
+        history,
+        showsLists: true,
+        summary: state.summary,
+        lang: o.lang,
+        useProfile: state.useProfile,
+        chatId: state.chatId,
+        signal,
+        onEarly: (early) => alive() && set({ early }),
+        onStage: (s) => alive() && set({ stage: s === 'records' ? t('ai.stageRecords') : '' }),
+        onToken: (live) => alive() && set({ live: friendlyDates(live, o.lang) }),
+        onTool: (label) => alive() && set({ checking: state.checking.includes(label) ? state.checking : [...state.checking, label] }),
+      });
+      if (!alive()) return;
+      if (r.context) set({ ctx: r.context });
+      if (!r.text.trim()) return void (await fromRecords(said, meds, t('voice.cxWhyEmpty'), false));
+      const lists = state.useProfile && shown.length ? recordsUnder(await recordsAnswer(said, person).catch(() => null), shown, t) : '';
+      if (!alive()) return;
+      const body = namesNsaid(r.text, said) ? `${r.text}\n\n${t('voice.cxNsaid')}` : r.text;
+      say({ text: weak ? `${t('voice.cxWeakAI')}\n\n${body}` : body, lists: lists || undefined, by: 'ai', actions: r.actions, memory: r.memory, checked: r.checked, cites: r.cites }, o);
+      const at = state.msgs[state.msgs.length - 1].at;
+      // Learn from the exchange: facts go to the "I noticed" inbox (never saved silently). Not in a private chat.
+      if (state.useProfile && !red.level) void learn(person, said, r.text, at);
+    } catch (e: any) {
+      if (!alive()) return;
+      if (isAIStopped(e) && e.code === 'stopped') return void set({ note: t('ai.stopped') });
+      const why = isAIStopped(e)
+        ? e.code === 'slow'
+          ? t(e.where === 'phone' ? 'ai.slowStartPhone' : 'ai.slowStartCloud', { s: e.seconds })
+          : t(e.where === 'phone' ? 'ai.timeoutPhone' : 'ai.timeoutCloud', { min: Math.round(e.seconds / 60) })
+        : t('voice.cxWhyError', { why: e?.message ?? t('toolsa.somethingWrong') });
+      await fromRecords(said, meds, why, false);
+    }
+  } catch (e: any) {
+    reply({ text: t('voice.cxWhyError', { why: e?.message ?? t('toolsa.somethingWrong') }), quick: [said] });
+  } finally {
+    if (alive()) set({ asking: false, stage: '', live: '', checking: [], early: null });
+  }
+
+  /** The AI can't answer now: what the records say, the reason, and what to tap. */
+  async function fromRecords(q: string, mine: string[], why: string, off: boolean, again = true) {
+    const a = state.useProfile ? await recordsAnswer(q, person, aboutEarlier(q, history)).catch(() => null) : null;
+    if (!alive()) return;
+    const route = red.level ? null : offlineIntent(q, mine);
+    const f = route ? getFeature(FEATURE_OF[route.kind]) : undefined;
+    reply({
+      text: recordsSay(a, why, t),
+      actions: f ? [f] : undefined,
+      links: off ? [{ label: t('voice.cxTurnOn'), href: '/tools/ai-settings' }] : undefined,
+      quick: off || !again ? undefined : [q],
+    });
+  }
+}
+
+async function learn(person: string, said: string, answer: string, at: number) {
+  // A pasted email or long text is kept as a document so its facts can point back to it.
+  const docId = isLongAnswer(said) ? await saveSourceText(person, said, new Date().toLocaleDateString()).catch(() => null) : null;
+  const n = await learnFromExchange(person, said, answer, { ref: docId ? `doc:${docId}` : `chat:${at.toString(36)}` }).catch(() => 0);
+  if (n) set({ msgs: state.msgs.map((x) => (x.at === at ? { ...x, learned: n } : x)) });
+}
