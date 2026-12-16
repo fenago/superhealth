@@ -234,6 +234,15 @@ export function todayOf(h: PgwHeader, o: BuildOpts): number {
   return dayNum(s) ?? dayNum(new Date().toISOString().slice(0, 10))!;
 }
 
+/**
+ * The person node the heads read: the person's own record, as in every training graph (there it always came first; a
+ * database returns rows in any order, and reading the thing point instead gives wild numbers).
+ */
+export function personIndex(nodes: readonly LNode[]): number {
+  const own = nodes.findIndex((n) => n.kind === 'person' && n.layer === 'record');
+  return own >= 0 ? own : nodes.findIndex((n) => n.kind === 'person');
+}
+
 /** Build the model input for one graph (data.py `build_person`, eval mode, without the labels). */
 export function buildInput(g: LearnGraph, h: PgwHeader, o: BuildOpts = {}): ModelInput {
   const hide = o.hide;

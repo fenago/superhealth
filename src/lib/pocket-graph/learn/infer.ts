@@ -15,7 +15,7 @@ import { hash } from '../core/model';
 import type { Sql } from '../core/sql';
 import { linkCandidates, oddCandidates, sameCandidates, type LinkCand, type SameCand } from './candidates';
 import { ensureLearn, dropLearn } from './ddl';
-import { buildInput, dayNum, fold, jacc, lg, linkFacts, sameFacts, todayOf, type LearnGraph, type LNode, type ModelInput } from './features';
+import { buildInput, personIndex, dayNum, fold, jacc, lg, linkFacts, sameFacts, todayOf, type LearnGraph, type LNode, type ModelInput } from './features';
 import { encodeAll, lastLayer, updateEncode, type EncState } from './gnn';
 import { explainRow, type Credit } from './explain';
 import { headThreshold, linkLogits, poolOf, readHead, rerankScores, runHead, sameLogits, type HeadOut, type HeadRow } from './heads';
@@ -40,7 +40,8 @@ export type LearnerOpts = {
   /** Name vectors for nodes (by id), from the app's embedder store. */
   vectors?: (scope: string, nodes: LNode[]) => Promise<Map<string, Float32Array> | null>;
   embedder?: number;
-  today?: string;
+  /** The day the times count from: a fixed day (tests), or a function asked on every run. A running app must pass one: the file's own day is when it was trained. */
+  today?: string | (() => string);
   personal?: PersonalOpts;
   /** Gives the thread back during a pass, about every `sliceMs` of work (default 5 ms). */
   tick?: () => Promise<void>;
@@ -151,6 +152,10 @@ export class GraphLearner {
     return this.w.heads.find((h) => h.name === name);
   }
 
+  private day(): string | undefined {
+    return typeof this.o.today === 'function' ? this.o.today() : this.o.today;
+  }
+
   /** Node vectors for a scope. `graph` skips the database read (tests, the converter). Passes of one scope never overlap. */
   refresh(scope: string, o: { graph?: LearnGraph; tick?: () => Promise<void> } = {}): Promise<{ computed: number; ms: number }> {
     const run = (this.queue.get(scope) ?? Promise.resolve()).catch(() => {}).then(() => this.pass(scope, o));
@@ -168,8 +173,8 @@ export class GraphLearner {
     const g = o.graph ?? (this.o.sql ? await readGraph(this.o.sql, scope) : { nodes: [], edges: [], passages: [], mentions: [] });
     await pace.tick?.();
     const vectors = this.o.vectors ? await this.o.vectors(scope, g.nodes) : null;
-    const today = todayOf(this.w.header, { today: this.o.today });
-    const x = buildInput(g, this.w.header, { hide: this.o.hide, vectors, embedder: this.o.embedder, today: this.o.today });
+    const today = todayOf(this.w.header, { today: this.day() });
+    const x = buildInput(g, this.w.header, { hide: this.o.hide, vectors, embedder: this.o.embedder, today: this.day() });
     await pace.tick?.();
     const signed = () => signatures(g, `${this.o.embedder ?? 0}|${vectors?.size ?? 0}|${today}`);
     const d = this.w.header.cfg.d;
@@ -262,7 +267,7 @@ export class GraphLearner {
 
   private async oddPass(s: ScopeState): Promise<EncState> {
     try {
-      const x = buildInput(s.graph, this.w.header, { hide: this.o.hide, dropRels: new Set(this.w.header.vocab.link_rels ?? []), today: this.o.today, embedder: this.o.embedder });
+      const x = buildInput(s.graph, this.w.header, { hide: this.o.hide, dropRels: new Set(this.w.header.vocab.link_rels ?? []), today: this.day(), embedder: this.o.embedder });
       const pace = { tick: this.o.tick, sliceMs: this.o.sliceMs };
       const from = s.oddFrom ?? (s.x.vec ? null : s.enc);
       await pace.tick?.();
@@ -405,7 +410,7 @@ export class GraphLearner {
    * else first_on) / 10, 1 when the node has no date or is unknown.
    */
   rerankInputs(x: ModelInput, words: string, idx: number[]): number[][] {
-    const me = x.nodes.findIndex((n) => n.kind === 'person');
+    const me = personIndex(x.nodes);
     const hop = new Map<number, number>();
     if (me >= 0) {
       hop.set(me, 0);
@@ -422,7 +427,7 @@ export class GraphLearner {
       }
     }
     const qt = new Set(fold(words).split(' ').filter(Boolean));
-    const today = todayOf(this.w.header, { today: this.o.today });
+    const today = todayOf(this.w.header, { today: this.day() });
     return idx.map((i, r) => {
       if (i < 0) return [1 - r / idx.length, 0, 0, 1, 1];
       const n = x.nodes[i];
@@ -461,7 +466,7 @@ export class GraphLearner {
     const s = await this.ready(scope);
     const { x, H } = s;
     const d = this.w.header.cfg.d;
-    const person = x.nodes.findIndex((n) => n.kind === 'person');
+    const person = personIndex(x.nodes);
     let rs = typeof rows === 'function' ? (rows(x, person) ?? undefined) : rows;
     if (!rs) {
       if (spec.on === 'person') rs = [{ node: person }];
@@ -533,7 +538,7 @@ export class GraphLearner {
     const s = await this.ready(scope);
     const { x, H } = s;
     const d = this.w.header.cfg.d;
-    const person = x.nodes.findIndex((n) => n.kind === 'person');
+    const person = personIndex(x.nodes);
     const item = out.item != null ? (spec.items ?? []).indexOf(out.item) : -1;
     await this.o.tick?.(); // several rows explained together: each in its own turn
     const c = explainRow(this.w, spec, { x, H, person, pool: (s.pool ??= poolOf(H, x.n, d)) }, out.row, item >= 0 ? item : null, o);

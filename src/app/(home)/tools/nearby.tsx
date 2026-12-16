@@ -6,6 +6,7 @@ import { Keyboard, Linking, Platform, Pressable, Text, View } from 'react-native
 import { CentersSection, HospitalsSection, TreatmentSection } from '@/components/care-finder-ui';
 import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { WhereForMe } from '@/components/model-notes';
 import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
 import { Field } from '@/components/tool-ui';
@@ -145,6 +146,8 @@ export default function Nearby() {
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('doctor.teleTopSub')}</Text>
         <TelehealthOptions night={night} />
       </GlassCard>
+
+      <WhereForMe />
 
       {/* Everything in person (the free data sources: health centers, hospitals, treatment) folds under one tap. */}
       <Disclosure title={t('carefind.inPersonH')} sub={<Muted style={{ fontSize: 14 }}>{t('carefind.inPersonSub')}</Muted>} initiallyOpen={inPerson} tone="card" testID="nearby-inperson">

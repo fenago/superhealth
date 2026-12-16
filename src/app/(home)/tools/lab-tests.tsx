@@ -5,6 +5,7 @@ import { Linking, Platform, Text, View } from 'react-native';
 
 import { PriceCompare, RangeGauge, StepFlow, fmt } from '@/components/charts';
 import { GlassButton, GlassCard } from '@/components/glass';
+import { TooSoonNote } from '@/components/model-notes';
 import { openLink } from '@/components/rich-text';
 import { Field } from '@/components/tool-ui';
 import { Chip, Muted, Screen } from '@/components/ui';
@@ -201,6 +202,8 @@ export default function LabTests() {
           ))}
         </View>
       </View>
+
+      <TooSoonNote test={testId} />
 
       {/* ------------------------------ 2. Lab price card ------------------------------ */}
       <GlassCard tint="accent" gap={12} testID="labs-price-card">

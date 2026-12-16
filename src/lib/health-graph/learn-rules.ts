@@ -108,3 +108,50 @@ export const tooSoon = (test: string, gapDays: number) => SOON.some(([re, d]) =>
 
 /** A dollar range worth saying: the high end at most four times the low end. */
 export const usefulRange = (lo: number, hi: number) => lo > 0 && hi <= lo * 4;
+
+/**
+ * May "your next result will likely be between…" be shown? Adults with a known age, two or more past results spread over
+ * time (not two from one sitting), the newest one not old, a range narrow enough to mean something, and a guess near where they are now. High readings
+ * never get a forecast: those need a doctor, not "if things stay as they are".
+ */
+const FORECAST: Record<string, { maxAge: number; span: number; min: number; max: number; width: number; move: number }> = {
+  a1c: { maxAge: 400, span: 30, min: 4, max: 9, width: 1.5, move: 0.8 },
+  systolic_bp: { maxAge: 180, span: 7, min: 95, max: 154, width: 30, move: 12 },
+  diastolic_bp: { maxAge: 180, span: 7, min: 55, max: 94, width: 22, move: 8 },
+};
+export function forecastFits(measure: string, age: number | null, past: { daysAgo: number; value: number }[], guess: { mean: number; lo: number; hi: number }): boolean {
+  const r = FORECAST[measure];
+  const last = past[past.length - 1];
+  if (!r || age == null || age < 18 || past.length < 2 || !last) return false;
+  if (past[0].daysAgo - last.daysAgo < r.span) return false;
+  if (last.daysAgo < 0 || last.daysAgo > r.maxAge || last.value < r.min || last.value > r.max) return false;
+  return guess.lo < guess.hi && guess.hi - guess.lo <= r.width && Math.abs(guess.mean - last.value) <= r.move;
+}
+
+/** Conditions where "start with your primary care doctor" is safe to say: ongoing ones, never an emergency or a specialist's condition. */
+export const routineCondition = (name: string) =>
+  !!name.trim() && !/acute|attack|infarct|stroke|\btia\b|embol|thrombos|clot|sepsis|bleed|hemorrh|rupture|chest pain|seizure|overdose|anaphyl|fracture|injur|trauma|concussion|appendic|unstable|ketoacid|suicid|self.harm|cancer|carcinoma|tumou?r|lymphoma|leuk(a)?emia|pregnan|transplant|dialysis|retinopath|glaucoma|macular|heart failure|cardiomyopath|fibrillation|arrhythm|cirrhosis|multiple sclerosis|epilep|schizo|bipolar|psycho/i.test(name);
+
+/** The question that would help: only about something the record really lacks, and a lab only when it fits the person. */
+export function questionFits(item: string, p: RulePerson, has: { labs: ReadonlySet<string>; bpDaysAgo: number | null; coverage: boolean }): boolean {
+  const adult = p.age != null && p.age >= 18;
+  switch (item) {
+    case 'a1c_result':
+      return !has.labs.has('a1c') && labFits('a1c', p);
+    case 'cholesterol_result':
+      return !has.labs.has('lipid_panel') && labFits('lipid_panel', p);
+    case 'kidney_result':
+      return !has.labs.has('egfr') && !has.labs.has('metabolic_panel') && labFits('egfr', p);
+    case 'blood_pressure':
+      return adult && (has.bpDaysAgo == null || has.bpDaysAgo > 90);
+    case 'coverage':
+      return !has.coverage;
+    case 'recent_visits':
+      return !p.done.some((d) => d.daysAgo >= 0 && d.daysAgo < 365 && /visit|appointment|exam|check.?up/i.test(d.name));
+    case 'medicine_list':
+    case 'condition_list':
+      return true;
+    default:
+      return false;
+  }
+}

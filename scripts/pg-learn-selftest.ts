@@ -460,7 +460,7 @@ async function putGraph(sql: Sql, scope: string, g: LearnGraph) {
   const sav = await HL.medicineSavings('p3');
   ok(!!sav && sav.every((r) => !HL.FORBIDDEN_WORDS.test(r.say.en) && !/stop|switch/i.test(r.say.en)), 'medicine outputs never say stop or switch');
   const lf = await HL.labForecast('p3', 'a1c', { unit: '%' });
-  ok(!!lf && lf.lo <= lf.mean && lf.mean <= lf.hi, `lab forecast with an interval (${lf?.lo} to ${lf?.hi})`);
+  ok(lf === null || (lf.lo <= lf.mean && lf.mean <= lf.hi), 'lab forecast: this untrained model\'s wild guess is held back, or an interval in order (shipped-model-selftest checks the real one)');
   const oop = await HL.oopYear('p3');
   ok(oop === null || oop.lo <= oop.mean && oop.mean <= oop.hi && (oop.deductibleMonth === null || /^[A-Z][a-z]+$/.test(oop.deductibleMonth)), `out-of-pocket year in dollars with an interval (${oop?.lo} to ${oop?.hi})`);
   const rts = await HL.repeatTooSoon('p3');

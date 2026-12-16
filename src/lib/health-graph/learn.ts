@@ -24,7 +24,7 @@ import { modelVersion, type HeadSpec, type LearnedSuggestion, type Weights } fro
 import type { HeadRow } from '@/lib/pocket-graph/learn/heads';
 import { noteLog, readScoreboard, type HeadScore } from '@/lib/pocket-graph/learn/score';
 import { HeadFacts, measureOf, type PersonInfo } from './learn-facts';
-import { effectFits, isSupply, labFits, stepFits, tooSoon, usefulRange, type RulePerson } from './learn-rules';
+import { effectFits, forecastFits, isSupply, labFits, questionFits, routineCondition, stepFits, tooSoon, usefulRange, type RulePerson } from './learn-rules';
 import { checkModel, pickModel, type ModelCandidate, type ModelRejection } from '@/lib/pocket-graph/learn/select';
 import { isSensitiveName } from '@/lib/sensitive';
 
@@ -276,8 +276,14 @@ export async function healthLearner(): Promise<GraphLearner | null> {
   const src = source ?? phoneSource();
   const sql = src.sql();
   if (!w || !sql) return null;
-  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', allow: (s, x) => allowSuggestion(s, x), tick: src.tick, saveLater: src.saveLater });
+  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, today: realToday, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', allow: (s, x) => allowSuggestion(s, x), tick: src.tick, saveLater: src.saveLater });
   return learner;
+}
+
+/** Today on this phone (local, like the dates records are saved with). Never the model file's own day: that is when it was trained. */
+export function realToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 // ---------------------------------------------------------------- passes in the background, never behind a wait
@@ -605,7 +611,7 @@ async function runFor(fn: keyof typeof HEAD_NAMES, personId: string, o: { passin
   if (!name) return null;
   const spec = l.head(name)!;
   const info = await personInfo(personId);
-  const today = todayOf(l.w.header, {});
+  const today = todayOf(l.w.header, { today: realToday() });
   let facts: HeadFacts | null = null;
   const rows = await l
     .evalHead(personId, name, (x, person) => {
@@ -803,6 +809,8 @@ export async function labForecast(personId: string, test: string, o: { unit?: st
   const mean = round(v);
   const lo = round(r.values.lo ?? v);
   const hi = round(r.values.hi ?? v);
+  const past = h.facts.values[m].map(([d, value]) => ({ daysAgo: h.facts.today - d, value }));
+  if (!forecastFits(m, h.facts.ageKnown ? h.facts.age * 100 : null, past, { mean, lo, hi })) return null;
   const [out] = await stamp(h, personId, o.surface ?? 'screen', [r], () => ({ test: m, mean, lo, hi, say: say('learn.labForecast', { test, mean, lo, hi, unit: o.unit ? ` ${o.unit}` : '' }) }));
   return out;
 }
@@ -954,11 +962,19 @@ export const QUESTION_WORDS: Record<string, string> = {
 };
 
 /** The question that would help most (largest expected gain; only a positive one). */
-export async function nextQuestion(personId: string): Promise<({ factKind: string; say: Say } & Stamped) | null> {
+export async function nextQuestion(personId: string, o: { skip?: ReadonlySet<string> } = {}): Promise<({ factKind: string; say: Say } & Stamped) | null> {
   const h = await runFor('nextQuestion', personId);
   if (!h) return null;
+  const me = rulePerson(h);
+  const bp = h.facts.values.systolic_bp;
+  const [row] = (await (source ?? phoneSource()).sql()?.all<{ insurance: string | null }>('SELECT insurance FROM people WHERE id = ?', personId).catch(() => [])) ?? [];
+  const has = {
+    labs: h.facts.recentLabGroups(),
+    bpDaysAgo: bp.length ? h.facts.today - bp[bp.length - 1][0] : null,
+    coverage: !!row?.insurance || h.facts.x.nodes.some((n) => n.kind === 'coverage' || n.kind === 'insurance'),
+  };
   const top = h.rows
-    .filter((r) => r.item && typeof valueOf(h.spec, r) === 'number')
+    .filter((r) => r.item && !o.skip?.has(r.item) && questionFits(r.item, me, has) && typeof valueOf(h.spec, r) === 'number')
     .sort((a, b) => valueOf(h.spec, b)! - valueOf(h.spec, a)!)[0];
   if (!top || !(valueOf(h.spec, top)! > 0) || blocked(h, top.item)) return null;
   const [out] = await stamp(h, personId, 'home', [top], () => ({ factKind: top.item!, say: say('learn.nextQuestion', { question: QUESTION_WORDS[top.item!] ?? plainItem(top.item!) }) }));
@@ -966,7 +982,7 @@ export async function nextQuestion(personId: string): Promise<({ factKind: strin
 }
 
 /** A lab repeated too soon: "ask if you need it again". Only the last 90 days. */
-export async function repeatTooSoon(personId: string, o: { surface?: Surface } = {}): Promise<({ test: string; node_id: string; say: Say } & Stamped)[] | null> {
+export async function repeatTooSoon(personId: string, o: { surface?: Surface } = {}): Promise<({ test: string; group: string; node_id: string; say: Say } & Stamped)[] | null> {
   const h = await runFor('repeatTooSoon', personId);
   if (!h) return null;
   const nm = nameIn(h);
@@ -976,8 +992,10 @@ export async function repeatTooSoon(personId: string, o: { surface?: Surface } =
   };
   const recent = new Set(h.facts.labRows.filter((r) => r.d > h.facts.today - 90).map((r) => h.facts.x.ids[r.i]));
   const surface = o.surface ?? 'home';
-  const rows = h.rows.filter((r) => r.node_id && recent.has(r.node_id) && (r.row.facts?.[1] ?? 0) > 0 && tooSoon(thingName(r.node_id), Math.round(Math.expm1((r.row.facts?.[0] ?? 0) * 6))) && passes(h, r) && surfaceOk(thingName(r.node_id), surface));
-  return stamp(h, personId, surface, rows, (r) => ({ test: thingName(r.node_id), node_id: r.node_id!, say: say('learn.repeatTooSoon', { test: thingName(r.node_id) }) }));
+  const close = h.rows.filter((r) => r.node_id && recent.has(r.node_id) && (r.row.facts?.[1] ?? 0) > 0 && tooSoon(thingName(r.node_id), Math.round(Math.expm1((r.row.facts?.[0] ?? 0) * 6))) && passes(h, r) && surfaceOk(thingName(r.node_id), surface));
+  // Once per test: rows come oldest first, so the newest wins.
+  const rows = [...new Map(close.map((r) => [thingName(r.node_id), r] as const)).values()];
+  return stamp(h, personId, surface, rows, (r) => ({ test: thingName(r.node_id), group: h.facts.labRows.find((x) => h.facts.x.ids[x.i] === r.node_id)?.grp ?? '', node_id: r.node_id!, say: say('learn.repeatTooSoon', { test: thingName(r.node_id) }) }));
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1139,4 +1157,35 @@ export async function personalBaselineChanges(personId: string, o: BaselineOpts 
     (byName[r.name] ??= []).push({ day: Math.floor(t / DAY_MS), value: v });
   }
   return baselineChanges(byName, { ...o, today: Math.floor(Date.now() / DAY_MS) });
+}
+
+/**
+ * Where everyday care for the conditions on the person's list usually starts, grouped by place. Only ongoing
+ * conditions (learn-rules.ts routineCondition), only primary care or a video visit: when the model ranks urgent care or
+ * the ER first, nothing is said and the app's own 911 and triage rules stay the only answer.
+ */
+export async function whereForList(personId: string, o: { max?: number } = {}): Promise<{ place: 'primary_care' | 'telehealth'; conditions: string[] }[] | null> {
+  const h = await runFor('whereToGo', personId);
+  if (!h) return null;
+  if (blocked(h, null) || !h.facts.ageKnown || h.facts.age < 0.18) return [];
+  const x = h.facts.x;
+  const mine = new Set(h.facts.conds.filter((i) => !x.nodes[i].ended && !x.nodes[i].sensitive).flatMap((i) => [x.ids[i], x.ids[x.tid[i]]]));
+  const best = new Map<string, { item: string; v: number }>();
+  for (const r of h.rows) {
+    if (!r.item || !r.node_id || !mine.has(r.node_id)) continue;
+    const v = r.values.p_logit ?? r.values.p ?? 0;
+    const had = best.get(r.node_id);
+    if (!had || v > had.v) best.set(r.node_id, { item: r.item, v });
+  }
+  const out = new Map<'primary_care' | 'telehealth', string[]>();
+  let n = 0;
+  for (const [id, b] of best) {
+    const name = (x.nodes[x.idx.get(id) ?? -1]?.name ?? '').replace(/\s*[,(;].*$/, '').trim();
+    if ((b.item !== 'primary_care' && b.item !== 'telehealth') || !routineCondition(name) || isSensitiveThing(name) || n >= (o.max ?? 4)) continue;
+    const xs = out.get(b.item) ?? [];
+    if (xs.some((y) => y.toLowerCase() === name.toLowerCase())) continue;
+    out.set(b.item, [...xs, name]);
+    n++;
+  }
+  return [...out].map(([place, conditions]) => ({ place, conditions }));
 }

@@ -6,6 +6,7 @@ import { ArrangeSheet, CareSection, HiddenLine } from "@/components/arrange-care
 import { BasicsCard } from "@/components/basics-card";
 import { ActionPill, useFmtDate } from "@/components/care-ui";
 import { GlassButton, GlassCard } from "@/components/glass";
+import { NextQuestionCard } from "@/components/model-notes";
 import { PersonSwitcher } from "@/components/person-switcher";
 import { AtAGlance, NextSteps, recordSections, urgentCues } from "@/components/you-dashboard";
 import GraphScreen from "@/app/(home)/tools/graph";
@@ -242,6 +243,7 @@ export default function YouScreen() {
             </GlassCard>
             <UndoBar />
             {data ? <LearnedCard rows={data.pending} /> : null}
+            <NextQuestionCard />
             {ask ? (
               // The AI's "move X to the top" waits for the person's tap.
               <GlassCard gap={8} padding={14} tint="primary" testID="care-ask-move">

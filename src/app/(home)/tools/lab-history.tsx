@@ -7,6 +7,7 @@ import { FactEditor } from '@/components/fact-editor';
 import { GlassCard } from '@/components/glass';
 import { PrivateResult, QualBadge, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { dateText, seriesName, TrendChart, trendWords, valueText } from '@/components/lab-ui';
+import { A1cForecast, TooSoonNote } from '@/components/model-notes';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { RANGES, type RangeKey } from '@/data/ranges';
@@ -102,6 +103,8 @@ export default function LabHistory() {
               {w}
             </Text>
           ))}
+          {s.key === 'a1c' ? <A1cForecast /> : null}
+          <TooSoonNote test={s.key} />
           <QualBadge test={s.test} value={s.latest.text} />
           <TestAbout test={s.test} testID="lab-history-about" />
 

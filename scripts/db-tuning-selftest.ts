@@ -3,7 +3,7 @@
  * Database tuning checks (repo/tuning.ts, repo/codes.ts, pocket-graph store/ddl.ts, repo/schema.ts INDEX_DDL).
  * Run: bun scripts/db-tuning-selftest.ts   (add --big for a 4x larger graph)
  *
- * 1. Builds a populated database with the schema of the last commit (git HEAD: repo/schema.ts and
+ * 1. Builds a populated database with the schema of the last commit (git a4e8cd1: repo/schema.ts and
  *    pocket-graph store/ddl.ts), times the real walk queries and prints their plans (BEFORE).
  * 2. Opens it the way db.ts does now (pragmas, ensureSchema, v3, the new pg DDL): every row kept, user_version 3,
  *    record_codes is STRICT, the pragmas are set, then the same queries again (AFTER) with the new indexes used.
@@ -61,7 +61,7 @@ function conn(db: Database) {
   };
 }
 function fromGit(path: string, fix = (s: string) => s) {
-  const src = Bun.spawnSync(['git', 'show', `HEAD:${path}`], { cwd: root }).stdout.toString();
+  const src = Bun.spawnSync(['git', 'show', `a4e8cd1:${path}`], { cwd: root }).stdout.toString();
   if (!src) throw new Error(`could not read ${path} from git`);
   const dir = mkdtempSync(join(tmpdir(), 'sh-tune-'));
   const file = join(dir, path.split('/').pop()!);

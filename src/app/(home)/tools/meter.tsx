@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
 import { AIAnswer, AIGate, PhotoButtons, PhotoPreview, type Photo } from '@/components/ai-ui';
+import { BpForecast } from '@/components/model-notes';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Field, Label, useAIJson } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
@@ -166,6 +167,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
           ))}
         </Card>
       ) : null}
+      {kind === 'bp' ? <BpForecast /> : null}
       <Card>
         <Text style={{ color: c.text, fontWeight: '800' }}>{t('toolsb.mtrTipTitle')}</Text>
         <Muted>{t('toolsb.mtrTip')}</Muted>

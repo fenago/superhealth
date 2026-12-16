@@ -608,6 +608,21 @@ questions per correct link.
 On the phone there is no telemetry, so there is no live A/B. The person sees their own tally in Settings
 ("Suggestions: 18 right, 2 wrong"). TestFlight testers can share that screen if they choose.
 
+### 7a-4. The last five answers on their screens (2026-12-16)
+
+`src/components/model-notes.tsx`, each silent unless `learn-rules.ts` lets it speak:
+
+| Answer | Screen | Shown only when |
+|---|---|---|
+| Next A1c, next blood pressure | Lab history, Save a reading | known adult, 2+ results spread over time, newest one recent and not high, range narrow enough to help. A range, never a direction |
+| Lab repeated too soon | Lab history, Get lab tests | last 90 days, A1c / cholesterol / thyroid / B12, newest per test |
+| Where to go | Find care near me | everyday conditions only; never an emergency, a specialist's condition or a private one; always with the 911 line |
+| One question that would help | My Care | the record really lacks it; either button rests it 30 days |
+
+Two defects found on the phone while adding them, both fixed and tested in `scripts/shipped-model-selftest.ts`:
+- **Frozen day.** The phone counted days from the day in the model file (its training day). It now passes the real local day (`realToday`).
+- **Wrong person point.** The heads read "the first person node". Training always had the person's own record first; a phone database returns any order, and the other point gave wild numbers. `personIndex` picks the record. A new trainer must keep that rule.
+
 ## 8. Where it shows up, and the Disney moments
 
 | Place | What | Answer buttons |

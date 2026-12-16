@@ -132,6 +132,7 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-trigger-warn-day': ['setting', 'last day a warning was sent'],
   'hsl-nws-seen': ['setting', 'weather alerts already shown'],
   'hsl-nudge-snooze': ['setting', 'nudge snoozes (screen state)'],
+  'hsl-next-question-hidden-*': ['setting', 'the My Care question put off and until when (screen state)'],
   'hsl-home-picks-hidden-*': ['setting', 'Home suggestions turned down and until when (screen state)'],
   'hsl-nudge-notif': ['setting', 'notification id'],
   'hsl-nudge-morning': ['setting', 'morning nudge switch'],

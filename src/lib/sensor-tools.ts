@@ -564,7 +564,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
       // Each hint with its short "because" (the person's own records that made it show).
       const why = (x: { because?: { en: string }[] }) => (x.because ?? []).slice(0, 1).map((b) => ` ${b.en}`).join('');
       const say = (xs: { say: { en: string }; because?: { en: string }[] }[] | null) => (xs ?? []).map((x) => x.say.en + why(x));
-      const [labs, steps, visit, early, savings, refills, effects, oop] = await Promise.all([
+      const [labs, steps, visit, early, savings, refills, effects, oop, a1c, soon] = await Promise.all([
         L.missingLabs(me, { surface }),
         L.nextCareSteps(me, { surface }),
         L.visitRiskNudge(me, { surface }),
@@ -573,9 +573,11 @@ export const SENSOR_TOOLS: SensorTool[] = [
         L.refillGapRisk(me, { surface }),
         L.possibleSideEffects(me, { surface }),
         L.oopYear(me),
+        L.labForecast(me, 'A1c', { surface }),
+        L.repeatTooSoon(me, { surface }),
       ]);
       if (labs === null && steps === null && visit === null && savings === null) return { result: 'There is no on-phone model on this phone yet.' };
-      const hints = [...say(labs), ...say(steps), ...(visit ? [visit.say.en + why(visit)] : []), ...say(early), ...say(savings), ...say(refills), ...say(effects), ...(oop ? oop.say.map((s) => s.en) : [])];
+      const hints = [...say(labs), ...say(steps), ...(visit ? [visit.say.en + why(visit)] : []), ...say(early), ...say(savings), ...say(refills), ...say(effects), ...(oop ? oop.say.map((s) => s.en) : []), ...(a1c ? [a1c.say.en] : []), ...say(soon)];
       return hints.length ? { hints, note: 'Patterns from people with similar records, not a diagnosis. Emergencies always go to 911.' } : { result: 'Nothing stood out.' };
     },
   },
