@@ -1,0 +1,7 @@
+Synthetic lab report - NOT A REAL PERSON
+Patient: Dana Testwell   DOB: 01/02/1970
+Collected: 11/03/2026   Lab: Example Test Lab
+
+Test            Result   Units    Reference range
+Hemoglobin A1C  6.1      %        4.0-5.6   HIGH
+Glucose         104      mg/dL    65-99     HIGH

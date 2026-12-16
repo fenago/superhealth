@@ -21,6 +21,7 @@ import type { Point, Row } from '@/lib/graph/points';
 import { showEntry } from '@/lib/graph/points';
 import type { Passage } from '@/lib/graph/store';
 import { isSensitiveName } from '@/lib/sensitive';
+import { isCameraEstimate, isHrv } from '@/lib/camera-estimates';
 import type { VectorIndex } from '@/lib/graph/vectors';
 
 export type WalkInput = {
@@ -37,6 +38,11 @@ export type WalkInput = {
   screen?: string[];
   /** A cloud AI will read the facts: leave out sensitive rows (and notes, unless allowed). */
   cloud?: boolean;
+  /**
+   * Leave out sensitive rows and passages. Defaults to `cloud`. graph.ts passes hideSensitiveFor(cloud)
+   * (sensitive-cloud.ts): false when the person let their own cloud AI see sensitive results.
+   */
+  hideSensitive?: boolean;
   notesAllowed?: boolean;
   today: string;
   maxFacts?: number;
@@ -92,8 +98,8 @@ const KIND_WORDS: { re: RegExp; kinds: string[]; also?: (p: Point) => boolean }[
   // Device readings (Apple Health, Health Connect): one series point per reading (points.ts vitalRows).
   { re: /\b(blood sugar|sugar|glucose|az[uú]car|glucosa|sik)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:vital.blood-sugar') || p.ref.startsWith('series:reading') },
   { re: /\b(weight|weigh|peso|pwa)\b/i, kinds: ['series', 'vital'], also: (p) => p.ref.startsWith('series:vital.weight') || /weight/i.test(String(p.row?.name ?? '')) },
-  { re: /\b(heart rate|pulse|pulso|frecuencia card[ií]aca|batman k[eè])\b/i, kinds: ['series', 'vital'], also: (p) => /^series:vital\.(resting-)?heart-rate/.test(p.ref) || /heart rate/i.test(String(p.row?.name ?? '')) },
-  { re: /\b(oxygen|ox[ií]geno|oksij[eè]n|spo2)\b/i, kinds: ['series', 'vital'], also: (p) => p.ref.startsWith('series:vital.oxygen') || /oxygen/i.test(String(p.row?.name ?? '')) },
+  { re: /\b(heart rate|pulse|pulso|frecuencia card[ií]aca|batman k[eè])\b/i, kinds: ['series', 'vital'], also: (p) => /^series:vital\.(resting-)?heart-rate/.test(p.ref) || (/heart rate/i.test(String(p.row?.name ?? '')) && !isHrv(p.row?.name)) },
+  { re: /\b(oxygen|ox[ií]geno|oksij[eè]n|spo2)\b/i, kinds: ['series', 'vital'], also: (p) => p.ref.startsWith('series:vital.oxygen') || (/oxygen/i.test(String(p.row?.name ?? '')) && !isCameraEstimate(p.row?.name)) },
   { re: /\b(watch|smartwatch|cuff|scale|reloj|b[aá]scula|mont)\b/i, kinds: ['series'], also: (p) => p.ref.startsWith('series:vital.') },
   { re: /\b(due|coming up|next two months|this month|pending|open|vence|pendiente)\b/i, kinds: ['prescription', 'order', 'bill'] },
   { re: /\b(main|primary) doctor\b|\b(my|his|her|their) (doctor|pediatrician)\b|\bpcp\b|\bm[eé]dico\b|\bdokt[eè]\b/i, kinds: ['doctor'], also: (p) => !!p.row?.is_primary || p.row?.role === 'primary' },
@@ -166,11 +172,12 @@ const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFracti
 export function walk(input: WalkInput): WalkResult {
   const { question, person } = input;
   const maxFacts = input.maxFacts ?? 25;
-  const keepPoint = (p: Point) => (p.person === person || (p.table === 'people' && p.row?.id === person)) && !(input.cloud && p.sensitive) && !(input.cloud && !input.notesAllowed && (p.kind === 'chat_summary' || p.row?.subkind === 'note'));
+  const hide = input.hideSensitive ?? !!input.cloud;
+  const keepPoint = (p: Point) => (p.person === person || (p.table === 'people' && p.row?.id === person)) && !(hide && p.sensitive) && !(input.cloud && !input.notesAllowed && (p.kind === 'chat_summary' || p.row?.subkind === 'note'));
   // A doctor on the map replaces an old "no regular doctor" answer (stale-facts.ts).
   const hasDoctor = input.points.some((p) => p.person === person && (p.kind === 'doctor' || p.kind === 'clinic') && !p.suggested);
   const mine = input.points.filter((p) => keepPoint(p) && !staleNoDoctor(p.label, hasDoctor));
-  const approved = input.approved.filter((p) => !(input.cloud && p.sensitive));
+  const approved = input.approved.filter((p) => !(hide && p.sensitive));
   const byRef = new Map<string, Point>([...approved, ...mine].map((p) => [p.ref, p]));
   const allowed = (ref: string) => byRef.has(ref);
 
@@ -244,19 +251,19 @@ export function walk(input: WalkInput): WalkResult {
 
   // Exact words in their saved documents ("gonorrhea" on page 40 of a VA report), with or without vectors.
   // A cloud AI never gets a passage that names a private test or medicine.
-  const okPassage = (x: Passage) => x.person === person && allowed(x.parent) && !(input.cloud && isSensitiveName(x.text));
+  const okPassage = (x: Passage) => x.person === person && allowed(x.parent) && !(hide && isSensitiveName(x.text));
   const literal = literalPassages(question, (input.passages ?? []).filter(okPassage));
 
   // Meaning: vectors of the person's points and the approved layer.
   const sure = (input.screen?.length ?? 0) > 0 || named || kinded || literal.length > 0;
   const fromWords = starts.size > 0;
   if (input.qvec && input.index) {
-    const hits = input.index.search(input.qvec, 6, VEC_FLOOR, (r) => allowed(r.split('#')[0]) && !(input.cloud && input.index!.isSensitive(r)));
+    const hits = input.index.search(input.qvec, 6, VEC_FLOOR, (r) => allowed(r.split('#')[0]) && !(hide && input.index!.isSensitive(r)));
     const top = hits[0]?.score ?? 0;
     for (const h of hits.filter((x) => x.score >= top - VEC_NEAR)) start(h.ref.split('#')[0], 0.3 + 4 * (h.score - top + VEC_NEAR), 'meaning');
   }
 
-  if (!sure && !fromWords) return { covered: false, missing: [], starts: [], facts: [], background: [], refs: [], passages: [], prompt: input.cloud && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
+  if (!sure && !fromWords) return { covered: false, missing: [], starts: [], facts: [], background: [], refs: [], passages: [], prompt: hide && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
 
   // 2. Walk out. Score flows along links; approved points are bridges that cost little.
   const score = new Map<string, number>();
@@ -287,7 +294,7 @@ export function walk(input: WalkInput): WalkResult {
   // A topic or test they asked about ("my kidneys") counts when it leads to their own records.
   const reached = fromWords && [...score.entries()].some(([r, v]) => v >= 0.3 && !!byRef.get(r)?.person && starts.get(r)?.why !== 'meaning' && !starts.has(r));
   const covered = sure || reached;
-  if (!covered) return { covered, missing: [], starts: [...starts.values()], facts: [], background: [], refs: [], passages: [], prompt: input.cloud && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
+  if (!covered) return { covered, missing: [], starts: [...starts.values()], facts: [], background: [], refs: [], passages: [], prompt: hide && isSensitiveName(question) ? PRIVATE_HIDDEN : NOT_COVERED };
   // The person's own card (insurance, ZIP) is always there, last.
   const me = mine.find((p) => p.table === 'people');
   if (me && !score.has(me.ref)) score.set(me.ref, 0.13);
@@ -312,7 +319,7 @@ export function walk(input: WalkInput): WalkResult {
   // Passages: the best-matching pieces of long texts (visit transcripts, documents) under the chosen points.
   const ps: Passage[] = [...literal];
   if (input.qvec && input.index && input.passages?.length) {
-    const ok = new Set(input.passages.filter((x) => okPassage(x) && !(input.cloud && input.index!.isSensitive(x.ref))).map((x) => x.ref));
+    const ok = new Set(input.passages.filter((x) => okPassage(x) && !(hide && input.index!.isSensitive(x.ref))).map((x) => x.ref));
     const hits = input.index.search(input.qvec, 3, VEC_FLOOR, (r) => ok.has(r) && !ps.some((p) => p.ref === r));
     for (const h of hits) ps.push(input.passages.find((x) => x.ref === h.ref)!);
   }
@@ -327,7 +334,7 @@ export function walk(input: WalkInput): WalkResult {
   const missing = qw.filter((w) => (HEALTH_WORDS.has(w) || LIB_WORDS!.has(w)) && !theirs.has(w) && !inPassage(w));
 
   // A cloud AI asked about a private test can't see those results: it must not say "you were never tested".
-  const hidden = !!input.cloud && isSensitiveName(question);
+  const hidden = hide && isSensitiveName(question);
   return { covered, missing: hidden ? [] : missing, starts: [...starts.values()], facts, background, refs: [...facts, ...background].map((f) => f.ref), passages: ps, prompt: pack(facts, background, ps, hidden ? [] : missing, hidden) };
 }
 

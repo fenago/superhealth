@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { EXPIRES_DAYS, type NoticedKind, type ProposedFact } from '@/lib/ai-summary';
+import { editedConditionStatus } from '@/lib/condition-status';
 import { dbAvailable } from '@/lib/db';
 import type { FactKind, FactValue } from '@/lib/fact-edit';
 import { learningAllowedNow, learnSourceOf } from '@/lib/learn-prefs';
@@ -19,7 +20,8 @@ import { db, type Bind } from '@/lib/repo/base';
  *   person's words replace the AI's, then confirmed.
  */
 export type NoticedTable = 'medications' | 'allergies' | 'conditions' | 'lab_results' | 'facts' | 'care_contacts' | 'loose_facts';
-export type NoticedItem = { table: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; created_at: number };
+/** `unconfirmed`: a condition the record lists as possible (condition-status.ts), shown as "Not confirmed". */
+export type NoticedItem = { table: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; created_at: number; unconfirmed?: boolean };
 export type ProposeFrom = {
   source: repo.Source;
   source_ref: string;
@@ -201,19 +203,19 @@ export async function listNoticed(personId: string, limit = 3): Promise<{ items:
     const text = table === 'care_contacts' ? "name || COALESCE(' (' || organization || ')', '')" : TEXT_COL[table];
     const live = table === 'facts' ? ' AND (expires_at IS NULL OR expires_at > ?)' : '';
     parts.push(
-      `SELECT '${table}' AS tbl, id, ${kind} AS kind, ${text} AS text, source, created_at FROM ${table} WHERE person_id = ? AND status = 'suggested' AND deleted_at IS NULL${live}`,
+      `SELECT '${table}' AS tbl, id, ${kind} AS kind, ${text} AS text, source, created_at, ${table === 'conditions' ? "clinical_status = 'suspected'" : '0'} AS unconfirmed FROM ${table} WHERE person_id = ? AND status = 'suggested' AND deleted_at IS NULL${live}`,
     );
     params.push(personId);
     if (live) params.push(Date.now());
   }
   const rows = (
-    await db().getAllAsync<{ tbl: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; created_at: number }>(
+    await db().getAllAsync<{ tbl: NoticedTable; id: string; kind: NoticedKind; text: string; source: repo.Source; created_at: number; unconfirmed: number | null }>(
       `${parts.join(' UNION ALL ')} ORDER BY created_at DESC`,
       ...params,
     )
   ).map((r) => (r.tbl === 'facts' && bloodOf(r.text) ? { ...r, kind: 'blood' as NoticedKind, text: bloodOf(r.text)! } : r));
   return {
-    items: rows.slice(0, limit).map((r) => ({ table: r.tbl, id: r.id, kind: r.kind, text: r.text, source: r.source, created_at: r.created_at })),
+    items: rows.slice(0, limit).map((r) => ({ table: r.tbl, id: r.id, kind: r.kind, text: r.text, source: r.source, created_at: r.created_at, ...(r.unconfirmed ? { unconfirmed: true } : {}) })),
     total: rows.length,
   };
 }
@@ -377,7 +379,7 @@ export async function saveFactEdit(item: Pick<NoticedItem, 'table' | 'id' | 'kin
         break;
       }
       case 'condition':
-        await repo.conditions.update(item.id, { label: tr('name'), since: tr('since') || null, clinical_status: tr('resolved') ? 'resolved' : before.clinical_status === 'resolved' ? 'active' : ((before.clinical_status as never) ?? null) }, 'user');
+        await repo.conditions.update(item.id, { label: tr('name'), since: tr('since') || null, clinical_status: editedConditionStatus(before.clinical_status as string | null, !!tr('resolved')) }, 'user');
         break;
       case 'lab': {
         const { labKeyOrSlug } = await import('@/lib/lab-name');

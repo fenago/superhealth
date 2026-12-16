@@ -181,14 +181,16 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
 
   const visitTip = p.nights ? ('weekly.tipNights' as const) : p.noCar ? ('weekly.tipNoCar' as const) : undefined;
   const labTip = p.needles ? ('weekly.tipNeedles' as const) : p.moneyTight ? ('weekly.tipMoney' as const) : undefined;
+  // Their own doctor first: with one saved, a visit step opens that doctor's page (call, portal), not a video visit.
+  const ownDoc = i.doctors.find((d) => d.isPrimary) ?? i.doctors[0];
   const visitAction = (id: string, key: MessageKey, vars: Vars, impact: number, route = TELE_ROUTE): Action => ({
     id,
     key,
-    vars: { ...vars, low: tele.low, high: tele.high },
-    icon: 'video',
-    sub: 'weekly.aVisitSub',
-    button: 'weekly.bVisit',
-    route,
+    vars: { ...vars, low: tele.low, high: tele.high, doctor: (vars.doctor as string) || ownDoc?.name || '' },
+    icon: ownDoc ? 'stethoscope' : 'video',
+    sub: ownDoc ? 'weekly.aVisitSubOwn' : 'weekly.aVisitSub',
+    button: ownDoc ? 'weekly.bVisitOwn' : 'weekly.bVisit',
+    route: ownDoc ? `/you/doctor/${ownDoc.id}` : route,
     promise: 'doctor',
     impact,
     savings: 0,
@@ -376,7 +378,7 @@ export function buildWeeklyReview(i: WeeklyInput): WeeklyReview {
     if (!valid(v.followUpOn)) continue;
     const f = v.followUpOn;
     const what = v.followUp || '';
-    if (f >= i.today && daysBetween(i.today, f) <= 60) coming.push({ id: `fu:${f}`, date: f, kind: 'followUp', key: 'weekly.comingFollowUp', vars: { what, doctor: v.doctor, date: f }, route: TELE_ROUTE });
+    if (f >= i.today && daysBetween(i.today, f) <= 60) coming.push({ id: `fu:${f}`, date: f, kind: 'followUp', key: 'weekly.comingFollowUp', vars: { what, doctor: v.doctor, date: f }, route: ownDoc ? `/you/doctor/${ownDoc.id}` : TELE_ROUTE });
     else if (f < i.today && (!lastVisit || lastVisit < f) && !ahead.some((a) => a.id === 'followUpLate')) {
       ahead.push({ id: 'followUpLate', key: 'weekly.aheadFollowUp', vars: { date: f, what }, icon: 'calendar.badge.exclamationmark' });
       actions.push(visitAction(`visit:followUp`, 'weekly.aVisitFollowUp', { date: f, doctor: v.doctor }, 5));

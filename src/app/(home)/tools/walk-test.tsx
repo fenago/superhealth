@@ -1,13 +1,14 @@
 import { Pedometer } from 'expo-sensors';
+import { router, useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { RunningScene, SetupSheet } from '@/components/session';
 import { Field } from '@/components/tool-ui';
-import { Muted, Screen } from '@/components/ui';
+import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tick } from '@/lib/haptics';
@@ -18,9 +19,28 @@ import { track } from '@/lib/progress';
 import { addWin } from '@/lib/wins';
 import { endWalk, startWalk, updateWalk } from '@/widgets/widgets';
 import { fmtNumber } from '@/lib/format';
+import { dbAvailable } from '@/lib/db';
+import { heartRateRecovery, type Recovery } from '@/lib/motion-math';
 import { useT, type MessageKey } from '@/i18n';
 
 const SECONDS = 6 * 60;
+
+/** Heart rate rows saved since `since` (the camera pulse check saves one each time), oldest first. */
+async function pulsesSince(personId: string, since: number): Promise<number[]> {
+  if (!dbAvailable) return [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+    const rows = await repo.vitals.list(personId);
+    return rows
+      .filter((v) => v.name === 'Heart rate' && Number(v.measured_at) >= since)
+      .sort((a, b) => Number(a.measured_at) - Number(b.measured_at))
+      .map((v) => Math.round(Number(v.value_num ?? parseFloat(v.value_text))))
+      .filter((n) => n > 0);
+  } catch {
+    return [];
+  }
+}
 const KEY_PHRASES: Record<number, MessageKey> = {
   0: 'toolsc.walkSay0',
   60: 'toolsc.walkSay60',
@@ -42,6 +62,14 @@ export default function WalkTest() {
   const [height, setHeight] = useState('66');
   const [avail, setAvail] = useState<boolean | null>(null);
   const [rec, setRec] = useState<RecordState>(null);
+  // Heart rate recovery: pulse right after, and 1 minute after the walk ended.
+  const [endAt, setEndAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const [p1, setP1] = useState('');
+  const [p2, setP2] = useState('');
+  const [hrr, setHrr] = useState<Recovery | null>(null);
+  const [hrrRec, setHrrRec] = useState<RecordState>(null);
+  const [fromCam, setFromCam] = useState(false);
   const sub = useRef<{ remove: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -56,6 +84,46 @@ export default function WalkTest() {
     };
   }, []);
 
+  // Back from the camera pulse check: fill the boxes from the pulses it saved after the walk.
+  useFocusEffect(
+    useCallback(() => {
+      if (!endAt) return;
+      pulsesSince(activeId(), endAt).then((ps) => {
+        if (!ps.length) return;
+        setP1((v) => v || String(ps[0]));
+        if (ps.length > 1) setP2((v) => v || String(ps[ps.length - 1]));
+        setFromCam(true);
+      });
+    }, [endAt]),
+  );
+
+  // The 1-minute countdown to the second pulse.
+  useEffect(() => {
+    if (!endAt || Date.now() - endAt > 70_000) return;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() - endAt > 61_000) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [endAt]);
+
+  const saveHrr = async () => {
+    const a = parseInt(p1, 10);
+    const b = parseInt(p2, 10);
+    const r = heartRateRecovery(a, b);
+    setHrr(r);
+    setHrrRec(null);
+    if (!r.ok) return;
+    const row = await saveReading(activeId(), {
+      name: 'Heart rate recovery',
+      value: String(r.drop),
+      unit: 'bpm',
+      context: `drop in 1 minute after the 6-minute walk: ${a} → ${b} bpm${fromCam ? ', camera pulse check' : ', typed'}`,
+      tool: 'walk-test',
+    }).catch(() => undefined);
+    setHrrRec(row === undefined ? 'failed' : row ? 'saved' : null);
+  };
+
   // Stride ≈ 41% of height for walking.
   const strideFt = ((parseFloat(height) || 66) * 0.413) / 12;
   const feet = Math.round(steps * strideFt);
@@ -66,6 +134,8 @@ export default function WalkTest() {
     if (timer.current) clearInterval(timer.current);
     stopSession('walk');
     endWalk({ endsAt: Date.now(), steps: n, meters: Math.round(n * strideFt * 0.3048), label: t('toolsc.walkWidgetDone') });
+    setEndAt(Date.now());
+    setNow(Date.now());
     setState('done');
     track('walktest');
     const ft = Math.round(n * strideFt);
@@ -79,6 +149,12 @@ export default function WalkTest() {
 
   const start = () => {
     setRec(null);
+    setEndAt(null);
+    setP1('');
+    setP2('');
+    setHrr(null);
+    setHrrRec(null);
+    setFromCam(false);
     setSteps(0);
     setLeft(SECONDS);
     setState('walking');
@@ -183,6 +259,50 @@ export default function WalkTest() {
           )}
           <SavedToRecord state={rec} testID="walk-saved" />
           <GlassButton title={t('toolsc.walkAgain')} variant="glass" onPress={() => setState('ready')} />
+        </GlassCard>
+      ) : null}
+
+      {state === 'done' && endAt ? (
+        <GlassCard gap={8} testID="hrr-card">
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+            {t('tools.hrrH')}
+          </Text>
+          <Muted>{t('tools.hrrHow')}</Muted>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{t('tools.hrrFirst')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Field testID="hrr-first" value={p1} onChangeText={setP1} keyboardType="number-pad" placeholder="110" accessibilityLabel={`${t('tools.hrrFirst')}, ${t('tools.hrrBpm')}`} />
+            </View>
+            <Muted>{t('tools.hrrBpm')}</Muted>
+          </View>
+          <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15, fontWeight: '600' }} testID="hrr-countdown">
+            {now - endAt < 60_000 ? t('tools.hrrWait', { s: Math.max(1, Math.ceil((60_000 - (now - endAt)) / 1000)) }) : t('tools.hrrNow')}
+          </Text>
+          <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{t('tools.hrrSecond')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Field testID="hrr-second" value={p2} onChangeText={setP2} keyboardType="number-pad" placeholder="95" accessibilityLabel={`${t('tools.hrrSecond')}, ${t('tools.hrrBpm')}`} />
+            </View>
+            <Muted>{t('tools.hrrBpm')}</Muted>
+          </View>
+          {fromCam ? <Muted style={{ fontSize: 13 }}>{t('tools.hrrFromCamera')}</Muted> : null}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Button title={t('tools.hrrCamera')} variant="ghost" onPress={() => router.push('/tools/pulse' as never)} testID="hrr-camera" />
+            <Button title={t('tools.hrrSave')} onPress={saveHrr} testID="hrr-save" />
+          </View>
+          {hrr?.ok ? (
+            <View style={{ gap: 4 }} testID="hrr-result">
+              <Text accessibilityLiveRegion="polite" style={[Type.title3, { color: c.text }]}>
+                {t('tools.hrrResult', { n: hrr.drop })}
+              </Text>
+              <Muted>{t(hrr.low ? 'tools.hrrLow' : 'tools.hrrGood')}</Muted>
+            </View>
+          ) : hrr ? (
+            <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15, lineHeight: 21 }}>
+              {t(hrr.problem === 'rose' ? 'tools.hrrRose' : 'tools.hrrRange')}
+            </Text>
+          ) : null}
+          <SavedToRecord state={hrrRec} testID="hrr-saved" />
         </GlassCard>
       ) : null}
       <Muted style={{ fontSize: 12.5 }}>{t('toolsc.walkNote')}</Muted>

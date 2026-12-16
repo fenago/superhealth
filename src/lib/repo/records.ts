@@ -1,4 +1,5 @@
 import { textHash } from '@/lib/repo/backfill';
+import { facilityOf } from '@/lib/health-graph/facility';
 import { db, makeRepo, now, transaction, uuid, write, type RowBase, type WithStatus } from '@/lib/repo/base';
 import { documentFullText, documentTextParts, fillFullTexts, partsOf, partText, saveParted, type DocPart, type PartInfo, type PartsSql } from '@/lib/repo/doc-parts';
 import { checkedValue } from '@/lib/repo/schema';
@@ -121,7 +122,8 @@ async function insertDocument(id: string, personId: string, d: SaveDocInput, tex
       d.subkind,
       d.origin,
       (d.title ?? email?.subject ?? null)?.slice(0, 160) ?? null,
-      d.senderName ?? email?.senderName ?? null,
+      // A VA export names its clinic in the header: the clinic its lab results were done at (graph-db-v3 §11 B3).
+      d.senderName ?? email?.senderName ?? (facilityOf(text ?? '') || null),
       d.senderEmail ?? email?.senderEmail ?? null,
       d.receivedAt ?? email?.sentAt ?? null,
       hash,
@@ -394,11 +396,13 @@ export type CareOrderRow = RowBase &
     done_ref: string | null; // report:<id> | event:<id>
     visit_summary_id: string | null;
     document_id: string | null;
+    /** Why it was ordered, as written ("for diabetes"); null when the note does not say. */
+    reason?: string | null;
   };
 const ordersBase = makeRepo<CareOrderRow>({
   table: 'care_orders',
   cols: [
-    'kind', 'what', 'from_contact_id', 'to_contact_id', 'to_text', 'ordered_on', 'due_by', 'state', 'auth_number', 'done_ref', 'visit_summary_id', 'document_id',
+    'kind', 'what', 'from_contact_id', 'to_contact_id', 'to_text', 'ordered_on', 'due_by', 'state', 'auth_number', 'done_ref', 'visit_summary_id', 'document_id', 'reason',
     'status', 'source', 'source_detail', 'source_ref',
   ],
   hasStatus: true,

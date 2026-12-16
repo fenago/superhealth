@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { DoseEditor } from "@/components/dose-times";
+import { RecordsOrThings } from "@/components/graph-ui/records-or-things";
 import { GlassButton, GlassCard } from "@/components/glass";
 import { ShortageNote } from "@/components/rx-prices";
 import { Screen } from "@/components/ui";
@@ -47,8 +48,9 @@ export default function YouKindScreen() {
       <Text key="why" style={[Type.body, { color: c.textSecondary }]}>
         {t(`you.why_${kind}` as never)}
       </Text>
-      {/* One stable block, so adding or deleting doesn't reshuffle Screen's entrance animation. */}
-      <View key="body" style={{ gap: 16 }}>
+      {/* One stable block, so adding or deleting doesn't reshuffle Screen's entrance animation. "Records | Things" on top. */}
+      <RecordsOrThings key="body" kind={kind}>
+      <View style={{ gap: 16 }}>
         <UndoBar key="undo" />
         {askDose ? (
           <DoseEditor
@@ -174,6 +176,7 @@ export default function YouKindScreen() {
           />
         ) : null}
       </View>
+      </RecordsOrThings>
     </Screen>
   );
 }

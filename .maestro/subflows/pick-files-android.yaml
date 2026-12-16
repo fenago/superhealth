@@ -1,0 +1,23 @@
+# Android system picker (DocumentsUI): open Downloads > Maestro and pick every file in it.
+# Seed the folder first: .maestro/scripts/seed-android.sh
+appId: com.drlee.superhealth
+---
+- extendedWaitUntil:
+    visible: ".*(Recent|Downloads|Files|Browse).*"
+    timeout: 20000
+- runFlow:
+    when:
+      notVisible: "maestro-long-visit-notes.*"
+    commands:
+      - tapOn:
+          text: "Show roots"
+          optional: true
+      - tapOn: "Downloads"
+      - waitForAnimationToEnd
+      - tapOn: "Maestro"
+      - waitForAnimationToEnd
+- longPressOn: "maestro-lab-a1c.*"
+- tapOn: "maestro-lab-lipids.*"
+- tapOn: "maestro-long-visit-notes.*"
+- takeScreenshot: 02-picker-selected
+- tapOn: "Select|SELECT|Open|OPEN"

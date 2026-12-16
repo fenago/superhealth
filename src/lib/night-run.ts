@@ -1,6 +1,7 @@
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { requireOptionalNativeModule } from 'expo';
+import * as Device from 'expo-device';
 import { useSyncExternalStore } from 'react';
 
 import { NightDetector, saveNight, type Night } from '@/lib/night-sound';
@@ -43,6 +44,8 @@ export async function startNight(): Promise<string> {
   await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true, shouldPlayInBackground: true });
   const M = requireOptionalNativeModule('ExpoAudio') as any;
   if (!M?.AudioStream) return 'The overnight check needs the full Super Health app.';
+  // A simulator has no real microphone: the live stream throws a native error JS can't catch and closes the app.
+  if (!Device.isDevice) return 'The overnight check needs a real phone with a microphone.';
   det = new NightDetector();
   stream = new M.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
   sub = stream.addListener('audioStreamBuffer', (b: { data: ArrayBuffer; sampleRate: number }) => det?.push(new Float32Array(b.data), b.sampleRate));

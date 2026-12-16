@@ -14,6 +14,7 @@ import { healthName } from '@/lib/platform-words';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { activeId } from '@/lib/people';
+import { dbAvailable } from '@/lib/db';
 import { addReading, bpBand, loadReadings, saveReading, sugarBand, type Reading, type RecordState } from '@/lib/readings';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
@@ -37,7 +38,7 @@ export default function Meter() {
   const [log, setLog] = useState<Reading[]>([]);
 
   useEffect(() => {
-    loadReadings().then(setLog);
+    loadReadings(activeId()).then(setLog);
   }, []);
 
   const read = async (p: Photo) => {
@@ -57,6 +58,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
       ],
       (x) => x.kind === 'bp' ? !!(x.sys && x.dia) : x.kind === 'glucose' ? !!x.mgdl : false,
       t('toolsb.mtrCantRead'),
+      { photos: 'scene' },
     );
     if (d?.kind === 'bp') {
       setKind('bp');
@@ -86,12 +88,13 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
       row = await saveReading(pid, { name: 'Blood pressure', value: `${s}/${di}`, unit: 'mmHg', context: photo ? 'read from a photo of the cuff screen' : 'typed in', tool: 'meter' }).catch(() => undefined);
       const p = parseFloat(pulse);
       if (p && row !== undefined) row = await saveReading(pid, { name: 'Heart rate', value: String(p), unit: 'bpm', context: 'from the blood pressure cuff', tool: 'meter' }).catch(() => undefined);
-      setLog(await addReading({ t: now.getTime(), kind: 'bp', sys: s, dia: di, pulse: parseFloat(pulse) || undefined }));
+      // Saved above (record rows); the web build has no record, so it keeps its list.
+      setLog(dbAvailable ? await loadReadings(pid) : await addReading({ t: now.getTime(), kind: 'bp', sys: s, dia: di, pulse: parseFloat(pulse) || undefined }, pid));
       await saveForm({ ...f, labs: { ...f.labs, sbp: String(s), dbp: String(di) } });
       if (healthAvailable()) health = await saveBloodPressure(s, di, now).catch(() => false);
     } else if (kind === 'glucose' && g) {
       row = await saveReading(pid, { name: 'Blood sugar', value: String(g), unit: 'mg/dL', context: fasting ? 'fasting' : 'after eating', tool: 'meter' }).catch(() => undefined);
-      setLog(await addReading({ t: now.getTime(), kind: 'glucose', mgdl: g, fasting }));
+      setLog(dbAvailable ? await loadReadings(pid) : await addReading({ t: now.getTime(), kind: 'glucose', mgdl: g, fasting }, pid));
       if (fasting) await saveForm({ ...f, labs: { ...f.labs, glu: String(g) } });
       if (healthAvailable()) health = await saveGlucose(g, now).catch(() => false);
     } else return setNeed(true);

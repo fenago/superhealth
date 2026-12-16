@@ -380,6 +380,11 @@ export function FactRow({
           {t("you.stoppedOn", { date: row.stoppedOn })}
         </Text>
       ) : null}
+      {row.unconfirmed ? (
+        <Text style={[Type.subheadline, { color: c.textSecondary, fontWeight: "600" }]}>
+          {t("you.notConfirmed")}
+        </Text>
+      ) : null}
       {isMed && !doseOpen ? (
         dose ? (
           <Text

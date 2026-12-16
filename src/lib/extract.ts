@@ -4,6 +4,7 @@ import { parseBloodType } from '@/lib/blood-type';
 import { doctorsByRules, isLooseCategory } from '@/lib/care-parse';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { phoneWindow } from '@/lib/ai-context';
 
 /**
@@ -362,7 +363,7 @@ export type ExtractResult = {
   failedChunks: number;
   /** Parts past what the AI reads in one go: kept, searchable, and scanned with the exact rules only. */
   skippedChunks?: number;
-  /** Lines naming a private test, read on the phone and never sent to a cloud AI. */
+  /** Lines naming a private test, read on the phone and kept from a cloud AI (0 when the person let their cloud AI see them). */
   privateLines?: number;
   /** Replies that were cut off (too many facts at once); those parts were read again in smaller pieces. */
   rescued?: number;
@@ -386,11 +387,13 @@ export async function extractFacts(
   // On the phone, a bigger window (phones with more memory) reads bigger pieces: fewer, faster passes.
   const size = cloud ? 9000 : phoneWindow() >= 32768 ? 4000 : phoneWindow() >= 16384 ? 3000 : 1800;
   const maxChunks = cloud ? 40 : 30;
-  // Private tests (STD, HIV, pregnancy, drug screens) are read here with exact rules; a cloud AI never sees those lines.
+  // Private tests (STD, HIV, pregnancy, drug screens) are read here with exact rules; a cloud AI (own key)
+  // sees those lines only if the person turned on "Let my own cloud AI see sensitive results" (sensitive-cloud.ts).
   const lines = t.split(/\n/);
+  const hide = hideSensitiveFor(cloud);
   const privateLines = lines.filter((l) => isSensitiveName(l)).length;
   const all: Omit<Found, 'key' | 'on'>[] = [...privateLabLines(lines)];
-  const forAI = cloud && privateLines ? lines.filter((l) => !isSensitiveName(l)).join('\n') : t;
+  const forAI = hide && privateLines ? lines.filter((l) => !isSensitiveName(l)).join('\n') : t;
   const every = chunkText(forAI, size);
   const chunks = every.slice(0, maxChunks);
   // Past the limit: nothing is dropped silently. The text is saved whole (search finds it), and the
@@ -440,7 +443,7 @@ export async function extractFacts(
   }
   // The rules are good at "no known allergies"; add it if the AI missed it.
   if (NO_ALLERGY.test(t) && !all.some((x) => x.type === 'allergy' || x.none === 'allergies')) all.push({ type: 'none', name: '', none: 'allergies' });
-  return { items: mergeItems(all), usedAI: true, chunks: chunks.length, failedChunks: failed, skippedChunks: every.length - chunks.length, privateLines, rescued };
+  return { items: mergeItems(all), usedAI: true, chunks: chunks.length, failedChunks: failed, skippedChunks: every.length - chunks.length, privateLines: cloud && !hide ? 0 : privateLines, rescued };
 }
 
 /* ---------------- doctor visit summary ---------------- */

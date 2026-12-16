@@ -1,4 +1,3 @@
-import AsyncStorage from '@/lib/store';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -21,19 +20,8 @@ import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { fmtDate } from '@/lib/format';
 import { useT } from '@/i18n';
 
-type Summary = {
-  reason?: string;
-  diagnosis?: string[];
-  medicines?: { name: string; change: string; how?: string }[];
-  tests?: string[];
-  follow_up?: { what: string; when_days?: number }[];
-  warning_signs?: string[];
-  questions_left?: string[];
-  plain?: string;
-};
-
-const KEY = 'hsl-visits';
-type Saved = { date: number; summary: Summary };
+import type { SavedVisit as Saved, VisitSummary as Summary } from '@/lib/care-rows';
+import { loadVisitSummaries, saveVisitSummary } from '@/lib/visit-store';
 
 /** Record a doctor visit as text on the phone, then turn it into a clear summary with to-dos. */
 export default function Visit() {
@@ -52,7 +40,8 @@ export default function Visit() {
   const okShown = ok || !!params.text;
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((s) => setPast(s ? JSON.parse(s) : []));
+    // Saved in the person's record (visit_summaries); the newest first.
+    loadVisitSummaries().then(setPast).catch(() => {});
   }, []);
   useEffect(() => {
     if (params.text) {
@@ -121,7 +110,8 @@ ${tr.text}`,
     if (s) {
       const next = [{ date: Date.now(), summary: s }, ...past].slice(0, 20);
       setPast(next);
-      AsyncStorage.setItem(KEY, JSON.stringify(next));
+      // The summary, the visit, the tests ordered and the follow-ups go into the person's record.
+      saveVisitSummary(s, tr.text, { watch: t('toolsc.visitWatch'), ask: t('toolsc.visitQsToAsk') }).catch(() => {});
       remember(s, tr.text).catch(() => {});
     }
   };

@@ -1,4 +1,3 @@
-import AsyncStorage from '@/lib/store';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -18,7 +17,9 @@ import { addFacts } from '@/lib/memory';
 import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { savePhoto } from '@/lib/repo/photos';
+import { addRefill as saveRefill } from '@/lib/refills';
 import { addReminder, askPermission, supported } from '@/lib/reminders';
+import { isSensitiveName } from '@/lib/sensitive';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Bottle = {
@@ -335,16 +336,20 @@ export default function PillScan() {
   );
 }
 
-/** A refill reminder 5 days before the bottle runs out, tracked in Refills. False if that day has passed. */
+/**
+ * A refill reminder 5 days before the bottle runs out, tracked in Refills: a prescription in the active
+ * person's record, linked to the medicine (lib/refills.ts). False if that day has passed or it wasn't saved.
+ */
 async function addRefill(name: string, count: number, perDay: number, filled: number, runsOut: number): Promise<boolean> {
   if (runsOut - 5 * DAY <= Date.now()) return false;
   const d = new Date(runsOut - 5 * DAY);
   d.setHours(10, 0, 0, 0);
-  const rems = await addReminder({ title: `Refill ${name}: about 5 days left`, repeat: 'once', hour: 10, minute: 0, date: d.getTime() });
-  const list = JSON.parse((await AsyncStorage.getItem('hsl-refills')) ?? '[]');
-  list.push({ id: String(Date.now()), name, count, perDay, filled: isNaN(filled) ? Date.now() : filled, reminderId: rems[rems.length - 1]?.id });
-  await AsyncStorage.setItem('hsl-refills', JSON.stringify(list));
-  return true;
+  // A private medicine (HIV, PrEP, opioid treatment…) is never named on a lock screen.
+  const rems = await addReminder({ title: `Refill ${isSensitiveName(name) ? 'a medicine' : name}: about 5 days left`, repeat: 'once', hour: 10, minute: 0, date: d.getTime() });
+  return saveRefill({ name, count, perDay, filled: isNaN(filled) ? Date.now() : filled, reminderId: rems[rems.length - 1]?.id }, activeId(), 'pill_scan').then(
+    () => true,
+    () => false,
+  );
 }
 
 function Row({ label, value }: { label: string; value: string }) {

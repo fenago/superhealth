@@ -41,7 +41,7 @@ Reply with ONLY a JSON object:
  "swaps": [up to 3 cheap, easy swaps found at any grocery store],
  "tip": one practical tip}
 Do not count exact calories. Be kind, never shaming.`;
-      const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: prompt }], setRaw);
+      const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: prompt }], setRaw, undefined, undefined, { photos: 'scene' });
       const j = parseJSON<Plate>(out);
       if (j?.foods?.length) {
         setPlate(j);

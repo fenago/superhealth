@@ -49,6 +49,44 @@ type Source = {
   more?: (r: Row, look: Lookup) => string;
 };
 
+/** What an allergies row is, in words: "Allergy", "Side effect", "Intolerance", "Sensitivity". */
+export const allergyWord = (type: unknown) => (type === 'side_effect' ? 'Side effect' : type === 'intolerance' ? 'Intolerance' : type === 'sensitivity' ? 'Sensitivity' : 'Allergy');
+
+/** "08:00" → "8:00 AM". */
+const clock = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+/** When a medicine is taken (a med_doses row), in words: "taken as needed", "taken at 8:00 AM and 9:00 PM". */
+export function doseWords(d: Row | undefined): string {
+  if (!d) return '';
+  if (d.mode === 'as_needed') return 'taken as needed';
+  let times: unknown = [];
+  try {
+    times = typeof d.times === 'string' ? JSON.parse(d.times) : d.times;
+  } catch {}
+  const ts = (Array.isArray(times) ? times : []).map((t) => clock(String(t))).filter(Boolean);
+  return ts.length ? `taken at ${ts.length > 1 ? `${ts.slice(0, -1).join(', ')} and ${ts[ts.length - 1]}` : ts[0]}` : '';
+}
+
+/** "None" answers (record_none, answered_none) as facts the answers can cite. */
+export const NONE_TEXT: Record<string, string> = {
+  allergies: 'No known allergies',
+  drug_allergies: 'No known drug allergies',
+  food_allergies: 'No known food allergies',
+  meds: 'Takes no medicines',
+  conditions: 'No known health conditions',
+  surgeries: 'No past surgeries',
+  hospitalizations: 'No past hospital stays',
+  family_history: 'No known family health history',
+  supplements: 'Takes no vitamins or supplements',
+  devices: 'No implanted or medical devices',
+  vaccines: 'No vaccines on record',
+};
+export const noneText = (what: unknown) => NONE_TEXT[String(what)] ?? (what ? `None: ${String(what).replace(/_/g, ' ')}` : '');
+
 const CONTACT_KIND: Record<string, PointKind> = { doctor: 'doctor', pharmacy: 'pharmacy', lab: 'lab' };
 const CONDITION_KIND: Record<string, PointKind> = { symptom: 'symptom' };
 
@@ -61,11 +99,18 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: (r) => CONDITION_KIND[r.category] ?? 'condition',
     label: (r) => (r.category === 'family_history' ? `Family history: ${r.label}` : r.label),
     date: (r) => iso(r.since),
-    more: (r) => join(r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category, r.note),
+    // An unconfirmed diagnosis (FHIR verificationStatus provisional / differential) reads as one everywhere.
+    more: (r) =>
+      join(
+        String(r.clinical_status ?? '').toLowerCase() === 'suspected' ? 'possible, not confirmed' : '',
+        r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category,
+        r.note,
+      ),
   },
   allergies: {
     kind: () => 'allergy',
-    label: (r) => `Allergy: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
+    // A side effect or an intolerance is not an allergy, and never reads as one (graph-ontology-review §0).
+    label: (r) => `${allergyWord(r.type)}: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
     more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : ''),
   },
   medications: {
@@ -79,6 +124,8 @@ export const POINT_SOURCES: Record<string, Source> = {
         r.prescriber_id ? `prescribed by ${nameOf(look, r.prescriber_id)}` : '',
         r.pharmacy_id ? `filled at ${nameOf(look, r.pharmacy_id)}` : '',
         r.stopped_on ? `stopped ${r.stopped_on}` : '',
+        // When it is taken (med_doses, keyed by the medicine's id in the snapshot).
+        doseWords(look('med_doses', r.id)),
       ),
   },
   med_prices: {
@@ -162,6 +209,9 @@ export const POINT_SOURCES: Record<string, Source> = {
   facts: { kind: () => 'fact', label: (r) => r.text, more: (r) => r.kind },
   loose_facts: { kind: () => 'fact', label: (r) => r.text, date: (r) => iso(r.happened_on) },
   chat_summaries: { kind: () => 'chat_summary', label: (r) => `Chat, ${iso(r.period_end)}: ${r.summary}`, date: (r) => iso(r.period_end) },
+  // "No known allergies" and other "none" answers: a fact, so answers can say it and offers stop asking.
+  record_none: { kind: () => 'fact', label: (r) => noneText(r.what), date: (r) => iso(r.created_at), more: () => 'none known, the person said so' },
+  answered_none: { kind: () => 'fact', label: (r) => noneText(r.what), date: (r) => iso(r.answered_at ?? r.created_at), more: () => 'none known, the person said so' },
 };
 
 /** Names of logged-reading kinds (db.ts logInfo), for series points. */
@@ -280,10 +330,21 @@ export function makeLookup(snap: Snapshot): Lookup {
 
 /** Every point in a snapshot. */
 export function buildPoints(snap: Snapshot): Point[] {
+  const it = buildPointsSteps(snap);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** buildPoints in steps: yields every 500 rows, so a caller can give the thread back (a 30x export). */
+export function* buildPointsSteps(snap: Snapshot): Generator<void, Point[]> {
   const look = makeLookup(snap);
   const out: Point[] = [];
+  let n = 0;
   for (const [table, src] of Object.entries(POINT_SOURCES)) {
     for (const r of snap[table] ?? []) {
+      if (++n % 500 === 0) yield;
       if (!ACTIVE(r)) continue;
       if (table === 'vitals' && isDeviceVital(r)) continue;
       const kind = src.kind(r);

@@ -17,6 +17,7 @@ import { analyzeReport, deepProviderName, readAnalysis, type ReportAnalysis } fr
 import type { PerformingLab, ReportDetails } from '@/lib/lab-import';
 import { loadLabSeries, positionWord, trendOf, usualRange, type LabSeries } from '@/lib/lab-store';
 import { labReports, type LabReportRow } from '@/lib/repo';
+import { useSensitiveToCloud } from '@/lib/sensitive-cloud';
 import { loincFor } from '@/lib/lab-words-core';
 import { dataWords, hasDataWords } from '@/data/words';
 
@@ -156,6 +157,8 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
   const t = useT();
   const { lang } = useLang();
   const ai = useAI();
+  // "Let my own cloud AI see sensitive results" (sensitive-cloud.ts): the note under the deeper read says what really happens.
+  const privateToCloud = useSensitiveToCloud();
   const ready = aiReady(ai);
   const [rep, setRep] = useState<LabReportRow | null>(null);
   const [series, setSeries] = useState<LabSeries[]>([]);
@@ -309,7 +312,7 @@ export function ReportAnalysisCard({ personId, reportId, auto, testID }: { perso
           </>
         ) : (
           <>
-            <Muted>{t('labres.anDeepSub')}</Muted>
+            <Muted>{t(privateToCloud ? 'labres.anDeepSubShared' : 'labres.anDeepSub')}</Muted>
             {busy && busy !== 'basic' ? (
               <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text }]}>
                 {t('labres.anDeepRunning', { name: nameOf(busy) })}
@@ -385,7 +388,7 @@ export function TestAbout({ test, testID }: { test: LabTest | null; testID?: str
         <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{t('labres.catAsk')}</Text>
         {!hasDataWords('lab-catalog', lang) ? <Muted style={{ fontSize: 13 }}>{t('labres.catEnglish')}</Muted> : null}
         {/* MedlinePlus (NLM) in English or Spanish: only the test's LOINC code is sent. */}
-        <MedlineExplain code={loincFor(test.id)} sensitive={test.sensitive} testID={testID ? `${testID}-medline` : undefined} />
+        <MedlineExplain code={loincFor(test.id)} sensitive={test.sensitive} builtIn={test.whatIs} testID={testID ? `${testID}-medline` : undefined} />
       </View>
     </Disclosure>
   );

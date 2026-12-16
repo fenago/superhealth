@@ -75,7 +75,7 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
       const j = parseJSON<{ questions?: string[]; bring?: string[] }>(out);
       if (!j?.questions?.length) return setErr(tr('toolsc.prepErrList'));
       const list = [...j.questions, ...(j.bring?.length ? ['Bring: ' + j.bring.join(', ')] : [])];
-      await saveQuestions(key, list);
+      await saveQuestions(key, list, pick?.start ?? null);
       setQs((q) => ({ ...q, [key]: list }));
       success();
     } catch (e: any) {

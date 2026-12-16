@@ -41,6 +41,8 @@ export type MapNode = {
   detail?: BadgeDetail;
   sensitive: boolean;
   suggested: boolean;
+  /** A condition only suspected (clinical status 'suspected'): shown as "Possible — not confirmed", never as a diagnosis. */
+  possible?: boolean;
 };
 /**
  * A line on the map. direct: a link between two drawn things ("for", "prescribed by"). shared: two
@@ -267,6 +269,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
         detail: b?.detail,
         sensitive: p.sensitive,
         suggested: p.suggested,
+        possible: p.kind === 'condition' && String((p.row as Record<string, unknown> | undefined)?.clinical_status ?? '').toLowerCase() === 'suspected' ? true : undefined,
       });
     });
   });

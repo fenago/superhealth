@@ -1,0 +1,224 @@
+/**
+ * Pulse from the face (remote photoplethysmography): the front camera watches the forehead and cheeks for
+ * 30 seconds; each heartbeat makes the skin a tiny bit less green. Saved as a 'Heart rate' reading with
+ * source detail face_camera. The math is in lib/face-math.ts; the camera in modules/face-sensor.
+ */
+import { Camera } from 'expo-camera';
+import { useKeepAwake } from 'expo-keep-awake';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+
+import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { Muted, Screen } from '@/components/ui';
+import { Type } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
+import { faceCheckBlocker, faceHistory, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
+import { rppgBpm, rppgSteady, type RgbSample } from '@/lib/face-math';
+import { announce, success, tick } from '@/lib/haptics';
+import { useLang } from '@/lib/i18n';
+import { intlLocale } from '@/lib/languages';
+import { usePeople } from '@/lib/people';
+import { track } from '@/lib/progress';
+
+const SECONDS = 30;
+const DETAIL = 'face_camera';
+
+export default function FacePulse() {
+  useKeepAwake();
+  const c = useTheme();
+  const t = useT();
+  const { lang } = useLang();
+  const { active } = usePeople();
+  const blocker = faceCheckBlocker();
+  const [state, setState] = useState<'ready' | 'measuring' | 'done' | 'failed'>('ready');
+  const [err, setErr] = useState('');
+  const [found, setFound] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [box, setBox] = useState<[number, number, number, number] | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [live, setLive] = useState<number | null>(null);
+  const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const [history, setHistory] = useState<SavedReading[]>([]);
+  const samples = useRef<RgbSample[]>([]);
+  const since = useRef<number | null>(null);
+  const lost = useRef<number | null>(null);
+  const done = useRef(false);
+  const stopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    faceHistory(active, 'Heart rate').then((rows) => setHistory(rows.filter((r) => r.context.includes('face camera'))));
+  }, [active, saved]);
+  useEffect(() => () => stopRef.current?.(), []);
+
+  const finish = async (ok: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    stopRef.current?.();
+    stopRef.current = null;
+    if (!ok) return setState('ready');
+    const st = rppgSteady(samples.current);
+    const whole = rppgBpm(samples.current);
+    const r = st && st.spread <= 6 ? { bpm: st.bpm, quality: whole?.quality ?? 0.5 } : whole && whole.quality >= 0.4 ? { bpm: whole.bpm, quality: whole.quality } : null;
+    if (!r || r.bpm < 40 || r.bpm > 180) {
+      setState('failed');
+      announce(t('tools.fpFailTitle'));
+      return;
+    }
+    setResult(r);
+    setState('done');
+    success();
+    track('reading');
+    announce(t('tools.fpResultA11y', { n: r.bpm }));
+    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: 'resting, face camera check' }));
+  };
+
+  const start = async () => {
+    setErr('');
+    const p = await Camera.requestCameraPermissionsAsync();
+    if (!p.granted) return setErr(t('tools.fcCamOff'));
+    samples.current = [];
+    since.current = null;
+    lost.current = null;
+    done.current = false;
+    setResult(null);
+    setSaved(null);
+    setLive(null);
+    setElapsed(0);
+    setFound(false);
+    setSeen(false);
+    setState('measuring');
+    try {
+      stopRef.current = startFaceFrames('front', false, (frames) => {
+        if (done.current) return;
+        const last = frames.at(-1)!;
+        setFound(last.found);
+        setBox(last.found ? last.box : null);
+        if (!last.found) {
+          // A short loss (under 2 seconds) is skipped; longer, and the count starts over when the face is back.
+          if (lost.current == null) lost.current = last.t;
+          if (last.t - lost.current > 2) {
+            samples.current = [];
+            since.current = null;
+            setElapsed(0);
+            setLive(null);
+          }
+          return;
+        }
+        lost.current = null;
+        samples.current.push(...frames.filter((f) => f.found).map((f) => f.rgb));
+        if (since.current == null) {
+          since.current = last.t;
+          setSeen(true);
+        }
+        const el = last.t - since.current;
+        setElapsed(el);
+        if (el > 10 && Math.floor(el) % 3 === 0) {
+          const r = rppgBpm(samples.current.filter((s) => s.t >= last.t - 12));
+          if (r && r.quality >= 0.4) setLive(r.bpm);
+        }
+        if (Math.floor(el) % 10 === 0 && el > 1) tick();
+        if (el >= SECONDS) finish(true);
+      });
+    } catch {
+      setErr(t('tools.fcCamFail'));
+      setState('ready');
+    }
+  };
+
+  const q = result ? (result.quality >= 0.7 ? 'tools.fpQClear' : result.quality >= 0.45 ? 'tools.fpQFair' : 'tools.fpQWeak') : null;
+  const when = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  return (
+    <Screen noTopInset>
+      <FadeIn index={0} style={{ gap: 6 }}>
+        <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+          {t('tools.fpTitle')}
+        </Text>
+        <Muted style={{ fontSize: 15.5 }}>{t('tools.fpIntro')}</Muted>
+      </FadeIn>
+
+      {blocker ? (
+        <GlassCard tint="danger" testID="facepulse-blocked">
+          <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>{t(blocker === 'build' ? 'tools.fcNeedsBuild' : 'tools.fcNeedsPhone')}</Text>
+        </GlassCard>
+      ) : null}
+      {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
+
+      {state === 'measuring' ? (
+        <GlassCard tint="accent" gap={12}>
+          <View style={{ alignItems: 'center', gap: 4 }}>
+            <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{live ?? '—'}</Text>
+            <Text style={[Type.headline, { color: found ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite">
+              {found ? t('tools.fpHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) }) : !seen ? t('tools.fpLooking') : t('tools.fpNoFace')}
+            </Text>
+          </View>
+          {/* Where the camera sees the face: a mirror without video. */}
+          <View accessible accessibilityLabel={t('tools.fcFaceSeen')} style={{ alignSelf: 'center', width: 120, height: 160, borderRadius: 12, borderWidth: 2, borderColor: c.textSecondary }}>
+            {box ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  // The front camera's picture is not mirrored: flip it so it moves like a mirror.
+                  left: `${(1 - box[0] - box[2]) * 100}%`,
+                  top: `${box[1] * 100}%`,
+                  width: `${box[2] * 100}%`,
+                  height: `${box[3] * 100}%`,
+                  borderRadius: 999,
+                  borderWidth: 3,
+                  borderColor: c.primary,
+                }}
+              />
+            ) : null}
+          </View>
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.min(100, (elapsed / SECONDS) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
+          </View>
+          <GlassButton testID="facepulse-stop" title={t('tools.fcStop')} variant="glass" onPress={() => finish(false)} />
+        </GlassCard>
+      ) : null}
+
+      {state === 'done' && result ? (
+        <GlassCard tint="primary" gap={8} testID="facepulse-result">
+          <View accessible accessibilityLabel={t('tools.fpResultA11y', { n: result.bpm })}>
+            <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, textAlign: 'center' }}>{result.bpm}</Text>
+            <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('tools.fpBpm')}</Text>
+          </View>
+          {q ? <Muted style={{ textAlign: 'center' }}>{t('tools.fpSignal', { q: t(q as 'tools.fpQClear') })}</Muted> : null}
+          <Muted>{result.bpm < 50 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted>
+          {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
+        </GlassCard>
+      ) : null}
+
+      {state === 'failed' ? (
+        <GlassCard tint="danger" gap={8} testID="facepulse-failed">
+          <Text style={[Type.headline, { color: c.text }]}>{t('tools.fpFailTitle')}</Text>
+          <Muted>{t('tools.fpFailBody')}</Muted>
+          <GlassButton title={t('tools.fpFinger')} variant="glass" onPress={() => router.push('/tools/pulse' as never)} />
+        </GlassCard>
+      ) : null}
+
+      {state !== 'measuring' ? (
+        <GlassButton testID="facepulse-start" title={state === 'ready' ? t('tools.fpStart') : t('tools.fpAgain')} icon="face.smiling" size="lg" onPress={start} disabled={!!blocker} />
+      ) : null}
+
+      {history.length ? (
+        <GlassCard gap={6}>
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+            {t('tools.fpRecent')}
+          </Text>
+          {history
+            .slice(-5)
+            .reverse()
+            .map((h) => (
+              <Muted key={h.t}>{t('tools.fpRow', { date: when(h.t), n: Math.round(h.value) })}</Muted>
+            ))}
+        </GlassCard>
+      ) : null}
+      <Muted style={{ fontSize: 12.5 }}>{t('tools.fpFooter')}</Muted>
+      <Muted style={{ fontSize: 12.5 }}>{t('tools.fcNotMedical')}</Muted>
+    </Screen>
+  );
+}

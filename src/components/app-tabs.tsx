@@ -34,7 +34,7 @@ export default function AppTabs() {
           : { color: c.textSecondary, selected: { color: c.accent } }
       }
     >
-      <NativeTabs.Trigger name="(home)">
+      <NativeTabs.Trigger name="(home)" testID="tab-home">
         <NativeTabs.Trigger.Label>
           {t("tools.tabHome")}
         </NativeTabs.Trigger.Label>
@@ -43,7 +43,7 @@ export default function AppTabs() {
           md="home"
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(you)">
+      <NativeTabs.Trigger name="(you)" testID="tab-care">
         <NativeTabs.Trigger.Label>{t("tools.tabMap")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: "point.3.connected.trianglepath.dotted", selected: "point.3.filled.connected.trianglepath.dotted" }}
@@ -53,14 +53,14 @@ export default function AppTabs() {
           {pending ? String(pending) : undefined}
         </NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(ask)">
+      <NativeTabs.Trigger name="(ask)" testID="tab-ask">
         <NativeTabs.Trigger.Label>{t("tools.tabAsk")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" }}
           md="forum"
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(more)">
+      <NativeTabs.Trigger name="(more)" testID="tab-more">
         <NativeTabs.Trigger.Label>
           {t("tools.tabMore")}
         </NativeTabs.Trigger.Label>

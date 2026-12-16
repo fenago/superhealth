@@ -21,19 +21,40 @@ import { useT, type MessageKey } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { parseJSON, runAI, useAI, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
+import { strokeCheckRecord } from '@/lib/care-rows';
+import { dbAvailable } from '@/lib/db';
 import { armDrift, DRIFT_DEG, fastDecision, sinceText, SPEECH_MIN, speechMatch, type ArmResult, type YesNo } from '@/lib/fast';
+import { FACE_SYMMETRY_VITAL, FaceSensor, faceHistory, photoMarks, saveFaceVital } from '@/lib/face-checks';
+import { droopVerdict, faceSymmetry, parseBaseline, symmetryContext } from '@/lib/face-math';
 import { announce, press, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
+import { activeId } from '@/lib/people';
 import AsyncStorage from '@/lib/store';
 import type { Sample } from '@/lib/tremor';
 import { useDictation } from '@/lib/voice';
 
 const ARM_SECONDS = 10;
+// Live screen state only (reused for 24 hours); the check itself goes to the record (saveStrokeCheck).
 const LW_KEY = 'hsl-fast-last-well';
-const call911 = () => {
+/** Record text is English, like the rest of the record. */
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const dial911 = () => {
   press();
   Linking.openURL('tel:911').catch(() => {});
 };
+
+/**
+ * The check goes into the selected person's record once (graph-coverage.md G16): calling 911 is an ER event
+ * (contact_events kind er), a check without a call is a loose fact. Nothing is logged or put in a URL.
+ */
+function saveStrokeCheck(i: Parameters<typeof strokeCheckRecord>[0]) {
+  const r = strokeCheckRecord(i);
+  if (!r || !dbAvailable) return;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  const pid = activeId();
+  (r.table === 'contact_events' ? repo.contactEvents.add(pid, r.row) : repo.looseFacts.add(pid, r.row)).catch(() => {});
+}
 
 const FACE_PROMPT = `Look at this photo of a person smiling. Is one side of the mouth or face clearly lower than the other (a droop)?
 Answer ONLY with JSON: {"droop":"yes"} or {"droop":"no"} or {"droop":"unsure"}. If the face is not clear, answer unsure. Do not explain.`;
@@ -92,6 +113,37 @@ export default function FastCheck() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [faceAuto, setFaceAuto] = useState<'droop' | 'even' | 'unsure' | null>(null);
   const [faceBusy, setFaceBusy] = useState(false);
+  // The phone's own face landmarks (modules/face-sensor): symmetry now, and the person's saved normal face.
+  const [sym, setSym] = useState<{ score: number | null; verdict: 'droop' | 'even' | 'unsure'; turned: boolean; noFace: boolean } | null>(null);
+  const [baseline, setBaseline] = useState<{ marks: { mouth: number; eye: number }; score: number; t: number } | null>(null);
+  const [baseMsg, setBaseMsg] = useState<string | null>(null);
+  useEffect(() => {
+    faceHistory(activeId(), FACE_SYMMETRY_VITAL).then((rows) => {
+      const last = [...rows].reverse().find((r) => parseBaseline(r.context));
+      if (last) setBaseline({ marks: parseBaseline(last.context)!, score: last.value, t: last.t });
+    });
+  }, []);
+  const saveNormalFace = async () => {
+    if (!FaceSensor) return;
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (!p.granted) return;
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], cameraType: ImagePicker.CameraType.front, quality: 0.6, exif: false });
+    const a = r.canceled ? null : r.assets[0];
+    if (!a) return;
+    try {
+      const f = await FaceSensor.analyzePhoto(a.uri);
+      const s = f ? faceSymmetry(photoMarks(f)) : null;
+      if (!s || s.turned) throw new Error('no face');
+      await saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: symmetryContext(s, true) });
+      setBaseline({ marks: { mouth: s.mouth, eye: s.eye }, score: s.score, t: Date.now() });
+      const msg = t('tools.fcBaselineSaved', { score: s.score });
+      setBaseMsg(msg);
+      announce(msg);
+    } catch {
+      setBaseMsg(t('tools.fcBaselineFail'));
+      announce(t('tools.fcBaselineFail'));
+    }
+  };
   const [arm, setArm] = useState<YesNo>(null);
   const [armL, setArmL] = useState<ArmResult | null>(null);
   const [armR, setArmR] = useState<ArmResult | null>(null);
@@ -106,6 +158,27 @@ export default function FastCheck() {
   const dict = useDictation((text) => setHeard(text), lang);
   const score = heard ? speechMatch(sentence, heard) : null;
   const decision = fastDecision({ face, faceAuto, armLeft: armL, armRight: armR, arm, speech, speechScore: score });
+
+  // What the check found, for the record (saved once: at the 911 call, or when leaving the screen).
+  const check = useRef({ signs: [] as string[], answered: false, lastWell: null as number | null });
+  const saved = useRef(false);
+  const answered = [face, faceAuto, arm, armL, armR, speech].some((x) => x != null) || !!heard;
+  useEffect(() => {
+    check.current = { signs: decision.signs, answered, lastWell };
+  }, [decision.signs, answered, lastWell]);
+  const call911 = () => {
+    dial911();
+    if (saved.current) return;
+    saved.current = true;
+    saveStrokeCheck({ ...check.current, called911: true, now: Date.now(), clock });
+  };
+  useEffect(() => {
+    const ref = check;
+    const done = saved;
+    return () => {
+      if (!done.current) saveStrokeCheck({ ...ref.current, called911: false, now: Date.now(), clock });
+    };
+  }, []);
 
   useEffect(() => {
     AsyncStorage.getItem(LW_KEY).then((v) => {
@@ -148,12 +221,33 @@ export default function FastCheck() {
     if (!a) return;
     setPhoto(a.uri);
     setFaceAuto(null);
+    setSym(null);
+    // First the face landmarks on the phone (mouth corners and eyes, against the saved normal face).
+    if (FaceSensor) {
+      setFaceBusy(true);
+      try {
+        const f = await FaceSensor.analyzePhoto(a.uri);
+        const s = f ? faceSymmetry(photoMarks(f)) : null;
+        if (s) {
+          const v = droopVerdict(s, baseline?.marks);
+          setSym({ score: s.score, verdict: v.verdict, turned: s.turned, noFace: false });
+          setFaceAuto(v.verdict);
+          saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: symmetryContext(s, false) });
+          return;
+        }
+        setSym({ score: null, verdict: 'unsure', turned: false, noFace: true });
+      } catch {
+        // Fall through to the AI read below.
+      } finally {
+        setFaceBusy(false);
+      }
+    }
     // A rough symmetry read, only on the phone's own AI or with the person's yes to sending health details.
     const canAI = (ai.status === 'ready' && !usingCloud(ai)) || (usingCloud(ai) && cloudAllows('health'));
     if (!canAI) return setFaceAuto('unsure');
     setFaceBusy(true);
     try {
-      const out = await runAI([{ type: 'image', path: a.uri, base64: a.base64 ?? undefined }, { type: 'text', text: FACE_PROMPT }]);
+      const out = await runAI([{ type: 'image', path: a.uri, base64: a.base64 ?? undefined }, { type: 'text', text: FACE_PROMPT }], undefined, undefined, undefined, { photos: 'scene' });
       const j = parseJSON<{ droop?: string }>(out);
       setFaceAuto(j?.droop === 'yes' ? 'droop' : j?.droop === 'no' ? 'even' : 'unsure');
     } catch {
@@ -281,12 +375,32 @@ export default function FastCheck() {
           {Platform.OS !== 'web' ? <Button title={photo ? t('fast.retake') : t('fast.takePhoto')} variant="ghost" onPress={takePhoto} testID="fast-photo" /> : null}
           {photo ? <Image source={{ uri: photo }} accessibilityLabel={t('fast.photoA11y')} style={{ width: '100%', aspectRatio: 1, borderRadius: Radius.control }} contentFit="cover" /> : null}
           {faceBusy ? <Muted>{t('fast.checking')}</Muted> : null}
-          {faceAuto ? (
-            <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: faceAuto === 'droop' ? '700' : '400' }}>
-              {t(faceAuto === 'droop' ? 'fast.faceAutoDroop' : faceAuto === 'even' ? 'fast.faceAutoEven' : 'fast.faceAutoNone')}
-            </Text>
-          ) : null}
+          {sym && !sym.noFace ? (
+            <View accessibilityLiveRegion="polite" testID="fast-face-sym" style={{ gap: 4 }}>
+              <Text style={{ color: c.text, fontSize: sym.verdict === 'droop' ? 18 : 15, lineHeight: sym.verdict === 'droop' ? 24 : 21, fontWeight: sym.verdict === 'droop' ? '800' : '400' }}>
+                {t(sym.verdict === 'droop' ? 'tools.fcFastDroop' : sym.verdict === 'even' ? 'tools.fcFastEven' : sym.turned ? 'tools.fcFastTurned' : 'tools.fcFastUnsure')}
+              </Text>
+              {sym.score != null ? <Muted>{baseline ? t('tools.fcFastScoreBase', { score: sym.score, base: Math.round(baseline.score) }) : t('tools.fcFastScore', { score: sym.score })}</Muted> : null}
+            </View>
+          ) : (
+            <>
+              {sym?.noFace ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('tools.fcFastNoFace')}</Text> : null}
+              {faceAuto ? (
+                <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: faceAuto === 'droop' ? '700' : '400' }}>
+                  {t(faceAuto === 'droop' ? 'fast.faceAutoDroop' : faceAuto === 'even' ? 'fast.faceAutoEven' : 'fast.faceAutoNone')}
+                </Text>
+              ) : null}
+            </>
+          )}
           <YesNoRow q={t('fast.faceQ')} value={face} onChange={setFace} testID="fast-face-q" />
+          <Text style={{ color: c.text, fontSize: 14.5, lineHeight: 20, fontWeight: '600' }}>{t('tools.fcFastMiss')}</Text>
+          {FaceSensor && Platform.OS !== 'web' ? (
+            <View style={{ gap: 6 }}>
+              <Muted>{baseline ? t('tools.fcBaselineHave', { date: new Date(baseline.t).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric', year: 'numeric' }) }) : t('tools.fcBaselineHow')}</Muted>
+              <Button title={t('tools.fcBaselineBtn')} variant="ghost" onPress={saveNormalFace} testID="fast-baseline" />
+              {baseMsg ? <Muted>{baseMsg}</Muted> : null}
+            </View>
+          ) : null}
         </GlassCard>
 
         <GlassCard gap={10} testID="fast-arms">

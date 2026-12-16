@@ -19,6 +19,7 @@
 import { CATALOG_LOINC } from '@/lib/lab-words-core';
 import { matchTest, testById, LAB_TESTS } from '@/data/lab-catalog';
 import { staleNoDoctor } from '@/lib/stale-facts';
+import { isHrv } from '@/lib/camera-estimates';
 import { APPROVED_REF, nameWords, type Edge } from '@/lib/graph/links';
 import type { Point, Row, Snapshot } from '@/lib/graph/points';
 
@@ -55,7 +56,8 @@ export const LINK_RULES: Record<string, { a: Kinds; b: Kinds }> = {
   about: { a: '*', b: ['approved'] },
   'can use': { a: ['person'], b: ['approved'] },
   // Stored links (people and the builder).
-  for: { a: ['medicine', 'supplement', 'prescription', 'order', 'procedure', 'bill', 'vaccine', 'lab_result', 'visit', 'visit_summary'], b: ['condition', 'symptom', 'visit', 'visit_summary', 'order'] },
+  // 'vital': a measurement taken for something, e.g. a wound's size (mm²) for that skin spot (depth checks).
+  for: { a: ['medicine', 'supplement', 'prescription', 'order', 'procedure', 'bill', 'vaccine', 'lab_result', 'visit', 'visit_summary', 'vital'], b: ['condition', 'symptom', 'visit', 'visit_summary', 'order'] },
   mentions: { a: NOTE_LIKE, b: '*' },
   'same as': { a: '*', b: '*' }, // and both ends the same kind (checked below)
   'follow up for': { a: ['visit', 'order', 'lab_result', 'procedure', 'visit_summary'], b: ['visit', 'visit_summary', 'condition', 'symptom', 'lab_result', 'order', 'procedure'] },
@@ -214,7 +216,7 @@ function impossible(p: Point, today: string): string | null {
     const [s, d] = String(r.value_text ?? '').split('/').map(Number);
     if (/pressure/.test(name) && Number.isFinite(s) && Number.isFinite(d) && (s <= d || s > 300 || d < 20)) return `blood pressure ${r.value_text}`;
     const v = num(r.value_num) ?? Number(r.value_text);
-    if (/heart rate|pulse/.test(name) && Number.isFinite(v) && (v < 20 || v > 300)) return `heart rate ${v}`;
+    if (/heart rate|pulse/.test(name) && !isHrv(name) && Number.isFinite(v) && (v < 20 || v > 300)) return `heart rate ${v}`;
     if (/weight/.test(name) && Number.isFinite(v) && (v <= 0 || v > 1500)) return `weight ${v}`;
     if (/oxygen|spo2/.test(name) && Number.isFinite(v) && (v < 50 || v > 100)) return `oxygen ${v}`;
   }

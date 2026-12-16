@@ -4,7 +4,9 @@ import { loadIce } from '@/lib/emergency';
 import Engine from '@/lib/engine';
 import { getStats } from '@/lib/progress';
 import { loadForm } from '@/lib/profile';
+import { loadRefills, refillDaysLeft } from '@/lib/refills';
 import { loadReminders, type Reminder } from '@/lib/reminders';
+import { isSensitiveName } from '@/lib/sensitive';
 import { syncEmergency, syncToday, widgetPillsTaken, widgetsSupported } from '@/widgets/widgets';
 
 /**
@@ -48,17 +50,16 @@ export async function syncWidgets() {
       loadReminders().catch(() => []),
       loadForm().catch(() => null),
       loadIce().catch(() => null),
-      AsyncStorage.getItem('hsl-refills').catch(() => null),
+      loadRefills('me').catch(() => []),
       pillsTakenToday(),
     ]);
     const next = rems
       .map((r) => ({ r, t: nextTime(r) }))
       .filter((x): x is { r: Reminder; t: number } => x.t != null)
       .sort((a, b) => a.t - b.t)[0];
-    type Refill = { name: string; count: number; perDay: number; filled: number };
-    const refills: Refill[] = refillsS ? JSON.parse(refillsS) : [];
-    const soonest = refills
-      .map((r) => ({ name: r.name, left: Math.ceil((r.filled + Math.floor(r.count / Math.max(r.perDay, 0.01)) * DAY - Date.now()) / DAY) }))
+    // A private medicine (HIV, PrEP, opioid treatment…) is never named on the Home Screen.
+    const soonest = refillsS
+      .map((r) => ({ name: isSensitiveName(r.name) ? 'A medicine' : r.name, left: refillDaysLeft(r) }))
       .sort((a, b) => a.left - b.left)[0];
     const medsTotal = form?.meds ? Engine.matchMeds(form.meds).found.length + Engine.matchMeds(form.meds).unknown.length : 0;
     const stepsToday = stats?.steps?.[today()];

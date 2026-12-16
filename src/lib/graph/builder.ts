@@ -9,6 +9,8 @@
 import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { cloudAllows } from '@/lib/consent';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { nameWords } from '@/lib/graph/links';
 import type { Point } from '@/lib/graph/points';
 import { addLink, loadGraph, refreshIndex, type Graph } from '@/lib/graph/store';
@@ -102,7 +104,9 @@ export function ingestNote(personId: string, text: string, source: string, title
     } as any);
     const ref = `documents:${doc.id}`;
     const cloud = usingCloud(aiState());
-    if (aiReady(aiState()) && (!cloud || cloudAllows('notes'))) {
+    // A note naming a private test or medicine is not read by a cloud AI (own key) unless the person allowed it (sensitive-cloud.ts).
+    const privateNote = hideSensitiveFor(cloud) && body.split('\n').some((l) => isSensitiveName(l));
+    if (aiReady(aiState()) && (!cloud || cloudAllows('notes')) && !privateNote) {
       const raw = await runAI([{ type: 'text', text: `${EXTRACT}\n\nNote (${source}):\n${body.slice(0, 4000)}` }], undefined, undefined, undefined, { tools: false, background: true }).catch(() => '');
       const x = parseJSON<{ things?: { type: string; name: string }[] }>(raw);
       const g = await loadGraph(personId);

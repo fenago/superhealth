@@ -72,6 +72,17 @@ const en = {
   fileA11y: '{name}. {state}',
   progressA11y: 'Progress for {name}',
   started: 'Adding {n} files. You can keep using the app while they are read.',
+  titleDone: 'Files added',
+  alreadyAdded: 'You already added these {n} files, so nothing new was added.',
+  alreadyAdded_one: 'You already added this file, so nothing new was added.',
+  started_one: 'Adding 1 file. You can keep using the app while it is read.',
+  slowWarn_one: 'This file has {n} scanned pages. Reading them takes about 1 minute. Keep the app open and the phone plugged in.',
+  tallySaved: '{saved} of {total} saved',
+  tallyStopped: '{n} stopped',
+  tallyAlready: '{n} already added',
+  tallyFailed: '{n} could not be added',
+  homeAdding: 'Adding files: {tally}',
+  homeAdded: 'Files added: {tally}. Tap to see them.',
 };
 
 const es: Partial<typeof en> = {
@@ -143,6 +154,17 @@ const es: Partial<typeof en> = {
   fileA11y: '{name}. {state}',
   progressA11y: 'Progreso de {name}',
   started: 'Agregando {n} archivos. Puede seguir usando la app mientras se leen.',
+  titleDone: 'Archivos agregados',
+  alreadyAdded: 'Ya agregó estos {n} archivos, así que no se agregó nada nuevo.',
+  alreadyAdded_one: 'Ya agregó este archivo, así que no se agregó nada nuevo.',
+  started_one: 'Agregando 1 archivo. Puede seguir usando la app mientras se lee.',
+  slowWarn_one: 'Este archivo tiene {n} páginas escaneadas. Leerlas toma como 1 minuto. Deje la app abierta y el teléfono conectado.',
+  tallySaved: '{saved} de {total} guardados',
+  tallyStopped: '{n} detenidos',
+  tallyAlready: '{n} ya agregados',
+  tallyFailed: '{n} no se pudieron agregar',
+  homeAdding: 'Agregando archivos: {tally}',
+  homeAdded: 'Archivos agregados: {tally}. Toque para verlos.',
 };
 
 const ht: Partial<typeof en> = {
@@ -214,6 +236,17 @@ const ht: Partial<typeof en> = {
   fileA11y: '{name}. {state}',
   progressA11y: 'Pwogrè pou {name}',
   started: 'N ap ajoute {n} fichye. Ou ka kontinye itilize app la pandan n ap li yo.',
+  titleDone: 'Fichye ajoute',
+  alreadyAdded: 'Ou te deja ajoute {n} fichye sa yo, kidonk anyen nouvo pa t ajoute.',
+  alreadyAdded_one: 'Ou te deja ajoute fichye sa a, kidonk anyen nouvo pa t ajoute.',
+  started_one: 'N ap ajoute 1 fichye. Ou ka kontinye itilize app la pandan n ap li l.',
+  slowWarn_one: 'Fichye sa a gen {n} paj eskane. Li yo pran anviwon 1 minit. Kite app la louvri epi kite telefòn nan branche.',
+  tallySaved: '{saved} sou {total} sere',
+  tallyStopped: '{n} kanpe',
+  tallyAlready: '{n} te deja ajoute',
+  tallyFailed: '{n} pa t ka ajoute',
+  homeAdding: 'N ap ajoute fichye: {tally}',
+  homeAdded: 'Fichye ajoute: {tally}. Tape pou w wè yo.',
 };
 
 export default { en, es, ht };

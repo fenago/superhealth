@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 import { ACK } from '@/lib/consent';
+import { dbAvailable } from '@/lib/db';
 import { isAvailable as healthAvailable, openHealthStore, readSummary as readHealth, requestAccess, type HealthSummary } from '@/lib/health-source';
 import type { Lang } from '@/lib/i18n';
 import { HEALTH_LINKED_KEY, type useMemory } from '@/lib/memory';
+import { cleanZip, noneFromStart, zipToCopy } from '@/lib/profile-graph-rows';
 import AsyncStorage from '@/lib/store';
 
 /**
@@ -26,8 +28,60 @@ const set = (p: Partial<State>) => {
   subs.forEach((f) => f());
 };
 
+/*
+ * The ZIP is "me"'s people.zip on a phone (the person point shows it; lab-store also fills it), read first;
+ * kv ZIP_KEY is the web build's stand-in and the source of a one-time copy (flag ZIP_MOVED, graph-coverage G11).
+ * Which steps were answered is screen state (kv); an answer of "none" is saved as answered_none (G19).
+ */
+const ZIP_MOVED = 'hsl-zip-graph';
+const NO_MEDS = /^takes no regular medicines$/i;
+const NONE_MOVED = 'hsl-start-none-graph';
+type Repo = typeof import('@/lib/repo');
+const repoNow = (): Repo | null =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  dbAvailable ? (require('@/lib/repo') as Repo) : null;
+
+async function zipFromGraph(repo: Repo, kv: string): Promise<string> {
+  await repo.people.ensureMe();
+  const me = await repo.people.get('me');
+  if (!(await AsyncStorage.getItem(ZIP_MOVED))) {
+    const z = zipToCopy(kv, me?.zip);
+    if (z) await repo.people.update('me', { zip: z });
+    await AsyncStorage.removeItem(ZIP_KEY);
+    await AsyncStorage.setItem(ZIP_MOVED, '1');
+    if (z) return z;
+  }
+  return cleanZip(me?.zip);
+}
+
+/** Once: start steps answered with "none" before this was saved (meds, conditions with nothing on record) → answered_none for me. */
+async function noneOnce(repo: Repo, answered: StartStep[]) {
+  if (await AsyncStorage.getItem(NONE_MOVED)) return;
+  if (answered.includes('meds') || answered.includes('conditions')) {
+    const [meds, conds] = await Promise.all([repo.medications.list('me'), repo.conditions.list('me')]);
+    // Older builds saved "I take none" as a medicine named "Takes no regular medicines": it is a none answer, not a medicine.
+    const fake = meds.filter((m) => NO_MEDS.test(m.raw_text ?? ''));
+    for (const m of fake) await repo.medications.remove(m.id);
+    const has = { meds: meds.length > fake.length, conditions: conds.some((c) => !/^i_/.test(c.code ?? '')) };
+    for (const what of noneFromStart(answered, has)) await repo.answeredNone.set('me', what, true);
+  }
+  await AsyncStorage.setItem(NONE_MOVED, '1');
+}
+
 Promise.all([AsyncStorage.getItem(DONE_KEY), AsyncStorage.getItem(ANSWERED_KEY), AsyncStorage.getItem(ZIP_KEY)])
-  .then(([d, a, z]) => set({ loaded: true, done: d === '1', answered: a ? (JSON.parse(a) as StartStep[]) : [], zip: z ?? '' }))
+  .then(async ([d, a, z]) => {
+    const answered = a ? (JSON.parse(a) as StartStep[]) : [];
+    let zip = cleanZip(z);
+    const repo = repoNow();
+    if (repo) {
+      zip = await zipFromGraph(repo, z ?? '').catch((e) => {
+        console.warn('zip ← people', e);
+        return zip;
+      });
+      noneOnce(repo, answered).catch((e) => console.warn('start none → answered_none', e));
+    }
+    set({ loaded: true, done: d === '1', answered, zip });
+  })
   .catch(() => set({ loaded: true }));
 
 export function useStart(): State {
@@ -63,7 +117,23 @@ export function saveZip(zip: string) {
   const z = zip.replace(/\D/g, '').slice(0, 5);
   if (z.length !== 5) return;
   set({ zip: z });
-  AsyncStorage.setItem(ZIP_KEY, z).catch(() => {});
+  const repo = repoNow();
+  if (repo)
+    repo.people
+      .ensureMe()
+      .then(() => repo.people.update('me', { zip: z }))
+      .catch((e) => console.warn('zip → people', e));
+  else AsyncStorage.setItem(ZIP_KEY, z).catch(() => {});
+}
+
+/**
+ * The person answered a question with "none" (no conditions, no regular medicines): saved as answered_none,
+ * so answers can say "no known conditions" and the app stops asking. Web has no record; nothing to do.
+ */
+export async function saveNoneAnswer(what: 'meds' | 'conditions', pid = 'me') {
+  const repo = repoNow();
+  if (!repo) return;
+  await repo.answeredNone.set(pid, what, true).catch((e) => console.warn('none → answered_none', e));
 }
 
 /** Which of the six basics are known, from the answers and from what the app already learned. */

@@ -36,6 +36,26 @@ ok('fix 5OO and dates', fixOcrDigits('METFORMIN 5OO MG\nFILLED O9/01/2026') === 
 ok('fix decimal comma, keep thousands', fixOcrDigits('4,1 and 1,200') === '4.1 and 1200');
 ok('words untouched', fixOcrDigits('Gluc0se A1c B12 TW1CE x10E3/uL SO IS') === 'Gluc0se A1c B12 TW1CE x10E3/uL SO IS');
 ok('Rx with S', fixOcrDigits('RX# 76S4321-01') === 'RX# 7654321-01');
+// Android (ML Kit) slips seen on scanned pages: B→8, G→6, Ø→0 only in clear numbers; 9-for-0 in impossible dates.
+ok('android date B', fixOcrDigits('Collected B1/16/2025') === 'Collected 01/16/2025');
+ok('android date 9 for 0', fixOcrDigits('Reported 91/16/2925') === 'Reported 01/16/2025');
+ok('android ranges', fixOcrDigits('Platelets G-149 Ref B-40.Ø') === 'Platelets 6-149 Ref 8-40.0');
+ok('android decimal Ø', fixOcrDigits('Hemoglobin 13.Ø g/dL', { commas: false }) === 'Hemoglobin 13.0 g/dL');
+ok('real dates kept', fixOcrDigits('12/31/2024 01/02/1999 10.5-14.0') === '12/31/2024 01/02/1999 10.5-14.0');
+const keep = 'B12 B-12 Vitamin B6 IgG IgM GLUCOSE BUN SGOT G6PD HbA1c BIG GOOD BOB Ø O2Sat HDL LDL mg/dL IU/L Bilirubin GGT';
+ok('words never change', fixOcrDigits(keep) === keep && fixOcrDigits(keep, { commas: false }) === keep);
+ok('commas kept when asked', fixOcrDigits('4,1 and 1,200', { commas: false }) === '4,1 and 1,200');
+{
+  const { ocrText } = require('@/lib/ocr-layout') as typeof import('@/lib/ocr-layout');
+  const page = [
+    { text: 'Collected: B1/16/2025', x: 0.05, y: 0.1, w: 0.4, h: 0.02 },
+    { text: 'Vitamin B12', x: 0.05, y: 0.2, w: 0.2, h: 0.02 },
+    { text: '5OO', x: 0.5, y: 0.2, w: 0.1, h: 0.02 },
+    { text: 'G-149', x: 0.7, y: 0.2, w: 0.1, h: 0.02 },
+  ];
+  const t = ocrText([page]);
+  ok('ocrText fixes numbers on every page', t.includes('01/16/2025') && t.includes('Vitamin B12') && t.includes('500') && t.includes('6-149'));
+}
 ok('drug letters', fixWordLetters('METF0RMIN HCL') === 'METFORMIN HCL' && fixWordLetters('Vitamin D3') === 'Vitamin D3');
 
 /* ------------------------------ ground.ts ------------------------------ */

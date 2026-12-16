@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import { FileAction, ImportBar, importCounts, jobWords } from '@/components/import-ui';
+import { FileAction, ImportBar, importCounts, jobWords, tallyWords } from '@/components/import-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -46,7 +46,15 @@ export default function ImportsScreen() {
     setPicking(true);
     try {
       const r = await pickToQueue(active);
-      if (r?.kind === 'queued') setMsg(r.over ? t('imports.over', { n: r.added + r.duplicates + r.failed + r.over, limit: IMPORT_LIMITS.filesPerBatch }) : t('imports.started', { n: r.added }));
+      // Every picked file already on the list: say so, never "Adding 0 files".
+      if (r?.kind === 'queued')
+        setMsg(
+          r.over
+            ? t('imports.over', { n: r.added + r.duplicates + r.failed + r.over, limit: IMPORT_LIMITS.filesPerBatch })
+            : !r.added && r.duplicates
+              ? t('imports.alreadyAdded', { n: r.duplicates, count: r.duplicates })
+              : t('imports.started', { n: r.added, count: r.added }),
+        );
     } catch {
       setMsg(t('imports.err_unreadable'));
     } finally {
@@ -56,7 +64,7 @@ export default function ImportsScreen() {
 
   return (
     <Screen noTopInset>
-      <Stack.Screen options={{ title: t('imports.title') }} />
+      <Stack.Screen options={{ title: counts?.total && !counts.active ? t('imports.titleDone') : t('imports.title') }} />
       <Card testID="imports-summary">
         <View style={{ gap: 8 }}>
           {counts && counts.total ? (
@@ -65,6 +73,7 @@ export default function ImportsScreen() {
                 {counts.active ? t('imports.summary', { done: counts.done, total: counts.total }) : t('imports.allDone', { total: counts.total })}
               </Text>
               {counts.active ? <ImportBar pct={Math.round((counts.done / counts.total) * 100)} label={t('imports.summary', { done: counts.done, total: counts.total })} /> : null}
+              <Text testID="imports-tally" style={[Type.callout, { color: c.text }]}>{tallyWords(jobs, t)}</Text>
               {mine?.failed ? <Text style={[Type.callout, { color: c.danger }]}>{t('imports.failedCount', { n: mine.failed })}</Text> : null}
               <Text style={[Type.callout, { color: c.text }]}>{t('imports.savedWhere')}</Text>
             </>
@@ -90,7 +99,8 @@ export default function ImportsScreen() {
         ) : null}
       </View>
 
-      {mine ? jobs.map((j) => <JobCard key={j.id} j={j} snap={mine} />) : null}
+      {/* Newest first, so files just added are right under the buttons. */}
+      {mine ? [...jobs].reverse().map((j) => <JobCard key={j.id} j={j} snap={mine} />) : null}
 
       {counts && counts.done > 0 ? (
         <View style={{ gap: 10 }}>

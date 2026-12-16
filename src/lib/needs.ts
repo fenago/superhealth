@@ -1,5 +1,7 @@
 import { coreTools, startTool, type Feature } from "@/lib/features";
 import { promiseName, PROMISES, type PromiseId } from "@/lib/promises";
+import { dbAvailable } from "@/lib/db";
+import { isNeedFact, needFacts, needsFromFacts } from "@/lib/profile-graph-rows";
 import AsyncStorage from "@/lib/store";
 import type { MessageKey } from "@/i18n";
 import { useSyncExternalStore } from "react";
@@ -115,19 +117,54 @@ export function hubTools(id: HubId): {
 
 /* ---------- chosen needs, saved on this phone ---------- */
 
+/**
+ * On a phone the choice is a set of `facts` rows for "me" (kind goal, with the promise), so offers can rank by
+ * the promise the person came for (graph-coverage G12). The kv key is the web build's stand-in, and the source
+ * of a one-time copy (flag MOVED).
+ */
 const KEY = "hsl-needs-v1";
+const MOVED = "hsl-needs-graph";
 let chosen: NeedId[] | null = null; // null = not loaded yet
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+type Repo = typeof import("@/lib/repo");
+const repoNow = (): Repo | null =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  dbAvailable ? (require("@/lib/repo") as Repo) : null;
+const parse = (v: string | null) =>
+  v ? (JSON.parse(v) as NeedId[]).filter((id) => id in NEED_REDIRECT) : [];
 
-AsyncStorage.getItem(KEY)
-  .then((v) => {
-    chosen = v
-      ? (JSON.parse(v) as NeedId[]).filter((id) => id in NEED_REDIRECT)
-      : [];
+/** Make "me"'s goal facts match the chosen needs (add the new ones, soft-remove the dropped ones). */
+async function writeNeeds(repo: Repo, ids: NeedId[], source: "typed" | "migrated") {
+  await repo.people.ensureMe();
+  const want = needFacts(ids);
+  const have = (await repo.facts.list("me")).filter(isNeedFact);
+  for (const f of have)
+    if (!want.some((w) => w.text.toLowerCase() === f.text.trim().toLowerCase())) await repo.facts.remove(f.id);
+  for (const w of want)
+    if (!have.some((f) => f.text.trim().toLowerCase() === w.text.toLowerCase()))
+      await repo.facts.add("me", { kind: "goal", text: w.text, promise: w.promise, status: "confirmed", source });
+}
+
+async function load() {
+  const kv = parse(await AsyncStorage.getItem(KEY));
+  const repo = repoNow();
+  if (!repo) return kv;
+  if (!(await AsyncStorage.getItem(MOVED))) {
+    if (kv.length) await writeNeeds(repo, kv, "migrated");
+    await AsyncStorage.removeItem(KEY);
+    await AsyncStorage.setItem(MOVED, "1");
+  }
+  return needsFromFacts(await repo.facts.list("me"));
+}
+
+load()
+  .then((ids) => {
+    chosen = ids;
     emit();
   })
-  .catch(() => {
+  .catch((e) => {
+    console.warn("needs ← facts", e);
     chosen = [];
     emit();
   });
@@ -135,7 +172,9 @@ AsyncStorage.getItem(KEY)
 export function setNeeds(ids: NeedId[]) {
   chosen = ids;
   emit();
-  AsyncStorage.setItem(KEY, JSON.stringify(ids)).catch(() => {});
+  const repo = repoNow();
+  if (repo) writeNeeds(repo, ids, "typed").catch((e) => console.warn("needs → facts", e));
+  else AsyncStorage.setItem(KEY, JSON.stringify(ids)).catch(() => {});
 }
 
 /** The needs the person picked in onboarding (empty if none or not loaded yet). */

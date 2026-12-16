@@ -20,9 +20,10 @@ import { healthAvailable } from '@/lib/health';
 import { loadHousehold, saveHousehold } from '@/lib/household';
 import { useLang } from '@/lib/i18n';
 import { addFacts, applyProfile, useMemory } from '@/lib/memory';
+import { activeId } from '@/lib/people';
 import { saveBasics } from '@/lib/profile';
 import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
-import { linkHealth, markAnswered, markStartDone, saveZip, START_STEPS, startProgress, useHealthLink, useStart, type StartStep } from '@/lib/onboarding';
+import { linkHealth, markAnswered, markStartDone, saveNoneAnswer, saveZip, START_STEPS, startProgress, useHealthLink, useStart, type StartStep } from '@/lib/onboarding';
 import { isPinned, togglePin } from '@/lib/pins';
 import { PROMISES, type PromiseId } from '@/lib/promises';
 import { splitMeds } from '@/lib/rx';
@@ -162,12 +163,14 @@ export default function Start() {
     if (x === 'meds') {
       const text = medsRef.current.trim();
       if (text) await applyProfile({ meds: splitMeds(text) });
-      else if (noMeds) await addFacts([{ kind: 'med', text: 'Takes no regular medicines' }], 'interview');
+      // "I take none" is a none answer (answered_none), not a medicine row.
+      else if (noMeds) await saveNoneAnswer('meds', activeId());
       if (text || noMeds) markAnswered('meds');
     }
     if (x === 'conditions' && conds.length) {
       const real = conds.filter((c) => c !== 'none');
       if (real.length) await applyProfile({ on: real });
+      else await saveNoneAnswer('conditions', activeId());
       markAnswered('conditions');
     }
     if (x === 'zip') saveZip(zip);
@@ -244,8 +247,10 @@ export default function Start() {
     <View style={{ flex: 1, backgroundColor: '#2A2229' }}>
       <Stack.Screen options={{ headerShown: false }} />
       <Scene kind={timeOfDay()} />
-      {/* The footer is its own area under the scroll view (never over the content) and rides up with the keyboard. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* The footer is its own area under the scroll view (never over the content) and rides up with the keyboard.
+          'padding' on both: Android apps are edge-to-edge, so the window no longer resizes for the keyboard
+          (docs.expo.dev/guides/keyboard-handling) and Next/Back/Skip stayed under it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
           key={s}
           style={{ flex: 1 }}
@@ -276,7 +281,7 @@ export default function Start() {
               {s === 'lang' && i === 0 && resume !== '1' ? (
                 <View style={{ gap: 10 }}>
                   <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stKicker')}</Text>
-                  <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody')}</Text>
+                  <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody', { n: total })}</Text>
                 </View>
               ) : null}
               <Question s={s} />

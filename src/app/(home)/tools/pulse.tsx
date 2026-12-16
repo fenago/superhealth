@@ -10,15 +10,28 @@ import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { BP_ESTIMATE_VITAL, CAMERA_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
+import { dbAvailable } from '@/lib/db';
+import { pulseHistory } from '@/lib/graph-gap-rows';
 import { success, tick } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
 import { track } from '@/lib/progress';
 import { bpm, fingerOn, pulseSupported, startPulse, wave, type Sample } from '@/lib/pulse';
+import { analyzePulse, bpWorrying, spo2Worrying, type Why } from '@/lib/pulse-math';
 
+/** Web only (no database there): the screen's list. On phones the history is the person's vitals (graph-coverage.md G17). */
 const KEY = 'hsl-pulse';
 const SECONDS = 30;
 type Saved = { t: number; bpm: number };
+const WHY_KEY: Record<Why, string> = {
+  short: 'tools.pulseWhyShort',
+  'few-beats': 'tools.pulseWhyBeats',
+  irregular: 'tools.pulseWhyUneven',
+  weak: 'tools.pulseWhyWeak',
+  saturated: 'tools.pulseWhyLight',
+  'out-of-range': 'tools.pulseWhyRange',
+};
 
 /** Heart rate with the camera and flashlight: a fingertip over the lens, 30 seconds, sitting still. */
 export default function Pulse() {
@@ -32,6 +45,8 @@ export default function Pulse() {
   const [elapsed, setElapsed] = useState(0);
   const [line, setLine] = useState<number[]>([]);
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
+  // From the same recording: heart rate variability, and (behind CAMERA_ESTIMATES) the two camera estimates.
+  const [extra, setExtra] = useState<ReturnType<typeof analyzePulse> | null>(null);
   const [history, setHistory] = useState<Saved[]>([]);
   const { active } = usePeople();
   const [why, setWhy] = useState<'finger' | 'signal'>('signal');
@@ -45,9 +60,18 @@ export default function Pulse() {
   const onSince = useRef<number | null>(null);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((s) => setHistory(s ? JSON.parse(s) : []));
-    return () => stopRef.current?.();
-  }, []);
+    if (!dbAvailable) {
+      AsyncStorage.getItem(KEY).then((s) => setHistory(s ? JSON.parse(s) : []));
+      return;
+    }
+    // Each check is a Heart rate row in the selected person's record (source camera); the old phone-wide copy goes.
+    AsyncStorage.removeItem(KEY).catch(() => {});
+    repo.vitals
+      .list(active)
+      .then((rows) => setHistory(pulseHistory(rows)))
+      .catch(() => setHistory([]));
+  }, [active]);
+  useEffect(() => () => stopRef.current?.(), []);
 
   const finish = async (ok: boolean) => {
     if (finished.current) return;
@@ -71,19 +95,27 @@ export default function Pulse() {
       setState('failed');
       return;
     }
+    const x = analyzePulse(samples.current, r.bpm);
     setResult(r);
+    setExtra(x);
     setState('done');
     success();
     track('reading');
     const next = [...history, { t: Date.now(), bpm: r.bpm }].slice(-60);
     setHistory(next);
-    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+    if (!dbAvailable) await AsyncStorage.setItem(KEY, JSON.stringify(next));
     // Saved as a heart-rate reading in the person's record (My Care, Vitals), not only on this screen.
     const now = new Date();
     const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    await repo.vitals
-      .add(active, { name: 'Heart rate', value_text: String(r.bpm), unit: 'bpm', measured_on: ymd, measured_at: now.getTime(), status: 'confirmed', source: 'other', source_detail: 'camera', context: 'resting, fingertip camera check' } as never)
-      .catch((e) => console.warn('pulse: save failed', e));
+    const save = (name: string, value_text: string, unit: string, context: string) =>
+      repo.vitals
+        .add(active, { name, value_text, unit, measured_on: ymd, measured_at: now.getTime(), status: 'confirmed', source: 'other', source_detail: 'camera', context } as never)
+        .catch((e) => console.warn(`pulse: save ${name} failed`, e));
+    await save('Heart rate', String(r.bpm), 'bpm', 'resting, fingertip camera check');
+    if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check (RMSSD over ${x.hrv.used} beat pairs)`);
+    // Their own names, so care rules, trends and alarms never read them as real readings (camera-estimates.ts).
+    if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', 'camera estimate, not reliable');
+    if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', 'camera estimate, not reliable');
   };
 
   const start = async () => {
@@ -100,6 +132,7 @@ export default function Pulse() {
     finished.current = false;
     fingerSeen.current = false;
     setResult(null);
+    setExtra(null);
     setLive(null);
     setElapsed(0);
     setLine([]);
@@ -198,8 +231,30 @@ export default function Pulse() {
                 ? t('toolsb.pulseHigh')
                 : t('toolsb.pulseNormal')}
           </Muted>
+          {extra ? (
+            <View style={{ gap: 2 }} accessible accessibilityLabel={`${extra.hrv.ok ? t('tools.pulseHrv', { n: extra.hrv.rmssd }) : t('tools.pulseHrvNo', { why: t(WHY_KEY[extra.hrv.why] as never) })}. ${t('tools.pulseHrvWhat')}`}>
+              <Text style={[Type.headline, { color: c.text }]}>
+                {extra.hrv.ok ? t('tools.pulseHrv', { n: extra.hrv.rmssd }) : t('tools.pulseHrvNo', { why: t(WHY_KEY[extra.hrv.why] as never) })}
+              </Text>
+              <Muted style={{ fontSize: 14 }}>{t('tools.pulseHrvWhat')}</Muted>
+            </View>
+          ) : null}
           <Muted>{t('toolsb.pulseSaved')}</Muted>
           <GlassButton testID="pulse-see" title={t('toolsb.pulseSee')} variant="glass" onPress={() => router.push('/you' as never)} />
+        </GlassCard>
+      ) : null}
+
+      {state === 'done' && extra && CAMERA_ESTIMATES ? (
+        <GlassCard gap={4} testID="pulse-estimates">
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.danger }]}>
+            {t('tools.pulseEstTitle')}
+          </Text>
+          <Text style={[Type.body, { color: c.text }]}>{extra.spo2.ok ? t('tools.pulseEstO2', { n: extra.spo2.pct }) : t('tools.pulseEstO2None')}</Text>
+          <Text style={[Type.body, { color: c.text }]}>{extra.bp.ok ? t('tools.pulseEstBp', { s: extra.bp.sys, d: extra.bp.dia }) : t('tools.pulseEstBpNone')}</Text>
+          {(extra.spo2.ok && spo2Worrying(extra.spo2.pct)) || (extra.bp.ok && bpWorrying(extra.bp.sys, extra.bp.dia)) ? (
+            <Text style={{ fontSize: 14, color: c.text, fontWeight: '600' }}>{t('tools.pulseEstCheck')}</Text>
+          ) : null}
+          <Muted style={{ fontSize: 13.5 }}>{t('tools.pulseEstCaveat')}</Muted>
         </GlassCard>
       ) : null}
 

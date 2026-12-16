@@ -6,12 +6,14 @@ import { EmptyState } from '@/components/empty-state';
 import { NextSteps } from '@/components/feature-ui';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { parseJSON, runAI, useAI } from '@/lib/ai';
+import { aiState, parseJSON, runAI, useAI, usingCloud } from '@/lib/ai';
 import { dosesOn, logDose, myMeds, type Dose } from '@/lib/doses';
 import { success } from '@/lib/haptics';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { fmtTime } from '@/lib/format';
 import { useT } from '@/i18n';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 
 type Look = { color?: string; shape?: string; imprint?: string | null; match?: string | null; sure?: 'high' | 'medium' | 'low'; why?: string };
 
@@ -40,14 +42,17 @@ export default function TookScreen() {
     setRaw('');
     setErr('');
     try {
+      // A private medicine (HIV, opioid treatment…) is not named to a cloud AI (own key) unless allowed (sensitive-cloud.ts).
+      const hide = hideSensitiveFor(usingCloud(aiState()));
+      const listed = hide ? meds.filter((m) => !isSensitiveName(m)) : meds;
       const prompt = `This photo shows a pill, usually in someone's hand.
-Their medicines: ${meds.length ? meds.join(', ') : 'none listed'}.
+Their medicines: ${listed.length ? listed.join(', ') : 'none listed'}.
 Describe the pill (color, shape, any letters or numbers printed on it). Then say which of THEIR medicines it most likely is, using what you know about how those medicines usually look. If you are not sure, say so: never guess with high confidence.
 ${ANY_INPUT_LANGUAGE}
 Reply with ONLY a JSON object:
 {"color":..., "shape":..., "imprint": the printed text or null, "match": one medicine from their list exactly as written, or null,
  "sure": "high"|"medium"|"low", "why": one short plain sentence}`;
-      const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: prompt }], setRaw);
+      const out = await runAI([{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: prompt }], setRaw, undefined, undefined, { photos: 'scene' });
       const j = parseJSON<Look>(out);
       if (j?.color || j?.shape) setLook(j);
       else setErr(t('toolsc.tookNoPill'));

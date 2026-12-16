@@ -63,7 +63,7 @@ export function useDotLabel() {
   const t = useT();
   const why = useWhy();
   return (n: MapNode, me: boolean, used: boolean, read: boolean) =>
-    [me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : '']
+    [me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, n.possible ? t('graphui.srcPossible') : '', used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : '']
       .filter(Boolean)
       .join('. ');
 }
@@ -243,7 +243,7 @@ export function HealthMapView({
             const prio = on ? 0 : lit?.used.has(n.ref) ? 1 : n.badge || linked.has(n.ref) ? 2 : names ? 3 : -1;
             const p = at(n);
             const ring = lit?.read.has(n.ref) || lit?.used.has(n.ref) ? 6 : 0;
-            return prio < 0 || !onMap(p) ? [] : [{ ref: n.ref, x: p.x, y: p.y, r: sizeOf(n) / 2 + ring, text: n.short, prio }];
+            return prio < 0 || !onMap(p) ? [] : [{ ref: n.ref, x: p.x, y: p.y, r: sizeOf(n) / 2 + ring, text: n.possible ? `${n.short} (${t('graphui.srcPossible')})` : n.short, prio }];
           }),
         { w, h },
         [...nodes.map((n) => ({ ref: n.ref, ...at(n), r: sizeOf(n) / 2 })), ...(radial ? map.groups.map((g) => ({ ref: `group:${g.group}`, ...at(g), r: 11 })) : [])],

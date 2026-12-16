@@ -6,9 +6,9 @@ import { CARE_COSTS } from '@/lib/care-costs';
 import { careTeamOf, lastVisit, pharmaciesOf, type CareMember } from '@/lib/care-team';
 import { buildCues, OUT_FLAG, type Cue, type CueInput } from '@/lib/cues';
 import { loadPharmacy, type Pharmacy } from '@/lib/pharmacy';
+import { loadRefills, refillDaysLeft } from '@/lib/refills';
 import { isSensitiveName } from '@/lib/sensitive';
 import { buildCandidates, isDue, loadCheckIn, pickQuestions, type CheckInInput, type CheckInState, type CheckQ } from '@/lib/profile-checkin';
-import AsyncStorage from '@/lib/store';
 import { doseOf, loadYou, useYou, type YouData } from '@/lib/you';
 
 /**
@@ -27,19 +27,12 @@ const NO_EXTRAS: Extras = { blood: null, lowMeds: [], kvPharmacy: null, checkIn:
 async function loadExtras(personId: string): Promise<Extras> {
   const [blood, refills, kvPharmacy, checkIn] = await Promise.all([
     getBloodType(personId),
-    AsyncStorage.getItem('hsl-refills').catch(() => null),
+    loadRefills(personId).catch(() => []),
     personId === 'me' ? loadPharmacy().catch(() => null) : Promise.resolve(null),
     loadCheckIn(personId),
   ]);
-  let lowMeds: Extras['lowMeds'] = [];
-  try {
-    // The refill tracker (tools/refills.tsx): runs out at filled + floor(count / perDay) days.
-    const list = JSON.parse(refills ?? '[]') as { name: string; count: number; perDay: number; filled: number }[];
-    if (personId === 'me')
-      lowMeds = list
-        .filter((r) => r.perDay > 0)
-        .map((r) => ({ name: r.name, daysLeft: Math.ceil((r.filled + Math.floor(r.count / r.perDay) * 86_400_000 - Date.now()) / 86_400_000) }));
-  } catch {}
+  // The refill tracker (tools/refills.tsx): this person's prescriptions with a fill day and supply.
+  const lowMeds: Extras['lowMeds'] = refills.map((r) => ({ name: r.name, daysLeft: refillDaysLeft(r) }));
   return { blood, lowMeds, kvPharmacy, checkIn };
 }
 
@@ -66,7 +59,7 @@ function followUps(d: YouData) {
 export function cueInputFrom(d: YouData, x: Extras, today = todayLocal()): CueInput {
   return {
     today,
-    doctors: careTeamOf(d).map((m) => ({ name: m.name, isPrimary: m.isPrimary })),
+    doctors: careTeamOf(d).filter((m) => m.kind !== 'telehealth').map((m) => ({ id: m.id, name: m.name, isPrimary: m.isPrimary })),
     hasPharmacy: pharmaciesOf(d).length > 0 || !!x.kvPharmacy,
     lastVisitOn: lastVisit(d)?.date ?? null,
     followUps: followUps(d),
@@ -90,7 +83,10 @@ export function recentOf(d: YouData, today = todayLocal()): NonNullable<CheckInI
         return { id: l.id, label: l.values.name || l.title, flag: (f.startsWith('H') ? 'H' : f.startsWith('L') ? 'L' : 'A') as 'H' | 'L' | 'A', date: l.values.observed_on ?? '', days: daysSince(l.createdAt, today) };
       }),
     meds: d.meds.filter((m) => !m.stoppedOn && recent(m.createdAt, 30)).map((m) => ({ id: m.ids[0], name: shortName(m.title), days: daysSince(m.createdAt, today) })),
-    conditions: d.conditions.filter((c) => recent(c.createdAt, 30) && !isSensitiveName(c.title)).map((c) => ({ id: c.id, name: shortName(c.title), days: daysSince(c.createdAt, today) })),
+    // Only a real diagnosis: not one the record lists as possible, not a private one, not a fact (smoking, a screening score).
+    conditions: d.conditions
+      .filter((c) => recent(c.createdAt, 30) && !c.unconfirmed && c.values.sensitive !== '1' && (c.values.category || 'condition') === 'condition' && !isSensitiveName(c.title))
+      .map((c) => ({ id: c.id, name: shortName(c.title), days: daysSince(c.createdAt, today) })),
     visits: d.visits
       .filter((v) => recent(v.createdAt, 30))
       .map((v) => ({ id: v.id, date: v.values.visited_on || new Date(v.createdAt).toISOString().slice(0, 10), days: daysSince(v.createdAt, today), hasFollowUp: !!(v.values.follow_up_on || v.values.follow_up) })),

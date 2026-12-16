@@ -3,16 +3,17 @@ import { DevSettings, Platform } from 'react-native';
 
 import { clearKey } from '@/lib/cloud-ai';
 import { resetCloudConsent } from '@/lib/consent';
+import { setSensitiveToCloud } from '@/lib/sensitive-cloud';
 import { forAndroid, isAndroidOS } from '@/lib/platform-words';
 import { forgetEverything } from '@/lib/repo/forget';
 
 /** Privacy policy shown in the app (More > Privacy policy) and published at docs/privacy.html. Keep both in sync. */
-export const PRIVACY_UPDATED = 'December 12, 2026';
+export const PRIVACY_UPDATED = 'December 15, 2026';
 
 const PRIVACY_IOS: { h: string; p: string }[] = [
   {
     h: 'The short version',
-    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google or Anthropic AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
+    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google, Anthropic or Ollama AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
   },
   {
     h: 'What stays on your phone',
@@ -20,7 +21,7 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
   },
   {
     h: 'Erasing your information',
-    p: '“Erase everything on this phone” in More deletes all of the above, your Google key, your reminders and the pharmacy arrival tip, and signs you out. It cannot be undone. The downloaded AI model stays, so you don’t have to download it again. “Clear my list only” clears just the health form for the person you are looking at. Deleting the app also deletes everything on the phone.',
+    p: '“Erase everything on this phone” in More deletes all of the above, your own AI keys (Google, Anthropic, Ollama), your reminders and the pharmacy arrival tip, and signs you out. It cannot be undone. The downloaded AI model stays, so you don’t have to download it again. “Clear my list only” clears just the health form for the person you are looking at. Deleting the app also deletes everything on the phone.',
   },
   {
     h: 'Optional sign-in',
@@ -43,16 +44,24 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
     p: 'You can also choose, under “Other options” in AI settings, to paste your own Anthropic API key. It works like the Google key: nothing is sent until you read and agree to a screen that lists what will be sent, and the same five choices are each off until you turn them on. Then what you type, say or photograph for the AI is sent straight from your phone to Anthropic’s API to answer it. Super Health has no server in between. Anthropic handles what you send under its terms for your key. Your key is kept in the iPhone Keychain and sent only to Anthropic.',
   },
   {
+    h: 'Your own Ollama key (optional)',
+    p: 'You can also choose, under “Other options” in AI settings, to paste your own Ollama key, to use open AI models (such as Gemma) that run in Ollama’s cloud. It works like the Google and Anthropic keys: nothing is sent until you read and agree to a screen that lists what will be sent, and the same five choices are each off until you turn them on. Then what you type, say or photograph for the AI is sent straight from your phone to Ollama’s API (ollama.com) to answer it. Super Health has no server in between. To show the list of models, the app also asks ollama.com which models it offers; nothing about you is sent with that. Ollama handles what you send under its own terms and privacy policy (ollama.com/privacy); Ollama says it does not use what you send to train its models. Your key is kept in the iPhone Keychain and sent only to Ollama.',
+  },
+  {
+    h: 'Sensitive results and your own AI key',
+    p: 'Sensitive results (HIV, STD, pregnancy and drug tests) are left out of what Super Health sends to your own Google, Anthropic or Ollama key, even when the choices above are on. If you want your own AI to see them too, you can turn on “Let my own cloud AI see sensitive results” in AI settings. It is off until you turn it on, and the app asks you to confirm first. The AI cannot turn it on for you. You can turn it off at any time, and that takes effect at once. Either way, sensitive results are never shown in notifications or on Home, and are never sent to Super Health. Photos are read on your phone first. If a photo shows a sensitive result, your AI gets the phone’s reading of it without those lines, not the picture. If the phone can’t read a photo, the app asks before sending it, and you can choose to read it on your phone only. A skin spot named for a private condition is compared on your phone only.',
+  },
+  {
     h: 'Apple Health',
-    p: 'If you connect Apple Health, Super Health reads only the numbers you allow (such as steps, heart rate, blood pressure, weight, blood sugar and sleep) to show them to you. It writes to Apple Health only when you tap Save on a blood pressure or blood sugar reading. Apple Health data is never sent to us, never used for advertising and never sold. It is sent to Google only if you use your own Google key and turn on “Apple Health and readings”.',
+    p: 'If you connect Apple Health, Super Health reads only the numbers you allow (such as steps, flights climbed, heart rate, blood pressure, weight, blood sugar and sleep, and from an Apple Watch or AirPods: time in daylight, wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests) to show them to you. It writes to Apple Health only when you tap Save on a blood pressure or blood sugar reading. Apple Health data is never sent to us, never used for advertising and never sold. It is sent to Google only if you use your own Google key and turn on “Apple Health and readings”.',
   },
   {
     h: 'Public lookups',
-    p: 'Some features look things up in free public databases. Your name, account and saved list are never sent with these requests, but each service sees a normal internet request from your phone. Medicine names and barcodes go to the U.S. Food and Drug Administration (openFDA: product, label and recall data) and the National Library of Medicine (RxNorm/RxNav for names and ingredients, MedlinePlus for plain-language health topics). Medicine names may also be checked against the federal drug price list (NADAC, from CMS). A medicine name is health information, so these lookups happen only when you use a medicine feature. Doctor searches send the specialty, name and city, state or ZIP code you search for to the national NPI Registry (CMS). Weather and air alerts send your location, rounded to about a kilometer, to the U.S. National Weather Service and Open-Meteo.',
+    p: 'Some features look things up in free public databases. Your name, account and saved list are never sent with these requests, but each service sees a normal internet request from your phone. Medicine names and barcodes go to the U.S. Food and Drug Administration (openFDA: product, label and recall data) and the National Library of Medicine (RxNorm/RxNav for names and ingredients, MedlinePlus for plain-language health topics). A private topic or test code (HIV, STDs, pregnancy, drug use) is never looked up online; the app explains it with its own built-in words. Medicine names may also be checked against the federal drug price list (NADAC, from CMS). A medicine name is health information, so these lookups happen only when you use a medicine feature. Doctor searches send the specialty, name and city, state or ZIP code you search for to the national NPI Registry (CMS). Weather and air alerts send your location, rounded to about a kilometer, to the U.S. National Weather Service and Open-Meteo.',
   },
   {
     h: 'Location',
-    p: 'While you use the app, your location is used to find care nearby (it is passed to your maps app), for weather and air alerts, and to search for doctors in your area. If you turn on the pharmacy arrival tip and allow “Always”, your iPhone notices when you arrive at the one pharmacy you saved and shows a reminder. Your location is not tracked over time and is not sent to us.',
+    p: 'While you use the app, your location is used to find care nearby (it is passed to your maps app), for weather and air alerts, and to search for doctors in your area. If you turn on the pharmacy arrival tip and allow “Always”, your iPhone notices when you arrive at the one pharmacy you saved and shows a reminder. If you turn on Outdoors (off by default), your location is also used while the app is open to measure your outdoor walking speed and how far you get from home; only daily totals are saved in your record on your phone, and “home” is a rough area about a city block wide, kept only as a setting. No places or routes are saved, and it never runs in the background. Your location is not sent to us.',
   },
   {
     h: 'Calendar',
@@ -60,7 +69,7 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
   },
   {
     h: 'Camera, photos, microphone and speech',
-    p: 'The camera scans medicine barcodes and takes photos of labels, meals, meters, bills and lab reports for the AI readers. Photos you pick work the same way. Super Health does not keep the pictures. They are read on your phone, or sent to Google only if you use your own key. The microphone is used for voice typing, doctor visit notes, the translator and the overnight cough and snore check. No audio is saved. Speech is turned into text on the phone when possible; otherwise Apple’s speech service does it under Apple’s privacy policy. Notes and transcripts are saved only on your phone. Always ask permission before recording other people; some states require it.',
+    p: 'The camera scans medicine barcodes and takes photos of labels, meals, meters, bills and lab reports for the AI readers. Photos you pick work the same way. Super Health does not keep the pictures. They are read on your phone, or sent to Google, Anthropic or Ollama only if you use your own key. The microphone is used for voice typing, doctor visit notes, the translator and the overnight cough and snore check. No audio is saved. Speech is turned into text on the phone when possible; otherwise Apple’s speech service does it under Apple’s privacy policy. Notes and transcripts are saved only on your phone. Always ask permission before recording other people; some states require it.',
   },
   {
     h: 'Lock Screen emergency card',
@@ -160,6 +169,8 @@ export async function eraseEverything(): Promise<boolean> {
   await step(() => resetCloudConsent('google'));
   await step(() => resetCloudConsent('anthropic'));
   await step(() => resetCloudConsent('ollama'));
+  // "Let my own cloud AI see sensitive results" goes back to off, in memory too (sensitive-cloud.ts).
+  await step(() => setSensitiveToCloud(false, 'person-tap'));
   await step(async () => {
     const { clearAnthropicKey } = require('@/lib/anthropic-ai') as typeof import('@/lib/anthropic-ai');
     await clearAnthropicKey();

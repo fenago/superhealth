@@ -126,6 +126,7 @@ const en = {
   notDiagnosis: "This compares photos. It can't tell what something is. Only a doctor can.",
   hubTitle: "Track a wound, mole or rash",
   hubSub: "Photos over time, compared, with reminders.",
+  skip_private: "Saved. This spot is private, so its photos are compared only by the AI on your phone. Turn that AI on in AI settings to compare them.",
 };
 
 const es: Partial<typeof en> = {
@@ -248,6 +249,7 @@ const es: Partial<typeof en> = {
   notDiagnosis: "Esto compara fotos. No puede decir qué es algo. Solo un médico puede.",
   hubTitle: "Seguir una herida, lunar o sarpullido",
   hubSub: "Fotos con el tiempo, comparadas, con recordatorios.",
+  skip_private: "Guardada. Esta mancha es privada, así que sus fotos solo las compara la IA de su teléfono. Active esa IA en los ajustes de IA para compararlas.",
 };
 
 const ht: Partial<typeof en> = {
@@ -370,6 +372,7 @@ const ht: Partial<typeof en> = {
   notDiagnosis: "Sa a konpare foto. Li pa ka di kisa yon bagay ye. Se yon doktè sèlman ki ka di sa.",
   hubTitle: "Swiv yon blesi, yon siy oswa yon gratèl",
   hubSub: "Foto sou tan, konpare, ak rapèl.",
+  skip_private: "Li sove. Tach sa a prive, kidonk se IA ki sou telefòn ou a sèlman ki konpare foto l yo. Limen IA sa a nan paramèt IA pou konpare yo.",
 };
 
 export default { en, es, ht };

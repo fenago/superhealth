@@ -1,4 +1,3 @@
-import AsyncStorage from '@/lib/store';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -15,6 +14,7 @@ import { loadForm, toProfile } from '@/lib/profile';
 import { PersonSwitcher } from '@/components/person-switcher';
 import { usePeople } from '@/lib/people';
 import { bpBand, loadReadings } from '@/lib/readings';
+import { loadVisitSummaries } from '@/lib/visit-store';
 import { useT, type MessageKey } from '@/i18n';
 
 const PARTS: [string, MessageKey][] = [
@@ -48,7 +48,7 @@ export default function DoctorReport() {
       const since = Date.now() - 30 * 86_400_000;
       const rd = (await loadReadings()).filter((r) => r.t >= since);
       const hs = on.includes('health') && healthAvailable() ? await readHealth().catch(() => null) : null;
-      const visits: { date: number; summary: { plain?: string } }[] = JSON.parse((await AsyncStorage.getItem('hsl-visits')) ?? '[]');
+      const visits = await loadVisitSummaries(person.id).catch(() => []);
       const sec: string[] = [];
 
       if (on.includes('about') && f) {

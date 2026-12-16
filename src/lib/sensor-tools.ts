@@ -21,6 +21,7 @@ import { fetchOfficialAlerts } from '@/lib/weather-triggers';
 import { shortageFor } from '@/lib/drug-data';
 import { fairPriceForAI, priceLookupForAI } from '@/lib/price-lookup';
 import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 
 /**
  * Small functions the AI can call on its own to "check the room" before it answers:
@@ -43,6 +44,24 @@ export type SensorTool = {
 };
 /** cloud: the result goes to Google, so personal data needs the person's consent. */
 export type ToolCtx = { cloud: boolean };
+
+/** Said instead of a web lookup for a private topic or code (HIV, STDs, pregnancy, drug use): nothing goes online. */
+const PRIVATE_NO_LOOKUP = {
+  result:
+    'Private topic: Super Health does not look it up online, so nothing about it leaves the phone. Explain it in general, plain words from what you know, without guessing about this person, and suggest a clinic or a free, confidential testing site for questions.',
+};
+/** A private test from the built-in lab guide (data/lab-catalog.ts): no network. */
+function privateTestAnswer(test: { name: string; whatIs?: string; ifHigh?: string; ifLow?: string } | null) {
+  if (!test?.whatIs) return PRIVATE_NO_LOOKUP;
+  return {
+    source: 'Super Health built-in lab guide (no web lookup for private tests)',
+    test: test.name,
+    what_it_is: test.whatIs,
+    ...(test.ifHigh ? { if_high_or_positive: test.ifHigh } : {}),
+    ...(test.ifLow ? { if_low_or_negative: test.ifLow } : {}),
+    note: 'Private test: answer from this only, in plain words, and suggest the lab results screen or a clinic.',
+  };
+}
 const mayLocate = (ctx?: ToolCtx) => !ctx?.cloud || cloudAllows('location');
 
 const noArgs = { type: 'object' as const, properties: {} };
@@ -115,7 +134,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
         mayTune ? loadFacts(person).catch(() => []) : [],
       ]);
       const age = parseInt(form?.age ?? '', 10);
-      const groups = riskGroups(form?.on ?? [], facts.map((x) => x.text), Number.isFinite(age) ? age : null);
+      const groups = riskGroups(form?.on ?? [], facts.filter((x) => !x.unconfirmed).map((x) => x.text), Number.isFinite(age) ? age : null);
       return {
         place: f.city,
         ...c,
@@ -290,9 +309,11 @@ export const SENSOR_TOOLS: SensorTool[] = [
     description: 'Search everything the person has shared over time (doctor visits, scanned bills and labs, translated conversations, saved facts) and how those things connect. Use when the question touches their past care, a doctor, a medicine change, a bill or a result.',
     parameters: { type: 'object', properties: { query: { type: 'string', description: 'What to look for, e.g. "blood pressure medicine changes" or "St. Mary bill"' } }, required: ['query'] },
     run: async (a) => {
-      const { graphContext } = require('@/lib/graph');
-      const r: string = await graphContext(String(a.query ?? ''));
-      return r || { result: 'Nothing about that in their history yet.' };
+      // askContext keeps the privacy gates (cloud audience, notes consent, no other person's rows).
+      const { askContext, graphOn } = require('@/lib/graph') as typeof import('@/lib/graph');
+      if (!graphOn()) return { result: 'Their health history search is turned off.' };
+      const r = await askContext(String(a.query ?? ''));
+      return r.covered ? r.prompt : { result: 'Nothing found about that in what was searched. They can look with Search in the app or in their documents.' };
     },
   },
   {
@@ -399,6 +420,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
     description: 'Trusted plain-language information about a condition, test, symptom or treatment from MedlinePlus (US National Library of Medicine), in English or Spanish. Use to ground explanations in an official source and share the link.',
     parameters: { type: 'object', properties: { topic: { type: 'string', description: 'e.g. "high blood pressure", "A1c test"' }, spanish: { type: 'boolean', description: 'true for Spanish' } }, required: ['topic'] },
     run: async (a) => {
+      // A private topic (HIV, STDs, pregnancy, drug use…) is never put in a web address, on any engine.
+      if (isSensitiveName(String(a.topic ?? ''))) return PRIVATE_NO_LOOKUP;
       const { medlinePlus } = require('@/lib/health-apis');
       const r = await medlinePlus(String(a.topic ?? ''), a.spanish === true || a.spanish === 'true');
       return r.length ? { source: 'MedlinePlus (U.S. National Library of Medicine)', checked: new Date().toISOString().slice(0, 10), pages: r } : { result: 'No MedlinePlus page found.' };
@@ -414,15 +437,17 @@ export const SENSOR_TOOLS: SensorTool[] = [
       properties: { test: { type: 'string', description: 'Test name or LOINC code, e.g. "A1c" or "4548-4"' }, spanish: { type: 'boolean', description: 'true for Spanish' } },
       required: ['test'],
     },
-    run: async (a, ctx) => {
+    run: async (a) => {
       const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
       const { matchLabTest } = require('@/lib/lab-name') as typeof import('@/lib/lab-name');
       const typed = String(a.test ?? '').trim();
       const test = lw.cleanCode({ system: 'loinc', code: typed }) ? null : matchLabTest(typed);
       const code = lw.cleanCode({ system: 'loinc', code: typed }) ?? lw.loincFor(test?.id);
       if (!code) return { result: 'No standard code for that test. Use health_topic with the test name instead.' };
-      // Private tests (HIV, STI, pregnancy, drug screens) never go to a cloud AI.
-      if (ctx?.cloud && (test?.sensitive || lw.isSensitiveCode(code) || isSensitiveName(typed))) return { error: 'This is a private test. Explain it only in general terms and suggest the lab results screen.' };
+      // Private tests (HIV, STI, pregnancy, drug screens): never a MedlinePlus lookup of a private code, on any engine
+      // and whatever the sensitive-results setting (a private code never goes in a web address). The answer comes
+      // from the app's built-in lab guide (data/lab-catalog.ts), which needs no network.
+      if (test?.sensitive || lw.isSensitiveCode(code) || isSensitiveName(typed) || isSensitiveName(test?.name)) return privateTestAnswer(test);
       const r = await lw.explainCode(code, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
       if (!r?.pages.length) return { result: 'MedlinePlus has no page for this test.' };
       return { source: r.source, checked: r.checked, loinc: code.code, test: test?.name ?? typed, pages: r.pages.map((p) => ({ title: p.title, url: p.url, summary: p.summary.slice(0, 900) })) };
@@ -438,11 +463,12 @@ export const SENSOR_TOOLS: SensorTool[] = [
       properties: { icd10: { type: 'string', description: 'ICD-10-CM code, e.g. "E11.9"' }, spanish: { type: 'boolean', description: 'true for Spanish' } },
       required: ['icd10'],
     },
-    run: async (a, ctx) => {
+    run: async (a) => {
       const lw = require('@/lib/lab-words') as typeof import('@/lib/lab-words');
       const code = lw.cleanCode({ system: 'icd10', code: String(a.icd10 ?? '') });
       if (!code) return { error: 'Not an ICD-10-CM code. Use health_topic with the condition name instead.' };
-      if (ctx?.cloud && lw.isSensitiveCode(code)) return { error: 'This is a private condition. Answer in general terms only.' };
+      // A private condition's code is never put in a web address, on any engine.
+      if (lw.isSensitiveCode(code)) return PRIVATE_NO_LOOKUP;
       const r = await lw.explainCode(code, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
       if (!r?.pages.length) return { result: 'MedlinePlus has no page for this code.' };
       return { source: r.source, checked: r.checked, icd10: code.code, pages: r.pages.map((p) => ({ title: p.title, url: p.url, summary: p.summary.slice(0, 900) })) };
@@ -463,8 +489,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
       if (!(age > 0) || !sex) return { result: 'Age and sex are not in the profile yet. Ask for them, or suggest filling in the profile.' };
       const r = await lw.preventionFor(age, sex, a.spanish === true || a.spanish === 'true' ? 'es' : 'en');
       if (!r) return { result: 'No list available right now.' };
-      // Private topics (HIV, STIs, pregnancy, drug use) are left out for a cloud AI.
-      const items = lw.forAI(r.items, !!ctx?.cloud);
+      // Private topics (HIV, STIs, pregnancy, drug use) are left out for a cloud AI, unless allowed (sensitive-cloud.ts).
+      const items = lw.forAI(r.items, hideSensitiveFor(!!ctx?.cloud));
       return {
         source: r.source,
         checked: r.checked,

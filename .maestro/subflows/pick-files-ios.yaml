@@ -1,0 +1,29 @@
+# iOS 26 Files picker: open the "Maestro" folder (On My iPhone) and pick every file in it.
+# Inside a folder the picker's contents are not in the accessibility tree Maestro can read, so the
+# taps there use screen positions (checked on iPhone 17 Pro Max, iOS 26.1). Seed the folder first:
+# .maestro/scripts/seed-ios.sh
+appId: com.drlee.superhealth
+---
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 20000
+- runFlow:
+    when:
+      notVisible:
+        id: "Maestro, Folder"
+    commands:
+      - tapOn: "Browse"
+      - waitForAnimationToEnd
+- tapOn:
+    id: "Maestro, Folder"
+- waitForAnimationToEnd
+# First file's selection circle, then "Select All", then "Open".
+- tapOn:
+    point: "18%,29%"
+- waitForAnimationToEnd
+- tapOn:
+    point: "18%,94%"
+- waitForAnimationToEnd
+- takeScreenshot: 02-picker-selected
+- tapOn:
+    point: "84%,12%"

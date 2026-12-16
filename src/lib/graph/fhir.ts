@@ -11,6 +11,13 @@
  * - Nothing is guessed: a value, name or date the record doesn't hold stays empty.
  * - Private results (HIV, STDs, pregnancy, drug screens; by LOINC/ICD-10 code or by name) are marked
  *   sensitive, so they never go to a cloud AI, Home or notifications.
+ * - Meaning, not just shape (docs/architecture/uscdi-gap.md §3, F1-F4):
+ *   F1 "No known allergies / problems / medicines" is a "none known" answer (`none`), never a row.
+ *   F2 a medicine not taken, cancelled, a draft or a "do not take" order is skipped; stopped stays stopped.
+ *   F3 a provisional / differential / unconfirmed diagnosis is 'suspected', never active; refuted is dropped.
+ *   F4 smoking status, PHQ / GAD scores and social-needs answers are facts about the person (a conditions
+ *   row, category 'about'), not lab results; all but smoking are private. Single PHQ / GAD questions
+ *   are skipped (the score is kept). Build 50 moves these to their own tables (uscdi-gap.md §5.2-5.5).
  * Pure: scripts/graph-records-selftest.ts checks it with bun.
  */
 import { isSensitiveCode } from '@/lib/lab-words-core';
@@ -22,7 +29,8 @@ type J = Record<string, any>;
 export type FhirLab = { name: string; value: string; unit: string; range: string; flag: string; panel: string; observed_on: string | null; loinc: string | null };
 export type FhirVital = { name: string; value_text: string; unit: string | null; measured_on: string | null; measured_at: number | null };
 export type FhirMed = { raw_text: string; display: string; rxcui: string | null; sig: string | null; started_on: string | null; stopped_on: string | null; taking: 'yes' | 'no' | null };
-export type FhirCondition = { label: string; code: string | null; since: string | null; clinical_status: 'active' | 'resolved' | null };
+/** `category: 'about'` is a fact about the person (smoking, a screening score), not a diagnosis (F4). */
+export type FhirCondition = { label: string; code: string | null; since: string | null; clinical_status: 'active' | 'resolved' | 'suspected' | null; category?: 'about' };
 export type FhirAllergy = { substance: string; reaction: string | null; severity: 'mild' | 'moderate' | 'severe' | null };
 export type FhirVaccine = { name: string; given_on: string | null };
 export type FhirProcedure = { name: string; done_on: string | null };
@@ -36,7 +44,16 @@ export type FhirItem =
   | { table: 'vaccines'; ref: string; sensitive: false; data: FhirVaccine }
   | { table: 'procedures'; ref: string; sensitive: boolean; data: FhirProcedure };
 
-export type FhirRead = { items: FhirItem[]; skipped: number; /** The newest date in the file, for "records up to …". */ newest: string | null };
+/** "None known" answers a record can give (F1): record_none keeps the first three, answered_none the rest. */
+export type FhirNone = 'allergies' | 'meds' | 'conditions' | 'drug_allergies' | 'food_allergies';
+
+export type FhirRead = {
+  items: FhirItem[];
+  skipped: number;
+  /** The newest date in the file, for "records up to …". */ newest: string | null;
+  /** "No known allergies" and the like, only when the same file lists none of that kind (F1). */
+  none: FhirNone[];
+};
 
 const s = (x: unknown) => (typeof x === 'string' ? x.trim() : x == null ? '' : String(x).trim());
 const day = (x: unknown): string | null => {
@@ -101,6 +118,84 @@ function rangeText(o: J): string {
 const FLAGS: Record<string, string> = { H: 'H', HH: 'H', HU: 'H', L: 'L', LL: 'L', LU: 'L', A: 'A', AA: 'A', POS: 'A', N: '', NEG: '' };
 const flagOf = (o: J) => FLAGS[s(o.interpretation?.[0]?.coding?.[0]?.code).toUpperCase()] ?? '';
 const categories = (o: J): string[] => (o.category ?? []).flatMap((c: J) => (c?.coding ?? []).map((k: J) => s(k?.code).toLowerCase()));
+/** Every code in a CodeableConcept, any system. */
+const codesOf = (c: J | undefined): string[] => (c?.coding ?? []).map((k: J) => s(k?.code)).filter(Boolean);
+/** A status that is a CodeableConcept in R4 and a plain code in STU3 / DSTU2. */
+const statusCode = (x: unknown): string => (typeof x === 'string' ? x : s((x as J)?.coding?.[0]?.code)).toLowerCase();
+
+/* ---------------- F1: "none known" ---------------- */
+
+/** SNOMED CT and the HL7 IPS "absent or unknown" codes that mean "nothing of this kind". */
+const NONE_CODES: Record<string, FhirNone> = {
+  '716186003': 'allergies', // No known allergy
+  '409137002': 'drug_allergies', // No known drug allergy
+  '428607008': 'allergies', // No known environmental allergy (the person has no allergy row to show)
+  '429625007': 'food_allergies', // No known food allergy
+  '160245001': 'conditions', // No current problems or disability
+  'no-known-allergies': 'allergies',
+  'no-known-medication-allergies': 'drug_allergies',
+  'no-known-food-allergies': 'food_allergies',
+  'no-known-environmental-allergies': 'allergies',
+  'no-known-problems': 'conditions',
+  'no-known-medications': 'meds',
+};
+/** IPS "no information about …": not a "none", just nothing to save. */
+const NO_INFO = /^no-[a-z-]*-info$/;
+
+/** What a "no known …" record says there is none of, from its codes or its words. Null for a real record. */
+export function noneKnown(code: J | undefined, kind: 'allergy' | 'condition' | 'med'): FhirNone | 'no-info' | null {
+  for (const c of codesOf(code)) {
+    if (NONE_CODES[c]) return NONE_CODES[c];
+    if (NO_INFO.test(c)) return 'no-info';
+  }
+  const t = named(code).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (/^nkda$|\bno known (drug|medication|medicine) allerg/.test(t)) return 'drug_allergies';
+  if (/^nkfa$|\bno known food allerg/.test(t)) return 'food_allergies';
+  if (/^nka$|^no allergies$|^none known$|\bno known allerg|\bno (known )?(allergies|allergy) (known|reported|on file)/.test(t)) return kind === 'med' ? null : 'allergies';
+  if (kind === 'condition' && /^(no|none) (known |current |active |significant |chronic )?(medical )?(problems?|conditions?|diagnos[ie]s|illness(es)?|medical history)\b/.test(t)) return 'conditions';
+  if (kind === 'med' && /^(no|none|not taking any) (known |current |active |regular )?(medications?|medicines?|meds|prescriptions?)\b/.test(t)) return 'meds';
+  return null;
+}
+
+/* ---------------- F4: facts about the person that are not lab results ---------------- */
+
+const SMOKING = new Set(['72166-2', '11367-0']);
+/** Screening scores kept as private facts, with a name when the record has none. */
+const SCREEN_NAMES: Record<string, string> = {
+  '72166-2': 'Tobacco smoking status',
+  '11367-0': 'History of tobacco use',
+  '44261-6': 'PHQ-9 depression score',
+  '55758-7': 'PHQ-2 depression score',
+  '89204-2': 'PHQ-9 depression score',
+  '71354-5': 'Edinburgh depression score',
+  '70274-6': 'GAD-7 anxiety score',
+  '70272-0': 'GAD-2 anxiety score',
+  '88122-7': 'Worried food would run out',
+  '88123-5': "Food bought didn't last",
+  '88124-3': 'Food insecurity',
+  '71802-3': 'Housing status',
+  '93033-9': 'Worried about losing housing',
+  '93030-5': 'Transportation kept from medical care',
+  '93031-3': 'Transportation kept from medical care',
+  '93029-7': 'Transportation kept from medical care',
+};
+const MENTAL = new Set(['44261-6', '55758-7', '89204-2', '71354-5', '70274-6', '70272-0']);
+/** Single PHQ-9 / GAD-7 questions (item 9 asks about self-harm): skipped, the score is kept. */
+const SCREEN_ITEMS = new Set(['44250-9', '44255-8', '44259-0', '44254-1', '44251-7', '44258-2', '44252-5', '44253-3', '44260-8', '69725-0', '68509-9', '69733-4', '69734-2', '69735-9', '69689-8', '69736-7']);
+const SOCIAL = new Set(['88122-7', '88123-5', '88124-3', '71802-3', '93033-9', '93030-5', '93031-3', '93029-7']);
+const FACT_CATS = ['social-history', 'survey', 'sdoh', 'functional-status', 'disability-status', 'cognitive-status'];
+const MENTAL_NAME = /\bphq-?\s?\d|\bgad-?\s?\d|\bepds\b|edinburgh|depression (screen|score|scale)|anxiety (screen|score|scale)|suicid|self-harm/i;
+
+/** How a non-vital Observation should be kept: a fact (with privacy), skipped, or (null) a lab result. */
+function factKind(loinc: string | null, name: string, cats: string[]): { sensitive: boolean } | 'skip' | null {
+  if (loinc && SCREEN_ITEMS.has(loinc)) return 'skip';
+  if (loinc && SMOKING.has(loinc)) return { sensitive: false };
+  if ((loinc && (MENTAL.has(loinc) || SOCIAL.has(loinc))) || MENTAL_NAME.test(name)) return { sensitive: true };
+  if (cats.includes('laboratory')) return null;
+  if (cats.some((c) => FACT_CATS.includes(c))) return { sensitive: !(cats.includes('social-history') && /smok|tobacco|cigar/i.test(name)) };
+  return null;
+}
 
 /** Vital-sign LOINC codes the app keeps as readings (names match health-import.ts). */
 const VITALS: Record<string, { name: string; unit?: string }> = {
@@ -139,6 +234,12 @@ function observation(o: J): FhirItem | null {
   const v = valueOf(o);
   if (!v || !v.value) return null;
   const sensitive = isSensitiveCode(loinc ? { system: 'loinc', code: loinc } : null) || isSensitiveName(name);
+  const fact = factKind(loinc, name, cats);
+  if (fact === 'skip') return null;
+  if (fact) {
+    const label = `${name || (loinc && SCREEN_NAMES[loinc]) || loinc}: ${[v.value, v.unit].filter(Boolean).join(' ')}`;
+    return { table: 'conditions', ref: refOf(o), sensitive: fact.sensitive || sensitive, data: { label, code: null, since: day(when), clinical_status: null, category: 'about' } };
+  }
   return {
     table: 'lab_results',
     ref: refOf(o),
@@ -151,7 +252,9 @@ function medication(o: J, meds: Map<string, J>): FhirItem | null {
   const ref = s(o.medicationReference?.reference);
   const m = o.medicationCodeableConcept ?? (ref ? meds.get(ref)?.code ?? meds.get(ref.split('/').pop() ?? '')?.code : undefined);
   const name = named(m);
-  if (!name || ['entered-in-error', 'cancelled'].includes(s(o.status))) return null;
+  // F2: never taken, cancelled, entered in error, only a draft, or a "do not take" order: not a medicine they take.
+  const taken = typeof o.taken === 'string' ? o.taken.toLowerCase() : o.taken;
+  if (!name || ['entered-in-error', 'cancelled', 'not-taken', 'draft'].includes(s(o.status)) || o.doNotPerform === true || o.wasNotTaken === true || taken === 'n' || taken === false) return null;
   const sig = s((o.dosageInstruction ?? o.dosage ?? [])[0]?.text) || null;
   const done = ['stopped', 'completed'].includes(s(o.status));
   return {
@@ -172,20 +275,24 @@ function medication(o: J, meds: Map<string, J>): FhirItem | null {
 
 function condition(o: J): FhirItem | null {
   const label = named(o.code);
-  if (!label || s(o.verificationStatus?.coding?.[0]?.code) === 'entered-in-error' || s(o.verificationStatus?.coding?.[0]?.code) === 'refuted') return null;
+  const ver = statusCode(o.verificationStatus);
+  if (!label || ver === 'entered-in-error' || ver === 'refuted') return null;
   const icd = codeIn(o.code, ICD10);
-  const st = s(o.clinicalStatus?.coding?.[0]?.code);
+  const st = statusCode(o.clinicalStatus);
+  // F3: a working diagnosis ("possible diabetes") is kept as suspected, never as active.
+  const unsure = ver === 'provisional' || ver === 'differential' || ver === 'unconfirmed';
   return {
     table: 'conditions',
     ref: refOf(o),
     sensitive: isSensitiveCode(icd ? { system: 'icd10', code: icd } : null) || isSensitiveName(label),
-    data: { label, code: icd, since: day(o.onsetDateTime ?? o.onsetPeriod?.start ?? o.recordedDate), clinical_status: st === 'active' || st === 'recurrence' || st === 'relapse' ? 'active' : st === 'resolved' || st === 'inactive' || st === 'remission' ? 'resolved' : null },
+    data: { label, code: icd, since: day(o.onsetDateTime ?? o.onsetPeriod?.start ?? o.recordedDate), clinical_status: unsure ? 'suspected' : st === 'active' || st === 'recurrence' || st === 'relapse' ? 'active' : st === 'resolved' || st === 'inactive' || st === 'remission' ? 'resolved' : null },
   };
 }
 
 function allergy(o: J): FhirItem | null {
   const substance = named(o.code);
-  if (!substance || s(o.verificationStatus?.coding?.[0]?.code) === 'entered-in-error' || s(o.verificationStatus?.coding?.[0]?.code) === 'refuted') return null;
+  const ver = statusCode(o.verificationStatus);
+  if (!substance || ver === 'entered-in-error' || ver === 'refuted') return null;
   const re = (o.reaction ?? [])[0];
   const sev = s(re?.severity);
   return {
@@ -208,6 +315,9 @@ export function readFhir(input: unknown): FhirRead {
   const items: FhirItem[] = [];
   const seen = new Map<string, { at: number; version: number }>();
   let skipped = 0;
+  const none = new Set<FhirNone>();
+  /** The FHIR categories of each real allergy read, so "no known food allergies" can't contradict one. */
+  const allergyCats: string[][] = [];
   // The same resource twice (a result, then its correction): keep the newest version, by
   // meta.versionId, then meta.lastUpdated, then a corrected/amended status over a final one.
   const rank = (r: J) => ({
@@ -218,6 +328,17 @@ export function readFhir(input: unknown): FhirRead {
   for (const r of all) {
     let it: FhirItem | null = null;
     try {
+      // F1: "No known allergies / problems / medicines" is an answer, not a record. Entered in error: ignored.
+      const negKind = r.resourceType === 'AllergyIntolerance' ? 'allergy' : r.resourceType === 'Condition' ? 'condition' : /^Medication(Statement|Request|Order)$/.test(s(r.resourceType)) ? 'med' : null;
+      if (negKind) {
+        const nk = noneKnown(negKind === 'med' ? (r.medicationCodeableConcept ?? r.code) : r.code, negKind);
+        if (nk) {
+          const err = statusCode(r.verificationStatus) === 'entered-in-error' || s(r.status) === 'entered-in-error';
+          if (nk !== 'no-info' && !err) none.add(nk);
+          skipped++;
+          continue;
+        }
+      }
       switch (r.resourceType) {
         case 'Observation':
           it = observation(r);
@@ -251,6 +372,7 @@ export function readFhir(input: unknown): FhirRead {
       skipped++;
       continue;
     }
+    if (it.table === 'allergies') allergyCats.push((r.category ?? []).map((c: unknown) => s(c).toLowerCase()));
     const k = rank(r);
     const had = seen.get(it.ref);
     if (had) {
@@ -265,5 +387,10 @@ export function readFhir(input: unknown): FhirRead {
     .map((i) => ('observed_on' in i.data ? i.data.observed_on : 'measured_on' in i.data ? i.data.measured_on : 'given_on' in i.data ? i.data.given_on : 'done_on' in i.data ? i.data.done_on : 'started_on' in i.data ? i.data.started_on : 'since' in i.data ? i.data.since : null))
     .filter((d): d is string => !!d)
     .sort();
-  return { items, skipped, newest: dates[dates.length - 1] ?? null };
+  // A "none known" never stands next to a real one of the same kind in the same file.
+  const has = (t: FhirItem['table']) => items.some((i) => i.table === t && !(i.table === 'conditions' && i.data.category === 'about') && !(i.table === 'medications' && i.data.taking === 'no'));
+  const keep = [...none].filter((w) =>
+    w === 'allergies' ? !has('allergies') : w === 'drug_allergies' ? !allergyCats.some((c) => !c.length || c.includes('medication')) : w === 'food_allergies' ? !allergyCats.some((c) => !c.length || c.includes('food')) : w === 'conditions' ? !has('conditions') : !has('medications'),
+  );
+  return { items, skipped, newest: dates[dates.length - 1] ?? null, none: keep };
 }

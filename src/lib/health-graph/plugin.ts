@@ -1,0 +1,263 @@
+/**
+ * The health plug-in (graph-db-v3.md §1c): Super Health's rows → records, things and edges, run by the
+ * pocket-graph core (pocket-graph/derive). Moved from kb/build.ts steps 2 and 4.
+ *
+ * Edges it makes:
+ *  - between records: the rows' own foreign keys and names held as text (derive.ts buildEdges), each with
+ *    the origin that made it (`record:<ref>` for what a row says, `rule:<name>` for a rule);
+ *  - from an event record (a visit, a prescription, a report) "about" the things it points at;
+ *  - between things: a thing record's own links (a medicine → its prescriber, its pharmacy, what it is for),
+ *    and the things one event record joins (a prescription joins a medicine and a doctor). Never "for" from
+ *    two things merely joined by an event (graph-ontology-review §0): "for" comes only from a field that says so.
+ *    A link reached through a suggested link stays suggested.
+ *  - an allergy "allergic to" its medicine or substance, a price "at" its seller, a lab test "part of" its panel.
+ */
+import { linkUntil } from '@/lib/graph/integrity';
+import type { Point, Snapshot } from '@/lib/graph/points';
+import type { DeriveCtx, EdgeIn } from '@/lib/pocket-graph/core/plugin';
+import type { IsoDay, Origin } from '@/lib/pocket-graph/core/model';
+import type { DeriveCtxX, PluginX } from '@/lib/pocket-graph/derive/types';
+import { buildEdgesSteps, type Edge } from './derive';
+import { dayIn } from './dates';
+import { birthOf, healthRecords, healthRecordSteps, prepare, prepareSteps, sellerIsContact } from './records';
+import { HEALTH_SCHEMA } from './schema';
+import { allergenOf, alsoThings, coMentionSkip, fixWord, isSensitiveText, nameRules, panelOf, sellerOf, TEXT_THINGS, thingKey, thingProps, weakName } from './schema-hooks';
+
+/** Thing → thing rel for two things a record joins (a prescription joins a medicine and a doctor). */
+const REL_BY_KINDS: Record<string, string> = {
+  'medicine|doctor': 'prescribed by',
+  'supplement|doctor': 'prescribed by',
+  'medicine|pharmacy': 'filled at',
+  'medicine|condition': 'for',
+  'lab_test|lab': 'tested at',
+  'lab_test|doctor': 'ordered by',
+  'doctor|insurance': 'billed to',
+  'clinic|insurance': 'billed to',
+  'procedure|doctor': 'done by',
+  'vaccine|pharmacy': 'given at',
+  'vaccine|clinic': 'given at',
+};
+/** Rels never made from two things merely joined by one record (a reason must be written down). */
+const NEVER_JOINED = new Set(['for', 'test for', 'visit for', 'referral for']);
+const relFor = (a: string, b: string): [string, boolean] | null => {
+  if (REL_BY_KINDS[`${a}|${b}`]) return [REL_BY_KINDS[`${a}|${b}`], false];
+  if (REL_BY_KINDS[`${b}|${a}`]) return [REL_BY_KINDS[`${b}|${a}`], true];
+  return null;
+};
+/** Record → record rels left out of the graph: approved pages are not the person's, and things merge same rows. */
+const SKIP_RECORD_RELS = new Set(['same as', 'about', 'can use', 'doses of']);
+/** Rels whose proof is the words of the row that states them. */
+const STATED_RELS = new Set(['for', 'test for', 'visit for', 'referral for']);
+
+const edgesMemo = new WeakMap<Snapshot, Map<string, Edge[]>>();
+/** The rows' own links for one person (worked out once per snapshot). */
+function rowEdges(snap: Snapshot, person: string): { edges: Edge[]; points: Point[]; byRef: Map<string, Point> } {
+  const it = rowEdgesSteps(snap, person);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+function* rowEdgesSteps(snap: Snapshot, person: string): Generator<void, { edges: Edge[]; points: Point[]; byRef: Map<string, Point> }> {
+  const P = yield* prepareSteps(snap, person);
+  let m = edgesMemo.get(snap);
+  if (!m) edgesMemo.set(snap, (m = new Map()));
+  let edges = m.get(person);
+  if (!edges) m.set(person, (edges = yield* buildEdgesSteps(P.mine, P.points)));
+  return { edges, points: P.points, byRef: P.byRef };
+}
+/** derive's up-front step: the points and the rows' own links, a part at a time. */
+function* healthPrepare(snap: Snapshot, person: string): Generator<void, void> {
+  yield* rowEdgesSteps(snap, person);
+}
+
+const origin = (e: Edge): Origin => (e.rule ? (e.rule as Origin) : e.by === 'db' ? (`record:${e.a}` as Origin) : (`rule:${e.by === 'rule' ? 'row-links' : e.by}` as Origin));
+
+export function healthEdges(c: DeriveCtx<Snapshot>): EdgeIn[] {
+  const it = healthEdgeSteps(c);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** healthEdges in steps (yields between its parts and every 4000 rows), for derive's `edgeSteps` hook. */
+export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn[]> {
+  let n = 0;
+  const ctx = c as DeriveCtxX<Snapshot>;
+  const { edges, points, byRef } = rowEdges(ctx.rows, ctx.scope);
+  const P = prepare(ctx.rows, ctx.scope);
+  const out: EdgeIn[] = [];
+  const nodeOf = (ref: string) => ctx.byKey('record', ref) ?? ctx.byKey('source', ref);
+  const thingOfRef = (ref: string) => ctx.thingOf(ref);
+
+  // Where a row's words were read (provenance): that passage of the document, else the row's own line.
+  const provPassage = new Map<string, { pid: string; quote: string }>();
+  for (const pr of P.mine.provenance ?? []) {
+    if (++n % 4000 === 0) yield;
+    if (!pr.document_id || pr.decision === 'rejected' || !pr.quote) continue;
+    const ref = `documents:${pr.document_id}`;
+    const ps = ctx.passagesOf(ref);
+    if (!ps.length) continue;
+    const at = ctx.textOf(ref).indexOf(String(pr.quote));
+    const hit = ps.find((x) => at >= 0 && at >= x.start && at < x.end) ?? ps.find((x) => x.text.includes(String(pr.quote)));
+    if (hit) provPassage.set(`${pr.entity_table}:${pr.entity_id}`, { pid: hit.id, quote: String(pr.quote) });
+  }
+  const proofOf = (ref: string) => provPassage.get(ref) ?? (ctx.ownPassage(ref) ? { pid: ctx.ownPassage(ref)!, quote: byRef.get(ref)?.label ?? '' } : undefined);
+
+  // 1. Between records.
+  for (const e of edges) {
+    if (++n % 4000 === 0) yield;
+    if (SKIP_RECORD_RELS.has(e.rel)) continue;
+    const a = nodeOf(e.a);
+    const b = nodeOf(e.b);
+    if (!a || !b) continue;
+    const pr = STATED_RELS.has(e.rel) ? (ctx.ownPassage(e.a) ? { pid: ctx.ownPassage(e.a)!, quote: e.note ?? byRef.get(e.a)?.label ?? '' } : undefined) : proofOf(e.a);
+    out.push({ a: a.id, rel: e.rel, b: b.id, origin: origin(e), suggested: !!e.suggested, valid_from: a.first_on, valid_until: e.until ?? null, proof: pr ? { passage_id: pr.pid, quote: pr.quote } : undefined });
+  }
+
+  // 2. Things a record reaches: its own thing, or for an event record the things it points at (two steps
+  // through other records: a lab result → its report → the doctor who ordered it).
+  const outOf = new Map<string, Edge[]>();
+  for (const e of edges) {
+    if (++n % 4000 === 0) yield;
+    const xs = outOf.get(e.a);
+    if (xs) xs.push(e);
+    else outOf.set(e.a, [e]);
+  }
+  type Reach = { thing: string; edge?: Edge; suggested: boolean };
+  const reach = (ref: string, depth = 0, seen = new Set<string>()): Reach[] => {
+    if (seen.has(ref)) return [];
+    seen.add(ref);
+    const res: Reach[] = [];
+    for (const e of outOf.get(ref) ?? []) {
+      const t = thingOfRef(e.b);
+      if (t) res.push({ thing: t, edge: e, suggested: !!e.suggested });
+      else if (depth < 1 && byRef.has(e.b)) res.push(...reach(e.b, depth + 1, seen).map((x) => ({ thing: x.thing, edge: x.edge ?? e, suggested: x.suggested || !!e.suggested })));
+    }
+    return res;
+  };
+  const kindOf = (id: string) => ctx.byId(id)?.kind ?? '';
+  for (const p of points) {
+    if (++n % 4000 === 0) yield;
+    const own = thingOfRef(p.ref);
+    const near = reach(p.ref);
+    const pr = proofOf(p.ref);
+    const date = p.date as IsoDay | null;
+    const stopped = p.table === 'medications' ? (p.row?.stopped_on ? String(p.row.stopped_on) : null) : null;
+    const o = `record:${p.ref}` as Origin;
+    if (own) {
+      // A thing record's own links (a medicine → its prescriber, its pharmacy, what it is for).
+      for (const { thing, edge, suggested } of near) {
+        const ak = kindOf(own);
+        const bk = kindOf(thing);
+        if (!ak || !bk) continue;
+        const r = relFor(ak, bk);
+        // Two rows saved as the same thing ("same as") say nothing about two things (a clinic with and
+        // without its suite number, two stages of a disease): thing identity is the key's job, not a link's.
+        if (!r && edge && SKIP_RECORD_RELS.has(edge.rel)) continue;
+        const rel = r ? r[0] : (edge?.rel ?? 'with');
+        // "For" comes only from the row's own reason ("for" edge), never from a kind pair alone.
+        if (NEVER_JOINED.has(rel) && edge?.rel !== rel) continue;
+        const until = edge ? (linkUntil(edge, byRef) ?? stopped) : stopped;
+        const eo = edge?.rule ? (edge.rule as Origin) : o;
+        const proof = edge && STATED_RELS.has(edge.rel) ? { passage_id: ctx.ownPassage(p.ref) ?? pr?.pid ?? '', quote: edge.note ?? pr?.quote ?? '' } : pr ? { passage_id: pr.pid, quote: pr.quote } : undefined;
+        const [x, y] = r?.[1] ? [thing, own] : [own, thing];
+        out.push({ a: x, rel, b: y, origin: eo, suggested, valid_from: date, valid_until: until, proof: proof?.passage_id ? proof : undefined });
+      }
+    } else {
+      // An event record (prescription, visit, report, bill) is about the things it points at.
+      const ts = [...new Set(near.map((x) => x.thing))];
+      const self = nodeOf(p.ref);
+      if (self && p.table !== 'documents') for (const id of ts) out.push({ a: self.id, rel: 'about', b: id, origin: o, valid_from: date });
+      const sugg = new Map<string, boolean>();
+      for (const x of near) sugg.set(x.thing, (sugg.get(x.thing) ?? true) && x.suggested);
+      for (let i = 0; i < ts.length; i++)
+        for (let j = i + 1; j < ts.length; j++) {
+          const r = relFor(kindOf(ts[i]), kindOf(ts[j]));
+          if (!r || NEVER_JOINED.has(r[0])) continue;
+          const [x, y] = r[1] ? [ts[j], ts[i]] : [ts[i], ts[j]];
+          const pid = pr?.pid ?? ctx.ownPassage(p.ref);
+          out.push({ a: x, rel: r[0], b: y, origin: o, suggested: !!(sugg.get(ts[i]) || sugg.get(ts[j])), valid_from: date, proof: pid ? { passage_id: pid, quote: pr?.quote ?? p.label } : undefined });
+        }
+    }
+  }
+
+  // 3. Allergies, prices, panels (graph-ontology-review §4).
+  for (const p of points) {
+    if (++n % 4000 === 0) yield;
+    const row = p.row;
+    if (!row) continue;
+    const o = `record:${p.ref}` as Origin;
+    // No proof passages: the row itself is the evidence (its own "is" link), and these rels need none.
+    const proof = undefined;
+    if (p.table === 'allergies') {
+      const a = thingOfRef(p.ref);
+      const t = allergenOf(row);
+      const b = t ? ctx.byKey('thing', t.key) : undefined;
+      if (a && b) out.push({ a, rel: 'allergic to', b: b.id, origin: o, valid_from: p.date, proof });
+    } else if (p.table === 'med_prices') {
+      const self = nodeOf(p.ref);
+      const contact = sellerIsContact.get(row);
+      const b = contact ? ctx.thingOf(`care_contacts:${contact}`) : (() => {
+        const t = sellerOf(row);
+        return t ? ctx.byKey('thing', t.key)?.id : undefined;
+      })();
+      if (self && b) out.push({ a: self.id, rel: 'price at', b, origin: o, valid_from: p.date, proof });
+    } else if (p.table === 'lab_results') {
+      const a = thingOfRef(p.ref);
+      const t = panelOf(row);
+      const b = t ? ctx.byKey('thing', t.key) : undefined;
+      if (a && b && b.kind === 'lab_panel') out.push({ a, rel: 'part of', b: b.id, origin: o, valid_from: p.date, proof });
+    }
+  }
+  return out;
+}
+
+/** Days a thing was seen by event records (a doctor's first and last visit); never a lab test's. */
+export function* healthThingDays(c: DeriveCtxX<Snapshot>): Iterable<readonly [string, IsoDay]> {
+  const { edges, points, byRef } = rowEdges(c.rows, c.scope);
+  const outOf = new Map<string, Edge[]>();
+  for (const e of edges) {
+    const xs = outOf.get(e.a);
+    if (xs) xs.push(e);
+    else outOf.set(e.a, [e]);
+  }
+  const reach = (ref: string, depth = 0, seen = new Set<string>()): string[] => {
+    if (seen.has(ref)) return [];
+    seen.add(ref);
+    const res: string[] = [];
+    for (const e of outOf.get(ref) ?? []) {
+      const t = c.thingOf(e.b);
+      if (t) res.push(t);
+      else if (depth < 1 && byRef.has(e.b)) res.push(...reach(e.b, depth + 1, seen));
+    }
+    return res;
+  };
+  for (const p of points) {
+    if (!p.date || c.thingOf(p.ref)) continue;
+    for (const id of new Set(reach(p.ref))) if (c.byId(id)?.kind !== 'lab_test') yield [id, p.date] as const;
+  }
+}
+
+/** The health plug-in. */
+export const healthPlugin: PluginX<Snapshot> = {
+  schema: HEALTH_SCHEMA,
+  prepare: healthPrepare,
+  records: healthRecords,
+  recordSteps: healthRecordSteps,
+  thingKey,
+  textThings: () => TEXT_THINGS,
+  edges: healthEdges,
+  edgeSteps: healthEdgeSteps,
+  // A long document dates each passage by its own words, never by a date of birth (§11 B1).
+  dayOf: (text, { scope }) => dayIn(text, { birth: birthOf.get(scope) }),
+  isSensitiveText,
+  weakName,
+  fixWord,
+  coMentionSkip,
+  nameRules,
+  thingProps,
+  alsoThings,
+  thingDays: healthThingDays,
+};

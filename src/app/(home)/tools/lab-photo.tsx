@@ -20,6 +20,9 @@ import { announce, press, success } from '@/lib/haptics';
 import { cleanRow, extractPrompt, mergeParsed, mergeReports, possiblyMissed, rowId, toISODate, type RawReport, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { parseLabReports, type ParsedReport } from '@/lib/lab-parse';
 import { checkLabText, crossCheckLabs, genericLabRows, withoutSensitive } from '@/lib/reader/labs';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
+import { photoPlanForCloud } from '@/lib/photo-privacy';
+import { askPhotoChoice } from '@/components/photo-privacy';
 import { saveLabReport, zipState, type SaveChoices, type SaveResult, type Source } from '@/lib/lab-store';
 import { ocrAvailable, ocrImages, ocrPdf } from '@/lib/ocr';
 import { activeId } from '@/lib/people';
@@ -82,7 +85,7 @@ export default function LabImport() {
     setAiCheck({ state: 'running', found: [], review: {}, dropped: 0 });
     // Low priority: it waits for a quiet moment and stops the moment the person asks the AI something (ai.ts).
     const ask = (system: string, user: string, signal?: AbortSignal) => runAI([{ type: 'text', text: user }], undefined, undefined, system, { tools: false, low: true, signal });
-    checkLabText(text, rs, ask, { signal: ctl.signal, cloud: usingCloud(aiState()) })
+    checkLabText(text, rs, ask, { signal: ctl.signal, cloud: hideSensitiveFor(usingCloud(aiState())) })
       .then((c) => {
         if (ctl.signal.aborted) return;
         if (c.noAnswer) return setAiCheck({ state: 'failed', found: [], review: {}, dropped: 0 });
@@ -267,6 +270,8 @@ export default function LabImport() {
     const answers: (RawReport | null)[] = [];
     // The text the phone read off the photos, kept to check the AI's rows against.
     let ocrText = '';
+    // null: the phone couldn't read the photos (no OCR in this build, or it failed).
+    let ocrRead: string | null = null;
     // Photos and screenshots: read them on the phone first (OCR). A report in a known layout needs no AI after that.
     if (!file && pages.length && ocrOk) {
       try {
@@ -283,6 +288,7 @@ export default function LabImport() {
           return;
         }
         ocrText = text ?? '';
+        ocrRead = text ?? null;
       } catch (e) {
         console.warn('lab import OCR failed', e);
       }
@@ -294,9 +300,28 @@ export default function LabImport() {
     }
     try {
       const cloud = usingCloud(aiState());
-      const jobs: Part[][] = file
-        ? // A cloud AI (their own key) never sees a private test's line (HIV, STD, pregnancy, drug screens).
-          chunkText(cloud ? withoutSensitive(file.text) : file.text, 4000).map((chunk, i, all) => [
+      // Photos to a cloud AI (own key) while sensitive results are kept from it (sensitive-cloud.ts): a picture
+      // can't have lines cut out, so a photo showing a private test goes as the phone's reading of it,
+      // without those lines; a photo the phone couldn't read waits for the person's choice (photo-privacy.ts).
+      const plan = !file && pages.length && cloud ? photoPlanForCloud(hideSensitiveFor(cloud), ocrRead) : ({ kind: 'image' } as const);
+      let onPhone = false;
+      if (plan.kind === 'ask') {
+        const choice = await askPhotoChoice(t, aiState().status === 'ready');
+        if (choice === 'cancel') {
+          setStage('pick');
+          return;
+        }
+        onPhone = choice === 'phone';
+      }
+      const photoText = plan.kind === 'text' ? plan.text : null;
+      const jobs: Part[][] = photoText
+        ? chunkText(photoText, 4000).map((chunk, i, all) => [
+            { type: 'text', text: `${extractPrompt(i + 1, all.length)}\n\nThe report's text, read on the phone from a photo (columns may be run together):\n"""\n${chunk}\n"""` },
+          ])
+        : file
+        ? // A cloud AI (their own key) never sees a private test's line (HIV, STD, pregnancy, drug screens),
+          // unless the person turned on "Let my own cloud AI see sensitive results" (sensitive-cloud.ts).
+          chunkText(hideSensitiveFor(cloud) ? withoutSensitive(file.text) : file.text, 4000).map((chunk, i, all) => [
             { type: 'text', text: `${extractPrompt(i + 1, all.length)}\n\nThe report's text (columns may be run together):\n"""\n${chunk}\n"""` },
           ])
         : pages.map((p, i) => [{ type: 'image', path: p.uri, base64: p.base64 }, { type: 'text', text: extractPrompt(i + 1, pages.length) }]);
@@ -304,13 +329,14 @@ export default function LabImport() {
         setProgress({ n: i + 1, total: jobs.length });
         const parts = jobs[i];
         // Only a cloud model (the person's own key) needs the picture's bytes; Gemma reads the file.
-        if (cloud)
+        if (cloud && !onPhone)
           for (const part of parts)
             if (part.type === 'image' && !part.base64) {
               const { File } = require('expo-file-system') as typeof import('expo-file-system');
               part.base64 = await new File(part.path).base64();
             }
-        const out = await runAI(parts, undefined, undefined, SYSTEM, { tools: false });
+        // "Read on my phone only": Gemma on this phone, whatever engine is chosen; nothing is sent.
+        const out = await runAI(parts, undefined, undefined, SYSTEM, onPhone ? { tools: false, device: true } : { tools: false, photos: 'checked' });
         answers.push(parseJSON<RawReport>(out));
       }
       const fromAI = mergeReports(answers);

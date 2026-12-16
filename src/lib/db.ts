@@ -46,7 +46,10 @@ export function getDB(): DB | null {
   if (suspended) throw new Error('The database is being erased.');
   const SQLite = require('expo-sqlite') as typeof import('expo-sqlite');
   const d = open(SQLite);
-  d.execSync('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  // secure_delete: a deleted record is overwritten, not left in free pages (anyone holding the key could read those).
+  // synchronous NORMAL is the safe pairing with WAL (no loss on an app crash; faster writes). temp_store keeps sort and
+  // index scratch in memory instead of temp files.
+  d.execSync('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;');
   const v = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
   if (v < 1) d.execSync(V1_DDL + 'PRAGMA user_version = 1;');
   if (v < 2) migrateToV2(d);
@@ -190,6 +193,9 @@ export function logInfo(key: string): { kind: string; person: string } | null {
   m = /^hsl-(mood|nights|hearing|vision|journal)-([a-z0-9]+)$/i.exec(key);
   if (m) return { kind: m[1] === 'nights' ? 'night' : m[1], person: m[2] };
   if (key === 'hsl-checkins') return { kind: 'checkin', person: 'me' };
+  // A family member's evening check-ins are theirs (graph-coverage.md G8).
+  m = /^hsl-checkins-([a-z0-9]+)$/i.exec(key);
+  if (m) return { kind: 'checkin', person: m[1] };
   if (key === 'hsl-readings') return { kind: 'reading', person: 'me' };
   if (key === 'hsl-wins') return { kind: 'win', person: 'me' };
   // Refill countdowns (Refills tool, pill scan): one row each, so My Care shows them as "Medicine refills".

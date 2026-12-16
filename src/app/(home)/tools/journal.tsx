@@ -12,10 +12,12 @@ import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { runAI } from '@/lib/ai';
+import { aiState, runAI, usingCloud } from '@/lib/ai';
 import { dbAvailable } from '@/lib/db';
 import { activeId } from '@/lib/people';
 import { track } from '@/lib/progress';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import type { RecordState } from '@/lib/readings';
 import { celebrate } from '@/lib/wins';
 
@@ -107,6 +109,9 @@ export default function Journal() {
     setAnswer('');
     try {
       const days = Math.round((eb.t - ea.t) / 86_400_000);
+      // A note naming a private condition stays on the phone when a cloud AI (own key) is kept from sensitive results (sensitive-cloud.ts).
+      const hide = hideSensitiveFor(usingCloud(aiState()));
+      const note = (n: string) => (hide && isSensitiveName(n) ? '(private note kept on the phone)' : n);
       const b64 = async (u: string) => (Platform.OS === 'web' ? undefined : await new File(u).base64().catch(() => undefined));
       const out = await runAI(
         [
@@ -114,7 +119,7 @@ export default function Journal() {
           { type: 'image', path: eb.uri, base64: await b64(eb.uri) },
           {
             type: 'text',
-            text: `Two photos of the same area of skin, taken ${days} day(s) apart (first: "${ea.note}", second: "${eb.note}").
+            text: `Two photos of the same area of skin, taken ${days} day(s) apart (first: "${note(ea.note)}", second: "${note(eb.note)}").
 Describe neutrally what looks different between the first and the second: size, color, redness, swelling, edges, any crusting or drainage. Say "looks about the same" when it does. Do NOT diagnose.
 Then list the warning signs that mean see a doctor soon (spreading redness, warmth, pus, red streaks, fever, a mole that changes shape or color, a wound not healing after 2 weeks) and say to call 911 for severe pain, fast swelling or trouble breathing. Short bullets.`,
           },
@@ -122,7 +127,7 @@ Then list the warning signs that mean see a doctor soon (spreading redness, warm
         (so) => setAnswer(so),
         undefined,
         undefined,
-        { tools: false },
+        { tools: false, photos: 'scene' },
       );
       setAnswer(out);
     } finally {

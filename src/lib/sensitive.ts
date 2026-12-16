@@ -63,6 +63,11 @@ const STEMS = [
   // Pregnancy
   'hcg',
   'pregnan',
+  'prenatal',
+  'antenatal',
+  'gestational',
+  'postpartum',
+  'obstetric',
   'embaraz',
   'gwoses',
   'ansent',

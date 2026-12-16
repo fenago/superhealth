@@ -1,0 +1,51 @@
+# Home > + > Pick a file > pick 3 synthetic files at once > the Importing list shows progress and finishes.
+# Needs the fixtures seeded on the device (scripts/seed-ios.sh or scripts/seed-android.sh).
+appId: com.drlee.superhealth
+name: 02 Bulk import from Home +
+tags: [import]
+---
+- runFlow: subflows/launch.yaml
+- tapOn:
+    id: home-add
+- extendedWaitUntil:
+    visible:
+      id: add-close
+    timeout: 10000
+# Let the sheet finish sliding up, or the tap lands on the backdrop and closes it.
+- waitForAnimationToEnd
+- takeScreenshot: 02-a-add-sheet
+- tapOn:
+    id: add-file
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/pick-files-ios.yaml
+- runFlow:
+    when:
+      platform: Android
+    file: subflows/pick-files-android.yaml
+# Importing list
+# The app opens the Importing list on its own after a multi-file pick.
+- extendedWaitUntil:
+    visible:
+      id: imports-summary
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: imports-tally
+    timeout: 30000
+- takeScreenshot: 02-b-importing
+# Reading happens on the phone; wait until nothing is still running.
+- extendedWaitUntil:
+    notVisible:
+      id: imports-stop-all
+    timeout: 300000
+- takeScreenshot: 02-c-imported
+- assertVisible:
+    id: "import-open-.*"
+# "See my documents" sits under the list of files.
+- scrollUntilVisible:
+    element:
+      id: imports-see-docs
+    direction: DOWN
+    timeout: 30000

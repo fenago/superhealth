@@ -70,7 +70,7 @@ for (const name of cases.length ? cases : Object.keys(CASES)) {
   const size = (sql.db.query('PRAGMA page_count').all() as any)[0].page_count * (sql.db.query('PRAGMA page_size').all() as any)[0].page_size;
   // 10 new documents, with the last build's cache in memory (the app stayed open).
   const snap2 = addDocs(snap, 10, 'a');
-  const inc = await syncKb(sql, snap2, 'rosa', { sig: 'x', cache: full.kb.cache });
+  const inc = await syncKb(sql, snap2, 'rosa', { sig: 'x', cache: full.cache });
   // 10 more, after the app was closed (the cache is read back from the database).
   const snap3 = addDocs(snap2, 10, 'b');
   const inc2 = await syncKb(sql, snap3, 'rosa', { sig: 'y' });
@@ -87,18 +87,20 @@ for (const name of cases.length ? cases : Object.keys(CASES)) {
   const words = await search(sql, null);
   // Fake meaning-numbers for every passage.
   const emb = fakeEmbedder(dim);
-  const ids = (await sql.all<{ id: string }>('SELECT id FROM kb_passages WHERE person_id = ?', 'rosa')).map((r) => r.id);
+  const ids = (await sql.all<{ id: string }>('SELECT id FROM pg_passages WHERE scope = ?', 'rosa')).map((r) => r.id);
   await sql.tx(async () => {
     for (let i = 0; i < ids.length; i++) {
       const v = unit(i + 1, dim);
-      await sql.run('INSERT OR REPLACE INTO kb_vectors (ref, person_id, model, dim, text_hash, vec) VALUES (?,?,?,?,?,?)', ids[i], 'rosa', emb.model, dim, 'x', new Uint8Array(v.buffer));
+      await sql.run('INSERT OR REPLACE INTO pg_vectors (ref, scope, model, dim, text_hash, vec) VALUES (?,?,?,?,?,?)', ids[i], 'rosa', emb.model, dim, 'x', new Uint8Array(v.buffer));
     }
   });
   const { kbVectorGen } = await import('@/lib/kb/store');
   kbVectorGen.n++;
   const vec = await search(sql, emb);
   const size2 = (sql.db.query('PRAGMA page_count').all() as any)[0].page_count * (sql.db.query('PRAGMA page_size').all() as any)[0].page_size;
-  const k = full.kb;
+  const g = full.graph;
+  const things = new Set(g.nodes.filter((n) => n.layer === 'thing').map((n) => n.id));
+  const k = { sources: { length: full.sources }, passages: { length: full.passages }, mentions: g.mentions, links: g.edges.filter((e) => things.has(e.a) && things.has(e.b)) };
   console.log(
     `${name.padEnd(7)} docs ${snap.documents.filter((d) => d.person_id === 'rosa').length}, text ${mb(snap.documents.reduce((s, d) => s + String(d.extracted_text ?? '').length, 0))}, ${k.sources.length} sources, ${k.passages.length} passages, ${k.mentions.length} mentions, ${k.links.length} links\n` +
       `        full: build ${full.buildMs} ms + save ${full.writeMs} ms | +10 docs: ${inc.buildMs}+${inc.writeMs} ms (memory cache, ${inc.write.passages} passages saved) | +10 after restart: ${inc2.buildMs}+${inc2.writeMs} ms (db cache, reused ${inc2.reused}) | sig ${sigMs.toFixed(0)} ms | longest hold ${longest.toFixed(0)} ms\n` +

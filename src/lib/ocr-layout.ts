@@ -7,6 +7,8 @@
  * it (name, then lab code, then the values on their own line), so the same Labcorp reader works on
  * a scanned report as on a real PDF.
  */
+import { fixOcrDigits } from '@/lib/reader/ocr-fix';
+
 export type OcrBox = { text: string; x: number; y: number; w: number; h: number };
 
 const median = (xs: number[]) => {
@@ -62,7 +64,9 @@ export function ocrText(pages: OcrBox[][]): string {
   const ind = (b: OcrBox | undefined) => ' '.repeat(Math.max(0, Math.round((b?.x ?? 0) * 50)));
   for (const page of pages) {
     for (const row of ocrRows(page)) {
-      const texts = row.map((b) => ocrClean(b.text.replace(/\s+/g, ' ').trim()));
+      // Number slips ("B1/16/2025", "G-149", "40.Ø") are undone here, for every page on both platforms;
+      // words are never changed, and commas stay as printed (reader/ocr-fix.ts).
+      const texts = row.map((b) => fixOcrDigits(ocrClean(b.text.replace(/\s+/g, ' ').trim()), { commas: false }));
       const first = row[0];
       // The name and its lab code read as one piece ("WBC 01"): split them the same way.
       const m = row.length > 1 && first.x + first.w < 0.45 ? texts[0].match(/^(.*\S)\s+(\d{2})$/) : null;

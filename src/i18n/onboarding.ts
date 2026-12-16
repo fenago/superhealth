@@ -178,7 +178,7 @@ const en = {
 
   // "Let's make Super Health yours" (src/app/(home)/start.tsx)
   stKicker: 'Let’s make Super Health yours',
-  stIntroBody: 'Six quick questions, about a minute. Each answer changes what you see: your prices, your doctors, your tests.',
+  stIntroBody: '{n} quick questions, about a minute. Each answer changes what you see: your prices, your doctors, your tests.',
   stLangQ: 'First, which language feels best?',
   stGo: 'Let’s go',
   stSkipAll: 'Skip for now',
@@ -414,7 +414,7 @@ const es: Partial<typeof en> = {
   ivSeeAll: 'Ver todo lo que sé',
 
   stKicker: 'Hagamos que Super Health sea suyo',
-  stIntroBody: 'Seis preguntas rápidas, como un minuto. Cada respuesta cambia lo que ve: sus precios, sus médicos, sus análisis.',
+  stIntroBody: '{n} preguntas rápidas, como un minuto. Cada respuesta cambia lo que ve: sus precios, sus médicos, sus análisis.',
   stLangQ: 'Primero, ¿en qué idioma se siente mejor?',
   stGo: 'Empecemos',
   stSkipAll: 'Ahora no',
@@ -650,7 +650,7 @@ const ht: Partial<typeof en> = {
   ivSeeAll: 'Wè tout sa m konnen',
 
   stKicker: 'Ann fè Super Health vin pou ou',
-  stIntroBody: 'Sis ti kesyon rapid, anviwon yon minit. Chak repons chanje sa w wè: pri ou, doktè ou, tès ou.',
+  stIntroBody: '{n} ti kesyon rapid, anviwon yon minit. Chak repons chanje sa w wè: pri ou, doktè ou, tès ou.',
   stLangQ: 'Anvan, ki lang ki pi bon pou ou?',
   stGo: 'Ann kòmanse',
   stSkipAll: 'Pa kounye a',

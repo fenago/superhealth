@@ -40,7 +40,8 @@ function Row({ item }: { item: NoticedItem }) {
   const t = useT();
   const [editing, setEditing] = useState<FactValue | null>(null);
   const [busy, setBusy] = useState(false);
-  const question = t(ASK[item.kind], { text: shown(item) });
+  // A condition the record lists only as possible says so, before the person answers (condition-status.ts).
+  const question = t(ASK[item.kind], { text: shown(item) }) + (item.unconfirmed ? ` (${t('you.notConfirmed')})` : '');
   const go = async (a: 'yes' | 'no' | { edit: string }) => {
     if (busy) return;
     setBusy(true);

@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Platform } from 'react-native';
 
-import type { AccessResult, ExternalSource, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
+import type { AccessResult, ExternalSource, ExtraSample, ExtraType, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
 import { healthName, isAndroidOS } from '@/lib/platform-words';
 import AsyncStorage from '@/lib/store';
 
-export type { AccessResult, ExternalSource, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
+export type { AccessResult, ExternalSource, ExtraSample, ExtraType, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType } from '@/lib/health-types';
 
 /**
  * One platform-neutral way to read the phone's health store, so features never call HealthKit or
@@ -27,6 +27,7 @@ type Adapter = {
   readHealth: () => Promise<HealthSummary>;
   healthTrends: () => Promise<HealthTrends>;
   readRange: (type: HealthType, from: Date, to: Date) => Promise<HealthSample[]>;
+  readExtra?: (type: ExtraType, from: Date, to: Date) => Promise<ExtraSample[]>;
   saveBloodPressure: (sys: number, dia: number, when?: Date) => Promise<boolean>;
   saveGlucose: (mgdl: number, when?: Date) => Promise<boolean>;
   openHealthSettings: () => void;
@@ -84,6 +85,20 @@ export async function requestAccess(): Promise<AccessResult> {
 
 /** Raw samples of one type between two dates, newest first. Empty when not allowed or not available. */
 export const readRange = (type: HealthType, from: Date, to: Date): Promise<HealthSample[]> => adapter().readRange(type, from, to).catch(() => []);
+
+/**
+ * Extra kinds (flights, daylight, wrist temperature, breathing, sleep apnea and hypertension
+ * notifications, ECG, hearing tests, headphone heart rate) between two dates, newest first. Empty
+ * when the platform doesn't have that kind (Health Connect has no ECG, for one), or it isn't allowed.
+ */
+export const readExtra = (type: ExtraType, from: Date, to: Date): Promise<ExtraSample[]> => (adapter().readExtra?.(type, from, to) ?? Promise.resolve([])).catch(() => []);
+
+/** Flights climbed today from the health store, or null when it has none (no permission, or none counted). */
+export async function flightsToday(): Promise<number | null> {
+  const now = new Date();
+  const xs = await readExtra('flights', new Date(now.getFullYear(), now.getMonth(), now.getDate()), now);
+  return xs.length ? xs[0].value : null;
+}
 
 /** When numbers last came in from the health store on this phone, or null if never. */
 export async function lastSync(): Promise<Date | null> {

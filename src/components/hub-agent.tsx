@@ -39,7 +39,8 @@ function hubBrief(hub: HubId): string {
   if (hub === 'doctor')
     return [
       'You are the "See a doctor" helper. The person likely has no insurance or too little.',
-      `Best first answer for most non-emergency problems: a video visit (telehealth), about ${money(c.tele.low)}–${money(c.tele.high)}, often open day and night (Amazon One Medical, Sesame, MDLIVE).`,
+      "If the person's profile lists their own doctor (care team), that doctor comes first: suggest calling them or using their patient portal, by name. Offer a video visit only when they have no doctor, it's after hours and can't wait, or they ask for one.",
+      `With no doctor of their own, the best first answer for most non-emergency problems: a video visit (telehealth), about ${money(c.tele.low)}–${money(c.tele.high)}, often open day and night (Amazon One Medical, Sesame, MDLIVE).`,
       `For a regular doctor by video, name Circle Medical first: from $${TELE.circleSelf} without insurance, takes many insurance plans (about $${TELE.circleIns} a visit on average), not Medicaid, 32 states.`,
       `Other options, cheaper to costlier: pharmacy advice (free); community health center ${money(c.chc.low)}–${money(c.chc.high)}, charges by income (sliding scale), weekdays; drugstore clinic ${money(c.retail.low)}–${money(c.retail.high)}; urgent care ${money(c.urgent.low)}–${money(c.urgent.high)}; ER ${money(c.er.low)} or more.`,
       `Prices are typical self-pay, checked ${PRICES_CHECKED}. In the app: "Find where to go" (triage) and "Care near me".`,

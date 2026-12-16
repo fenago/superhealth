@@ -1,5 +1,6 @@
 /**
- * The knowledge base on the phone: the same code as the Mac tests (build.ts, write.ts, search.ts) over
+ * The knowledge base on the phone: the same code as the Mac tests (the pocket-graph store with the health
+ * plug-in, through write.ts; search.ts) over
  * the app's encrypted SQLite (expo-sqlite, SQLCipher, FTS5). It is brought up to date from the records
  * when they change (a signature of every table's row count and newest change), and EmbeddingGemma's
  * meaning-numbers are added in the background once the model is on the phone.
@@ -12,9 +13,20 @@
  *   3,000)"), and `kbStatus.progress` for whoever looks later.
  * - A bulk import holds rebuilds until it is done: `kbBatch(person, fn)`, or `pauseKb()` … `resumeKb()`.
  *   While held, Ask uses the knowledge base as it was; one rebuild runs when the hold ends.
+ *
+ * Graph v3 (graph-db-v3.md): every build applies the person's decisions in force and is a 'build' run in the
+ * history; dormant decisions are marked and the groups refreshed after it. The move from the old graph
+ * (graph_links → decisions, the kb_* tables dropped) runs once, in the background after a good build, never
+ * at startup (health-graph/migrate.ts). The change log is purged once a week.
  */
-import { getDB } from '@/lib/db';
-import { transaction } from '@/lib/repo/base';
+import { graphRuntime, graphSql, setGraphRebuild, type GraphRuntime } from '@/lib/health-graph/runtime';
+import { approvedGraph } from '@/lib/health-graph/approved';
+import { healthGroupRecipes } from '@/lib/health-graph/groups';
+import { dropOldKb, moveOldLinks, purgeWeekly } from '@/lib/health-graph/migrate';
+import { idleGraphJobs, loadSuggestions } from '@/lib/health-graph/idle';
+import { refreshGroups } from '@/lib/pocket-graph/groups/refresh';
+import { hash } from '@/lib/pocket-graph/core/model';
+import type { ChangeCause } from '@/lib/pocket-graph/core/history';
 import { loadSnapshot } from '@/lib/graph/store';
 import { fullDocumentTexts } from '@/lib/repo/records';
 import { deviceEmbedder, embedderDownloaded } from '@/lib/graph/device-embedder';
@@ -22,42 +34,30 @@ import { DIM, docText, fit, queryText } from '@/lib/graph/vectors';
 import type { KbCache } from './build';
 import { AppState } from 'react-native';
 import { forgetVectors, searchKb, type KbResult } from './search';
-import { dropPerson, ensureKb, type Sql } from './store';
+import { dropPerson, ensureKb, healthStore, type Sql } from './store';
 import { embedKb, snapshotSig, syncKb, type KbEmbedder } from './write';
 
 export { snapshotSig };
 
-let phone: { db: object; sql: Sql } | null = null;
-/** The app database as the knowledge base's Sql (null on web). One per database, so caches can key on it. */
+/**
+ * The app database as the knowledge base's Sql (null on web): health-graph/runtime.ts graphSql, the
+ * expo-sqlite adapter whose writes go through the records' write queue. One per database.
+ */
 export function phoneSql(): Sql | null {
-  const d = getDB();
-  if (!d) return null;
-  if (phone?.db === d) return phone.sql;
-  // Writes go through the records' write queue, so the two never start a transaction inside each other.
-  let depth = 0;
-  const one = <T>(f: () => Promise<T>) => (depth ? f() : transaction(f));
-  const sql: Sql = {
-    all: (q, ...p) => d.getAllAsync(q, ...(p as never[])) as never,
-    run: (q, ...p) => one(async () => void (await d.runAsync(q, ...(p as never[])))),
-    exec: (q) => one(() => d.execAsync(q)),
-    tx: (f) =>
-      one(async () => {
-        depth++;
-        try {
-          await f();
-        } finally {
-          depth--;
-        }
-      }),
-  };
-  phone = { db: d, sql };
-  if (!listening) {
+  const sql = graphSql();
+  if (sql && !listening) {
     listening = true;
     AppState.addEventListener('change', (st) => st === 'background' && dropKbMemory());
   }
   return sql;
 }
 let listening = false;
+
+/** Decisions and history (runtime rt.sync, decide, undo) rebuild a person through here, keeping their cause. */
+export function registerGraphRebuild() {
+  setGraphRebuild((person, cause) => ensurePersonKb(person, { cause }));
+}
+registerGraphRebuild();
 
 /**
  * Let go of what the knowledge base keeps in memory (the names found in each passage, the vectors):
@@ -66,7 +66,8 @@ let listening = false;
  */
 export function dropKbMemory() {
   memo = null;
-  if (phone) forgetVectors(phone.sql);
+  const sql = graphSql();
+  if (sql) forgetVectors(sql);
 }
 
 /**
@@ -132,38 +133,65 @@ const MEMO_MAX_PASSAGES = 15_000;
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 const building = new Map<string, Promise<boolean>>();
-/** Bring one person's knowledge base up to date. True when it is ready (while held: when one exists). */
-export function ensurePersonKb(person: string): Promise<boolean> {
+/** The runtime (decisions, history, query) or null when it can't start: the build then runs without decisions. */
+async function runtimeOf(person: string): Promise<GraphRuntime | null> {
+  try {
+    return await graphRuntime(person);
+  } catch (e) {
+    if (__DEV__) console.warn('[kb] graph runtime:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+/**
+ * Bring one person's knowledge base up to date. True when it is ready (while held: when one exists).
+ * `cause`: a decision or run that asked for this rebuild (it runs even when the rows did not change).
+ */
+export function ensurePersonKb(person: string, o: { cause?: ChangeCause } = {}): Promise<boolean> {
   const running = building.get(person);
-  if (running) return running;
+  // A forced rebuild waits for the one running (which read the decisions before this one was saved).
+  if (running) return o.cause ? running.catch(() => false).then(() => ensurePersonKb(person, o)) : running;
   const job = (async () => {
     const sql = phoneSql();
     if (!sql) return false;
     await ensureKb(sql);
-    const have = await sql.all<{ sig: string; state: string }>('SELECT sig, state FROM kb_meta WHERE person_id = ?', person);
+    const have = await sql.all<{ sig: string; state: string; decisions_seq: number }>('SELECT sig, state, decisions_seq FROM pg_meta WHERE scope = ?', person);
     if (holds) {
       held.add(person);
       return have[0]?.state === 'ok';
     }
+    const rt = await runtimeOf(person);
+    const decisions = rt ? await rt.decisions.active(person).catch(() => []) : [];
+    const seq = Math.max(0, ...decisions.map((d) => d.seq));
     const snap = await loadSnapshot(person);
     const sig = snapshotSig(snap);
-    if (have[0]?.sig !== sig || have[0]?.state !== 'ok') {
+    if (o.cause || have[0]?.sig !== sig || have[0]?.state !== 'ok' || (have[0]?.decisions_seq ?? 0) !== seq) {
       const t0 = Date.now();
+      // A plain rebuild is a 'build' run (its change rows keep ids only); a decision's rebuild keeps its cause.
+      const run = !o.cause && rt ? await rt.history.startRun({ scope: person, kind: 'build', name: 'build', version: null, model: null }).catch(() => null) : null;
+      const cause: ChangeCause | undefined = o.cause ?? (run ? `run:${run.id}` : undefined);
       // A long file keeps its text in parts; the knowledge base reads all of it (part by part), only when rebuilding.
       await fullDocumentTexts(person, (snap.documents ?? []) as { id?: unknown; extracted_text?: unknown }[]);
       try {
         const r = await syncKb(sql, snap, person, {
           sig,
+          decisions,
+          suggestions: rt ? await loadSuggestions(rt.sql, person) : [],
+          cause,
           cache: memo?.person === person ? memo.cache : null,
           tick,
           sliceMs: 16,
           onProgress: (s) => emit({ person, ...s }),
         });
         // Kept for the next change while the app is open, unless it is big (then read back from the database).
-        memo = r.kb.passages.length <= MEMO_MAX_PASSAGES ? { person, cache: { nameSig: r.kb.cache.nameSig, found: r.kb.cache.found } } : null;
+        memo = r.passages <= MEMO_MAX_PASSAGES ? { person, cache: { nameSig: r.cache.nameSig, found: r.cache.found } } : null;
         kbStatus.lastBuildMs = Date.now() - t0;
-        kbStatus.lastBuild = { sources: r.kb.sources.length, passages: r.kb.passages.length, saved: r.write.inserted, deleted: r.write.deleted, reused: r.reused, full: r.full, buildMs: r.buildMs, writeMs: r.writeMs };
-        if (__DEV__) console.log(`[kb] ${r.full ? 'built' : 'updated'}: ${r.kb.sources.length} sources, ${r.kb.passages.length} passages (${r.write.passages} saved, ${r.reused} reused), ${r.write.inserted} rows written, ${r.write.deleted} deleted; build ${r.buildMs} ms, save ${r.writeMs} ms`);
+        if (rt) {
+          if (run) await rt.history.finishRun(run.id, { written: r.write.inserted, deleted: r.write.deleted, passages: r.passages }).catch(() => {});
+          await rt.decisions.markDormant(person, r.dormant).catch(() => {});
+          afterBuild(person, rt);
+        }
+        kbStatus.lastBuild = { sources: r.sources, passages: r.passages, saved: r.write.inserted, deleted: r.write.deleted, reused: r.reused, full: r.full, buildMs: r.buildMs, writeMs: r.writeMs };
+        if (__DEV__) console.log(`[kb] ${r.full ? 'built' : 'updated'}: ${r.sources} sources, ${r.passages} passages (${r.write.passages} saved, ${r.reused} reused), ${r.write.inserted} rows written, ${r.write.deleted} deleted; build ${r.buildMs} ms, save ${r.writeMs} ms`);
       } catch (e) {
         kbStatus.lastError = e instanceof Error ? e.message : String(e);
         emit({ person, phase: 'failed', done: 0, total: 0 });
@@ -176,6 +204,64 @@ export function ensurePersonKb(person: string): Promise<boolean> {
   })().finally(() => building.delete(person));
   building.set(person, job);
   return job;
+}
+
+/** Moved and dropped already in this app run (the flags in graph_v3 keep it across runs). */
+const migrated = new Set<string>();
+let sharedSaved = false;
+/**
+ * After a good build, in the background and after the screen settles (never at startup): the person's
+ * groups, the one-time move from the old graph, the shared library graph, and the weekly purge. Each part
+ * fails on its own; a failed move leaves the old tables, and is tried again after the next build.
+ */
+function afterBuild(person: string, rt: GraphRuntime) {
+  // Each part waits for an idle moment (requestIdleCallback where the runtime has it), then runs on its own.
+  const idle = (f: () => void) => (typeof requestIdleCallback === 'function' ? void requestIdleCallback(f, { timeout: 4000 }) : f());
+  const later = (f: () => Promise<unknown>, ms: number) =>
+    setTimeout(() => idle(() => void f().catch((e) => __DEV__ && console.warn('[kb] after build:', e instanceof Error ? e.message : e))), ms);
+  later(() => refreshGroups({ sql: rt.sql, q: rt.query, recipes: healthGroupRecipes(), tick }, person), 400);
+  if (!migrated.has(person)) {
+    migrated.add(person);
+    later(async () => {
+      try {
+        const m = await moveOldLinks(rt.sql, rt.decisions, person);
+        const ok = (await rt.sql.all<{ state: string }>('SELECT state FROM pg_meta WHERE scope = ?', person))[0]?.state === 'ok';
+        const dropped = await dropOldKb(rt.sql, ok);
+        if (__DEV__ && (m.moved || dropped)) console.log(`[kb] graph v3: ${m.moved} links moved into decisions, ${dropped} old tables dropped`);
+      } catch (e) {
+        migrated.delete(person);
+        throw e;
+      }
+    }, 2500);
+  }
+  if (!sharedSaved) {
+    sharedSaved = true;
+    later(async () => {
+      const g = approvedGraph();
+      await healthStore(rt.sql).saveShared(g, hash(g.nodes.map((n) => n.h).join('') + g.edges.map((e) => e.h).join('')));
+    }, 5000);
+  }
+  later(() => purgeWeekly(rt.sql, rt.history), 8000);
+  later(() => idleAi(person, rt), 15000);
+}
+
+let idleRunning = false;
+/**
+ * One idle AI window (health-graph/idle.ts): about 2 link readings and 2 group summaries with the app's model
+ * (Gemma on the phone), stopped as soon as the person asks something or presses Stop. New suggestions rebuild
+ * the person once.
+ */
+async function idleAi(person: string, rt: GraphRuntime) {
+  if (idleRunning || holds) return;
+  idleRunning = true;
+  try {
+    const { appLinkModel } = await import('@/lib/health-graph/extract-links');
+    const m = await appLinkModel();
+    const r = await idleGraphJobs(rt, person, m, { limit: 2, rebuild: () => ensurePersonKb(person) });
+    if (__DEV__ && (r.saved || r.summaries?.accepted)) console.log(`[kb] idle AI: ${r.saved} link suggestions, ${r.summaries?.accepted ?? 0} summaries${r.skipped ? ` (${r.skipped})` : ''}`);
+  } finally {
+    idleRunning = false;
+  }
 }
 
 let embedding = false;
@@ -225,7 +311,7 @@ export async function kbSearch(person: string, question: string, opts: { cloud?:
       if (__DEV__) console.log('[kb] still building; this answer uses the records directly');
       return null;
     }
-    const hasVec = await sql.all<{ n: number }>('SELECT count(*) AS n FROM (SELECT 1 FROM kb_vectors WHERE person_id = ? LIMIT 1)', person);
+    const hasVec = await sql.all<{ n: number }>('SELECT count(*) AS n FROM (SELECT 1 FROM pg_vectors WHERE scope = ? LIMIT 1)', person);
     const embedder = hasVec[0]?.n ? await phoneEmbedder() : null;
     const r = await searchKb(sql, { person, question, today: new Date().toISOString().slice(0, 10), cloud: opts.cloud, embedder, k: opts.k });
     kbStatus.lastError = null;
@@ -257,7 +343,7 @@ export const kbStatus: {
 export async function kbPassage(id: string): Promise<{ text: string; page: number | null; start: number; end: number; source: string } | null> {
   const sql = phoneSql();
   if (!sql) return null;
-  const r = await sql.all<{ text: string; page: number | null; pos_start: number; pos_end: number; ref: string }>('SELECT p.text, p.page, p.pos_start, p.pos_end, s.ref FROM kb_passages p JOIN kb_sources s ON s.id = p.source_id WHERE p.id = ?', id).catch(() => []);
+  const r = await sql.all<{ text: string; page: number | null; pos_start: number; pos_end: number; ref: string }>('SELECT p.text, p.page, p.pos_start, p.pos_end, s.key AS ref FROM pg_passages p JOIN pg_nodes s ON s.id = p.source_node WHERE p.id = ?', id).catch(() => []);
   return r[0] ? { text: r[0].text, page: r[0].page, start: r[0].pos_start, end: r[0].pos_end, source: r[0].ref } : null;
 }
 

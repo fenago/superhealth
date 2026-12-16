@@ -4,7 +4,8 @@ import { Pressable, Text, View } from "react-native";
 
 import { GlassButton, GlassCard } from "@/components/glass";
 import { PersonSwitcher } from "@/components/person-switcher";
-import { YouDashboard } from "@/components/you-dashboard";
+import { AtAGlance, NextSteps, YouDashboard } from "@/components/you-dashboard";
+import { ProfileCard } from "@/components/body-card";
 import GraphScreen from "@/app/(home)/tools/graph";
 import {
   LearnedCard,
@@ -21,7 +22,8 @@ import { useCare } from "@/lib/use-care";
 import { QUIET_KINDS, YOU_KINDS } from "@/lib/you";
 
 /**
- * My Care (was the You tab, merged with the map): the map on top, what needs you, suggestions to
+ * My Care (was the You tab, merged with the map): search and a Health map card on top (the map opens full
+ * screen), what needs you, suggestions to
  * confirm, then telling the app about yourself, next steps and the full record. Before: an actionable dashboard. "Things I learned" to confirm, then Your care (doctor,
  * pharmacy, last visit), next steps with one action each, the check-in and blood type, then compact
  * sections. "Everything" opens the full record (each part with a preview), as before.
@@ -38,43 +40,33 @@ export default function YouScreen() {
 
   return (
     <GraphScreen
+      card
       top={<PersonSwitcher key="who" />}
       needs={
       <View key="top" style={{ gap: 12 }}>
         <UndoBar />
         {data ? <LearnedCard rows={data.pending} /> : null}
+        {/* What needs you: the recommendations and the check-in, right under search. */}
+        {care ? <NextSteps care={care} /> : null}
       </View>
 
       }
+      glance={data && care ? <AtAGlance key="glance" data={data} care={care} /> : null}
       below={
         <>
-      {/* The map is theirs: what's in it, where it lives, and every control in one place. */}
-      <GlassCard key="control" gap={4} padding={14} testID="map-control">
-        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-          {t("care.ctlTitle")}
-        </Text>
-        <Text style={[Type.subheadline, { color: c.text, fontWeight: "600" }]}>
-          {t("care.ctlCount", { n: String(total) })}
-          {data?.pending.length ? ` · ${t("care.ctlWaiting", { n: String(data.pending.length) })}` : ""}
-        </Text>
-        <Text style={[Type.footnote, { color: c.textSecondary, marginBottom: 6 }]}>{t("care.ctlWhere")}</Text>
-        <LinkRow first testID="ctl-share" title={t("care.ctlShare")} sub={t("care.ctlShareSub")} onPress={() => router.push("/tools/doctor-report" as never)} />
-        <LinkRow testID="ctl-learn" title={t("care.ctlLearn")} sub={t("care.ctlLearnSub")} onPress={() => router.push("/more/learn" as never)} />
-        <LinkRow testID="ctl-fix" title={t("care.ctlFix")} sub={t("care.ctlFixSub")} onPress={() => setEverything(true)} />
-        <LinkRow testID="ctl-erase" title={t("care.ctlErase")} sub={t("care.ctlEraseSub")} onPress={() => router.push("/more" as never)} />
-      </GlassCard>
-      {/* Telling the app about yourself is how it learns, so it sits at the top, like talking to your doctor. */}
-      <GlassCard key="tell" tint="primary" gap={10} testID="you-tell-card">
-        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+      {/* Your basics: one row with progress; the form opens on its own screen. */}
+      <ProfileCard key="profile" personId={active} />
+      {/* Telling the app about yourself is how it learns: one compact card (talk, type, or what the doctor said). */}
+      <GlassCard key="tell" gap={8} padding={14} testID="you-tell-card">
+        <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
           {t("you.tellBtn")}
         </Text>
-        <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t("you.tellTopSub")}</Text>
+        <Text style={[Type.footnote, { color: c.textSecondary }]}>{t("you.tellTopSub")}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <GlassButton
             testID="you-tell-talk"
             title={t("you.tellTalk")}
             icon="mic.fill"
-            size="lg"
             onPress={() => router.push("/you/tell?talk=1" as never)}
             style={{ flexGrow: 1 }}
           />
@@ -82,7 +74,6 @@ export default function YouScreen() {
             testID="you-tell"
             title={t("you.tellType")}
             icon="keyboard"
-            size="lg"
             variant="glass"
             onPress={() => router.push("/you/tell" as never)}
             style={{ flexGrow: 1 }}
@@ -169,6 +160,21 @@ export default function YouScreen() {
         </GlassCard>
       </View>
 
+      {/* The map is theirs: what's in it, where it lives, and every control in one place. */}
+      <GlassCard key="control" gap={4} padding={14} testID="map-control">
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+          {t("care.ctlTitle")}
+        </Text>
+        <Text style={[Type.subheadline, { color: c.text, fontWeight: "600" }]}>
+          {t("care.ctlCount", { n: String(total) })}
+          {data?.pending.length ? ` · ${t("care.ctlWaiting", { n: String(data.pending.length) })}` : ""}
+        </Text>
+        <Text style={[Type.footnote, { color: c.textSecondary, marginBottom: 6 }]}>{t("care.ctlWhere")}</Text>
+        <LinkRow first testID="ctl-share" title={t("care.ctlShare")} sub={t("care.ctlShareSub")} onPress={() => router.push("/tools/doctor-report" as never)} />
+        <LinkRow testID="ctl-learn" title={t("care.ctlLearn")} sub={t("care.ctlLearnSub")} onPress={() => router.push("/more/learn" as never)} />
+        <LinkRow testID="ctl-fix" title={t("care.ctlFix")} sub={t("care.ctlFixSub")} onPress={() => setEverything(true)} />
+        <LinkRow testID="ctl-erase" title={t("care.ctlErase")} sub={t("care.ctlEraseSub")} onPress={() => router.push("/more" as never)} />
+      </GlassCard>
       <GlassCard key="privacy" gap={6} testID="you-privacy">
         <Text
           accessibilityRole="header"

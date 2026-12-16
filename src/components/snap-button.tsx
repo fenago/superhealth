@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AddRecordSheet } from '@/components/add-record';
 import { Icon } from '@/components/calm';
@@ -9,7 +9,7 @@ import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { press } from '@/lib/haptics';
-import { openVoiceMode } from '@/lib/voice-mode';
+import { openVoiceMode, useVoicePrefs } from '@/lib/voice-mode';
 
 type CornerProps = { compact?: boolean; color?: string; style?: StyleProp<ViewStyle> };
 
@@ -90,13 +90,31 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-/** The header's right side on every screen that has one. */
+/**
+ * How many header buttons fit and still leave the title room to be read: the back arrow and the
+ * "Emergency?" link always stay; Talk goes first when the floating chat button is on (it opens the
+ * same chat), then Add. At font scale 1.3 on a 411 dp wide Android phone only Search and Snap stay
+ * next to Emergency, so "Chat with…" and "Everything" are no longer cut to a few letters.
+ */
+export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean } {
+  // Room the title needs: about 12 characters of the 20-point title at this font scale.
+  const title = 12 * 11 * Math.max(1, fontScale);
+  const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* Emergency */ - n * 44;
+  if (room(4) >= title) return { add: true, talk: true };
+  if (fab && room(3) >= title) return { add: true, talk: false };
+  return { add: false, talk: !fab && room(3) >= title };
+}
+
+/** The header's right side on every screen that has one (fewer buttons when the title needs the room). */
 export function HeaderActions() {
+  const { width, fontScale } = useWindowDimensions();
+  const { fab } = useVoicePrefs();
+  const show = headerButtonsFor(width, fontScale, fab);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-      <AddRecordButton compact />
+      {show.add ? <AddRecordButton compact /> : null}
       <SearchButton compact />
-      <TalkButton compact />
+      {show.talk ? <TalkButton compact /> : null}
       <SnapButton compact />
       <EmergencyLink compact />
     </View>

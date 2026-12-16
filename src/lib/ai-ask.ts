@@ -30,10 +30,13 @@ import { loadProfileSnapshot } from '@/lib/ai-profile';
 import { AIStopped, aiReady, cloudProvider, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
-import { graphAsk, graphOn, type Cite } from '@/lib/graph';
+import { askContext, graphOn, type Cite } from '@/lib/graph';
 import { setLastWalk } from '@/lib/graph/lit';
-import { activeId } from '@/lib/people';
-import { pickSkills, skillsPrompt } from '@/lib/skills';
+import { activeId, peopleNow } from '@/lib/people';
+import { otherPersonRule, whoIsAsked } from '@/lib/health-graph/facts';
+import { isSensitiveName } from '@/lib/sensitive';
+import { sensitiveToCloudAllowed } from '@/lib/sensitive-cloud';
+import { pickSkills, settingFactsPrompt, skillsPrompt } from '@/lib/skills';
 import type { Lang } from '@/lib/i18n';
 import { chatSystem, chatSystemPhone } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
@@ -76,6 +79,7 @@ export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion
 /** Specialist focus and hub facts added to the system prompt for a hub. */
 export const HUB_FOCUS: Record<Hub, string> = {
   doctor: `Specialist focus: getting this person to the right care at a price they can afford (they may have no insurance).
+If the person's profile lists their own doctor (care team), that doctor comes first: suggest calling them or using their patient portal, by name. Offer a video visit only when they have no doctor, it's after hours and can't wait, or they ask for one.
 Hub facts: a video (telehealth) visit is usually the cheapest way to see a clinician for common problems; community health centers charge on a sliding scale by income; urgent care is for problems that can't wait but aren't emergencies; the ER is for emergencies only (911). Nonprofit hospitals must have financial aid (charity care). Ask the clinic for the self-pay price before the visit.
 Show it: a step diagram (flow) for "where to go", and a price comparison (compare) of video visit, clinic, urgent care and ER using the care prices above.
 Features to lean on: triage, nearby, visitprep, translate, call, coverage, aid.`,
@@ -113,11 +117,11 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     .slice(-6)
     .map((m) => `${m.role === 'me' ? 'Person' : 'Assistant'}: ${m.role === 'ai' ? m.text.slice(0, 500) : m.text}`)
     .join('\n');
-  // The super brain: their own records, walked for this question (graph/walk.ts), as numbered facts.
+  // The super brain: their own records, found for this question in their health graph (graph.ts askContext), as numbered facts.
   const readMap = useProfile && graphOn() && (!usingCloud(aiState()) || cloudAllows('list'));
   if (readMap) input.onStage?.('records');
   // Reading the map is quick; if it ever isn't (10 seconds), answer without it rather than wait.
-  const walked = readMap ? await Promise.race([graphAsk(text, { screen: input.screen }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]) : null;
+  const walked = readMap ? await Promise.race([askContext(text, { screen: input.screen }).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]) : null;
   if (input.signal?.aborted) throw new AIStopped('stopped', 0, cloudProvider(aiState()) ?? 'phone');
   if (input.onEarly && !flag.level) {
     const snap = useProfile ? await loadProfileSnapshot().catch(() => ({}) as Awaited<ReturnType<typeof loadProfileSnapshot>>) : {};
@@ -127,10 +131,19 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     input.onEarly({ cites: (walked?.cites ?? []).slice(0, 6), actions: mergeActions([], ids) });
   }
   input.onStage?.('answer');
-  const graph = walked?.prompt ?? '';
+  // A question about someone else: the asker's own profile (medicines, results) stays out, so it can't be
+  // read as theirs ("my husband" never gets the asker's statin).
+  const asked = walked?.asked ?? whoIsAsked(text, peopleNow(), activeId());
+  const graph = walked?.prompt ?? (asked.kind === 'other' ? otherPersonRule(asked.who) : '');
+  const ownProfile = useProfile && asked.kind === 'self';
   const note = safetyNoteForAI(flag);
   // The 1 to 3 skills that fit (skills.ts): what each reads and saves, so the model offers the right one.
-  const skills = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills }));
+  const picked = flag.level ? '' : skillsPrompt(pickSkills(text, { hub: input.hub, lang, meaning: walked?.skills }));
+  // A cloud model (own key) is told, read-only, whether it may see sensitive results (sensitive-cloud.ts), when it
+  // matters: the question names one, or the person let it see them. Gemma on the phone sees everything anyway.
+  const allowed = sensitiveToCloudAllowed();
+  const facts = usingCloud(aiState()) && (allowed || isSensitiveName(text)) ? settingFactsPrompt({ sensitiveToCloud: allowed }) : '';
+  const skills = [picked, facts].filter(Boolean).join('\n\n');
   const summary = input.summary?.trim() ? `Summary of the earlier conversation:\n${input.summary.trim()}\n\n` : '';
   const convo = summary + (history ? `Conversation so far:\n${history}\n\n` : '');
   const prompt =
@@ -144,10 +157,10 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   let sent: { base: number; system: number; where: ContextUse['where'] } | null = null;
   const out = await runAI([{ type: 'text', text: prompt }], (so) => input.onToken?.(parseReply(so).text), undefined, hubSystem(chatSystem(lang), input.hub), {
     tools: input.tools ?? true,
-    profile: useProfile,
+    profile: ownProfile,
     signal: input.signal,
     question: text,
-    keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${useProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
+    keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${ownProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
     // Words must start soon. Your own key streams, so 15 seconds. Gemma on the phone reads everything
     // before its first word, so it gets longer until it is measured on real phones (build 46).
     // Your own key streams, so words should start within 30 seconds. Gemma on the phone reads everything

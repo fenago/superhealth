@@ -1,18 +1,18 @@
-import AsyncStorage from '@/lib/store';
 import { Pedometer } from 'expo-sensors';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
+import { FlightsRow } from '@/components/flights-row';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { success } from '@/lib/haptics';
 import { fmtDate, fmtNumber } from '@/lib/format';
+import { loadStepGoal, saveStepGoal } from '@/lib/step-goal';
 import { useT } from '@/i18n';
 
-const GOAL_KEY = 'hsl-step-goal';
 const GOALS = [4000, 6000, 7000, 8000, 10000];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -32,7 +32,8 @@ export default function Steps() {
   const celebrated = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(GOAL_KEY).then((v) => v && setGoal(parseInt(v, 10) || 7000));
+    // A goal fact for "me" in the graph (web: a setting).
+    loadStepGoal().then(setGoal);
   }, []);
 
   const load = useCallback(async () => {
@@ -81,7 +82,7 @@ export default function Steps() {
   const pickGoal = (g: number) => {
     setGoal(g);
     celebrated.current = false;
-    AsyncStorage.setItem(GOAL_KEY, String(g)).catch(() => {});
+    saveStepGoal(g).catch((e) => console.warn('step goal → facts', e));
   };
 
   const max = Math.max(goal, ...week.map((d) => d.steps), 1);
@@ -142,6 +143,8 @@ export default function Steps() {
           ) : null}
         </>
       )}
+
+      <FlightsRow />
 
       <Card>
         <H level={3}>{tr('toolsc.stepsDailyGoal')}</H>

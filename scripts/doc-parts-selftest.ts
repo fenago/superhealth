@@ -99,5 +99,18 @@ await saveParted(sql, { id: 'd5', personId: 'p1', insert: insertDoc('d5'), hash:
 await sql.run("DELETE FROM people WHERE id = 'p1'");
 ok(!(await sql.all('SELECT * FROM document_parts')).length, 'erasing a person erases their document parts');
 
+// Pages inside parts (lib/doc-pages.ts): the viewer's "Page N of M" and "Go to page".
+{
+  const { pageBlocks, pagesBefore, partForPage } = await import('@/lib/doc-pages');
+  const piece = 'page five\n\fpage six\n\fpage seven';
+  ok(pageBlocks(piece, 5).map((b) => `${b.page}:${b.text.trim()}`).join('|') === '5:page five|6:page six|7:page seven', 'blocks know their page');
+  ok(pageBlocks('\n\fpage nine\n\fpage ten', 9).map((b) => b.page).join() === '9,10', 'a part starting at a page break starts on its first page');
+  ok(pageBlocks('plain words', null).every((b) => b.page === null), 'plain text has no pages');
+  ok(pageBlocks('x'.repeat(20000), 1).length >= 3 && pageBlocks('x'.repeat(20000), 1).every((b) => b.page === 1), 'a long page is cut into blocks, same page');
+  ok(pagesBefore(piece, piece.indexOf('page seven')) === 2 && pagesBefore('\n\fa\n\fb', 5) === 1, 'pages before a point');
+  const ps = [{ pageFrom: 1, pageTo: 400 }, { pageFrom: 401, pageTo: 800 }, { pageFrom: 801, pageTo: 1000 }];
+  ok(partForPage(ps, 1) === 0 && partForPage(ps, 143) === 0 && partForPage(ps, 401) === 1 && partForPage(ps, 1000) === 2 && partForPage(ps, 5000) === 2, 'the part that holds a page');
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

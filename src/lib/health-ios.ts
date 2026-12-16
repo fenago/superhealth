@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Linking } from 'react-native';
 
-import type { AccessResult, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType, Reading, Trend } from '@/lib/health-types';
+import { requireOptionalNativeModule } from 'expo';
+
+import { isHeadphoneSource } from '@/lib/ambient-math';
+import type { AccessResult, ExtraSample, ExtraType, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType, Reading, Trend } from '@/lib/health-types';
 import { inExpoGo, isIOS } from '@/lib/native';
 
 export type { HealthSummary, HealthTrends, Reading, Trend };
@@ -43,10 +46,33 @@ export function healthAvailable(): boolean {
   }
 }
 
+/** Extra kinds (health-types.ts ExtraType). Newer ones only exist on newer iOS, so each is checked before asking. */
+const X = {
+  flights: 'HKQuantityTypeIdentifierFlightsClimbed',
+  daylight: 'HKQuantityTypeIdentifierTimeInDaylight', // iOS 17, Apple Watch
+  wristTemp: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature', // iOS 16, Apple Watch Series 8+
+  breathing: 'HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances', // iOS 18, Apple Watch
+  apneaEvent: 'HKCategoryTypeIdentifierSleepApneaEvent', // iOS 18 sleep apnea notification
+  bpEvent: 'HKCategoryTypeIdentifierHypertensionEvent', // iOS 26 hypertension notification
+  ecg: 'HKElectrocardiogramType',
+  audiogram: 'HKAudiogramSampleType',
+} as const;
+
+/** The extra types this iPhone's HealthKit knows, so a request never names a type the OS lacks. */
+function knownExtras(m: any): string[] {
+  return Object.values(X).filter((id) => {
+    try {
+      return typeof m.isObjectTypeAvailable !== 'function' || m.isObjectTypeAvailable(id);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function connectHealth(): Promise<boolean> {
   const m = hk();
   if (!m) return false;
-  return m.requestAuthorization({ toRead: [...Object.values(Q), SLEEP] });
+  return m.requestAuthorization({ toRead: [...Object.values(Q), SLEEP, OXYGEN, ...knownExtras(m)] });
 }
 
 async function latest(id: string, unit: string): Promise<Reading | undefined> {
@@ -218,4 +244,73 @@ export async function readRange(type: HealthType, from: Date, to: Date): Promise
     value: type === 'oxygen' && s.quantity <= 1 ? Math.round(s.quantity * 1000) / 10 : s.quantity,
     unit: UNIT[type],
   }));
+}
+
+// ---------------------------------------------------------------- extra kinds (health-import importHealthExtras)
+
+/** Hearing test results: HealthKit's audiogram query isn't in the library, so a small module reads them (nativemods/HealthAudiogram.swift). */
+type AudiogramNative = { read(sinceMs: number): Promise<{ id: string; end: number; source?: string; points: { hz: number; left?: number; right?: number }[] }[]> };
+const Audiogram = isIOS ? requireOptionalNativeModule<AudiogramNative>('HealthAudiogram') : null;
+
+const srcName = (s: any): string | undefined => s?.sourceRevision?.source?.name || s?.device?.name || undefined;
+
+/** Samples of an extra kind between two dates, newest first. Empty when not allowed, not on this iPhone, or no watch. */
+export async function readExtra(type: ExtraType, from: Date, to: Date): Promise<ExtraSample[]> {
+  const m = hk();
+  if (!m) return [];
+  const filter = { date: { startDate: from, endDate: to } };
+  const base = (s: any) => ({ id: String(s.uuid), type, start: new Date(s.startDate), end: new Date(s.endDate), source: srcName(s) });
+  const quantities = (id: string, unit: string) => m.queryQuantitySamples(id, { limit: 500, ascending: false, unit, filter }).catch(() => []) as Promise<any[]>;
+  const events = (id: string) => m.queryCategorySamples(id, { limit: 200, ascending: false, filter }).catch(() => []) as Promise<any[]>;
+  switch (type) {
+    case 'flights': {
+      // One total per local day (HealthKit's sum skips double counting between iPhone and Watch).
+      const out: ExtraSample[] = [];
+      const day = 86_400_000;
+      const first = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+      for (let d = first.getTime(); d < to.getTime(); d += day) {
+        const start = new Date(d);
+        const end = new Date(Math.min(d + day, to.getTime()));
+        const r = await m.queryStatisticsForQuantity(X.flights, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+        const n = Math.round(r?.sumQuantity?.quantity ?? 0);
+        if (n > 0) out.push({ id: `flights:${start.toLocaleDateString('en-CA')}`, type, start, end, value: n, unit: 'count' });
+      }
+      return out.reverse();
+    }
+    case 'daylight': {
+      const xs = await quantities(X.daylight, 'min');
+      return xs.map((s) => ({ ...base(s), value: s.quantity, unit: 'min' }));
+    }
+    case 'wristTemp': {
+      const xs = await quantities(X.wristTemp, 'degC');
+      return xs.map((s) => ({ ...base(s), value: s.quantity, unit: '°C', delta: false }));
+    }
+    case 'breathing': {
+      const xs = await quantities(X.breathing, 'count');
+      return xs.map((s) => ({ ...base(s), value: s.quantity, unit: 'count' }));
+    }
+    case 'apneaEvent':
+    case 'bpEvent': {
+      const xs = await events(type === 'apneaEvent' ? X.apneaEvent : X.bpEvent);
+      return xs.map((s) => ({ ...base(s), value: 1, unit: 'event' }));
+    }
+    case 'ecg': {
+      const xs: any[] = await (m.queryElectrocardiogramSamples?.({ limit: 100, ascending: false, filter, includeVoltages: false }) ?? Promise.resolve([])).catch(() => []);
+      return xs.map((s) => ({ ...base(s), value: Math.round(s.averageHeartRateBpm ?? 0), unit: 'bpm', label: String(s.classification ?? 'notSet') }));
+    }
+    case 'audiogram': {
+      if (!Audiogram) return [];
+      const xs = await Audiogram.read(from.getTime()).catch(() => []);
+      return xs
+        .filter((a) => a.end <= to.getTime())
+        .map((a) => ({ id: a.id, type, start: new Date(a.end), end: new Date(a.end), value: 0, unit: 'dB HL', source: a.source, points: a.points }));
+    }
+    case 'headphoneHr': {
+      const xs = await quantities(Q.hr, 'count/min');
+      return xs
+        .filter((s) => isHeadphoneSource(s?.sourceRevision?.source?.name, s?.device?.name, s?.device?.model, s?.sourceRevision?.productType))
+        .map((s) => ({ ...base(s), value: Math.round(s.quantity), unit: 'bpm', source: s?.device?.name || srcName(s) }));
+    }
+  }
+  return [];
 }

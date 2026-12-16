@@ -18,35 +18,76 @@ import { importFileUri, phoneReaders } from './readers';
 import { ImportRunner, type AddResult, type ImportSnapshot } from './runner';
 import { keptFiles, type Sql } from './store';
 
-export { IMPORT_LIMITS, scannedMinutes } from './limits';
+export { IMPORT_LIMITS, scannedMinutes, scanSecondsFor, ScanPace } from './limits';
 export { sizeWords, PICK_TYPES } from './detect';
 export type { ImportSnapshot, LiveProgress } from './runner';
 export type { ImportJob, ImportError, ImportStatus, ImportResult } from './store';
 export { parseResult, isActive } from './store';
 export { importFileUri } from './readers';
 
-/** The app database as the small Sql interface (null on web). Writes go through the records' write queue. */
+/** The app database as the small Sql interface (null on web): the graph's adapter, writes through the records' write queue. */
 function phoneSql(): Sql | null {
-  const { getDB } = require('@/lib/db') as typeof import('@/lib/db');
-  const d = getDB();
-  if (!d) return null;
-  const { transaction } = require('@/lib/repo/base') as typeof import('@/lib/repo/base');
-  let depth = 0;
-  const one = <T,>(f: () => Promise<T>) => (depth ? f() : transaction(f));
-  return {
-    all: (sql, ...p) => d.getAllAsync(sql, ...(p as never[])) as never,
-    run: (sql, ...p) => one(async () => void (await d.runAsync(sql, ...(p as never[])))),
-    exec: (sql) => one(() => d.execAsync(sql)),
-    tx: (f) =>
-      one(async () => {
-        depth++;
-        try {
-          await f();
-        } finally {
-          depth--;
-        }
-      }),
-  };
+  return (require('@/lib/health-graph/runtime') as typeof import('@/lib/health-graph/runtime')).graphSql();
+}
+
+// ---------- the import's runs in the graph history (health-graph/runs.ts) ----------
+type OpenRun = import('@/lib/health-graph/runs').OpenRun;
+/** One 'import' run per person per batch, started when the batch first saves for them. */
+const runs = new Map<string, Promise<OpenRun | null>>();
+/** Counts per person in this batch (a big import also gets the graph doctor). */
+const counts = new Map<string, { docs: number; records: number }>();
+/** A batch this big (documents + records) gets the graph doctor in the background afterwards. */
+const BIG_IMPORT = 10;
+function runFor(person: string): Promise<OpenRun | null> {
+  let r = runs.get(person);
+  if (!r) {
+    r = (async () => {
+      try {
+        const { graphRuntime } = require('@/lib/health-graph/runtime') as typeof import('@/lib/health-graph/runtime');
+        const { openRun } = require('@/lib/health-graph/runs') as typeof import('@/lib/health-graph/runs');
+        return await openRun((await graphRuntime(person)).history, person, 'import', 'bulk-import');
+      } catch {
+        return null; // the import never waits on the history
+      }
+    })();
+    runs.set(person, r);
+  }
+  return r;
+}
+async function noteSaved(person: string, o: { doc?: string | null; source?: string; records?: number }) {
+  const c = counts.get(person) ?? { docs: 0, records: 0 };
+  if (o.doc) c.docs++;
+  c.records += o.records ?? 0;
+  counts.set(person, c);
+  const r = await runFor(person);
+  if (!r) return;
+  if (o.doc) r.docs.add(o.doc);
+  if (o.source) r.sources.add(o.source);
+}
+/** The batch is done: tag each run's provenance and finish it; a big one gets the graph doctor. */
+async function closeRuns() {
+  const all = [...runs.entries()];
+  runs.clear();
+  const done = new Map(counts);
+  counts.clear();
+  for (const [person, p] of all) {
+    const r = await p;
+    if (r) {
+      try {
+        const { graphRuntime } = require('@/lib/health-graph/runtime') as typeof import('@/lib/health-graph/runtime');
+        const { closeRun } = require('@/lib/health-graph/runs') as typeof import('@/lib/health-graph/runs');
+        const rt = await graphRuntime(person);
+        const c = done.get(person);
+        await closeRun(rt.sql, rt.history, r, { documents_saved: c?.docs ?? 0, records: c?.records ?? 0 });
+      } catch {}
+    }
+    const c = done.get(person);
+    if (c && c.docs + c.records >= BIG_IMPORT) {
+      try {
+        void (require('@/lib/graph-tools/doctor') as typeof import('@/lib/graph-tools/doctor')).runDoctorInBackground(person).catch(() => {});
+      } catch {}
+    }
+  }
 }
 
 const fs = () => require('expo-file-system') as typeof import('expo-file-system');
@@ -78,7 +119,7 @@ export function importRunner(): ImportRunner | null {
     },
     async saveDocument(d) {
       const repo = require('@/lib/repo') as typeof import('@/lib/repo');
-      return repo.saveLongDocument(d.personId, {
+      const saved = await repo.saveLongDocument(d.personId, {
         subkind: d.subkind,
         origin: 'files',
         title: d.title,
@@ -88,15 +129,21 @@ export function importRunner(): ImportRunner | null {
         source: 'other',
         extractState: 'pending',
       }, d.parts);
+      if (!saved.existed) await noteSaved(d.personId, { doc: saved.id });
+      return saved;
     },
     importRecords: async (personId, json) => {
       const { importRecords } = require('@/lib/records-import') as typeof import('@/lib/records-import');
       const r = await importRecords(personId, json);
+      // A records file's rows carry source 'health_records' (records-import.ts): the run takes those.
+      await noteSaved(personId, { source: 'health_records', records: r.added });
       return { added: r.added, known: r.known };
     },
     async keepPhoto(personId, uri, label, sensitive) {
       const { keepPhoto } = require('@/lib/snap-store') as typeof import('@/lib/snap-store');
-      return (await keepPhoto(personId, importFileUri(uri), 'other', label.slice(0, 180), sensitive, 'import')).docId;
+      const docId = (await keepPhoto(personId, importFileUri(uri), 'other', label.slice(0, 180), sensitive, 'import')).docId;
+      await noteSaved(personId, { doc: docId });
+      return docId;
     },
     async setDocText(docId, text) {
       const repo = require('@/lib/repo') as typeof import('@/lib/repo');
@@ -119,6 +166,8 @@ export function importRunner(): ImportRunner | null {
       try {
         (require('@/lib/kb/phone') as typeof import('@/lib/kb/phone')).resumeKb();
       } catch {}
+      // The batch's runs are finished (their provenance tagged) before the rebuild reads the rows.
+      void closeRuns().catch(() => {});
       for (const p of people) {
         try {
           (require('@/lib/kb/phone') as typeof import('@/lib/kb/phone')).ensurePersonKb(p).catch(() => {});

@@ -1,5 +1,10 @@
+import { pureToneAverage, signed, wristDeviation } from '@/lib/ambient-math';
+import { knownVitals, upsertVital } from '@/lib/daily-vitals';
 import * as repo from '@/lib/repo';
-import { externalSource, isAvailable, readRange, markSynced, type HealthSample, type HealthType } from '@/lib/health-source';
+import { externalSource, isAvailable, readRange, markSynced, type ExtraSample, type HealthSample, type HealthType } from '@/lib/health-source';
+// A namespace import, so test benches that stand in for health-source with only the main calls still load this file.
+import * as healthSource from '@/lib/health-source';
+const readExtra = (...a: Parameters<typeof healthSource.readExtra>) => healthSource.readExtra(...a);
 
 /**
  * Copy readings from the phone's health store (Apple Health or Health Connect) into the person's
@@ -72,4 +77,127 @@ export async function importHealthReadings(personId: string, days = 30): Promise
   }
   markSynced();
   return added;
+}
+
+// ---------------------------------------------------------------- extra kinds
+
+/** Apple's own ECG classification words. Never more than Apple's label: Super Health doesn't read ECGs. */
+export const ECG_LABEL: Record<string, string> = {
+  sinusRhythm: 'Sinus rhythm',
+  atrialFibrillation: 'Atrial fibrillation',
+  inconclusiveLowHeartRate: 'Inconclusive: low heart rate',
+  inconclusiveHighHeartRate: 'Inconclusive: high heart rate',
+  inconclusivePoorReading: 'Inconclusive: poor recording',
+  inconclusiveOther: 'Inconclusive',
+  notSet: 'Not classified',
+};
+/** Said with every ECG Apple flagged as atrial fibrillation (the label is Apple's; this is not a reading of the ECG). */
+export const ECG_AFIB_NOTE = 'Your watch flagged an irregular rhythm — share it with your doctor; chest pain or fainting → 911.';
+export const APNEA_NOTE = 'Your watch noticed signs of possible sleep apnea over 30 nights. Share it with your doctor; only a sleep test can say.';
+export const BP_EVENT_NOTE = 'Your watch noticed signs of possible high blood pressure over 30 days. Check with a blood pressure cuff for a week and share it with your doctor.';
+
+export type ExtrasResult = { added: number; updated: number; ecgFlagged: boolean; apnea: boolean; bpEvent: boolean };
+
+/** Sums a list of samples per local day (HealthKit gives daylight in short pieces). */
+function perDay(xs: ExtraSample[]): { day: string; value: number; end: Date }[] {
+  const m = new Map<string, { day: string; value: number; end: Date }>();
+  for (const s of xs) {
+    const d = ymdOf(s.end);
+    const cur = m.get(d) ?? { day: d, value: 0, end: s.end };
+    cur.value += s.value;
+    if (s.end > cur.end) cur.end = s.end;
+    m.set(d, cur);
+  }
+  return [...m.values()];
+}
+const ymdOf = (d: Date) => d.toLocaleDateString('en-CA');
+const newestPerDay = (xs: ExtraSample[]) => {
+  const seen = new Set<string>();
+  return xs.filter((s) => (seen.has(ymdOf(s.end)) ? false : (seen.add(ymdOf(s.end)), true)));
+};
+
+/**
+ * Copies the extra kinds into the person's vitals (src/lib/health-types.ts ExtraType): flights
+ * climbed and time in daylight (one row per day, updated as the day goes on), sleeping wrist
+ * temperature change, breathing disturbances, sleep apnea and hypertension notifications, ECGs
+ * (Apple's label and average heart rate), hearing tests (each ear) and heart rate from headphones
+ * (with the headphones' name). Each row keeps the store and its id, so nothing is saved twice and a
+ * row the person removed never comes back. Safe to call often.
+ */
+export async function importHealthExtras(personId: string, days = 30): Promise<ExtrasResult> {
+  const out: ExtrasResult = { added: 0, updated: 0, ecgFlagged: false, apnea: false, bpEvent: false };
+  if (!isAvailable()) return out;
+  const to = new Date();
+  const from = new Date(to.getTime() - days * 86_400_000);
+  const known = await knownVitals(personId);
+  const src = externalSource;
+  const base = (external_id: string, end: Date) => ({
+    measured_on: ymdOf(end),
+    measured_at: end.getTime(),
+    external_source: src,
+    external_id,
+    source: src,
+    source_ref: refFor(external_id),
+  });
+  const put = async (v: Parameters<typeof upsertVital>[1]) => {
+    const r = await upsertVital(personId, v, known).catch(() => 'kept' as const);
+    if (r === 'added') out.added++;
+    if (r === 'updated') out.updated++;
+  };
+
+  // Flights climbed: one total per day.
+  for (const d of await readExtra('flights', from, to)) await put({ ...base(d.id, d.end), name: 'Flights climbed', value_text: String(Math.round(d.value)), unit: 'flights' });
+
+  // Time in daylight (Apple Watch): minutes per day.
+  for (const d of perDay(await readExtra('daylight', from, to)))
+    await put({ ...base(`daylight:${d.day}`, d.end), name: 'Time in daylight', value_text: String(Math.round(d.value)), unit: 'min' });
+
+  // Sleeping wrist temperature: change from the person's usual, in °F (Health Connect gives the change itself).
+  const longFrom = new Date(to.getTime() - Math.max(days, 60) * 86_400_000);
+  const temps = await readExtra('wristTemp', longFrom, to); // newest first
+  const nights = newestPerDay(temps);
+  for (let i = 0; i < nights.length; i++) {
+    const s = nights[i];
+    if (s.end < from) break;
+    const changeC = s.delta ? s.value : wristDeviation(s.value, nights.slice(i + 1, i + 31).map((x) => x.value));
+    if (changeC == null) continue;
+    await put({ ...base(s.id, s.end), name: 'Wrist temperature change', value_text: signed(changeC * 1.8), value_num: Math.round(changeC * 1.8 * 10) / 10, unit: '°F', context: 'While asleep, compared with your usual' });
+  }
+
+  // Breathing disturbances during sleep (Apple Watch), one per night.
+  for (const s of newestPerDay(await readExtra('breathing', from, to)))
+    await put({ ...base(s.id, s.end), name: 'Breathing disturbances', value_text: String(Math.round(s.value * 10) / 10), unit: 'count', context: 'During sleep' });
+
+  // Sleep apnea and hypertension notifications: a dated note, never a diagnosis.
+  for (const s of await readExtra('apneaEvent', from, to)) {
+    out.apnea = true;
+    await put({ ...base(s.id, s.end), name: 'Sleep apnea notification', value_text: 'Notified', unit: null, context: APNEA_NOTE });
+  }
+  for (const s of await readExtra('bpEvent', from, to)) {
+    out.bpEvent = true;
+    await put({ ...base(s.id, s.end), name: 'High blood pressure notification', value_text: 'Notified', unit: null, context: BP_EVENT_NOTE });
+  }
+
+  // ECG: Apple's classification and the average heart rate during the recording.
+  for (const s of await readExtra('ecg', from, to)) {
+    const label = ECG_LABEL[s.label ?? 'notSet'] ?? 'Not classified';
+    const afib = s.label === 'atrialFibrillation';
+    if (afib) out.ecgFlagged = true;
+    const hr = s.value > 0 ? `Average heart rate ${s.value} bpm. ` : '';
+    await put({ ...base(s.id, s.end), name: 'ECG', value_text: label, value_num: s.value > 0 ? s.value : null, unit: null, context: `${hr}Apple’s ECG app label.${afib ? ` ${ECG_AFIB_NOTE}` : ''}`, device: s.source ?? null });
+  }
+
+  // Hearing tests: the average hearing level (500 to 4,000 Hz) for each ear.
+  for (const s of await readExtra('audiogram', from, to)) {
+    const pta = pureToneAverage(s.points ?? []);
+    const ctx = `Average of 500 to 4,000 Hz from a hearing test${s.source ? ` (${s.source})` : ''}. Lower is better hearing.`;
+    if (pta.left != null) await put({ ...base(`${s.id}:L`, s.end), name: 'Hearing (left ear)', value_text: String(pta.left), unit: 'dB HL', context: ctx, device: s.source ?? null });
+    if (pta.right != null) await put({ ...base(`${s.id}:R`, s.end), name: 'Hearing (right ear)', value_text: String(pta.right), unit: 'dB HL', context: ctx, device: s.source ?? null });
+  }
+
+  // Heart rate from headphones (AirPods Pro, Powerbeats…): the newest each day, with the headphones' name.
+  for (const s of newestPerDay(await readExtra('headphoneHr', from, to)))
+    await put({ ...base(s.id, s.end), name: 'Heart rate', value_text: String(Math.round(s.value)), unit: 'bpm', context: `From headphones${s.source ? ` (${s.source})` : ''}`, device: s.source ?? null });
+
+  return out;
 }

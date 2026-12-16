@@ -6,7 +6,7 @@ import { PressableScale } from '@/components/glass';
 import { Frost, OnScene, sceneShadow } from '@/components/scene';
 import { useT, type MessageKey } from '@/i18n';
 import { PROBLEMS, URGENT_MID } from '@/lib/care-costs';
-import { checkInDue, closeTriage, useLastTriage } from '@/lib/care-loop';
+import { checkInDue, closeTriage, useLastTriage, type TriageOutcome } from '@/lib/care-loop';
 import { addWin, money } from '@/lib/wins';
 
 type Phase = 'ask' | 'cost' | 'reply' | 'sick' | 'hidden';
@@ -47,23 +47,24 @@ export function CareCheckIn() {
   if (phase === 'ask' && !checkInDue(last)) return null;
 
   const problem = PROBLEMS.find((p) => p.id === last.problem);
-  const say = (key: MessageKey, vars?: Record<string, string>) => {
+  // What they answered is saved with the "where to go" record ("I went" becomes the visit, with its cost).
+  const say = (key: MessageKey, answer: TriageOutcome, vars?: Record<string, string>) => {
     const text = t(key, vars);
     setReply(text);
     AccessibilityInfo.announceForAccessibility(text);
     setPhase('reply');
-    closeTriage();
+    closeTriage(answer);
   };
 
   const saveCost = () => {
     const n = parseFloat(paid.replace(/[^0-9.]/g, ''));
-    if (!Number.isFinite(n) || n < 0) return say('home.loopThanks');
+    if (!Number.isFinite(n) || n < 0) return say('home.loopThanks', { outcome: 'went' });
     const saved = Math.round(URGENT_MID - n);
     if (saved > 0) {
       addWin(t('home.loopWin', { amount: money(n) }), { saved, emoji: '🩺' });
-      return say('home.loopSaved', { amount: money(saved) });
+      return say('home.loopSaved', { outcome: 'went', paid: n }, { amount: money(saved) });
     }
-    say('home.loopThanks');
+    say('home.loopThanks', { outcome: 'went', paid: n });
   };
 
   return (
@@ -77,14 +78,14 @@ export function CareCheckIn() {
 
       {phase === 'ask' ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill testID="loop-better" label={t('home.loopBetter')} onPress={() => say('home.loopBetterReply')} />
+          <Pill testID="loop-better" label={t('home.loopBetter')} onPress={() => say('home.loopBetterReply', { outcome: 'better' })} />
           <Pill testID="loop-went" label={t('home.loopWent')} onPress={() => setPhase('cost')} />
           <Pill
             testID="loop-sick"
             label={t('home.loopSick')}
             onPress={() => {
               setPhase('sick');
-              closeTriage();
+              closeTriage({ outcome: 'sick' });
             }}
           />
         </View>
@@ -105,7 +106,7 @@ export function CareCheckIn() {
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Pill testID="loop-save" strong label={t('home.loopSave')} onPress={saveCost} />
-            <Pill label={t('home.loopSkip')} onPress={() => say('home.loopThanks')} />
+            <Pill label={t('home.loopSkip')} onPress={() => say('home.loopThanks', { outcome: 'went' })} />
           </View>
         </>
       ) : null}

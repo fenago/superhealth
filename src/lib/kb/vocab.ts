@@ -7,6 +7,8 @@
  */
 import { LAB_TESTS } from '@/data/lab-catalog';
 import { DRUG_GROUPS, SUPPLEMENTS } from '@/data/approved-links';
+/** The shared private-name check (lib/sensitive.ts), here so search reads every word list from one place. */
+export { isSensitiveName } from '@/lib/sensitive';
 
 /** Lowercase, no accents, letters/digits only. "Azúcar" → "azucar", "HbA1c" → "hba1c". */
 export const norm = (s: string) =>
@@ -45,6 +47,10 @@ export const BRANDS: Record<string, string> = {
   augmentin: 'amoxicillin clavulanate', amoxil: 'amoxicillin', keflex: 'cephalexin', zithromax: 'azithromycin', 'z pak': 'azithromycin', cipro: 'ciprofloxacin', levaquin: 'levofloxacin', bactrim: 'sulfamethoxazole trimethoprim', doxycycline: 'doxycycline', macrobid: 'nitrofurantoin', flagyl: 'metronidazole', valtrex: 'valacyclovir', tamiflu: 'oseltamivir', paxlovid: 'nirmatrelvir ritonavir',
   zyloprim: 'allopurinol', uloric: 'febuxostat', colcrys: 'colchicine', prednisone: 'prednisone', medrol: 'methylprednisolone', plaquenil: 'hydroxychloroquine', fosamax: 'alendronate', boniva: 'ibandronate',
   biktarvy: 'bictegravir emtricitabine tenofovir', truvada: 'emtricitabine tenofovir', descovy: 'emtricitabine tenofovir', genvoya: 'elvitegravir', triumeq: 'dolutegravir abacavir lamivudine',
+  demadex: 'torsemide', soaanz: 'torsemide', zaroxolyn: 'metolazone', 'k dur': 'potassium chloride', kdur: 'potassium chloride', 'klor con': 'potassium chloride', klorcon: 'potassium chloride', 'micro k': 'potassium chloride',
+  zofran: 'ondansetron', phenergan: 'promethazine', reglan: 'metoclopramide', lanoxin: 'digoxin', pacerone: 'amiodarone', cordarone: 'amiodarone', multaq: 'dronedarone', savaysa: 'edoxaban', lovenox: 'enoxaparin',
+  imdur: 'isosorbide mononitrate', nitrostat: 'nitroglycerin', inspra: 'eplerenone', renvela: 'sevelamer', veltassa: 'patiromer', lokelma: 'sodium zirconium cyclosilicate', mitigare: 'colchicine', gloperba: 'colchicine',
+  levothroid: 'levothyroxine', trandate: 'labetalol', aldomet: 'methyldopa', diflucan: 'fluconazole',
   adderall: 'amphetamine', ritalin: 'methylphenidate', concerta: 'methylphenidate', vyvanse: 'lisdexamfetamine', narcan: 'naloxone', suboxone: 'buprenorphine naloxone',
 };
 
@@ -96,7 +102,31 @@ const SAME_WORDS: string[][] = [
   ['allergic', 'alergica', 'alergico', 'allergy'],
   ['price', 'prices', 'cost', 'costs', 'pay', 'paid', 'copay', 'precio', 'costo', 'pago', 'cuanto', 'pri'],
   ['inhaler', 'inhalers', 'puffer', 'inhalador'],
-  ['dose', 'dosage', 'strength', 'dosis', 'mg'],
+  ['dose', 'dosage', 'strength', 'dosis', 'mg', 'doz'],
+  // Kidneys, heart, gout and blood thinners (the blind test's synonym misses), with Spanish and Haitian Creole.
+  ['egfr', 'gfr', 'glomerular filtration rate', 'filtration rate', 'kidney filter rate', 'filtrado glomerular', 'tasa de filtracion'],
+  ['creatinine', 'creat', 'creatinina', 'kreyatinin'],
+  ['uric acid', 'urate', 'acido urico', 'asid irik'],
+  ['inr', 'pt inr', 'protime', 'prothrombin time', 'tiempo de protrombina'],
+  ['potassium', 'potasio', 'potasyom'],
+  ['chronic kidney disease', 'ckd', 'kidney disease', 'renal disease', 'enfermedad renal', 'enfermedad renal cronica', 'maladi ren'],
+  ['atrial fibrillation', 'afib', 'a fib', 'fibrilacion auricular', 'fibrilasyon atriyal', 'fibrilasyon'],
+  ['gout', 'gouty arthritis', 'gota', 'lagout'],
+  ['heart failure', 'chf', 'congestive heart failure', 'hfref', 'weak heart', 'insuficiencia cardiaca', 'fayit kadyak'],
+  ['ejection fraction', 'lvef', 'heart pumping', 'pumping', 'pump', 'fraccion de eyeccion', 'echo', 'echocardiogram', 'ecocardiograma'],
+  ['nephrologist', 'nephrology', 'kidney doctor', 'kidney specialist', 'nefrologo', 'nefrologia', 'doktè ren'],
+  ['cardiologist', 'cardiology', 'heart doctor', 'heart specialist', 'cardiologo', 'cardiologia', 'kadyolog'],
+  ['sodium', 'salt', 'sal', 'sel', 'sodio'],
+  ['fluid', 'fluids', 'liquids', 'liquidos', 'likid', 'water intake'],
+  ['avoid', 'evitar', 'evite'],
+  ['food', 'foods', 'diet', 'comida', 'comidas', 'dieta', 'manje'],
+  ['recheck', 'repeat', 'repetir', 'refe', 'follow up'],
+  ['hypothyroidism', 'underactive thyroid', 'hipotiroidismo', 'tiwoyid fèb'],
+  ['warfarin', 'warfarina'], ['torsemide', 'torsemida'], ['furosemide', 'furosemida'], ['levothyroxine', 'levotiroxina', 'levotiwoksin'], ['allopurinol', 'alopurinol'],
+  ['weight', 'peso', 'pwa'],
+  ['blood pressure', 'tansyon', 'presion arterial'],
+  ['drug screen', 'drug test', 'tox screen', 'urine drug screen', 'prueba de drogas', 'tes dwog'],
+  ['pregnancy', 'pregnant', 'embarazada', 'embarazo', 'ansent', 'gwoses'],
 ];
 
 /** One-way: a class word names its members ("statin" → atorvastatin…), the members don't name the class. */
@@ -121,6 +151,33 @@ export const CLASS_WORDS: Record<string, string[]> = {
   'cholesterol medicine': ['atorvastatin', 'rosuvastatin', 'simvastatin', 'pravastatin', 'ezetimibe'],
   inhaler: ['albuterol', 'fluticasone', 'budesonide', 'salmeterol', 'ipratropium'],
   inhalers: ['albuterol', 'fluticasone', 'budesonide', 'salmeterol', 'ipratropium'],
+  'blood thinner': ['warfarin', 'apixaban', 'rivaroxaban', 'dabigatran', 'edoxaban', 'enoxaparin', 'heparin'],
+  'blood thinners': ['warfarin', 'apixaban', 'rivaroxaban', 'dabigatran', 'edoxaban', 'enoxaparin', 'heparin'],
+  anticoagulant: ['warfarin', 'apixaban', 'rivaroxaban', 'dabigatran', 'edoxaban', 'enoxaparin', 'heparin'],
+  anticoagulante: ['warfarin', 'apixaban', 'rivaroxaban', 'dabigatran', 'edoxaban', 'enoxaparin', 'heparin'],
+  antikoagilan: ['warfarin', 'apixaban', 'rivaroxaban', 'dabigatran', 'edoxaban', 'enoxaparin', 'heparin'],
+  'water pill': ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  'water pills': ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  diuretic: ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  diuretics: ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  diuretico: ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  'pastilla de agua': ['furosemide', 'torsemide', 'bumetanide', 'hydrochlorothiazide', 'chlorthalidone', 'spironolactone', 'metolazone'],
+  'kidney number': ['egfr', 'creatinine'],
+  'kidney numbers': ['egfr', 'creatinine'],
+  'numero del rinon': ['egfr', 'creatinine'],
+  'kidney function': ['egfr'],
+  'kidney labs': ['egfr', 'creatinine', 'potassium'],
+  'kidney test': ['egfr', 'creatinine'],
+  'kidney tests': ['egfr', 'creatinine'],
+  'tes ren': ['egfr', 'creatinine'],
+  'gout number': ['uric acid'],
+  'gout level': ['uric acid'],
+  'blood thinner level': ['inr'],
+  'blood thinner number': ['inr'],
+  'clotting number': ['inr'],
+  'heart pumping number': ['ejection fraction', 'lvef'],
+  'gout medicine': ['allopurinol', 'febuxostat', 'colchicine'],
+  'thyroid medicine': ['levothyroxine', 'liothyronine'],
   std: ['chlamydia', 'gonorrhea', 'syphilis', 'hiv', 'trichomonas', 'herpes'],
   stds: ['chlamydia', 'gonorrhea', 'syphilis', 'hiv', 'trichomonas', 'herpes'],
   sti: ['chlamydia', 'gonorrhea', 'syphilis', 'hiv', 'trichomonas', 'herpes'],
@@ -227,4 +284,15 @@ export function fixSpelling(word: string, extra: Iterable<string> = []): string 
     }
   }
   return best;
+}
+
+/**
+ * A table of contents or a "Report Includes" list: a heading like that, then mostly short list lines with
+ * no values ("1. Demographics", "  * VA Vitals and Readings").
+ */
+export function isToc(text: string): boolean {
+  if (!/(^|\n)\s*(table of contents|contents|report includes|this report includes|in this report|sections|indice|contenido)\s*:?\s*(\n|$)/i.test(text)) return false;
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const items = lines.filter((l) => /^(\*|-|•|\d{1,2}[.)])\s+[A-Za-z][A-Za-z ,()/&'-]{2,48}$/.test(l)).length;
+  return items >= 4 && items * 2 >= lines.length - 4;
 }

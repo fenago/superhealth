@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { isSensitiveName } from "@/lib/sensitive";
+import { isUnconfirmed } from "@/lib/condition-status";
 import { isGenericMed, niceMedName, rangeOf } from "@/lib/said-rules";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -164,6 +165,8 @@ export type YouRow = {
   chosen?: boolean;
   /** Medicines: the day the person stopped taking it (from a visit summary or an edit). */
   stoppedOn?: string;
+  /** Conditions: the record lists it as possible, not confirmed (condition-status.ts). Shown as "Not confirmed". */
+  unconfirmed?: boolean;
   /** Visits: the follow-up ("Recheck blood pressure, 2027-03-10"). */
   followUp?: string;
 };
@@ -217,6 +220,8 @@ const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   visits: ["follow_up", "follow_up_on"],
   meds: ["kind"],
   loose: ["category"],
+  // Check-ins and Home skip private facts and facts about the person (category 'about'), use-care.ts.
+  conditions: ["category", "sensitive"],
 };
 
 function toRow(kind: YouKind, r: AnyRow): YouRow {
@@ -306,6 +311,7 @@ function toRow(kind: YouKind, r: AnyRow): YouRow {
     // A ticked box (it has a form code like c_bp) was tapped, not typed. An ICD-10 code from autocomplete is not a tick.
     chosen: kind === "conditions" && !!r.code && /^[a-z]+_/.test(String(r.code)),
     stoppedOn: kind === "meds" && r.stopped_on ? str(r.stopped_on) : undefined,
+    unconfirmed: kind === "conditions" && isUnconfirmed(r as { clinical_status?: string | null }) ? true : undefined,
     followUp:
       kind === "visits" && (r.follow_up || r.follow_up_on)
         ? [str(r.follow_up), str(r.follow_up_on)].filter(Boolean).join(", ")
@@ -1216,6 +1222,16 @@ export async function markStopped(ids: string[], on = today()) {
  * the follow-up), a visit in the care history (so the Doctor hub can offer a follow-up), and the
  * doctor as a care contact if they are new. Returns the visit row id.
  */
+/**
+ * The reason an order states, when its words say it ("A1c to check diabetes" → "diabetes"); null otherwise.
+ * Only what is written: never guessed from the visit's other findings.
+ */
+export function orderReason(what: string): string | null {
+  const m = /\b(?:for|to (?:check|monitor|follow|watch|rule out)|because of|due to|para|por)\s+(?:your |my |the |su |mi |la |el |los |las )?(.{3,120})$/i.exec(what);
+  const r = m?.[1]?.replace(/[.;,]+$/, '').trim();
+  return r ? r : null;
+}
+
 export async function saveVisit(
   personId: string,
   v: {
@@ -1270,7 +1286,7 @@ export async function saveVisit(
       const w = what.trim().slice(0, 200);
       if (!w) continue;
       const kind = /x-?ray|mri|ct\b|scan|ultrasound|mammo|imaging|radiograf|ecograf/i.test(w) ? "imaging" : /refer|specialist|especialista|cardiolog|dermatolog|see a /i.test(w) ? "referral" : "lab";
-      await repo.careOrders.add(personId, { kind, what: w, from_contact_id: contactId, ordered_on: orderedOn, state: "open", status: "confirmed", source: "interview", source_ref: ref ?? `event:${ev.id}` });
+      await repo.careOrders.add(personId, { kind, what: w, reason: orderReason(w), from_contact_id: contactId, ordered_on: orderedOn, state: "open", status: "confirmed", source: "interview", source_ref: ref ?? `event:${ev.id}` });
     }
     if (v.followUp?.what || v.followUp?.date) {
       const o = await repo.careOrders.add(personId, {

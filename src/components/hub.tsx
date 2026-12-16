@@ -33,6 +33,7 @@ import { usePeople } from "@/lib/people";
 import { loadForm, toProfile } from "@/lib/profile";
 import { usePromise } from "@/lib/promises";
 import { careContacts, contactEvents } from "@/lib/repo";
+import { loadCareTeam, nameWithCredential, type CareMember } from "@/lib/care-team";
 import { loadYou } from "@/lib/you";
 import { localeOf } from "@/lib/format";
 
@@ -240,6 +241,8 @@ export function Hub({ id }: { id: HubId }) {
   const { people, active } = usePeople();
   const person = people.find((x) => x.id === active);
   const [cards, setCards] = useState<Card[]>([]);
+  // Their own doctor (primary first; not a telehealth service): shown above the video-visit card.
+  const [myDoc, setMyDoc] = useState<CareMember | null>(null);
   // "See a doctor by video" (picked in onboarding, pinned to Home) opens this hub with the options showing.
   const { tele } = useLocalSearchParams<{ tele?: string }>();
   const [showTele, setShowTele] = useState(id === "doctor" && tele === "1");
@@ -252,6 +255,13 @@ export function Hub({ id }: { id: HubId }) {
       forYou(id, active, t, lang)
         .then((x) => live && setCards(x))
         .catch((e) => console.warn("hub for-you", e));
+      if (id === "doctor" && dbAvailable)
+        loadCareTeam(active)
+          .then((team) => {
+            const docs = team.filter((m) => m.kind !== "telehealth" && m.kind !== "lab" && m.kind !== "pharmacy");
+            if (live) setMyDoc(docs.find((m) => m.isPrimary) ?? docs[0] ?? null);
+          })
+          .catch(() => live && setMyDoc(null));
       return () => {
         live = false;
       };
@@ -293,12 +303,38 @@ export function Hub({ id }: { id: HubId }) {
 
       {id === "doctor" ? (
         <View key="tele" style={{ gap: 12 }}>
-          <GlassCard tint={need.tint} gap={10} testID="hub-tele">
+          {/* Their own doctor first (owner: once a doctor is picked, don't keep pushing generic telehealth). */}
+          {myDoc ? (
+            <GlassCard tint="primary" gap={10} testID="hub-my-doctor">
+              <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
+                {t("doctor.myDocTop", { name: nameWithCredential(myDoc) })}
+              </Text>
+              <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t("doctor.myDocSub")}</Text>
+              {myDoc.phone.trim() ? (
+                <GlassButton
+                  testID="hub-my-doctor-call"
+                  title={t("doctor.myDocCall")}
+                  icon="phone.fill"
+                  size="lg"
+                  variant="primary"
+                  onPress={() => openLink(`tel:${myDoc.phone.replace(/[^\d+]/g, "")}`)}
+                />
+              ) : null}
+              <GlassButton
+                testID="hub-my-doctor-open"
+                title={t("doctor.myDocOpen")}
+                icon="person.crop.circle"
+                variant={myDoc.phone.trim() ? "glass" : "primary"}
+                onPress={() => router.push(`/you/doctor/${myDoc.id}` as never)}
+              />
+            </GlassCard>
+          ) : null}
+          <GlassCard tint={myDoc ? undefined : need.tint} gap={10} testID="hub-tele">
             <Text
               accessibilityRole="header"
               style={[Type.title3, { color: c.text }]}
             >
-              {t("doctor.teleTop", { cost: costText("tele", t).toLowerCase() })}
+              {t(myDoc ? "doctor.teleTopOwn" : "doctor.teleTop", { cost: costText("tele", t).toLowerCase() })}
             </Text>
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>
               {t("doctor.teleTopSub")}
@@ -309,7 +345,7 @@ export function Hub({ id }: { id: HubId }) {
               title={t("doctor.teleCircleBtn")}
               icon="video.fill"
               size="lg"
-              variant="primary"
+              variant={myDoc ? "glass" : "primary"}
               onPress={() => openLink(CIRCLE_URL)}
             />
             <Text style={[Type.footnote, { color: c.textSecondary }]}>

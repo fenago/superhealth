@@ -7,14 +7,14 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-78 skills and 14 screens that stay as they are.
+101 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 29 |
-| Answer skills | 21 |
+| Action skills | 31 |
+| Answer skills | 22 |
 | Camera skills | 9 |
-| Measurement skills | 13 |
+| Measurement skills | 33 |
 | Live sessions | 6 |
 | Settings and displays (not skills) | 14 |
 
@@ -53,6 +53,8 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **requestlabs**: Request my lab results (drafts, never sends) | labs | doctor, lab, lab_report | order | yes | — |
 | **adddoctor**: Add my doctor | doctor | doctor | doctor | yes | find_doctor |
 | **health**: Connect Apple Health | foundation | person, series, vital | series, vital, lab_result, medicine, condition, allergy, vaccine, procedure | yes | get_health_trends |
+| **checkthese**: Check these | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, visit_summary, document | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result | yes | — |
+| **graphhistory**: Change history | foundation | document, visit_summary, medicine, condition, doctor, lab_result | medicine, condition, doctor, lab_result, document | yes | — |
 
 ## Answer skills
 
@@ -81,6 +83,7 @@ Read the graph and answer, often with a visual. They write nothing.
 | **careteam**: My care team | doctor | doctor, pharmacy, lab, clinic, visit | — | no | — |
 | **findspecialist**: Find a specialist | doctor | person, doctor | — | no | — |
 | **webresearch**: Web research | foundation | person | — | no | — |
+| **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
 
 ## Camera skills
 
@@ -104,19 +107,39 @@ Run a check on the phone; the result is saved as a dated reading.
 
 | Skill | Promise | Reads | Writes | Confirm | Tools |
 |---|---|---|---|---|---|
-| **pulse**: Pulse check | extra | series | series | no | — |
+| **pulse**: Pulse check | extra | series, vital | series, vital | no | — |
+| **facepulse**: Pulse from your face | extra | series, vital | series, vital | no | — |
+| **pupil**: Pupil light check | extra | series, vital | series, vital | no | — |
+| **eyecolor**: Eye and skin color estimate | extra | series, vital, lab_result | series, vital | no | — |
 | **vitalskit**: Video visit vitals kit | doctor | series, visit | series, vital, document | no | — |
-| **walktest**: 6-minute walk test | extra | series | series | no | — |
+| **walktest**: 6-minute walk test | extra | series, vital | series | no | — |
+| **outdoors**: Outdoors and daylight | extra | series, vital | series, vital | no | — |
 | **steady**: Steadiness check | extra | series | series | no | — |
+| **tapping**: Finger tapping speed | extra | series | series | no | — |
+| **spiral**: Spiral drawing | extra | series | series | no | — |
+| **thinking**: Memory and thinking | extra | series | series | no | — |
+| **colorvision**: Color and contrast vision | extra | series | series | no | — |
+| **sitstand**: 30-second chair stand | extra | person, series | series | no | — |
+| **tug**: Timed Up and Go | extra | series | series | no | — |
+| **scg**: Heartbeat on your chest | extra | series | series | no | — |
+| **footfeel**: Foot feeling check | extra | series, condition | series | no | — |
+| **gait**: Walking speed and balance | extra | series, vital | series | no | — |
+| **reaction**: Reaction time | extra | series | series | no | — |
 | **hearing**: Hearing screen | extra | series | series | no | — |
 | **vision**: Vision check | extra | series | series | no | — |
 | **night**: Overnight cough and snore check | extra | series | series | no | — |
+| **voicecheck**: Voice check | extra | series | series | no | — |
+| **lung**: Lung check (estimate) | extra | series, person | series | no | — |
+| **sleepbreath**: Breathing during sleep | extra | series | series | no | — |
 | **mood**: Voice mood journal | extra | series | series | no | — |
-| **fast**: Stroke check (FAST) | foundation | person | series | no | — |
+| **fast**: Stroke check (FAST) | foundation | person, vital | series, vital | no | — |
 | **fall**: Fall check-in | foundation | person | series | no | get_motion |
 | **technique**: How to use your inhaler, pen or drops | medicine | medicine | series | no | — |
 | **steps**: Count my steps | extra | series | series | no | get_steps |
 | **checkin**: Evening check-in | extra | series, symptom | series | no | — |
+| **swelling**: Leg and ankle swelling | extra | series, vital, condition | series, vital | no | — |
+| **breathing**: Breathing rate | extra | series, vital | series, vital | no | — |
+| **range**: Joint range and posture | extra | series, vital | series, vital | no | — |
 
 ## Live sessions
 
@@ -126,10 +149,18 @@ Stay screens; their transcript or photos feed the builder.
 |---|---|---|---|---|---|
 | **visit**: Visit notetaker | doctor | doctor, condition, medicine | visit, visit_summary, order, document | yes | — |
 | **translate**: Talk with my doctor | doctor | person | document | yes | — |
-| **skin**: Skin and wound timeline | doctor | document | document, series | yes | — |
+| **skin**: Skin and wound timeline | doctor | document, symptom | document, series, vital | yes | — |
 | **journal**: Skin and healing journal | extra | document | document, series | yes | — |
 | **handsfree**: Hands-free voice | foundation | person | — | no | — |
 | **voice**: Talk instead of type | foundation | medicine | medicine, supplement | yes | — |
+
+## Settings the AI can read (never change)
+
+Facts the model is told so it can say what it can and can't see. Only the person's tap on the screen changes them.
+
+| Setting | Screen | Default | AI can change |
+|---|---|---|---|
+| **sensitiveToCloud**: Let my own cloud AI see sensitive results | aisettings | off | no |
 
 ## Settings and displays (not skills)
 

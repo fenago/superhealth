@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { PressableScale } from '@/components/glass';
+import { GroupedResults } from '@/components/graph-ui/grouped-results';
 import { Frost, OnScene } from '@/components/scene';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
@@ -75,10 +76,10 @@ export function useHealthSearch(q: string) {
       clearTimeout(timer);
     };
   }, [needle]);
-  return { hits, meaning, busy };
+  return { hits, meaning, busy, query: needle };
 }
 
-export function HealthResults({ hits, meaning, busy }: { hits: HealthHit[]; meaning: boolean; busy: boolean }) {
+export function HealthResults({ hits, meaning, busy, query = '' }: { hits: HealthHit[]; meaning: boolean; busy: boolean; query?: string }) {
   const c = useTheme();
   const t = useT();
   return (
@@ -89,8 +90,12 @@ export function HealthResults({ hits, meaning, busy }: { hits: HealthHit[]; mean
         </Text>
         {busy ? <ActivityIndicator size="small" color={OnScene.soft} accessibilityLabel={t('tools.healthSearching')} /> : null}
       </View>
-      {hits.map((h) => (
-        <Frost key={h.ref} radius={18} style={{ padding: 14, gap: 6 }}>
+      <GroupedResults
+        hits={hits}
+        query={query}
+        tone="scene"
+        renderHit={(h) => (
+        <Frost radius={18} style={{ padding: 14, gap: 6 }}>
           <PressableScale
             testID={`health-hit-${h.ref}`}
             accessibilityRole={h.route ? 'button' : undefined}
@@ -125,7 +130,8 @@ export function HealthResults({ hits, meaning, busy }: { hits: HealthHit[]; mean
             <Text style={{ color: c.link, fontSize: 14, fontWeight: '700' }}>{t('tools.healthAsk')}</Text>
           </Pressable>
         </Frost>
-      ))}
+        )}
+      />
       {!busy && !hits.length ? <Text style={{ color: OnScene.soft, fontSize: 14 }}>{t('tools.healthNone')}</Text> : null}
       {!meaning && embedSupported() ? (
         <Pressable testID="health-meaning" accessibilityRole="button" onPress={() => router.push('/tools/graph' as never)} style={{ minHeight: 36, justifyContent: 'center' }}>

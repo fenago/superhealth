@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Writes docs/architecture/skills-map.md from src/lib/skills.ts. Run: bun scripts/skills-map.ts
-import { NOT_SKILLS, SKILLS, type SkillKind } from '../src/lib/skills';
+import { NOT_SKILLS, SETTING_FACTS, SKILLS, type SkillKind } from '../src/lib/skills';
 
 const fs: { writeFileSync(p: string, s: string): void } = require('node:fs');
 
@@ -35,6 +35,9 @@ for (const k of order) {
   for (const s of SKILLS.filter((x) => x.kind === k))
     md += `| **${s.id}**: ${s.title}${s.parked ? ' (parked)' : ''}${s.drafts ? ' (drafts, never sends)' : ''} | ${s.promise} | ${s.reads.join(', ')} | ${s.writes.join(', ') || '—'} | ${s.confirm ? 'yes' : 'no'} | ${(s.tools ?? []).join(', ') || '—'} |\n`;
 }
+
+md += `\n## Settings the AI can read (never change)\n\nFacts the model is told so it can say what it can and can't see. Only the person's tap on the screen changes them.\n\n| Setting | Screen | Default | AI can change |\n|---|---|---|---|\n`;
+for (const f of SETTING_FACTS) md += `| **${f.id}**: ${f.title} | ${f.screen} | ${f.defaultOn ? 'on' : 'off'} | no |\n`;
 
 md += `\n## Settings and displays (not skills)\n\n${NOT_SKILLS.join(', ')}. The Deep memory screen (graph) becomes the health map in Phase 7.\n
 ## Build order

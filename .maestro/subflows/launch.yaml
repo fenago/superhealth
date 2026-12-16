@@ -1,0 +1,22 @@
+# Cold-start the app and wait until Home is really ready.
+# A development build downloads a ~40 MB bundle from Metro; with Fast Refresh on it may load twice,
+# so wait for Home, give a reload a chance to happen, then wait for Home again.
+appId: com.drlee.superhealth
+---
+- launchApp:
+    stopApp: true
+- runFlow: dev-client.yaml
+- extendedWaitUntil:
+    visible:
+      id: home-add
+    timeout: 120000
+- extendedWaitUntil:
+    notVisible:
+      id: home-add
+    timeout: ${SETTLE_MS || 8000}
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: home-add
+    timeout: 120000
+- waitForAnimationToEnd

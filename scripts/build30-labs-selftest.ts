@@ -192,7 +192,10 @@ const qs = (url: string) => Object.fromEntries(new URL(url).searchParams.entries
   const st = readFileSync('src/lib/sensor-tools.ts', 'utf8');
   for (const n of ['explain_lab_test', 'explain_condition', 'recommended_screenings']) check(`AI tool ${n}`, st.includes(`name: '${n}'`));
   check('tools return source and checked', (st.match(/source: r\.source,\s*checked: r\.checked/g) ?? []).length >= 3);
-  check('private tests refused for a cloud AI', /ctx\?\.cloud && \(test\?\.sensitive \|\| lw\.isSensitiveCode/.test(st) && /lw\.forAI\(r\.items, !!ctx\?\.cloud\)/.test(st));
+  // Private tests and conditions: never looked up online on any engine (built-in words instead); private
+  // screening topics left out for a cloud AI unless the person allowed sensitive results (sensitive-cloud.ts).
+  check('private tests never looked up, on any engine', /if \(test\?\.sensitive \|\| lw\.isSensitiveCode\(code\)[^\n]*\) return privateTestAnswer\(test\)/.test(st) && /if \(lw\.isSensitiveCode\(code\)\) return PRIVATE_NO_LOOKUP/.test(st));
+  check('private screening topics hidden from a cloud AI by the setting', /lw\.forAI\(r\.items, hideSensitiveFor\(!!ctx\?\.cloud\)\)/.test(st));
   check('screenings tool needs list consent for the cloud', /name: 'recommended_screenings',\s*consent: 'list'/.test(st));
   check('agent cites sources', /MedlinePlus \(U\.S\. National Library of Medicine\), checked/.test(readFileSync('src/lib/agent.ts', 'utf8')));
   check('no model ids written in the new code', !/claude-[a-z0-9-]+|gemini-\d|gemma-\d/.test(readFileSync('src/lib/lab-words.ts', 'utf8') + readFileSync('src/lib/lab-words-core.ts', 'utf8')));

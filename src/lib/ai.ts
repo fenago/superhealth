@@ -11,6 +11,8 @@ import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
 import { askOllama, getOllamaKey } from '@/lib/ollama-ai';
 import { composeSystem, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { onModelError, refreshStaleModels } from '@/lib/model-cache';
 import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
 import { defaultDeviceModel, fitForPhone, isTooLong, phoneBudget, PHONE_CHARS_PER_TOKEN } from '@/lib/ai-fit';
@@ -534,6 +536,14 @@ export async function removeAI() {
 
 export type Part = { type: 'text'; text: string } | { type: 'image'; path: string; base64?: string };
 
+/** The person chose not to send a photo the phone couldn't check (photo-guard.ts). The message is in their language. */
+export class PhotoNotSent extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PhotoNotSent';
+  }
+}
+
 export type RunOpts = {
   /** Let the AI check sensors and data (location, weather, steps, Apple Health…) before answering. */
   tools?: boolean;
@@ -557,12 +567,22 @@ export type RunOpts = {
   device?: boolean;
   /** A long structured reply (reading a document into facts): more output room and no randomness on a cloud model. */
   longOutput?: boolean;
-  /** When this call goes to a cloud model, leave private items (sensitive.ts) out of the profile. The lab analysis sets it. */
+  /**
+   * Kept for callers that set it (the lab analysis). Every call to a cloud model now leaves private items
+   * (sensitive.ts) out of the profile, unless the person turned on "Let my own cloud AI see sensitive
+   * results" (sensitive-cloud.ts); this flag no longer changes anything.
+   */
   noSensitiveToCloud?: boolean;
   /** A shorter system prompt for Gemma on the phone (8,192 tokens). The chat passes chatSystemPhone; the full one goes to cloud models. */
   phoneSystem?: string;
   /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
   onContext?: (c: { base: number; system: number; where: 'phone' | CloudProvider }) => void;
+  /**
+   * What the pictures in this call are, for the photo check before a cloud key (photo-guard.ts):
+   * 'document' (default: reports, bills, cards, labels), 'scene' (a meal, pill, skin, face, meter screen)
+   * or 'checked' (the screen already did it, like the lab import).
+   */
+  photos?: 'document' | 'scene' | 'checked';
   /** Stops this call (a screen's own Stop). stopAI() stops every call. */
   signal?: AbortSignal;
   /** Stop if no words (and no sensor check) have appeared after this many milliseconds. The chat sets it. */
@@ -766,7 +786,8 @@ async function withProfile(system: string, opts: RunOpts): Promise<string> {
   if (opts.profile === false) return system;
   const withheld = opts.cloudOnce ? !cloudConsent(opts.cloudOnce.provider).list : usingCloud(state) && !cloudAllows('list');
   const toCloud = !!opts.cloudOnce || usingCloud(state);
-  const block = withheld ? null : await profileBlock({ noSensitive: toCloud && opts.noSensitiveToCloud }).catch(() => null);
+  // Private items (HIV, STD, pregnancy, drug screens) go to a cloud model only if the person allowed it (sensitive-cloud.ts).
+  const block = withheld ? null : await profileBlock({ noSensitive: hideSensitiveFor(toCloud) }).catch(() => null);
   return composeSystem(system, block, withheld);
 }
 
@@ -775,6 +796,15 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   if (opts.device) return ask(parts, onToken, fullSystem, opts);
   // Gemma on the phone gets the shorter instructions when the caller has them (its window is small).
   const onPhoneNow = !opts.cloudOnce && (!usingCloud(state) || (!!opts.background && !cloudAllows('background')));
+  // A photo going to a cloud key while sensitive results are kept from it is read on the phone first
+  // (photo-guard.ts): sent as is, sent as the phone's reading without private lines, read on the phone, or not sent.
+  if (!onPhoneNow && opts.photos !== 'checked' && parts.some((p) => p.type === 'image')) {
+    const { guardCloudPhotos } = require('@/lib/photo-guard') as typeof import('@/lib/photo-guard');
+    const g = await guardCloudPhotos(parts, { hide: hideSensitiveFor(true), mode: opts.photos, phoneReady: !!llm && state.status === 'ready' });
+    if (g.kind === 'cancel') throw new PhotoNotSent(g.message);
+    if (g.kind === 'phone') return ask(parts, onToken, fullSystem, opts);
+    parts = g.parts;
+  }
   const baseSystem = onPhoneNow && opts.phoneSystem ? opts.phoneSystem : fullSystem;
   const system = await withProfile(baseSystem, opts);
   opts.onContext?.({ base: baseSystem.length, system: system.length, where: opts.cloudOnce?.provider ?? cloudProvider(state) ?? 'phone' });
@@ -1034,12 +1064,14 @@ export async function listContext(): Promise<string> {
   if (usingCloud(state) && !cloudAllows('list')) return NOT_SHARED;
   const f = await loadForm();
   if (!f) return 'The person has not built their list yet.';
+  // Private items stay out of what a cloud model reads unless the person allowed it (sensitive-cloud.ts).
+  const ok = (x: string) => !hideSensitiveFor(usingCloud(state)) || !isSensitiveName(x);
   const p = toProfile(f);
   const o = Engine.plan(p);
-  const top = Engine.top5(o, p).map((x) => x.r[1]);
-  const conds = f.on.filter((id) => COND[id]).map((id) => COND[id]);
-  const labs = o.labs.map((l) => `${l.name} ${l.val} (${l.label})`);
-  const meds = p.meds.found.map((x: { typed: string }) => x.typed);
+  const top = Engine.top5(o, p).map((x) => x.r[1]).filter(ok);
+  const conds = f.on.filter((id) => COND[id]).map((id) => COND[id]).filter(ok);
+  const labs = o.labs.filter((l) => ok(l.name)).map((l) => `${l.name} ${l.val} (${l.label})`);
+  const meds = p.meds.found.map((x: { typed: string }) => x.typed).filter(ok);
   return [
     f.age ? `Age ${f.age}${f.sex ? `, ${f.sex === 'F' ? 'female' : 'male'}` : ''}.` : '',
     conds.length ? `Conditions: ${conds.join(', ')}.` : '',

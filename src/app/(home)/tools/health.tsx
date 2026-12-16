@@ -9,7 +9,7 @@ import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { importHealthReadings } from '@/lib/health-import';
+import { importHealthExtras, importHealthReadings, type ExtrasResult } from '@/lib/health-import';
 import {
   healthName,
   isAndroid,
@@ -68,6 +68,7 @@ export default function Health() {
   const [copied, setCopied] = useState(false);
   const [fix, setFix] = useState<Fix | null>(null);
   const [imported, setImported] = useState(0);
+  const [extras, setExtras] = useState<ExtrasResult | null>(null);
   const [synced, setSynced] = useState<Date | null>(null);
   const available = isAvailable();
 
@@ -79,6 +80,8 @@ export default function Health() {
       setH(await readSummary());
       // Copy recent readings into the health record; duplicates are skipped by their store id.
       if (r.ok) setImported(await importHealthReadings('me').catch(() => 0));
+      // Flights, daylight, wrist temperature, breathing, notifications, ECG, hearing tests, headphone heart rate.
+      if (r.ok) setExtras(await importHealthExtras('me').catch(() => null));
       setSynced(await lastSync());
     } finally {
       setBusy(false);
@@ -123,13 +126,21 @@ export default function Health() {
         <H level={3}>{`Your numbers from ${name}`}</H>
         <Muted>
           {isAndroid
-            ? 'Super Health can read steps, heart rate, sleep, blood pressure, weight, blood sugar and oxygen from Health Connect. It only reads, and nothing leaves your phone.'
-            : 'Super Health can read steps, heart rate, sleep, blood pressure, weight and blood sugar from the Health app. It only reads, never writes, and nothing leaves your phone.'}
+            ? 'Super Health can read steps, heart rate, sleep, blood pressure, weight, blood sugar, oxygen, flights climbed and skin temperature from Health Connect. It only reads, and nothing leaves your phone.'
+            : 'Super Health can read steps, heart rate (including from AirPods), sleep, blood pressure, weight, blood sugar, oxygen and flights climbed from the Health app, and with an Apple Watch or AirPods: time in daylight, sleeping wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests. It only reads, never writes, and nothing leaves your phone.'}
         </Muted>
         <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : t('steps.hConnect')} onPress={load} />
         {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}
         {imported > 0 ? <Muted>{t('steps.hImported', { n: imported })}</Muted> : null}
+        {extras && extras.added > 0 ? <Muted>{t('tools.amb_extras', { n: extras.added })}</Muted> : null}
       </Card>
+      {extras?.ecgFlagged || extras?.apnea || extras?.bpEvent ? (
+        <Card tint="danger">
+          {extras.ecgFlagged ? <Muted testID="health-ecg-flag" style={{ fontSize: 16, fontWeight: '700' }}>{t('tools.amb_ecgFlag')}</Muted> : null}
+          {extras.apnea ? <Muted>{t('tools.amb_apnea')}</Muted> : null}
+          {extras.bpEvent ? <Muted>{t('tools.amb_bpEvent')}</Muted> : null}
+        </Card>
+      ) : null}
       {fix && fix !== 'unsupported' ? <FixCard fix={fix} name={name} /> : null}
 
       {has ? (

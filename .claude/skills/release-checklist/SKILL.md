@@ -15,6 +15,10 @@ description: Step-by-step checklist for shipping a Super Health iOS build to Tes
 - [ ] Privacy: no new data collection without updating `docs/privacy.html` and the App Store label.
 - [ ] Release notes are written in plain words and grouped by the three promises.
 
+## Before any App Store or external TestFlight submission (Apple review)
+
+- [ ] **Camera estimates OFF.** Set `CAMERA_ESTIMATES = false` in `src/lib/camera-estimates.ts` (camera blood pressure, camera blood oxygen, yellow-eye and pale-skin estimates). Apple guideline 1.4.1 rejects apps that claim to measure blood pressure or blood oxygen with the phone's sensors alone. The owner decided (2026-12-15): ON for internal TestFlight only, OFF before anything goes to Apple review. `bun scripts/pulse-math-selftest.ts` prints a reminder while it's on.
+
 ## Choose how to build
 
 - **Cloud** (`eas build`): check the Expo plan's monthly iOS build limit first. If it's used up, say so, and offer a local build or waiting.

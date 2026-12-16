@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AddRecordSheet } from '@/components/add-record';
 import { ImportingLine } from '@/components/import-ui';
+import { GraphHomeCard } from '@/components/graph-tools/home-card';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
-import { openVoiceMode } from '@/lib/voice-mode';
+import { openVoiceMode, useFabSpace } from '@/lib/voice-mode';
 import { CareCheckIn } from '@/components/care-check-in';
 import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run';
 import { ForYou } from '@/components/for-you';
@@ -16,6 +17,7 @@ import { PressableScale } from '@/components/glass';
 import { CheckInHomeCard, FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
+import { StatusBarBackdrop } from '@/components/ui';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { DockedSession } from '@/components/session';
 import { greetingT, SimpleHome } from '@/components/simple-home';
@@ -69,20 +71,32 @@ export default function Home() {
   const asking = useInviteAsking();
   const start = useStart();
   const firstRun = useAck(ACK.firstRun).done;
+  const [opened, setOpened] = useState(startOpened);
+  const fabSpace = useFabSpace();
   // Fresh install: open the story once the flags are read and Home is on screen.
   useEffect(() => {
     if (startOpened || !start.loaded || start.done || firstRun !== false) return;
+    // A moment for the navigator to be ready; Home's brand background shows meanwhile (see below).
     const id = setTimeout(() => {
       if (startOpened) return;
       startOpened = true;
+      setOpened(true);
       router.push('/start' as never);
-    }, 300);
+    }, 50);
     return () => clearTimeout(id);
   }, [start.loaded, start.done, firstRun]);
   const saved = totalSaved(wins, startOfYear());
   // At large text sizes the bottom of Home is screens away, so 911/988 moves to the top.
   const bigText = useWindowDimensions().fontScale > 1.3;
   const greeting = greetingT(t, displayName(mem));
+  // Until we know whether this is a first launch, and while the story is about to open, show only the
+  // brand background, never Home for a moment before the story covers it. Reads flags already loading.
+  if (!start.loaded || firstRun === null || (!opened && !start.done && firstRun === false))
+    return (
+      <View testID="home-waiting" style={{ flex: 1, backgroundColor: '#2A2229' }}>
+        <Scene />
+      </View>
+    );
   if (simple) return <SimpleHome />;
 
   return (
@@ -91,7 +105,7 @@ export default function Home() {
       <ScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 }}>
+        contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 + fabSpace }}>
         <Entrance index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ flex: 1 }} />
@@ -106,7 +120,7 @@ export default function Home() {
               <PressableScale testID="home-snap" accessibilityRole="button" accessibilityLabel={t('screens.tileSnap')} accessibilityHint={t('screens.tileSnapSub')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/snap' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="camera.fill" size={17} color={OnScene.text} />
               </PressableScale>
-              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('home.askLabel')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/chat')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
+              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('tools.searchChip')} accessibilityHint={t('tools.searchChipHint')} hitSlop={4} haptic="selection" onPress={() => router.push({ pathname: '/tools', params: { search: '1' } } as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
                 <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
               </PressableScale>
               <PressableScale accessibilityRole="button" accessibilityLabel={t('home.everything')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
@@ -124,6 +138,7 @@ export default function Home() {
           </Text>
           <DockedSession />
           <ImportingLine />
+          <GraphHomeCard />
           <FinishProfileCard />
           <CheckInHomeCard />
         </Entrance>
@@ -226,6 +241,7 @@ export default function Home() {
           {bigText ? null : <SafetyBar style={{ marginHorizontal: 20, marginTop: 6 }} />}
         </Entrance>
       </ScrollView>
+      <StatusBarBackdrop color="#2A2229" />
     </View>
   );
 }

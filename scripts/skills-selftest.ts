@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Self-test for src/lib/skills.ts. Run: bun scripts/skills-selftest.ts
 import { FEATURES } from '../src/lib/features';
-import { NOT_SKILLS, SKILLS, SKILL_IDS_EXPECTED, getSkill, pickSkills, skillsPrompt } from '../src/lib/skills';
+import { NOT_SKILLS, SETTING_FACTS, SKILLS, SKILL_IDS_EXPECTED, getSkill, pickSkills, settingFactsPrompt, skillsPrompt } from '../src/lib/skills';
 
 declare const process: { exit(code: number): never };
 const fs: { readFileSync(p: string, e: string): string } = require('node:fs');
@@ -26,10 +26,10 @@ for (const id of FEATURES.map((f) => f.id)) ok(skillIds.includes(id) !== not.has
 for (const id of not) ok(allIds.has(id), `NOT_SKILLS ${id} is a real feature`);
 
 const count = (k: string) => SKILLS.filter((s) => s.kind === k).length;
-ok(count('answer') === 21, `21 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42) (got ${count('answer')})`);
-ok(count('action') === 29, `29 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48) (got ${count('action')})`);
+ok(count('answer') === 22, `22 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49) (got ${count('answer')})`);
+ok(count('action') === 31, `31 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48; check these and change history in 49) (got ${count('action')})`);
 ok(count('camera') === 9, `9 camera skills (got ${count('camera')})`);
-ok(count('measure') === 13, `13 measurement skills (got ${count('measure')})`);
+ok(count('measure') === 33, `33 measurement skills (swelling, breathing and joint range from the depth sensor added; walking speed and balance, reaction time added; chair stand, up and go, chest heartbeat, foot feeling added; outdoors added; lung estimate and sleep breathing added; tapping, spiral, thinking, color vision added; face pulse, pupil light check, eye and skin color estimate added) (got ${count('measure')})`);
 ok(count('session') === 6, `6 live sessions (got ${count('session')})`);
 
 // The rules.
@@ -46,6 +46,11 @@ for (const s of SKILLS) {
   ok(s.route.startsWith('/'), `${s.id}: has a route`);
   ok(!!s.when, `${s.id}: has a when line`);
 }
+
+// Graph tools (build 49): the doctor only reports; answers in Check these and undo in Change history wait for a tap.
+ok(getSkill('graphdoctor')?.kind === 'answer' && !getSkill('graphdoctor')?.confirm, 'graph doctor reports, writes nothing on its own');
+ok(getSkill('checkthese')?.confirm === true, 'Check these decisions are confirmed by the person');
+ok(getSkill('graphhistory')?.confirm === true, 'history undo is confirmed by the person');
 
 // Supplements are first-class.
 ok(getSkill('interview')?.writes.includes('supplement'), 'the get-to-know-you questions save supplements');
@@ -69,6 +74,15 @@ ok(pickSkills('my metformin is too expensive', { max: 1 }).length === 1, 'max is
 const p = skillsPrompt(pickSkills('I got a hospital bill that looks wrong'));
 ok(/bill \(action\)/.test(p) && /never sends/.test(p) && /after the person taps/.test(p), 'prompt says what a skill saves and that it never sends');
 ok(skillsPrompt([]) === '', 'no skills, no prompt');
+
+// Settings the AI reads, never changes (sensitive-cloud.ts): off by default, read-only, no skill writes or names it.
+const sens = SETTING_FACTS.find((f) => f.id === 'sensitiveToCloud');
+ok(!!sens && sens.defaultOn === false && sens.readOnly === true && sens.screen === 'aisettings', 'sensitiveToCloud: a read-only fact, off by default, changed only in AI settings');
+ok(SETTING_FACTS.every((f) => not.has(f.screen)), 'every setting fact lives on a settings screen');
+ok(SETTING_FACTS.every((f) => !SKILLS.some((s) => s.id === f.id)), 'no skill shares a setting fact id');
+ok(/hidden from you/.test(settingFactsPrompt({ sensitiveToCloud: false })) && /never change/.test(settingFactsPrompt({ sensitiveToCloud: false })), 'off: the model is told they are hidden and it cannot change it');
+ok(/may see/.test(settingFactsPrompt({ sensitiveToCloud: true })) && /never put them in reminders/.test(settingFactsPrompt({ sensitiveToCloud: true })), 'on: the model may see them, still never in reminders');
+ok(settingFactsPrompt({}) === '', 'no values, no setting facts');
 
 console.log(`${pass} passed, ${fail} failed (${SKILLS.length} skills, ${not.size} screens)`);
 if (fail) process.exit(1);

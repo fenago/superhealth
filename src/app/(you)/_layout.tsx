@@ -21,6 +21,7 @@ export default function YouLayout() {
       <Stack.Screen name="you/doctor-add" options={{ title: t("care.addDoctor") }} />
       <Stack.Screen name="you/request-labs" options={{ title: t("care.reqTitle") }} />
       <Stack.Screen name="you/checkin" options={{ title: t("care.ciTitle") }} />
+      <Stack.Screen name="you/profile" options={{ title: t("care.profileTitle") }} />
       <Stack.Screen name="you/premium-search" options={{ title: t("care.premium") }} />
       <Stack.Screen name="you/web-research" options={{ title: t("webres.title") }} />
       <Stack.Screen name="you/find-specialist" options={{ title: t("care.fsTitle") }} />

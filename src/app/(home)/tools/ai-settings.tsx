@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Alert, Linking, Pressable, Switch, Text, TextInput, View } from 'react-native';
 
 import { DownloadPrecautions } from '@/components/ai-ui';
 import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
@@ -15,6 +15,7 @@ import type { OllamaProblem } from '@/lib/ai-engine';
 import { clearModelList, dismissModelNotice, getModelList, saveModelList, useModelNotice, type ModelList } from '@/lib/model-cache';
 import { curateModels, type Tier } from '@/lib/model-pick';
 import { CLOUD_KINDS, resetCloudConsent, saveCloudConsent, useCloudConsent, type CloudConsent, type CloudKind, type CloudProvider } from '@/lib/consent';
+import { setSensitiveToCloud, useSensitiveToCloud } from '@/lib/sensitive-cloud';
 import { useT, type MessageKey } from '@/i18n';
 
 const KIND_TEXT: Record<CloudKind, [MessageKey, MessageKey]> = {
@@ -102,6 +103,61 @@ function CloudConsentCard({ provider, onStop }: { provider: CloudProvider; onSto
       ) : (
         <Button testID={`${provider}-cloud-agree`} title={t(words.agree)} onPress={() => saveCloudConsent({ ...draft, agreed: true, at: Date.now() }, provider)} />
       )}
+    </Card>
+  );
+}
+
+/**
+ * "Let my own cloud AI see sensitive results" (sensitive-cloud.ts). Off by default. Turning it on needs
+ * the person's tap and a yes on a plain confirm sheet; turning it off is one tap and takes effect at once.
+ * Only for their own cloud key: sensitive results still never show in alerts or on Home and never go to Super Health.
+ */
+function SensitiveCloudCard() {
+  const c = useTheme();
+  const t = useT();
+  const on = useSensitiveToCloud();
+  const [note, setNote] = useState<MessageKey | null>(null);
+  const done = (k: MessageKey) => {
+    setNote(k);
+    AccessibilityInfo.announceForAccessibility(t(k));
+  };
+  const change = (v: boolean) => {
+    if (!v) {
+      setSensitiveToCloud(false, 'person-tap').catch(() => {});
+      return done('ai.sensTurnedOff');
+    }
+    Alert.alert(t('ai.sensConfirmTitle'), t('ai.sensConfirmBody'), [
+      { text: t('ai.sensConfirmNo'), style: 'cancel' },
+      {
+        text: t('ai.sensConfirmYes'),
+        onPress: () => {
+          setSensitiveToCloud(true, 'person-tap').catch(() => {});
+          done('ai.sensTurnedOn');
+        },
+      },
+    ]);
+  };
+  return (
+    <Card>
+      <H level={3}>{t('ai.sensTitle')}</H>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{t('ai.sensSwitch')}</Text>
+          <Muted style={{ fontSize: 13.5 }}>{t(on ? 'ai.sensSubOn' : 'ai.sensSub')}</Muted>
+        </View>
+        <Switch
+          testID="ai-sensitive-cloud"
+          accessibilityLabel={`${t('ai.sensSwitch')}. ${t(on ? 'ai.sensSubOn' : 'ai.sensSub')}`}
+          value={on}
+          onValueChange={change}
+        />
+      </View>
+      <Muted style={{ fontSize: 13 }}>{t('ai.sensNever')}</Muted>
+      {note ? (
+        <View accessibilityLiveRegion="polite">
+          <Muted testID="ai-sensitive-cloud-note" style={{ fontSize: 13.5, color: c.text }}>{t(note)}</Muted>
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -213,6 +269,7 @@ export default function AISettings() {
   const consent = useCloudConsent('google');
   const aConsent = useCloudConsent('anthropic');
   const oConsent = useCloudConsent('ollama');
+  const privateToCloud = useSensitiveToCloud();
   const [oKey, setOKeyText] = useState('');
   const [oSaved, setOSaved] = useState(false);
   const [oModels, setOModels] = useState<ModelList | null>(null);
@@ -617,6 +674,8 @@ export default function AISettings() {
           <Muted style={{ fontSize: 12.5 }}>{t('ai.ollamaListNote')}</Muted>
         </Card>
       ) : null}
+
+      {saved || aSaved || oSaved || privateToCloud ? <SensitiveCloudCard /> : null}
     </Screen>
   );
 }

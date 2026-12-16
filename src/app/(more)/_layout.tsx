@@ -32,6 +32,7 @@ export default function MoreLayout() {
       />
       <Stack.Screen name="more/plus" options={{ title: t("tools.plus") }} />
       <Stack.Screen name="more/about-app" options={{ title: t("about.title") }} />
+      <Stack.Screen name="more/how-it-works" options={{ title: t("how.title") }} />
       <Stack.Screen name="more/learn" options={{ title: t("learn.title") }} />
       <Stack.Screen name="more/learned" options={{ title: t("learn.reviewTitle") }} />
       <Stack.Screen name="more/language" options={{ title: t("language.title") }} />

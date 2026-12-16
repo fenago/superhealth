@@ -197,7 +197,8 @@ export async function checkLabText(
   ask: AskAI,
   opts: { signal?: AbortSignal; dates?: Record<string, string>; onPart?: (n: number, total: number) => void; cloud?: boolean } = {},
 ): Promise<LabCheck> {
-  // Private tests (HIV, STD, pregnancy, drug screens) never go to a cloud AI (the person's own key): their
+  // `cloud` here means "hide private tests": the caller passes hideSensitiveFor(usingCloud(...)) (sensitive-cloud.ts),
+  // so it is true for the person's own cloud key unless they let it see sensitive results. Then private tests'
   // lines are taken out of what is sent, and their rows are not checked (they stay exactly as the rules read them).
   const sent = opts.cloud ? withoutSensitive(text) : text;
   const checked = opts.cloud ? rules.filter((r) => !isSensitiveName(r.name)) : rules;

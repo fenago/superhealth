@@ -46,4 +46,19 @@ export async function runMaintenance(): Promise<void> {
       console.warn(`backfill ${step}`, e);
     }
   }
+  // One-time moves of personal data out of kv lists into the graph's records (graph-coverage.md G2, G18, T3).
+  // Outside serialWrite: they write through the repos, which queue their own writes. Each has its own flag.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const moves: [string, () => Promise<void>][] = [
+    ['refills', () => (require('@/lib/refills') as typeof import('@/lib/refills')).copyRefillsOnce()],
+    ['pharmacy', () => (require('@/lib/pharmacy') as typeof import('@/lib/pharmacy')).movePharmacyOnce()],
+    ['snaps', () => (require('@/lib/snap-store') as typeof import('@/lib/snap-store')).copySnapsOnce()],
+    // G17: every camera pulse check is already a vitals row; the screen's phone-wide copy is dropped.
+    ['pulse', () => (require('@/lib/store') as typeof import('@/lib/store')).default.removeItem('hsl-pulse')],
+  ];
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  for (const [name, move] of moves) {
+    await tick();
+    await move().catch((e) => console.warn(`graph move ${name}`, e));
+  }
 }

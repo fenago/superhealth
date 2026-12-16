@@ -1,4 +1,5 @@
 import { staleNoDoctor } from '@/lib/stale-facts';
+import { conditionForAI } from '@/lib/condition-status';
 import { aiLanguageName, languageInfo } from '@/lib/languages';
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
@@ -126,7 +127,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       loadFacts(p.id).catch(() => []),
       AsyncStorage.getItem('hsl-lang').catch(() => null),
       p.id === 'me' ? loadHousehold().catch(() => null) : Promise.resolve(null),
-      p.id === 'me' ? loadReadings().catch(() => []) : Promise.resolve([]),
+      loadReadings(p.id).catch(() => []),
     ]);
     snap.lang = languageInfo(lang)?.code ?? 'en';
     if (p.id === 'me') {
@@ -159,7 +160,8 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const lines = await labProfileLines(p.id).catch(() => [] as string[]);
       if (lines.length) snap.labs = [...(snap.labs ?? []), ...lines.map((l) => `saved result: ${l}`)];
     }
-    const by = (k: string) => facts.filter((x) => x.kind === k && !POSSIBLE.test(x.text)).map((x) => x.text);
+    // A condition the record lists as possible (condition-status.ts) goes with "possible", never with their conditions.
+    const by = (k: string) => facts.filter((x) => x.kind === k && !x.unconfirmed && !POSSIBLE.test(x.text)).map((x) => x.text);
     snap.conditions = [...(snap.conditions ?? []), ...by('condition')];
     snap.meds = [...new Set([...(snap.meds ?? []), ...by('med')])];
     snap.allergies = [...new Set([...(snap.allergies ?? []), ...by('allergy')])];
@@ -204,7 +206,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
     } catch {}
     snap.money = by('money');
     snap.goals = by('goal');
-    snap.possible = facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, ''));
+    snap.possible = [...facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, '')), ...facts.filter((x) => x.unconfirmed).map((x) => conditionForAI(x.text, true))];
     const area = [row?.zip, row?.us_state ?? h?.state].filter(Boolean).join(', ');
     if (area) snap.area = area;
     if (h) {

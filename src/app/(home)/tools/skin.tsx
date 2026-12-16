@@ -1,13 +1,14 @@
 import { File } from 'expo-file-system';
 import { intlLocale } from '@/lib/languages';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { Photo } from '@/components/ai-ui';
 import { TelehealthOptions } from '@/components/doctor-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { DepthCamera, SizeMeasure, TrendBars, useDepthCaps } from '@/components/depth-ui';
 import { SnapCamera } from '@/components/snap-camera';
 import { Field, Label } from '@/components/tool-ui';
 import { Chip, Muted, Screen } from '@/components/ui';
@@ -15,6 +16,8 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { costText, isNight } from '@/lib/care-costs';
 import { cloudAllows } from '@/lib/consent';
 import { announce, success, tick } from '@/lib/haptics';
@@ -24,6 +27,8 @@ import { loadForm } from '@/lib/profile';
 import { track } from '@/lib/progress';
 import { addReminder, askPermission, supported as remindersSupported } from '@/lib/reminders';
 import { compareWords, nextRetake, normalizeCompare, RETAKE_DAYS, skinAdvice, SPOT_KINDS, type Compare, type PhotoCheck, type SkinAdvice, type SpotContext, type SpotKind } from '@/lib/skin-rules';
+import { areaChangePct, type WoundSize } from '@/lib/depth-math';
+import type { DepthPhoto, DepthViewRef } from '../../../../modules/depth-sense';
 import { keepPhoto, photoFor, putSnap, removeSnap, useSnaps, type SnapItem, nowMs } from '@/lib/snap-store';
 
 /**
@@ -58,7 +63,9 @@ type SkinPhoto = {
   pus?: boolean;
   painWorse?: boolean;
   bite?: boolean;
-  compareSkipped?: 'off' | 'cloud' | 'failed';
+  compareSkipped?: 'off' | 'cloud' | 'private' | 'failed';
+  /** Measured size (depth sensor, or a coin for scale). Also saved as a 'Wound size' vital, linked to the spot. */
+  size?: WoundSize | null;
 };
 
 const DAY = 86_400_000;
@@ -249,6 +256,12 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [tele, setTele] = useState(false);
+  const caps = useDepthCaps();
+  const [useDepth, setUseDepth] = useState(caps.depth);
+  const depthRef = useRef<DepthViewRef>(null);
+  const [depthPhoto, setDepthPhoto] = useState<DepthPhoto | null>(null);
+  const [sizing, setSizing] = useState(false);
+  const [size, setSize] = useState<WoundSize | null>(null);
 
   useEffect(() => {
     if (!ps) return;
@@ -270,19 +283,24 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
       const s = aiState();
       // One consent rule for photos sent to a cloud AI: the person's yes to sending health details.
       const sensitiveToCloud = usingCloud(s) && !cloudAllows('health');
+      // A spot named for a private condition (herpes, an STD…) is compared only on the phone while sensitive
+      // results are kept from the cloud AI (sensitive-cloud.ts): with Gemma if it is ready, else not at all.
+      const privateSpot = hideSensitiveFor(usingCloud(s)) && isSensitiveName(spot.data.name);
+      const onPhone = privateSpot && s.status === 'ready';
       if (!aiReady(s)) skipped = 'off';
-      else if (sensitiveToCloud) skipped = 'cloud';
+      else if (sensitiveToCloud && !onPhone) skipped = privateSpot ? 'private' : 'cloud';
+      else if (privateSpot && !onPhone) skipped = 'private';
       else {
         try {
           setMsg(t('skin.comparing'));
           const prevUri = uris[last.id] ?? last.data.uri;
-          const prevB64 = usingCloud(s) ? await new File(prevUri).base64().catch(() => undefined) : undefined;
+          const prevB64 = usingCloud(s) && !onPhone ? await new File(prevUri).base64().catch(() => undefined) : undefined;
           const days = Math.max(1, Math.round((nowMs() - last.data.at) / DAY));
           const out = await runAI([
             { type: 'image', path: prevUri, base64: prevB64 },
             { type: 'image', path: kept.uri, base64: pending.base64 },
             { type: 'text', text: PROMPT(days) },
-          ]);
+          ], undefined, undefined, undefined, onPhone ? { device: true } : { photos: 'scene' });
           compare = normalizeCompare(parseJSON(out));
           if (!compare) skipped = 'failed';
         } catch {
@@ -290,12 +308,15 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
         }
       }
     }
-    await putSnap<SkinPhoto>(spot.personId, 'skin_photo', { at: nowMs(), docId: kept.docId, uri: kept.uri, compare, compareSkipped: skipped, ...answers }, { parentId: spot.id });
+    await putSnap<SkinPhoto>(spot.personId, 'skin_photo', { at: nowMs(), docId: kept.docId, uri: kept.uri, compare, compareSkipped: skipped, size, ...answers }, { parentId: spot.id });
     track('journal');
     success();
     setPending(null);
     setTaking(false);
     setAnswers(NO_ANSWERS);
+    setDepthPhoto(null);
+    setSize(null);
+    setSizing(false);
     setBusy(false);
     setMsg(skipped ? t(`skin.skip_${skipped}` as MessageKey) : '');
     announce(t('skin.saved'));
@@ -353,10 +374,12 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
                 <View key={p.id} accessible accessibilityLabel={t('skin.photoA11y', { date, words: words.join(', ') || t('skin.firstPhoto') })} style={{ width: 96, gap: 4 }}>
                   {uris[p.id] ? <Image source={{ uri: uris[p.id] }} accessibilityIgnoresInvertColors style={{ width: 96, height: 96, borderRadius: Radius.md }} /> : <View style={{ width: 96, height: 96, borderRadius: Radius.md, backgroundColor: c.backgroundElement }} />}
                   <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>{date}</Text>
+                  {p.data.size ? <Text style={{ color: c.textSecondary, fontSize: 12 }}>{t('depth.areaShort', { a: p.data.size.areaMm2 })}</Text> : null}
                 </View>
               );
             })}
           </ScrollView>
+          <SizeTrend photos={ps} />
           {latestWords.length ? (
             <GlassCard gap={4}>
               <Text style={[Type.subheadline, { color: c.textSecondary, fontWeight: '700' }]}>{t('skin.sinceLast')}</Text>
@@ -384,7 +407,26 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
       {taking ? (
         pending ? (
           <GlassCard gap={10} testID="skin-answers">
-            <Image source={{ uri: pending.uri }} accessible accessibilityLabel={t('skin.newPhotoA11y')} accessibilityIgnoresInvertColors style={{ width: '100%', height: 220, borderRadius: Radius.md }} />
+            {sizing ? (
+              <SizeMeasure
+                uri={pending.uri}
+                scale={depthPhoto ? { kind: 'depth', photo: depthPhoto } : { kind: 'coin' }}
+                onDone={(sz) => {
+                  setSize(sz);
+                  setSizing(false);
+                  if (sz) announce(t('depth.sizeLine', { l: sz.lengthMm, w: sz.widthMm, a: sz.areaMm2 }));
+                }}
+              />
+            ) : (
+              <>
+                <Image source={{ uri: pending.uri }} accessible accessibilityLabel={t('skin.newPhotoA11y')} accessibilityIgnoresInvertColors style={{ width: '100%', height: 220, borderRadius: Radius.md }} />
+                {size ? (
+                  <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{t('depth.sizeLine', { l: size.lengthMm, w: size.widthMm, a: size.areaMm2 })}</Text>
+                ) : (
+                  <GlassButton testID="skin-measure" title={t(depthPhoto ? 'depth.measureDepth' : 'depth.measureCoin')} icon="ruler" variant="glass" onPress={() => setSizing(true)} />
+                )}
+              </>
+            )}
             <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
               {t('skin.askTitle')}
             </Text>
@@ -403,10 +445,34 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
               </Pressable>
             ))}
             <GlassButton testID="skin-photo-save" title={busy ? t('skin.saving') : t('skin.savePhoto')} size="lg" loading={busy} disabled={busy} onPress={savePhoto} />
-            <GlassButton title={t('skin.retake')} variant="glass" disabled={busy} onPress={() => setPending(null)} />
+            <GlassButton title={t('skin.retake')} variant="glass" disabled={busy} onPress={() => { setPending(null); setDepthPhoto(null); setSize(null); setSizing(false); }} />
           </GlassCard>
         ) : (
-          <SnapCamera testID="skin-camera" overlayUri={last ? uris[last.id] ?? last.data.uri : null} hint={last ? t('skin.lineUp') : t('skin.coinTip')} onPhoto={setPending} onCancel={() => setTaking(false)} />
+          useDepth && caps.depth ? (
+            <View style={{ gap: 8 }}>
+              <DepthCamera ref={depthRef} mode="photo" label={t('depth.cameraA11y')} />
+              <Muted>{t('depth.photoHow')}</Muted>
+              <GlassButton
+                testID="skin-depth-capture"
+                title={t('depth.takeDepth')}
+                icon="camera.fill"
+                size="lg"
+                onPress={async () => {
+                  try {
+                    const ph = await depthRef.current!.capture();
+                    setDepthPhoto(ph);
+                    setPending({ uri: ph.uri });
+                  } catch {
+                    setMsg(t('depth.captureFailed'));
+                  }
+                }}
+              />
+              <GlassButton title={t('depth.useRegular')} variant="glass" onPress={() => setUseDepth(false)} />
+              <GlassButton title={t('skin.cancel')} variant="glass" onPress={() => setTaking(false)} />
+            </View>
+          ) : (
+            <SnapCamera testID="skin-camera" overlayUri={last ? uris[last.id] ?? last.data.uri : null} hint={last ? t('skin.lineUp') : t('skin.coinTip')} onPhoto={(ph) => { setDepthPhoto(null); setPending(ph); }} onCancel={() => setTaking(false)} />
+          )
         )
       ) : (
         <GlassButton testID="skin-take" title={ps?.length ? t('skin.takeNext') : t('skin.takeFirst')} icon="camera.fill" size="lg" onPress={() => setTaking(true)} />
@@ -420,6 +486,25 @@ function SpotView({ spot, onBack }: { spot: SnapItem<Spot>; onBack: () => void }
       {msg === t('skin.skip_off') ? <GlassButton title={t('skin.turnOnAI')} variant="glass" onPress={() => router.push('/tools/ai-settings' as never)} /> : null}
       <GlassButton title={t('skin.deleteSpot')} variant="glass" onPress={del} />
     </View>
+  );
+}
+
+/** Measured area over time (mm²), with the change since the photo before. Not a diagnosis: numbers only. */
+function SizeTrend({ photos }: { photos: SnapItem<SkinPhoto>[] }) {
+  const c = useTheme();
+  const t = useT();
+  const sized = photos.filter((p) => p.data.size && p.data.size.areaMm2 > 0).map((p) => ({ at: p.data.at, value: p.data.size!.areaMm2 }));
+  if (!sized.length) return null;
+  const n = sized.length;
+  const pct = n > 1 ? areaChangePct(sized[n - 2].value, sized[n - 1].value) : null;
+  return (
+    <GlassCard gap={6} testID="skin-size-trend">
+      {n > 1 ? <TrendBars title={t('depth.areaTrend')} points={sized} show={(v) => `${v}`} /> : <Text style={[Type.subheadline, { color: c.textSecondary, fontWeight: '700' }]}>{t('depth.areaTrend')}</Text>}
+      <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>
+        {pct == null ? t('depth.areaFirst', { a: sized[n - 1].value }) : t(pct === 0 ? 'depth.areaSame' : pct > 0 ? 'depth.areaUp' : 'depth.areaDown', { p: Math.abs(pct) })}
+      </Text>
+      <Muted style={{ fontSize: 13 }}>{t('depth.sizeNote')}</Muted>
+    </GlassCard>
   );
 }
 

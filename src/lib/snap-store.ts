@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { DB } from '@/lib/db';
+import { priceSnapId, priceSnapRow, spotCode, spotCondition, type PriceSnapData, type SpotData } from '@/lib/graph-gap-rows';
+import { woundVital, type WoundSize } from '@/lib/depth-math';
 import AsyncStorage from '@/lib/store';
 
 /**
@@ -19,6 +21,10 @@ import AsyncStorage from '@/lib/store';
  *   the person turned on "health history" for their own key.
  * Both are erased with the rest of the database by "Forget everything". On the web (no SQLite) the
  * rows live in AsyncStorage instead.
+ *
+ * The graph reads the person's records, not this table (graph-coverage.md T3), so the personal parts are
+ * also saved there: a skin spot is a symptom (conditions, code skin:<id>) and a receipt snap is what was paid
+ * (med_prices, id snap-<id>, on the medicine). snap_items stays the photo timeline and the screens' state.
  */
 /** The current time in ms (a plain function, so screens can call it from handlers and lazy state). */
 export const nowMs = () => Date.now();
@@ -51,6 +57,7 @@ export type SnapItem<T = Record<string, unknown>> = { id: string; personId: stri
 type Row = { id: string; person_id: string; kind: string; parent_id: string | null; created_at: number; updated_at: number; data: string };
 
 const WEB_KEY = 'hsl-snap-items';
+const COPIED = 'hsl-snaps-graph';
 const dbMod = () => require('@/lib/db') as typeof import('@/lib/db');
 const sqlOn = () => dbMod().dbAvailable && !!dbMod().getDB();
 
@@ -123,9 +130,61 @@ export async function putSnap<T>(personId: string, kind: SnapKind, data: T, opts
         JSON.stringify(data),
       ),
     );
+    await toRecords(item as SnapItem).catch((e) => console.warn('snap → records', e));
   }
   emit();
   return item;
+}
+
+/** A spot or a receipt snap into the records the graph reads. Idempotent (found again by code / id). */
+async function toRecords(item: SnapItem): Promise<void> {
+  if (item.kind === 'skin_photo') return woundToRecords(item);
+  if (item.kind !== 'skin_spot' && item.kind !== 'price_snap') return;
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  if (item.kind === 'skin_spot') {
+    const c = spotCondition(item.id, item.data as SpotData, item.createdAt);
+    const hit = (await repo.conditions.list(item.personId, { status: 'all' })).find((r) => r.code === c.code);
+    if (hit) await repo.conditions.update(hit.id, { label: c.label }, 'user');
+    else await repo.conditions.add(item.personId, { ...c, status: 'confirmed', source: 'typed', source_detail: 'skin' });
+    return;
+  }
+  const p = priceSnapRow(item.id, item.data as PriceSnapData, item.createdAt);
+  if (!p || (await repo.medPrices.get(p.id))) return;
+  const key = repo.medKey(p.medName);
+  const meds = await repo.medications.list(item.personId, { status: ['confirmed', 'suggested'] });
+  const med = (key && meds.find((m) => repo.medKey(m.raw_text) === key || (m.display && repo.medKey(m.display) === key))) || (await repo.medications.suggest(item.personId, { raw_text: p.medName, source: 'photo', source_detail: 'receipt' }));
+  if (!med) return;
+  await repo.medPrices.add(item.personId, { id: p.id, medication_id: med.id, seller: p.seller, kind: p.kind, price_cents: p.price_cents, quantity_text: p.quantity_text, url: null, checked_at: p.checked_at, source: 'photo' });
+}
+
+/**
+ * A skin photo with a measured size (depth sensor or a coin for scale): a 'Wound size' vital (mm²) for the person,
+ * linked "for" the spot's condition row (code skin:<spot id>). Saved once per photo (external id wound:<photo id>).
+ */
+async function woundToRecords(item: SnapItem): Promise<void> {
+  const size = (item.data as { size?: WoundSize | null }).size;
+  if (!size || !(size.areaMm2 > 0) || !item.parentId) return;
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  const { db } = require('@/lib/repo/base') as typeof import('@/lib/repo/base');
+  const at = Number((item.data as { at?: number }).at) || item.createdAt;
+  const row = await repo.vitals.add(item.personId, { ...woundVital(item.id, size, at), status: 'confirmed', source: 'other' } as never);
+  const cond = await db().getFirstAsync<{ id: string }>('SELECT id FROM conditions WHERE code = ? AND deleted_at IS NULL', spotCode(item.parentId));
+  if (!cond) return;
+  const have = await db().getFirstAsync<{ id: string }>("SELECT id FROM graph_links WHERE a_ref = ? AND rel = 'for' AND b_ref = ? AND deleted_at IS NULL", `vitals:${row.id}`, `conditions:${cond.id}`);
+  if (have) return;
+  const { addLink } = require('@/lib/graph/store') as typeof import('@/lib/graph/store');
+  await addLink(item.personId, `vitals:${row.id}`, 'for', `conditions:${cond.id}`, 'person');
+}
+
+/** Once (phones): spots and receipt snaps saved before they went into the records are copied there. */
+export async function copySnapsOnce(): Promise<void> {
+  if (!sqlOn() || (await AsyncStorage.getItem(COPIED))) return;
+  const rows = await dbMod().getDB()!.getAllAsync<Row>("SELECT * FROM snap_items WHERE kind IN ('skin_spot', 'price_snap') ORDER BY created_at");
+  for (const r of rows) {
+    const it = fromRow(r);
+    if (it) await toRecords(it);
+  }
+  await AsyncStorage.setItem(COPIED, '1');
 }
 
 /** Delete an item and everything under it. Their photos go too (documents rows soft-deleted, files erased by the usual purge). */
@@ -134,13 +193,28 @@ export async function removeSnap(id: string, docIds: string[] = []): Promise<voi
     await webSave((await webAll()).filter((x) => x.id !== id && x.parentId !== id));
   } else {
     const { serialWrite, getDB } = dbMod();
+    const childIds = (await getDB()!.getAllAsync<{ id: string }>('SELECT id FROM snap_items WHERE parent_id = ?', id).catch(() => [])).map((r) => r.id);
     await serialWrite(() => getDB()!.runAsync('DELETE FROM snap_items WHERE id = ? OR parent_id = ?', id, id));
+    await dropRecords(id, childIds).catch((e) => console.warn('snap → records', e));
     if (docIds.length) {
       const { documents } = require('@/lib/repo') as typeof import('@/lib/repo');
       for (const d of docIds) await documents.remove(d).catch(() => {});
     }
   }
   emit();
+}
+
+/** A deleted spot or receipt snap leaves the records too (soft delete, undoable like any record). */
+async function dropRecords(id: string, childIds: string[] = []): Promise<void> {
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  const { db } = require('@/lib/repo/base') as typeof import('@/lib/repo/base');
+  const cond = await db().getFirstAsync<{ id: string }>('SELECT id FROM conditions WHERE code = ? AND deleted_at IS NULL', spotCode(id));
+  if (cond) await repo.conditions.remove(cond.id);
+  // Measured sizes of this photo, or of the spot's photos, leave the record with it.
+  const wounds = new Set([id, ...childIds].map((x) => `wound:${x}`));
+  for (const v of await db().getAllAsync<{ id: string; external_id: string }>("SELECT id, external_id FROM vitals WHERE external_source = 'skin' AND deleted_at IS NULL"))
+    if (wounds.has(v.external_id)) await repo.vitals.remove(v.id);
+  if (await repo.medPrices.get(priceSnapId(id))) await repo.medPrices.remove(priceSnapId(id));
 }
 
 /** Mark a saved photo (documents row) as sensitive, or not. */

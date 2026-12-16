@@ -1,9 +1,10 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Platform, Pressable, Switch, Text, View } from "react-native";
 
 import { FirstRun } from "@/components/first-run";
+import { GraphSettingsSection } from "@/components/graph-tools/settings-section";
 import { TopActions } from "@/components/snap-button";
 import { ShareButton } from "@/components/share-button";
 import { PressableScale } from "@/components/glass";
@@ -79,7 +80,10 @@ export default function More() {
   const voice = useVoicePrefs();
   const { pref, setPref } = useThemePref();
   const [onboard, setOnboard] = useState<null | number>(null);
-  const [taps, setTaps] = useState(0);
+  // Taps on the version line: 7 opens the hidden graph test (made-up data only); in development builds,
+  // 5 and a pause opens the admin screen.
+  const taps = useRef(0);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { session } = useAuth();
   const tr = useT();
   const group = {
@@ -271,11 +275,14 @@ export default function More() {
           onPress={() => router.push("/you/web-research" as never)}
         />
       </View>
+      <GraphSettingsSection />
       <View style={{ alignItems: 'flex-start' }}>
         <ShareButton kind="invite" variant="link" testID="more-invite" />
       </View>
       <View style={group}>
         <Row testID="more-about-app" title={tr('about.rowTitle')} sub={tr('about.rowSub')} onPress={() => router.push('/more/about-app' as never)} />
+        {sep}
+        <Row testID="more-how-it-works" title={tr('how.rowTitle')} sub={tr('how.rowSub')} onPress={() => router.push('/more/how-it-works' as never)} />
         {sep}
         <Row
           testID="more-about"
@@ -411,15 +418,20 @@ export default function More() {
       <Pressable
         testID="version-line"
         accessibilityLabel={tr("screens.moreVersionLabel")}
-        // The hidden admin screen exists only in development builds (App Review 2.3.1).
-        disabled={!__DEV__}
         onPress={() => {
-          if (!__DEV__) return;
-          const n = taps + 1;
-          if (n >= 5) {
-            setTaps(0);
-            router.push("/tools/admin" as never);
-          } else setTaps(n);
+          const n = taps.current + 1;
+          taps.current = n;
+          if (tapTimer.current) clearTimeout(tapTimer.current);
+          if (n >= 7) {
+            taps.current = 0;
+            router.push("/graph-test" as never);
+            return;
+          }
+          // The hidden admin screen exists only in development builds (App Review 2.3.1).
+          tapTimer.current = setTimeout(() => {
+            if (__DEV__ && taps.current === 5) router.push("/tools/admin" as never);
+            taps.current = 0;
+          }, 1200);
         }}
       >
         <Muted style={{ textAlign: "center", fontSize: 12.5 }}>

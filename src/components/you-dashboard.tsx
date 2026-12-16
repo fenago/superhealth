@@ -1,11 +1,9 @@
 import { openDocument } from '@/lib/open-document';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
-import { BloodCard } from '@/components/blood-card';
-import { BodyCard } from '@/components/body-card';
-import { ActionPill, CueCard, DoctorCard, SectionHead, Sparkline, telUrl, useFmtDate } from '@/components/care-ui';
+import { ActionPill, CueCard, SectionHead, Sparkline, useFmtDate } from '@/components/care-ui';
 import { GlassCard } from '@/components/glass';
 import { Thumb } from '@/components/you-ui';
 import { Radius, Type } from '@/constants/theme';
@@ -14,7 +12,6 @@ import { useT, type MessageKey } from '@/i18n';
 import { costText } from '@/lib/care-costs';
 import { LOOSE_CATEGORIES } from '@/lib/care-parse';
 import { staffByOrg } from '@/lib/care-team';
-import { openMaps } from '@/lib/maps';
 import type { CareSummary } from '@/lib/use-care';
 import type { YouData, YouRow } from '@/lib/you';
 
@@ -61,125 +58,14 @@ function labTrends(d: YouData) {
   return [...by.values()].sort((a, b) => (b.last.values.observed_on ?? '').localeCompare(a.last.values.observed_on ?? '')).slice(0, 4);
 }
 
-/**
- * The You tab as an actionable dashboard: "Your care" (doctor, pharmacy, last visit, next step),
- * recommendations with one action each, the check-in, blood type, then compact sections (medicines,
- * conditions, labs, documents, about you). The full record stays one tap away.
- */
-export function YouDashboard({ personId, data, care }: { personId: string; data: YouData; care: CareSummary }) {
+/** What needs you, from the record: the recommendations (one action each) and the check-in. */
+export function NextSteps({ care }: { care: CareSummary }) {
   const c = useTheme();
   const t = useT();
-  const fmt = useFmtDate();
   const [allCues, setAllCues] = useState(false);
-  const doctor = care.doctors[0] ?? null;
-  const ph = care.pharmacy;
-  const v = care.lastVisit;
-  const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
-  const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
-  // Vitamins and supplements: their own section (they can change lab results and mix with medicines).
-  const supps = data.meds.filter((r) => !r.values.stopped_on && isSupp(r));
-  const trends = labTrends(data);
-  const docs = data.documents.filter((d) => d.thumb);
-  const loose = data.loose;
   const cues = allCues ? care.cues : care.cues.slice(0, 2);
-  const orgs = staffByOrg(data);
-
   return (
-    <View style={{ gap: 16 }} testID="you-dashboard">
-      <SectionHead title={t('care.yourCare')} />
-
-      {/* My doctor */}
-      {doctor ? (
-        <View style={{ gap: 6 }}>
-          <DoctorCard m={doctor} testID="you-my-doctor" />
-          {care.doctors.length > 1 || orgs.length ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push('/you/care-team' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              <Text style={{ color: c.link, fontWeight: '700' }}>
-                {t('care.careTeam')} · {care.doctors.length + orgs.reduce((n, o) => n + o.people.length, 0) + (ph ? 1 : 0)} ›
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : (
-        // No doctor saved: most people here don't have one, so this is a way to see one today, not an empty slot.
-        <GlassCard gap={8} testID="you-no-doctor">
-          <Text style={[Type.headline, { color: c.text }]}>{t('care.noDocTitle')}</Text>
-          <Text style={[Type.subheadline, { color: c.textSecondary }]}>
-            {t('care.noDocSub', { cost: costText('tele', t).toLowerCase() })}
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <ActionPill primary testID="you-no-doctor-video" label={t('care.noDocVideo')} onPress={() => router.push('/tools/nearby' as never)} />
-            <ActionPill testID="you-no-doctor-clinic" label={t('care.noDocClinic')} onPress={() => router.push('/tools/nearby?inperson=1' as never)} />
-          </View>
-          <Pressable testID="add-doctor" accessibilityRole="button" onPress={() => router.push('/you/doctor-add' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ color: c.link, fontWeight: '700' }}>{t('care.noDocHave')} ›</Text>
-          </Pressable>
-          <Pressable testID="find-specialist" accessibilityRole="link" onPress={() => router.push('/you/find-specialist' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ color: c.link, fontWeight: '700' }}>{t('care.fsLink')} ›</Text>
-          </Pressable>
-        </GlassCard>
-      )}
-
-      {/* My pharmacy + last visit, side by side when there is room */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <View style={{ flexGrow: 1, flexBasis: 260 }}>
-          <GlassCard gap={8} testID="you-pharmacy">
-            <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('care.myPharmacy')}</Text>
-            {ph || care.kvPharmacy ? (
-              <>
-                <Pressable accessibilityRole="button" disabled={!ph} onPress={() => ph && router.push(`/you/doctor/${ph.id}` as never)}>
-                  <Text style={[Type.headline, { color: c.text }]}>
-                    {ph?.name ?? care.kvPharmacy?.name}
-                    {ph ? ' ›' : ''}
-                  </Text>
-                  {ph?.hours ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{ph.hours}</Text> : null}
-                </Pressable>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {ph?.phone ? <ActionPill primary label={t('care.call')} a11y={`${t('care.call')} ${ph.name}`} onPress={() => Linking.openURL(telUrl(ph.phone)).catch(() => {})} /> : null}
-                  {care.kvPharmacy && !ph ? (
-                    <ActionPill label={t('care.directions')} onPress={() => openMaps(care.kvPharmacy!.name, { latitude: care.kvPharmacy!.lat, longitude: care.kvPharmacy!.lng })} />
-                  ) : null}
-                </View>
-              </>
-            ) : (
-              // No pharmacy saved: show where the medicine costs least first, then let them pick one.
-              <View testID="you-no-pharmacy" style={{ gap: 8 }}>
-                <Text style={[Type.headline, { color: c.text }]}>{t('care.noPharmTitle')}</Text>
-                <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noPharmSub')}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <ActionPill primary testID="you-no-pharmacy-prices" label={t('care.noPharmPrices')} onPress={() => router.push('/tools/cheaper' as never)} />
-                  <ActionPill testID="you-set-pharmacy" label={t('care.setPharmacy')} onPress={() => router.push('/you/doctor-add?kind=pharmacy' as never)} />
-                </View>
-              </View>
-            )}
-          </GlassCard>
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: 260 }}>
-          <GlassCard gap={8} testID="you-last-visit">
-            <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('care.lastVisit')}</Text>
-            {v ? (
-              <Pressable accessibilityRole="button" onPress={() => router.push('/you/visits' as never)} style={{ gap: 2 }}>
-                <Text style={[Type.headline, { color: c.text }]}>
-                  {fmt(v.date)}
-                  {v.doctor ? ` · ${t('care.visitWith', { name: v.doctor })}` : ''}
-                </Text>
-                {v.summary ? (
-                  <Text numberOfLines={2} style={[Type.subheadline, { color: c.textSecondary }]}>
-                    {v.summary}
-                  </Text>
-                ) : null}
-                {v.followUpOn ? <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.followUpDue', { date: fmt(v.followUpOn) })}</Text> : null}
-              </Pressable>
-            ) : (
-              <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noVisit')}</Text>
-            )}
-            <View style={{ flexDirection: 'row' }}>
-              <ActionPill label={t('care.tellVisit')} onPress={() => router.push('/you/visit' as never)} />
-            </View>
-          </GlassCard>
-        </View>
-      </View>
-
+    <>
       {/* Next step: the recommendations, one action each */}
       {care.cues.length ? (
         <View style={{ gap: 10 }} testID="you-cues">
@@ -200,8 +86,128 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
         </GlassCard>
       ) : null}
 
-      <BodyCard personId={personId} />
-      <BloodCard personId={personId} />
+    </>
+  );
+}
+
+/** One tile of "Your care at a glance": what it is, the one fact that matters, and where a tap goes. */
+function GlanceTile({ icon, label, value, sub, onPress, testID }: { icon: string; label: string; value: string; sub: string; onPress: () => void; testID: string }) {
+  const c = useTheme();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${label}: ${value}. ${sub}`} onPress={onPress} style={({ pressed }) => ({ flexGrow: 1, flexBasis: 150, opacity: pressed ? 0.85 : 1 })}>
+      <GlassCard gap={4} padding={14}>
+        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{`${icon}  ${label}`}</Text>
+        <Text numberOfLines={2} style={[Type.headline, { color: c.text }]}>{value}</Text>
+        <Text numberOfLines={2} style={[Type.footnote, { color: c.link, fontWeight: '600' }]}>{`${sub} ›`}</Text>
+      </GlassCard>
+    </Pressable>
+  );
+}
+
+/** Your care at a glance: the three promises plus the pharmacy, each one tap from its page (or from getting one). */
+export function AtAGlance({ data, care }: { data: YouData; care: CareSummary }) {
+  const c = useTheme();
+  const t = useT();
+  const fmt = useFmtDate();
+  const doctor = care.doctors.find((d) => d.isPrimary) ?? care.doctors[0] ?? null;
+  const ph = care.pharmacy;
+  const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
+  const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
+  const lab = labTrends(data)[0];
+  const orgs = staffByOrg(data);
+  const team = care.doctors.length + orgs.reduce((n, o) => n + o.people.length, 0);
+  return (
+    <View style={{ gap: 10 }} testID="you-glance">
+      <SectionHead title={t('care.yourCare')} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <GlanceTile
+          testID="glance-doctor"
+          icon="🩺"
+          label={t('care.glanceDoctor')}
+          value={doctor ? doctor.name : t('care.glanceNoDoctor')}
+          sub={doctor ? t('care.glanceDoctorSub') : t('care.glanceSeeOne', { cost: costText('tele', t).toLowerCase() })}
+          onPress={() => router.push((doctor ? `/you/doctor/${doctor.id}` : '/need/doctor') as never)}
+        />
+        <GlanceTile
+          testID="glance-meds"
+          icon="💊"
+          label={t('care.glanceMeds')}
+          value={meds.length ? t('care.glanceMedsN', { n: String(meds.length) }) : t('care.glanceMedsNone')}
+          sub={meds.length ? t('care.glancePrices') : t('care.glanceAdd')}
+          onPress={() => router.push((meds.length ? '/tools/cheaper' : '/you/meds') as never)}
+        />
+        <GlanceTile
+          testID="glance-labs"
+          icon="🧪"
+          label={t('care.glanceLabs')}
+          value={lab ? `${lab.name} · ${lab.last.values.observed_on ? fmt(lab.last.values.observed_on) : ''}`.replace(/ · $/, '') : t('care.glanceLabsNone')}
+          sub={lab ? t('care.glanceLabsSee') : t('care.glanceLabsFind')}
+          onPress={() => router.push((lab ? '/tools/lab-results' : '/tools/lab-tests') as never)}
+        />
+        <GlanceTile
+          testID="glance-pharmacy"
+          icon="🏪"
+          label={t('care.glancePharmacy')}
+          value={ph?.name ?? care.kvPharmacy?.name ?? t('care.glancePharmNone')}
+          sub={ph || care.kvPharmacy ? t('care.glancePharmSub') : t('care.glancePharmFind')}
+          onPress={() => router.push((ph ? `/you/doctor/${ph.id}` : '/tools/cheaper') as never)}
+        />
+      </View>
+      {team > 1 ? (
+        <Pressable accessibilityRole="link" onPress={() => router.push('/you/care-team' as never)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ color: c.link, fontWeight: '700' }}>{`${t('care.careTeam')} · ${team} ›`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The You tab as an actionable dashboard: "Your care" (doctor, pharmacy, last visit, next step),
+ * recommendations with one action each, the check-in, blood type, then compact sections (medicines,
+ * conditions, labs, documents, about you). The full record stays one tap away.
+ */
+export function YouDashboard({ personId, data, care }: { personId: string; data: YouData; care: CareSummary }) {
+  const c = useTheme();
+  const t = useT();
+  const fmt = useFmtDate();
+  const v = care.lastVisit;
+  const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
+  const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
+  // Vitamins and supplements: their own section (they can change lab results and mix with medicines).
+  const supps = data.meds.filter((r) => !r.values.stopped_on && isSupp(r));
+  const trends = labTrends(data);
+  const docs = data.documents.filter((d) => d.thumb);
+  const loose = data.loose;
+
+  return (
+    <View style={{ gap: 16 }} testID="you-dashboard">
+      <SectionHead title={t('care.yourRecord')} />
+
+      {/* Last visit (doctor, pharmacy, medicines and labs are at a glance above). */}
+      <GlassCard gap={8} testID="you-last-visit">
+        <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '700' }]}>{t('care.lastVisit')}</Text>
+        {v ? (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/you/visits' as never)} style={{ gap: 2 }}>
+            <Text style={[Type.headline, { color: c.text }]}>
+              {fmt(v.date)}
+              {v.doctor ? ` · ${t('care.visitWith', { name: v.doctor })}` : ''}
+            </Text>
+            {v.summary ? (
+              <Text numberOfLines={2} style={[Type.subheadline, { color: c.textSecondary }]}>
+                {v.summary}
+              </Text>
+            ) : null}
+            {v.followUpOn ? <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('care.followUpDue', { date: fmt(v.followUpOn) })}</Text> : null}
+          </Pressable>
+        ) : (
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('care.noVisit')}</Text>
+        )}
+        <View style={{ flexDirection: 'row' }}>
+          <ActionPill label={t('care.tellVisit')} onPress={() => router.push('/you/visit' as never)} />
+        </View>
+      </GlassCard>
+
 
       {/* Medicines: cards with dose times and a price button */}
       <View style={{ gap: 8 }}>
@@ -248,7 +254,7 @@ export function YouDashboard({ personId, data, care }: { personId: string; data:
               <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
                 {t('care.conditions')}
               </Text>
-              <Chips rows={data.conditions} route="/you/conditions" title={(r) => r.title} />
+              <Chips rows={data.conditions} route="/you/conditions" title={(r) => (r.unconfirmed ? `${r.title} (${t('you.notConfirmed')})` : r.title)} />
             </>
           ) : null}
           {data.allergies.length ? (

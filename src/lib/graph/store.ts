@@ -12,8 +12,14 @@ import { buildPoints, POINT_SOURCES, type Point, type Row, type Snapshot } from 
 import { deviceEmbedder, embedderDownloaded, embedMedia } from '@/lib/graph/device-embedder';
 import { fit, passages, pointDoc, docText, textHash, VectorIndex, type Embedder } from '@/lib/graph/vectors';
 
-/** Extra tables the walk reads (not points themselves). */
-const SIDE_TABLES = ['provenance', 'graph_links'];
+/** Extra tables the walk reads (not points themselves). med_doses: when each medicine is taken (props on the medicine point). */
+const SIDE_TABLES = ['provenance', 'graph_links', 'med_doses'];
+/** Tables keyed without an `id` column: each row gets one, so it can be a point or be looked up. */
+const KEYED: Record<string, string> = {
+  med_doses: 'SELECT *, medication_id AS id FROM med_doses WHERE person_id = ?',
+  record_none: "SELECT *, 'none-' || what AS id FROM record_none WHERE person_id = ?",
+  answered_none: "SELECT *, 'answered-' || what AS id, answered_at AS created_at FROM answered_none WHERE person_id = ?",
+};
 
 const safeList = (s: string): unknown[] => {
   try {
@@ -29,7 +35,7 @@ export async function loadSnapshot(personId: string): Promise<Snapshot> {
   const snap: Snapshot = {};
   for (const t of [...Object.keys(POINT_SOURCES), ...SIDE_TABLES]) {
     try {
-      snap[t] = await query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : `SELECT * FROM ${t} WHERE person_id = ?`, personId);
+      snap[t] = await query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : (KEYED[t] ?? `SELECT * FROM ${t} WHERE person_id = ?`), personId);
     } catch {
       snap[t] = []; // a table this phone doesn't have yet
     }

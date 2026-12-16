@@ -15,11 +15,12 @@ import { explainCached, explainCode, isSensitiveCode, pageLang, shortSummary, su
  * Lab and prevention words on screen (Labs promise):
  * - <MedlineExplain code={{ system: 'loinc', code: '4548-4' }} />: MedlinePlus plain words for a test or
  *   condition, in English or Spanish, with the source and date. A private test (HIV, STI, pregnancy,
- *   drug screen) is looked up only when the person taps; everything else loads on its own. Saved forever.
+ *   drug screen) is never looked up online (its code never goes in a web address): it shows the app's
+ *   built-in words (`builtIn`, from data/lab-catalog.ts) instead. Everything else loads on its own. Saved forever.
  * - <CodeSuggest kind="condition" text={typed} onPick={…} />: NLM autocomplete under a profile field.
  */
 
-export function MedlineExplain({ code, sensitive, testID }: { code: Code | null; sensitive?: boolean; testID?: string }) {
+export function MedlineExplain({ code, sensitive, builtIn, testID }: { code: Code | null; sensitive?: boolean; builtIn?: string; testID?: string }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -30,7 +31,8 @@ export function MedlineExplain({ code, sensitive, testID }: { code: Code | null;
   const { res, state } = s.key === key ? s : { res: null, state: 'idle' as const };
 
   const fetchNow = (alive: () => boolean) => {
-    if (!code) return;
+    // A private code is never sent anywhere.
+    if (!code || privateCode) return;
     explainCode(code, lang)
       .then((r) => alive() && setS({ key, res: r, state: 'done' }))
       .catch(() => alive() && setS({ key, res: null, state: 'offline' }));
@@ -70,10 +72,10 @@ export function MedlineExplain({ code, sensitive, testID }: { code: Code | null;
         {t('labwords.mlTitle')}
       </Text>
       {state === 'idle' && privateCode ? (
-        <>
-          <GlassButton title={t('labwords.mlGet')} variant="glass" icon="book" onPress={load} testID={testID ? `${testID}-get` : undefined} />
-          <Muted style={{ fontSize: 13 }}>{t('labwords.mlGetSub')}</Muted>
-        </>
+        <View style={{ gap: 4 }} testID={testID ? `${testID}-private` : undefined}>
+          {builtIn ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{builtIn}</Text> : null}
+          <Muted style={{ fontSize: 13 }}>{t('labwords.mlPrivateLocal')}</Muted>
+        </View>
       ) : null}
       {state === 'loading' ? (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }} accessible accessibilityLabel={t('labwords.mlLoading')}>

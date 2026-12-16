@@ -32,14 +32,14 @@ export function kbSources(r: KbResult, n0: number, skip: Set<string> = new Set()
     .map((l) => `- ${l.aName} ${l.rel} ${l.bName}${l.until ? ` (until ${l.until})` : ''}`);
   return {
     text:
-      `Passages from their own documents and records. Answer only from these and the facts above; put the number of the passage after each claim, like [${n0}]. Quote values exactly as written. If they do not answer the question, say it is not in their records.\n` +
+      `Passages from their own documents and records. Answer only from these and the facts above; put the number of the passage after each claim, like [${n0}]. Quote values exactly as written. If they do not answer the question, say you could not find it in what you searched, and that they can look with Search or in their documents.\n` +
       lines.join('\n') +
       (links.length ? `\nHow these connect in their records:\n${links.join('\n')}` : ''),
     cites,
   };
 }
 
-const where = (h: KbHit) => [h.source.startsWith('documents:') ? h.title : h.kind.replace(/_/g, ' '), h.page ? `page ${h.page}` : '', h.date ?? ''].filter(Boolean).join(', ');
+const where = (h: KbHit) => [h.source.startsWith('documents:') ? h.title : h.kind.replace(/_/g, ' '), h.page ? `page ${h.page}` : '', h.date ?? '', h.unconfirmed ? 'NOT CONFIRMED (possible only)' : ''].filter(Boolean).join(', ');
 
 /** The passage, cut to about 600 characters around the line that matched. */
 function trim(h: KbHit): string {

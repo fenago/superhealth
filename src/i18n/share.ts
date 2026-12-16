@@ -129,6 +129,16 @@ const en = {
   docMoreAfter: 'Show the next part',
   docMoreLoading: 'Opening more of the document…',
   docMoreShown: 'More of the document is shown.',
+  foundPassage: 'Where it says this',
+  docPageOf: 'Page {page} of {total}',
+  docPartOf: 'Part {part} of {total}',
+  docGoTo: 'Go to page',
+  docGoToPart: 'Go to part',
+  docGoHint: 'Opens a box where you type where to go',
+  docPagePrompt: 'Type a page number from 1 to {total}.',
+  docPartPrompt: 'Type a part number from 1 to {total}.',
+  docGo: 'Go',
+  docGoBad: 'Type a number from 1 to {total}.',
 };
 
 const es: Partial<typeof en> = {
@@ -245,6 +255,16 @@ const es: Partial<typeof en> = {
   docMoreAfter: 'Mostrar la parte siguiente',
   docMoreLoading: 'Abriendo más del documento…',
   docMoreShown: 'Se muestra más del documento.',
+  foundPassage: 'Dónde dice esto',
+  docPageOf: 'Página {page} de {total}',
+  docPartOf: 'Parte {part} de {total}',
+  docGoTo: 'Ir a la página',
+  docGoToPart: 'Ir a la parte',
+  docGoHint: 'Abre un cuadro para escribir a dónde ir',
+  docPagePrompt: 'Escriba un número de página del 1 al {total}.',
+  docPartPrompt: 'Escriba un número de parte del 1 al {total}.',
+  docGo: 'Ir',
+  docGoBad: 'Escriba un número del 1 al {total}.',
 };
 
 const ht: Partial<typeof en> = {
@@ -361,6 +381,16 @@ const ht: Partial<typeof en> = {
   docMoreAfter: 'Montre pati ki vin apre a',
   docMoreLoading: 'N ap louvri plis nan dokiman an…',
   docMoreShown: 'Nou montre plis nan dokiman an.',
+  foundPassage: 'Kote li di sa',
+  docPageOf: 'Paj {page} sou {total}',
+  docPartOf: 'Pati {part} sou {total}',
+  docGoTo: 'Ale nan paj',
+  docGoToPart: 'Ale nan pati',
+  docGoHint: 'Louvri yon bwat pou w tape ki kote pou w ale',
+  docPagePrompt: 'Tape yon nimewo paj ant 1 ak {total}.',
+  docPartPrompt: 'Tape yon nimewo pati ant 1 ak {total}.',
+  docGo: 'Ale',
+  docGoBad: 'Tape yon nimewo ant 1 ak {total}.',
 };
 
 export default { en, es, ht };

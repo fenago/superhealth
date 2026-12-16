@@ -1,6 +1,5 @@
-import AsyncStorage from '@/lib/store';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { AddToCalendar } from '@/components/add-to-calendar';
@@ -13,20 +12,19 @@ import { useT } from '@/i18n';
 import { morningOf } from '@/lib/calendar';
 import { dbAvailable } from '@/lib/db';
 import { success } from '@/lib/haptics';
+import { usePeople } from '@/lib/people';
 import type { RecordState } from '@/lib/readings';
-import { addReminder, askPermission, removeReminder, supported } from '@/lib/reminders';
+import { addRefill, loadRefills, refillDaysLeft as daysLeft, refillRunsOut as runOut, removeRefill, type Refill } from '@/lib/refills';
+import { addReminder, askPermission, supported } from '@/lib/reminders';
+import { isSensitiveName } from '@/lib/sensitive';
 
-const KEY = 'hsl-refills';
-type Refill = { id: string; name: string; count: number; perDay: number; filled: number; reminderId?: string };
 const DAY = 86_400_000;
-
-const runOut = (r: Refill) => r.filled + Math.floor(r.count / r.perDay) * DAY;
-const daysLeft = (r: Refill) => Math.ceil((runOut(r) - Date.now()) / DAY);
 
 /** Know when each medicine runs out and get reminded a few days before. */
 export default function Refills() {
   const c = useTheme();
   const t = useT();
+  const { active } = usePeople();
   const [list, setList] = useState<Refill[]>([]);
   const [name, setName] = useState('');
   const [count, setCount] = useState('30');
@@ -34,39 +32,38 @@ export default function Refills() {
   const [ago, setAgo] = useState(0);
   const [warn, setWarn] = useState(5);
 
+  // Each countdown is a prescription in the person's record, linked to the medicine (lib/refills.ts).
+  const reload = useCallback(() => loadRefills(active).then(setList).catch(() => setList([])), [active]);
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((s) => setList(s ? JSON.parse(s) : []));
-  }, []);
+    reload();
+  }, [reload]);
   const [rec, setRec] = useState<RecordState>(null);
-  // The list is kept in the health record (the entries table: My Care, "Medicine refills").
-  const save = (l: Refill[]) => {
-    setList(l);
-    return AsyncStorage.setItem(KEY, JSON.stringify(l)).then(
-      () => true,
-      () => false,
-    );
-  };
 
   const add = async () => {
     const n = parseInt(count, 10);
     if (!name.trim() || !n) return;
-    const r: Refill = { id: String(Date.now()), name: name.trim(), count: n, perDay, filled: Date.now() - ago * DAY };
+    const r = { name: name.trim(), count: n, perDay, filled: Date.now() - ago * DAY, reminderId: undefined as string | undefined };
     const at = runOut(r) - warn * DAY;
     if (supported && at > Date.now() && (await askPermission())) {
       const d = new Date(at);
       d.setHours(10, 0, 0, 0);
-      const rems = await addReminder({ title: `Refill ${r.name}: about ${warn} days left`, repeat: 'once', hour: 10, minute: 0, date: d.getTime() });
+      // A private medicine (HIV, PrEP, opioid treatment…) is never named on a lock screen.
+      const rems = await addReminder({ title: `Refill ${isSensitiveName(r.name) ? 'a medicine' : r.name}: about ${warn} days left`, repeat: 'once', hour: 10, minute: 0, date: d.getTime() });
       r.reminderId = rems[rems.length - 1]?.id;
     }
-    const ok = await save([...list, r].sort((a, b) => runOut(a) - runOut(b)));
+    const ok = await addRefill(r, active, 'refills').then(
+      () => true,
+      () => false,
+    );
+    await reload();
     setRec(ok ? (dbAvailable ? 'saved' : null) : 'failed');
     setName('');
-    success();
+    if (ok) success();
   };
 
   const remove = async (r: Refill) => {
-    if (r.reminderId) await removeReminder(r.reminderId);
-    save(list.filter((x) => x.id !== r.id));
+    await removeRefill(r).catch(() => {});
+    await reload();
   };
 
   const refilled = async (r: Refill) => {

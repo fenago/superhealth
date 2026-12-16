@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 
@@ -16,14 +16,18 @@ import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { clearGraph, embedSupported, graphCheck, graphContext, loadGraph, removeNode, routeOf, setGraphOn, setVectors, useGraph, type GraphCheckReport } from '@/lib/graph';
+import { clearGraph, embedSupported, graphContext, loadGraph, mapData, removeNode, routeOf, setGraphOn, setVectors, useGraph, type MapData } from '@/lib/graph';
+import { FocusedMap } from '@/components/graph-tools/focused-map';
+import { FixThisSheet } from '@/components/graph-tools/fix-sheet';
+import { useGtWords } from '@/components/graph-tools/words';
+import { useReviewCount } from '@/lib/graph-tools/doctor';
+import { openThing } from '@/lib/graph-ui/data';
 import { buildMap, groupOfKind, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
 import { recentlyAdded } from '@/lib/graph/recent';
 import { localeOf } from '@/lib/format';
 import { useLang } from '@/lib/i18n';
 import { reanalyze, type ReStep } from '@/lib/graph/reanalyze';
 import { setLastWalk, useLastWalk } from '@/lib/graph/lit';
-import { loadGraph as loadDbGraph, type Graph } from '@/lib/graph/store';
 import { unlockPerson } from '@/lib/lock';
 import { onDataChanged } from '@/lib/repo/base';
 import { usePeople } from '@/lib/people';
@@ -38,17 +42,31 @@ import { rtl } from '@/lib/rtl';
  * My Care. The record screens (You) fill three slots: top (whose care this is), needs (suggestions
  * waiting for a yes, right under What needs you) and below (telling the app, next steps, the record).
  */
-export default function GraphScreen({ top, needs, below }: { top?: ReactNode; needs?: ReactNode; below?: ReactNode } = {}) {
+/** Points up to which the map opens as the whole picture (beyond it, focused on one thing). */
+const FULL_MAP_MAX = 400;
+/** Points from which My Care shows a picture of the map (fewer: a slim row, so a new map doesn't look empty). */
+const PREVIEW_MIN = 15;
+/** A file name as people say it: "maestro-lab-lipids.pdf" → "Maestro lab lipids". Real titles pass through. */
+const readable = (name: string) =>
+  /^[\w.-]+$/.test(name) && /[-_]/.test(name) ? name.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').replace(/^./, (x) => x.toUpperCase()) : name;
+
+/**
+ * card: My Care's version. The search box, a Health map card with a small picture (tap: the map full screen at
+ * /health-map, where rotating with a finger doesn't fight the page scroll), then what needs you and the record.
+ * Without card: the full map. ?focus=<thing id> starts focused on that thing; ?open=<ref> opens that dot.
+ */
+export default function GraphScreen({ top, needs, glance, below, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; card?: boolean } = {}) {
+  const params = useLocalSearchParams<{ focus?: string; open?: string }>();
+  const startFocus = card ? undefined : params.focus;
   const c = useTheme();
   const g = useGraph();
   const tr = useT();
   const why = useWhy();
   const col = useMapColors();
-  const { people, active } = usePeople();
+  const { active } = usePeople();
   const { lang } = useLang();
-  const who = people.find((p) => p.id === active);
-  const [data, setData] = useState<Graph | null>(null);
-  const [openRef, setOpen] = useState<string | null>(null);
+  const [data, setData] = useState<MapData | null>(null);
+  const [openRef, setOpen] = useState<string | null>(card ? null : (params.open ?? null));
   // Private results are shown for one person at a time: switching people hides them again.
   const [privateFor, setPrivateFor] = useState<string | null>(null);
   const showPrivate = privateFor === active;
@@ -64,7 +82,7 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
   const [reply, setReply] = useState<{ q: string; text: string; flag?: RedFlag; err?: boolean } | null>(null);
 
   const reload = useCallback(() => {
-    loadDbGraph(active, false)
+    mapData(active)
       .then((x) => setData(x))
       .catch(() => setData(null));
     loadGraph(active);
@@ -111,23 +129,16 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
     reload();
   };
 
-  // The graph doctor (graph/integrity.ts): safe fixes at once, the rest listed here.
-  const [check, setCheck] = useState<GraphCheckReport | null>(null);
-  const [checking, setChecking] = useState(false);
-  const runCheck = async () => {
-    if (checking) return;
-    setChecking(true);
-    try {
-      const r = await graphCheck(active);
-      setCheck(r);
-      if (r.fixed) reload();
-    } catch {
-      setCheck(null);
-    } finally {
-      setChecking(false);
-    }
-  };
-  useEffect(() => setCheck(null), [active]);
+  // The graph doctor, Check these and Change history have their own screens (graph tools); the map links to them.
+  const { gt } = useGtWords();
+  const toCheck = useReviewCount(active, 1200);
+  // The picture comes first: the whole map draws when it's small enough to read (and fast to draw). A very big map
+  // starts focused on one thing instead; "Show everything" and "Focus on one thing" switch either way.
+  const [fullChoice, setFull] = useState<boolean | null>(null);
+  const full = fullChoice ?? (startFocus ? false : count <= FULL_MAP_MAX);
+  const openMap = (p: { focus?: string; open?: string } = {}) => router.push({ pathname: '/health-map', params: p } as never);
+  // "Fix this" on a map dot: this screen's own sheet. Fix this on a thing page opens the app-wide one (app/_layout.tsx FixHost).
+  const [fixRef, setFixRef] = useState<string | null>(null);
 
   const search = async () => setFound((await graphContext(q)) || tr('toolsa.graphNothing'));
   const askAbout = (n: MapNode) => router.push({ pathname: '/tools/chat', params: { q: tr('care.mapAskQ', { name: n.short }) } });
@@ -146,6 +157,44 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
       setAsking(false);
     }
   };
+  // What the map points at, in words; and what was added lately. pick: open that dot (here, or on the full map).
+  const attentionCard = (pick: (ref: string) => void) => (map ? (
+          <GlassCard gap={8}>
+            <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapNeeds')}</Text>
+            {map.attention.length ? (
+              map.attention.slice(0, 6).map((n) => (
+                <Pressable key={n.ref} accessibilityRole="button" onPress={() => pick(n.ref)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                  <View style={{ marginTop: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: col.badge[n.badge!] }}>
+                    <Text style={[Type.caption2, { color: c.onDanger }]}>{tr(BADGE_KEY[n.badge!])}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{n.short}</Text>
+                    <Muted style={{ fontSize: 13.5 }}>{why(n)}</Muted>
+                  </View>
+                </Pressable>
+              ))
+            ) : (
+              <Muted>{tr('care.mapNothing')}</Muted>
+            )}
+          </GlassCard>
+  ) : null);
+  const recentCard = (pick: (ref: string) => void, max = 8) => (map ? recent.length ? (
+            <GlassCard gap={6} testID="map-recent">
+              <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{tr('care.recentTitle')}</Text>
+              <Muted style={{ fontSize: 13.5 }}>{tr('care.recentLast', { when: new Date(recent[0].at).toLocaleString(localeOf(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted>
+              {recent.slice(0, max).map(({ point, at }) => (
+                <Pressable key={point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === point.ref) ? pick(point.ref) : routeOf(point.ref) && router.push(routeOf(point.ref) as never)} style={{ flexDirection: 'row', gap: 8, minHeight: 32, alignItems: 'center' }}>
+                  <Text style={[Type.subheadline, { color: c.text, flex: 1 }]} numberOfLines={2}>
+                    <Text style={{ color: groupOfKind(point.kind) ? col.group[groupOfKind(point.kind)!] : c.textSecondary, fontWeight: '700' }}>
+                      {`${groupOfKind(point.kind) ? tr(GROUP_KEY[groupOfKind(point.kind)!]) : point.kind === 'document' ? tr('care.recentDoc') : tr('care.recentNote')} · `}
+                    </Text>
+                    {point.kind === 'document' ? readable(docName((point.row ?? {}) as Parameters<typeof docName>[0])) : shortOf(point)}
+                  </Text>
+                  <Muted style={{ fontSize: 12.5 }}>{new Date(at).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric' })}</Muted>
+                </Pressable>
+              ))}
+            </GlassCard>
+          ) : null : null);
   const VIEW_KEY = { web: 'care.mapViewWeb', layered: 'care.mapViewLayered', globe: 'care.mapViewGlobe', groups: 'care.mapViewGroups' } as const;
   const VIEW_HINT = { web: 'care.mapViewWebHint', layered: 'care.mapViewLayeredHint', globe: 'care.mapViewGlobeHint', groups: 'care.mapViewGroupsHint' } as const;
   const togglePrivate = async (on: boolean) => {
@@ -155,17 +204,58 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
 
   return (
     <Screen noTopInset scrollEnabled={!spinning}>
+      {card ? null : (
       <FadeIn index={0} style={{ gap: 6 }}>
-        <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          {who && who.id !== 'me' ? tr('care.mapTitleFor', { name: who.name }) : tr('care.mapTitle')}
-        </Text>
         <Muted style={{ fontSize: 15.5 }}>{tr('care.mapIntro')}</Muted>
       </FadeIn>
+      )}
       {top}
 
-      {map && count > 0 ? (
+      {map && count > 0 && card ? (
         <>
+          {/* My Care, in order of what people come for: find it, what needs you, your care at a glance, then the map. */}
+          <FocusedMap searchOnly showPrivate={showPrivate} onShowAll={() => openMap()} onPick={(id) => openMap({ focus: id })} />
+          {/* An empty "nothing needs you" card would contradict the next steps right under it, so it shows only with something in it. */}
+          {map.attention.length ? attentionCard((ref) => openMap({ open: ref })) : null}
+          {needs}
+          {glance}
+          <Pressable
+            testID="map-open"
+            accessibilityRole="button"
+            accessibilityLabel={`${tr('care.mapTitle')}. ${tr('care.ctlCount', { n: String(count) })}`}
+            accessibilityHint={tr('care.mapOpenHint')}
+            onPress={() => openMap()}
+            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+            <GlassCard gap={8} padding={count >= PREVIEW_MIN ? undefined : 14}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text importantForAccessibility="no" style={{ fontSize: 22 }}>{'🕸️'}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{tr('care.mapTitle')}</Text>
+                  <Muted style={{ fontSize: 14 }}>
+                    {tr('care.ctlCount', { n: String(count) })}
+                    {map.attention.length ? ` · ${tr('care.mapOpenNeeds', { n: String(map.attention.length) })}` : ''}
+                  </Muted>
+                </View>
+                <Text style={{ color: c.link, fontSize: 22, fontWeight: '600' }}>{rtl() ? '‹' : '›'}</Text>
+              </View>
+              {/* A picture only once the map has enough on it to look like one; it opens full screen either way. */}
+              {count >= PREVIEW_MIN && count <= FULL_MAP_MAX ? (
+                <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 170, overflow: 'hidden', borderRadius: Radius.md }}>
+                  <HealthMapView map={map} selected={null} onSelect={() => {}} names={false} view="web" />
+                </View>
+              ) : null}
+            </GlassCard>
+          </Pressable>
+          {recentCard((ref) => openMap({ open: ref }), 3)}
+          {below}
+        </>
+      ) : null}
+      {map && count > 0 && !card ? (
+        <>
+          {!full ? <FocusedMap onShowAll={() => setFull(true)} showPrivate={showPrivate} start={startFocus} /> : null}
+          {full ? (
           <GlassCard gap={8}>
+            <GlassButton testID="map-focus" title={gt('focusOne')} variant="glass" onPress={() => setFull(false)} />
             {/* Two (three) drawings of the same graph. */}
             {/* The view buttons, and beside them a switch that spins the flat views in 3D. */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -239,8 +329,10 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
             ) : null}
           </GlassCard>
 
+          ) : null}
+
           {/* The tapped thing: what it is, why it's marked, everything linked, and ask about it. */}
-          {sel ? (
+          {!full ? null : sel ? (
             <GlassCard gap={8}>
               <Text style={[Type.headline, { color: c.text }]}>{sel.label}</Text>
               {sel.badge ? <Text style={[Type.footnote, { color: col.badge[sel.badge], fontWeight: '700' }]}>{`${tr(BADGE_KEY[sel.badge])}: ${why(sel)}`}</Text> : null}
@@ -259,6 +351,8 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
               )}
               <GlassButton title={tr('care.mapAsk')} onPress={() => askAbout(sel)} />
               {routeOf(sel.ref) ? <GlassButton title={tr('care.mapOpen')} variant="glass" onPress={() => router.push(routeOf(sel.ref) as never)} /> : null}
+              {sel.ref.includes(':') && sel.kind !== 'person' ? <GlassButton testID="map-open-page" title={gt('focusOpen')} variant="glass" onPress={() => openThing(sel.ref)} /> : null}
+              {sel.ref.includes(':') && sel.kind !== 'person' ? <GlassButton testID="map-fix" title={gt('fixTitle')} variant="glass" onPress={() => setFixRef(sel.ref)} /> : null}
               <Pressable accessibilityRole="button" onPress={() => removeNode(sel.ref).then(reload)} hitSlop={8}>
                 <Text style={{ color: c.danger, fontSize: 13, fontWeight: '700' }}>{tr('toolsa.graphRemove')}</Text>
               </Pressable>
@@ -267,45 +361,11 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
             <Muted style={{ fontSize: 13, textAlign: 'center' }}>{tr('care.mapTap')}</Muted>
           )}
 
-          {/* What the map points at, in words. */}
-          <GlassCard gap={8}>
-            <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapNeeds')}</Text>
-            {map.attention.length ? (
-              map.attention.slice(0, 6).map((n) => (
-                <Pressable key={n.ref} accessibilityRole="button" onPress={() => setOpen(n.ref)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-                  <View style={{ marginTop: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: col.badge[n.badge!] }}>
-                    <Text style={[Type.caption2, { color: c.onDanger }]}>{tr(BADGE_KEY[n.badge!])}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{n.short}</Text>
-                    <Muted style={{ fontSize: 13.5 }}>{why(n)}</Muted>
-                  </View>
-                </Pressable>
-              ))
-            ) : (
-              <Muted>{tr('care.mapNothing')}</Muted>
-            )}
-          </GlassCard>
+          {attentionCard(setOpen)}
 
           {needs}
 
-          {recent.length ? (
-            <GlassCard gap={6} testID="map-recent">
-              <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{tr('care.recentTitle')}</Text>
-              <Muted style={{ fontSize: 13.5 }}>{tr('care.recentLast', { when: new Date(recent[0].at).toLocaleString(localeOf(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted>
-              {recent.map(({ point, at }) => (
-                <Pressable key={point.ref} accessibilityRole="button" onPress={() => map.nodes.some((n) => n.ref === point.ref) ? setOpen(point.ref) : routeOf(point.ref) && router.push(routeOf(point.ref) as never)} style={{ flexDirection: 'row', gap: 8, minHeight: 32, alignItems: 'center' }}>
-                  <Text style={[Type.subheadline, { color: c.text, flex: 1 }]} numberOfLines={2}>
-                    <Text style={{ color: groupOfKind(point.kind) ? col.group[groupOfKind(point.kind)!] : c.textSecondary, fontWeight: '700' }}>
-                      {`${groupOfKind(point.kind) ? tr(GROUP_KEY[groupOfKind(point.kind)!]) : point.kind === 'document' ? tr('care.recentDoc') : tr('care.recentNote')} · `}
-                    </Text>
-                    {point.kind === 'document' ? docName((point.row ?? {}) as Parameters<typeof docName>[0]) : shortOf(point)}
-                  </Text>
-                  <Muted style={{ fontSize: 12.5 }}>{new Date(at).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric' })}</Muted>
-                </Pressable>
-              ))}
-            </GlassCard>
-          ) : null}
+          {recentCard(setOpen)}
 
           {below}
 
@@ -388,7 +448,7 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
             ))}
           </GlassCard>
         </>
-      ) : (
+      ) : card && map && count > 0 ? null : (
         // First run: nothing yet. The map fills in as they answer a few questions or snap a pill bottle.
         <GlassCard gap={10}>
           <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapEmptyTitle')}</Text>
@@ -400,11 +460,13 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
       {map && count > 0 ? null : (
         <>
           {needs}
+          {glance}
           {below}
         </>
       )}
 
-      {/* Search settings (was Deep memory). */}
+      {/* Search settings (was Deep memory): on the full map only. */}
+      {card ? null : (
       <GlassCard gap={12}>
         <Text style={[Type.headline, { color: c.text }]}>{tr('care.mapSettings')}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -442,31 +504,15 @@ export default function GraphScreen({ top, needs, below }: { top?: ReactNode; ne
         {count ? (
           <View style={{ gap: 6 }} testID="graph-check">
             <Muted style={{ fontSize: 13.5 }}>{tr('care.checkHint')}</Muted>
-            <GlassButton testID="graph-check-run" title={checking ? tr('care.checkBusy') : tr('care.checkButton')} variant="glass" onPress={runCheck} />
-            {check ? (
-              <View style={{ gap: 6 }} accessibilityLiveRegion="polite">
-                <Text style={[Type.footnote, { color: c.text }]}>
-                  {[tr('care.checkDone', { points: check.points, links: check.links }), check.fixed ? tr('care.checkFixed', { n: check.fixed }) : '', check.issues.length ? tr('care.checkCount', { n: check.issues.length }) : tr('care.checkClean')].filter(Boolean).join(' ')}
-                </Text>
-                {check.issues.slice(0, 12).map((i, k) => (
-                  <View key={k} testID={`graph-issue-${i.type}`} style={{ gap: 2, paddingVertical: 4 }}>
-                    <Text style={[Type.footnote, { color: c.text, fontWeight: '600' }]}>{tr(`care.check_${i.type}` as never)}</Text>
-                    {i.items.map((it) => (
-                      <Pressable key={it.ref} accessibilityRole={it.route ? 'link' : 'text'} disabled={!it.route} onPress={() => it.route && router.push(it.route as never)} style={{ minHeight: 32, justifyContent: 'center' }}>
-                        <Text style={[Type.footnote, { color: it.route ? c.link : c.text }]} numberOfLines={2}>
-                          {`• ${it.label}`}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ))}
-                {check.codes.codable ? <Muted style={{ fontSize: 12.5 }}>{tr('care.checkCodes', { coded: check.codes.coded, codable: check.codes.codable })}</Muted> : null}
-              </View>
-            ) : null}
+            <GlassButton testID="graph-check-run" title={gt('rowDoctor')} variant="glass" onPress={() => router.push('/graph-doctor' as never)} />
+            <GlassButton testID="graph-check-these" title={toCheck ? `${gt('rowCheck')} (${toCheck})` : gt('rowCheck')} variant="glass" onPress={() => router.push('/check-these' as never)} />
+            <GlassButton testID="graph-history" title={gt('rowHistory')} variant="glass" onPress={() => router.push('/change-history' as never)} />
           </View>
         ) : null}
         {count ? <GlassButton title={tr('toolsa.graphErase')} variant="danger" onPress={() => clearGraph().then(reload)} /> : null}
       </GlassCard>
+      )}
+      {fixRef ? <FixThisSheet nodeId={fixRef} visible onClose={() => setFixRef(null)} onDone={reload} /> : null}
     </Screen>
   );
 }

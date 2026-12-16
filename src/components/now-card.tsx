@@ -1,3 +1,4 @@
+import { activeId } from '@/lib/people';
 import AsyncStorage from '@/lib/store';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -55,7 +56,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
       upcomingVisits(2).catch(() => [] as Appt[]),
       loadForm().catch(() => null),
       pillsTakenToday().catch(() => 0),
-      AsyncStorage.getItem('hsl-checkins').catch(() => null),
+      AsyncStorage.getItem(activeId() === 'me' ? 'hsl-checkins' : `hsl-checkins-${activeId()}`).catch(() => null),
     ]);
     const meds = form?.meds ? Engine.matchMeds(form.meds).found.length || form.meds.split(/[,;\n]/).filter((s) => s.trim()).length : 0;
     const visit = visits.find((v) => v.start - Date.now() < 30 * 3_600_000);

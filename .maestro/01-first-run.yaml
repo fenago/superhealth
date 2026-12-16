@@ -1,0 +1,123 @@
+# First run: a brand-new install answers the 6 setup questions as a made-up person and lands on Home.
+# Made-up person (synthetic): uninsured, takes metformin 500 mg, high blood sugar and high blood
+# pressure, ZIP 33101, caring for themselves. No real names or data.
+# WARNING: clearState erases the app's data on the device you run it on.
+appId: com.drlee.superhealth
+name: 01 First run with a made-up person
+tags: [first-run, destructive]
+---
+- clearState
+- launchApp:
+    stopApp: true
+- runFlow: subflows/dev-client.yaml
+- extendedWaitUntil:
+    visible:
+      id: st-next
+    timeout: 120000
+- takeScreenshot: 01-a-language
+# 1. Language
+- tapOn:
+    id: welcome-lang-en
+- tapOn:
+    id: st-next
+# 2. Insurance
+- extendedWaitUntil:
+    visible:
+      id: st-ins-none
+    timeout: 15000
+- tapOn:
+    id: st-ins-none
+- tapOn:
+    id: st-next
+# 3. Medicines
+- extendedWaitUntil:
+    visible:
+      id: st-meds
+    timeout: 15000
+- tapOn:
+    id: st-meds
+- inputText: "metformin 500 mg"
+- hideKeyboard
+- takeScreenshot: 01-b-medicines
+- tapOn:
+    id: st-next
+# 4. Conditions
+- extendedWaitUntil:
+    visible:
+      id: st-c_sugar
+    timeout: 15000
+- tapOn:
+    id: st-c_sugar
+- tapOn:
+    id: st-c_bp
+- tapOn:
+    id: st-next
+# 5. ZIP
+- extendedWaitUntil:
+    visible:
+      id: st-zip
+    timeout: 15000
+- tapOn:
+    id: st-zip
+- inputText: "33101"
+# The ZIP field uses a number pad (no dismiss key); Next stays above the keyboard.
+- tapOn:
+    id: st-next
+# 6. Who you care for
+- extendedWaitUntil:
+    visible:
+      id: st-care-me
+    timeout: 15000
+- tapOn:
+    id: st-care-me
+- tapOn:
+    id: st-next
+# Optional extra steps: Apple Health / Health Connect (say "Not now"), then features (keep defaults).
+- repeat:
+    while:
+      notVisible: "Here’s what we found for you|.*learns from what you tell it.*"
+    times: 4
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: st-skip
+              text: "Not now"
+          commands:
+            - tapOn:
+                id: st-skip
+      - runFlow:
+          when:
+            visible:
+              id: st-next
+          commands:
+            - tapOn:
+                id: st-next
+      - waitForAnimationToEnd
+# The reveal: "Learn about me" (keep the default), then the plan and "Go to my Home" at the bottom.
+- runFlow:
+    when:
+      visible:
+        id: learn-intro-ok
+    commands:
+      - tapOn:
+          id: learn-intro-ok
+- scrollUntilVisible:
+    element:
+      id: st-home
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 01-c-reveal
+- tapOn:
+    id: st-home
+- extendedWaitUntil:
+    visible:
+      id: home-add
+    timeout: 30000
+- assertVisible:
+    id: door-doctor
+- assertVisible:
+    id: door-medicine
+- assertVisible:
+    id: door-labs
+- takeScreenshot: 01-d-home

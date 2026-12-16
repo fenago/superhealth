@@ -1,22 +1,95 @@
 import { dbAvailable } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 
-/** Blood pressure and sugar readings saved on this phone (from the meter reader), for trends and the doctor report. */
-export type Reading = { t: number; kind: 'bp' | 'glucose'; sys?: number; dia?: number; pulse?: number; mgdl?: number; fasting?: boolean };
+/**
+ * Blood pressure and sugar readings, for trends and the doctor report. They live in each person's health
+ * record (`vitals`, which the graph is built from), so a family member's reading stays theirs and each one
+ * is saved once. The kv list (KEY) is only the web build's stand-in and the source of a one-time copy into
+ * the record on upgrade (docs/architecture/graph-coverage.md G9).
+ */
+import type { Reading } from '@/lib/reading-rows';
+export type { Reading } from '@/lib/reading-rows';
 const KEY = 'hsl-readings';
-
-export async function loadReadings(): Promise<Reading[]> {
+const COPIED = 'hsl-readings-graph';
+type Repo = typeof import('@/lib/repo');
+const repoNow = (): Repo | null =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  dbAvailable ? (require('@/lib/repo') as Repo) : null;
+const ymdOf = (t: number) => new Date(t).toLocaleDateString('en-CA');
+const pidNow = (): string => {
   try {
-    return JSON.parse((await AsyncStorage.getItem(KEY)) ?? '[]');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('@/lib/people') as typeof import('@/lib/people')).activeId();
+  } catch {
+    return 'me';
+  }
+};
+
+async function loadKv(): Promise<Reading[]> {
+  try {
+    const all = JSON.parse((await AsyncStorage.getItem(KEY)) ?? '[]');
+    return Array.isArray(all) ? all : [];
   } catch {
     return [];
   }
 }
 
-export async function addReading(r: Reading) {
-  const all = [r, ...(await loadReadings())].slice(0, 500);
-  await AsyncStorage.setItem(KEY, JSON.stringify(all));
-  return all;
+export { readingRows, rowsToReadings } from '@/lib/reading-rows';
+import { readingRows, rowsToReadings } from '@/lib/reading-rows';
+
+async function writeRows(repo: Repo, personId: string, r: Reading, tool: string) {
+  for (const row of readingRows(r))
+    await repo.vitals.add(personId, { ...row, measured_on: ymdOf(r.t), measured_at: r.t, status: 'confirmed', source: 'other', source_detail: tool } as never);
+}
+
+/**
+ * Once: the old phone-wide list (always "me") is copied into my record, skipping readings already there
+ * (the meter saved most of them to both). After this, readings are only read from each person's record.
+ */
+async function copyOnce(repo: Repo) {
+  if (await AsyncStorage.getItem(COPIED)) return;
+  const old = await loadKv();
+  if (old.length) {
+    const have = new Set(
+      (await repo.vitals.list('me', { status: 'all' }))
+        .filter((v) => v.name === 'Blood pressure' || v.name === 'Blood sugar')
+        .flatMap((v) => [`${v.name}|${v.value_text}|${v.measured_at ?? ''}`, `${v.name}|${v.value_text}|${v.measured_on ?? ''}`]),
+    );
+    for (const r of old) {
+      const first = readingRows(r)[0];
+      if (!first || have.has(`${first.name}|${first.value_text}|${r.t}`) || have.has(`${first.name}|${first.value_text}|${ymdOf(r.t)}`)) continue;
+      await writeRows(repo, 'me', r, 'migrated');
+    }
+    // Now in the record: drop the old list, so the graph doesn't count each reading twice (its log rows too).
+    await AsyncStorage.removeItem(KEY);
+  }
+  await AsyncStorage.setItem(COPIED, '1');
+}
+
+/** This person's readings (default: whoever is selected), newest first. */
+export async function loadReadings(personId: string = pidNow()): Promise<Reading[]> {
+  const repo = repoNow();
+  if (!repo) return loadKv();
+  try {
+    await copyOnce(repo);
+    const rows = await repo.vitals.list(personId);
+    return rowsToReadings(rows.filter((v) => v.name === 'Blood pressure' || v.name === 'Blood sugar' || v.name === 'Heart rate')).slice(0, 500);
+  } catch {
+    return [];
+  }
+}
+
+/** Save a reading into the person's record (once) and return their readings. `tool` names where it came from. */
+export async function addReading(r: Reading, personId: string = pidNow(), tool = 'snap') {
+  const repo = repoNow();
+  if (!repo) {
+    const all = [r, ...(await loadKv())].slice(0, 500);
+    await AsyncStorage.setItem(KEY, JSON.stringify(all));
+    return all;
+  }
+  await copyOnce(repo).catch(() => {});
+  await writeRows(repo, personId, r, tool);
+  return loadReadings(personId);
 }
 
 /** Plain-language category for a blood pressure reading (American Heart Association bands). */

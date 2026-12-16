@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
 import { activeId } from '@/lib/people';
+import { stepsExternalId, stepsLog, stepsPlan } from '@/lib/profile-graph-rows';
 import { loadReadings } from '@/lib/readings';
 import { celebrate, startOfYear, totalSaved, type Win } from '@/lib/wins';
 
@@ -65,10 +66,56 @@ export function streak(has: (d: string) => boolean): { days: number; passUsed: b
 }
 
 // ---------- Steps log (so walking streaks and Wrapped go beyond Apple's 7 days) ----------
+/*
+ * On a phone each day's steps are a vitals row for "me" (name Steps, device source), so the activity trend is in
+ * the graph (graph-coverage G14). The kv log is the web build's stand-in and the source of a one-time copy.
+ */
+const STEPLOG_MOVED = 'hsl-steplog-graph';
+type Repo = typeof import('@/lib/repo');
+const stepsSource = () => (Platform.OS === 'android' ? 'health_connect' : 'healthkit') as 'healthkit' | 'health_connect';
+async function stepVitals(repo: Repo) {
+  return (await repo.vitals.list('me')).filter((v) => v.name === 'Steps');
+}
+async function writeSteps(repo: Repo, log: Record<string, number>, source: 'device' | 'migrated') {
+  const rows = await stepVitals(repo);
+  const plan = stepsPlan(
+    rows.map((r) => ({ id: r.id, day: r.measured_on ?? '', steps: r.value_num ?? parseFloat(r.value_text) })),
+    log,
+  );
+  if (!plan.add.length && !plan.raise.length) return;
+  await repo.people.ensureMe();
+  const ext = stepsSource();
+  for (const a of plan.add)
+    await repo.vitals.add('me', {
+      name: 'Steps',
+      value_text: String(a.steps),
+      unit: 'steps',
+      measured_on: a.day,
+      status: 'confirmed',
+      source: source === 'migrated' ? 'migrated' : ext,
+      external_source: ext,
+      external_id: stepsExternalId(a.day),
+    });
+  for (const r of plan.raise) await repo.vitals.update(r.id, { value_text: String(r.steps), value_num: r.steps }, 'import');
+}
+
 let stepsAt = 0;
 export async function refreshSteps(): Promise<Record<string, number>> {
-  const log = await json<Record<string, number>>(STEPLOG_KEY, {});
-  if (Platform.OS === 'web' || Date.now() - stepsAt < 30 * 60_000) return log;
+  const repo: Repo | null = Platform.OS === 'web' ? null : require('@/lib/repo');
+  let log = await json<Record<string, number>>(STEPLOG_KEY, {});
+  if (repo) {
+    try {
+      if (!(await AsyncStorage.getItem(STEPLOG_MOVED))) {
+        await writeSteps(repo, log, 'migrated');
+        await AsyncStorage.removeItem(STEPLOG_KEY);
+        await AsyncStorage.setItem(STEPLOG_MOVED, '1');
+      }
+      log = stepsLog(await stepVitals(repo));
+    } catch (e) {
+      console.warn('steps ← vitals', e);
+    }
+  }
+  if (!repo || Date.now() - stepsAt < 30 * 60_000) return log;
   stepsAt = Date.now();
   try {
     const linked = (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1';
@@ -77,11 +124,12 @@ export async function refreshSteps(): Promise<Record<string, number>> {
     const { toolByName } = require('@/lib/sensor-tools');
     const r = (await toolByName('get_steps')?.run({})) as { days?: { steps: number }[] } | null;
     const days = r?.days ?? [];
+    const fresh: Record<string, number> = {};
     days.forEach((d, i) => {
-      const k = dayStr(Date.now() - (days.length - 1 - i) * DAY);
-      log[k] = Math.max(log[k] ?? 0, Math.round(d.steps));
+      fresh[dayStr(Date.now() - (days.length - 1 - i) * DAY)] = Math.round(d.steps);
     });
-    await AsyncStorage.setItem(STEPLOG_KEY, JSON.stringify(log));
+    await writeSteps(repo, fresh, 'device');
+    log = stepsLog(await stepVitals(repo));
   } catch {}
   return log;
 }
@@ -145,15 +193,16 @@ export async function getStats(): Promise<Stats> {
     json<Record<string, number>>(EVENTS_KEY, {}),
     json<string[]>(DAYS_KEY, []),
     refreshSteps(),
-    AsyncStorage.getItem('hsl-step-goal').catch(() => null),
+    require('@/lib/step-goal').loadStepGoal() as Promise<number>,
     json<Win[]>('hsl-wins', []),
     AsyncStorage.getItem(INTERVIEW_KEY).catch(() => null),
     loadFacts(id).catch(() => []),
-    json<unknown[]>('hsl-visits', []),
+    // Visit summaries live in the record now (visit-store.ts); the kv list is the web stand-in.
+    import('@/lib/visit-store').then((m) => m.loadVisitSummaries()).catch(() => json<unknown[]>('hsl-visits', [])),
     loadReadings().catch(() => []),
     json<unknown[]>(`hsl-journal-${id}`, []),
   ]);
-  const goal = parseInt(goalS ?? '', 10) || 7000;
+  const goal = goalS || 7000;
   const daySet = new Set(days);
   const walkTests = facts
     .filter((f) => f.text.startsWith('6-minute walk test'))

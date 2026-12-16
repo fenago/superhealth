@@ -181,6 +181,32 @@ export const HEALTH_TABLES = [
   'care_contacts',
 ] as const;
 
+/**
+ * The graph database v3 tables (docs/architecture/graph-db-v3.md §1a, §4, §5, §6). They hold health facts too,
+ * so "delete this person" removes them (forgetPersonData) and "delete all my data" removes the whole file.
+ * Keyed by `scope` (= person_id), with no person FK and no soft delete, so they are NOT in HEALTH_TABLES /
+ * SOFT_DELETE_TABLES (the purge there needs deleted_at). Children first. Each entry: table and its delete,
+ * one `?` = the person id. Tables that don't exist yet are skipped.
+ */
+export const GRAPH_TABLES: readonly [string, string][] = [
+  ['pg_proof', 'DELETE FROM pg_proof WHERE edge_id IN (SELECT id FROM pg_edges WHERE scope = ?)'],
+  ['pg_group_text', 'DELETE FROM pg_group_text WHERE group_id IN (SELECT id FROM pg_groups WHERE scope = ?)'],
+  ['pg_groups', 'DELETE FROM pg_groups WHERE scope = ?'],
+  ['pg_mentions', 'DELETE FROM pg_mentions WHERE scope = ?'],
+  ['pg_fts', 'DELETE FROM pg_fts WHERE scope = ?'],
+  ['pg_vectors', 'DELETE FROM pg_vectors WHERE scope = ?'],
+  ['pg_passages', 'DELETE FROM pg_passages WHERE scope = ?'],
+  ['pg_names', 'DELETE FROM pg_names WHERE scope = ?'],
+  ['pg_edges', 'DELETE FROM pg_edges WHERE scope = ?'],
+  ['pg_nodes', 'DELETE FROM pg_nodes WHERE scope = ?'],
+  ['pg_quarantine', 'DELETE FROM pg_quarantine WHERE scope = ?'],
+  ['pg_suggestions', 'DELETE FROM pg_suggestions WHERE scope = ?'],
+  ['pg_changes', 'DELETE FROM pg_changes WHERE scope = ?'],
+  ['pg_runs', 'DELETE FROM pg_runs WHERE scope = ?'],
+  ['pg_decisions', 'DELETE FROM pg_decisions WHERE scope = ?'],
+  ['pg_meta', 'DELETE FROM pg_meta WHERE scope = ?'],
+];
+
 /** Every form checkbox id → plain label, e.g. c_bp → "High blood pressure". */
 export const FORM_CHECKS: Record<string, string> = Object.fromEntries(
   (FORM as { groups: { checks: { id: string; label: string }[] }[] }).groups.flatMap((g) => g.checks.map((c) => [c.id, c.label])),
@@ -315,6 +341,16 @@ export function forgetPersonData(d: Conn, personId: string): string[] {
     : [];
   d.runSync(`DELETE FROM kv WHERE key LIKE 'hsl-%' AND (key LIKE ? OR key LIKE ?)`, `%-${personId}`, `%-${personId}-%`);
   d.runSync('DELETE FROM entries WHERE person = ?', personId);
+  // The graph (v3): every pg_* row of this person, the change log and decisions included.
+  for (const [t, del] of GRAPH_TABLES) {
+    if (!tableExists(d, t)) continue;
+    try {
+      d.runSync(del, personId);
+    } catch (e) {
+      // A table made by a newer layout with other columns: say so in development, never block the delete.
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn(`forget ${t}`, e);
+    }
+  }
   return files;
 }
 
@@ -830,6 +866,8 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['reason', 'TEXT'],
     SOURCE_DETAIL,
   ],
+  // Why it was ordered, when the note says ("A1c for diabetes"): the graph's "test for" / "referral for".
+  care_orders: [['reason', 'TEXT']],
   med_prices: [SOURCE_DETAIL],
   chat_summaries: [SOURCE_DETAIL],
   facts: [SOURCE_DETAIL],
@@ -841,6 +879,9 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
   ],
   // Every meaning-number row says what it is, without a join (graph-core.md §0d): the record's kind,
   // status, date, sensitive flag and where it came from. meta_hash: update these without re-embedding.
+  // The run that saved this fact (graph-db-v3.md §5): a reader or an import job (pg_runs.id). "Undo this
+  // file's additions" removes the rows of one run that the person never changed.
+  provenance: [['run_id', 'TEXT']],
   graph_vectors: [
     ['kind', 'TEXT'], // the point kind (lab_result, medicine, document…), 'approved', 'skill' or 'passage'
     ['status', 'TEXT'], // confirmed | suggested
@@ -998,6 +1039,7 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS gl_a ON graph_links (person_id, a_ref) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS gl_b ON graph_links (person_id, b_ref) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
+  CREATE INDEX IF NOT EXISTS prov_run ON provenance (run_id) WHERE run_id IS NOT NULL;
 `;
 
 /** The new soft-deletable tables (purged like HEALTH_TABLES). */

@@ -4,9 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import AppTabs from '@/components/app-tabs';
+import { AmbientWatcher } from '@/components/ambient-watcher';
 import { Celebrations } from '@/components/celebrate';
 import { FallWatcher } from '@/components/fall-watcher';
 import { FirstRun } from '@/components/first-run';
+import { FixHost } from '@/components/graph-tools/fix-sheet';
 import { VoiceModeHost } from '@/components/voice-mode';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
@@ -96,8 +98,10 @@ function Themed() {
         <FirstRun />
         <Celebrations />
         <FallWatcher />
+        <AmbientWatcher />
         <ShortcutHandler />
         <VoiceModeHost />
+        <FixHost />
       </LockProvider>
     </ThemeProvider>
   );

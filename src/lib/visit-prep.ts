@@ -3,6 +3,9 @@ import * as Calendar from 'expo-calendar/legacy';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { questionFacts, questionsByEvent, VISIT_Q_REF } from '@/lib/care-rows';
+import { dbAvailable } from '@/lib/db';
+
 /**
  * Doctor visits from the phone's calendar. Read on the phone only; nothing is uploaded.
  * The night before, a notification offers to prepare questions; at the visit, one offers the notetaker.
@@ -93,13 +96,79 @@ export async function setVisitPrep(on: boolean) {
 
 export const visitPrepOn = async () => (await AsyncStorage.getItem(CAL_KEY)) === '1';
 
-/** Saved question lists, by calendar event id. */
+/**
+ * Saved question lists, by calendar event id ('manual' for a visit typed by hand). Each question is a
+ * `facts` row kind care in the person's record (graph-coverage.md G6), linked to the visit by its calendar
+ * event id (source_ref visit-q:<id>) and gone a day after the visit. kv (QKEY) is only the web build's
+ * stand-in and the source of a one-time copy of lists whose visit is still ahead.
+ */
 const QKEY = 'hsl-visit-questions';
-export async function loadQuestions(): Promise<Record<string, string[]>> {
-  return JSON.parse((await AsyncStorage.getItem(QKEY)) ?? '{}');
+const QCOPIED = 'hsl-visit-questions-graph';
+type Repo = typeof import('@/lib/repo');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const repoNow = (): Repo => require('@/lib/repo') as Repo;
+const pidNow = (): string => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('@/lib/people') as typeof import('@/lib/people')).activeId();
+  } catch {
+    return 'me';
+  }
+};
+/** A list typed by hand has no visit time: kept for 30 days. */
+const MANUAL_DAYS = 29;
+
+async function kvQuestions(): Promise<Record<string, string[]>> {
+  try {
+    const v = JSON.parse((await AsyncStorage.getItem(QKEY)) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
 }
-export async function saveQuestions(id: string, qs: string[]) {
-  const all = await loadQuestions();
-  all[id] = qs;
-  await AsyncStorage.setItem(QKEY, JSON.stringify(all));
+
+async function writeQuestions(personId: string, id: string, qs: string[], start: number | null) {
+  const repo = repoNow();
+  const ref = `${VISIT_Q_REF}${id}`;
+  for (const f of await repo.facts.list(personId, { status: 'all' })) if (f.source_ref === ref) await repo.facts.remove(f.id);
+  for (const row of questionFacts(id, qs, start ?? (id === 'manual' ? Date.now() + MANUAL_DAYS * DAY : null))) await repo.facts.add(personId, row);
+}
+
+/** Once: old lists are copied for visits still ahead (looked up in the calendar) and the hand-typed one. */
+async function copyQuestionsOnce() {
+  if (await AsyncStorage.getItem(QCOPIED)) return;
+  const old = await kvQuestions();
+  const ids = Object.keys(old).filter((k) => Array.isArray(old[k]) && old[k].length);
+  if (ids.length) {
+    const ahead = new Map((await upcomingVisits(90).catch(() => [] as Appt[])).map((v) => [v.id, v.start]));
+    const pid = pidNow();
+    for (const id of ids) {
+      if (id === 'manual') await writeQuestions(pid, id, old[id], null);
+      else if (ahead.has(id)) await writeQuestions(pid, id, old[id], ahead.get(id)!);
+    }
+  }
+  await AsyncStorage.setItem(QCOPIED, '1');
+  if (ids.length) await AsyncStorage.removeItem(QKEY);
+}
+
+export async function loadQuestions(personId: string = pidNow()): Promise<Record<string, string[]>> {
+  if (!dbAvailable) return kvQuestions();
+  try {
+    await copyQuestionsOnce();
+    return questionsByEvent((await repoNow().facts.list(personId)).filter((f) => f.kind === 'care'));
+  } catch {
+    return {};
+  }
+}
+
+/** Save the questions for a visit (replaces its earlier list). `start` is the visit's time, when known. */
+export async function saveQuestions(id: string, qs: string[], start: number | null = null, personId: string = pidNow()) {
+  if (!dbAvailable) {
+    const all = await kvQuestions();
+    all[id] = qs;
+    await AsyncStorage.setItem(QKEY, JSON.stringify(all));
+    return;
+  }
+  await copyQuestionsOnce().catch(() => {});
+  await writeQuestions(personId, id, qs, start);
 }

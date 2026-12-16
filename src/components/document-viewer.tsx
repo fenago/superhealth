@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DocumentPartsView } from '@/components/document-parts-view';
@@ -21,9 +22,10 @@ type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; wh
  * from the phone. The share button in the header is optional (send or print a copy), never the way
  * to look at it. Always says what's happening: opening (with %), the page count, or why it failed.
  * Opened from an answer's citation (`passage`), it shows the part the answer came from, highlighted,
- * with its page; in saved words it scrolls to that part.
+ * with its page; in saved words it scrolls to that part. Opened from Search (`fromSearch`), the same part
+ * is labeled "Where it says this".
  */
-export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; uri?: string; mime?: string; title?: string; passage?: string }) {
+export function DocumentViewer({ id, uri, mime, title, passage, fromSearch }: { id: string; uri?: string; mime?: string; title?: string; passage?: string; fromSearch?: boolean }) {
   const c = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -91,11 +93,13 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
 
   const failed = (why: 'gone' | 'broken' | 'update') => setPhase({ k: 'failed', why });
   const showFile = !!doc?.uri && phase.k !== 'failed' && (doc.shape === 'pdf' || doc.shape === 'image');
+  const headerHeight = useHeaderHeight();
   const showText = !!doc && !showFile && !!doc.text;
   const parted = showText && !!doc?.parts;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }} testID="document-viewer">
+    // The iOS header is see-through, so start below it; otherwise the top lines sit hidden under the title.
+    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: Platform.OS === 'ios' ? headerHeight : 0 }} testID="document-viewer">
       <Stack.Screen
         options={{
           title: name,
@@ -119,7 +123,7 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
       {cited && !parted && !(showText && doc?.text?.slice(cited.start, cited.end) === cited.text) ? (
         <View testID="document-cited" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 12, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4, maxHeight: 220 }}>
           <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
-            {t('share.citedPassage')}
+            {t(fromSearch ? 'share.foundPassage' : 'share.citedPassage')}
             {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
           </Text>
           <ScrollView>
@@ -157,6 +161,7 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
           parts={doc.parts}
           first={doc.text}
           cited={cited}
+          fromSearch={fromSearch}
           bottomInset={insets.bottom}
           note={doc.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
         />
@@ -173,7 +178,7 @@ export function DocumentViewer({ id, uri, mime, title, passage }: { id: string; 
                 onLayout={(e) => scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 24), animated: true })}
                 style={{ padding: 10, borderRadius: 10, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4 }}>
                 <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
-                  {t('share.citedPassage')}
+                  {t(fromSearch ? 'share.foundPassage' : 'share.citedPassage')}
                   {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
                 </Text>
                 <Text selectable style={[Type.body, { color: c.text }]}>

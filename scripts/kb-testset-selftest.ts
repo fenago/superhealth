@@ -2,6 +2,8 @@
 // Run: bun scripts/kb-testset-selftest.ts   (exits non-zero on any problem)
 import { KB, KB_TODAY } from './kb-testset/generate';
 import { KB_QUESTIONS } from './kb-testset/questions';
+// The part-2 people (Walter, Joan, Nina) are checked with the rest; their questions point at rows that exist.
+import { KB_HELDOUT2, KB_QUESTIONS2 } from './kb-testset/questions2';
 
 declare const process: { exit(code: number): never };
 const t0 = performance.now();
@@ -128,6 +130,15 @@ for (const q of KB_QUESTIONS) {
   if (q.cloudHidden) ok((q.records ?? []).some((r) => byRef.get(r)?.sensitive === 1) || (q.passages ?? []).length > 0, `${q.id}: private question points at sensitive data`);
 }
 for (const c of CATS) ok(KB_QUESTIONS.some((q) => q.cat === c), `has ${c} questions`);
+// Part-2 questions: every ref exists and belongs to the asking person; every passage string is in its document.
+for (const q of [...KB_QUESTIONS2, ...KB_HELDOUT2]) {
+  for (const r of [...(q.records ?? []), ...(q.never ?? []), ...(q.before ?? []), ...(q.cloudRecords ?? [])]) ok(personOf(r) === q.person, `${q.id}: ${r} exists and is ${q.person}'s`);
+  for (const p of [...(q.passages ?? []), ...(q.neverPassages ?? [])]) {
+    const d = KB.documents.find((x) => `documents:${x.id}` === p.doc);
+    ok(!!d && d.person_id === q.person && String(d.extracted_text).includes(p.has), `${q.id}: passage text is in ${p.doc}: ${JSON.stringify(p.has)}`);
+  }
+  ok(!!q.notCovered === !((q.records?.length ?? 0) + (q.passages?.length ?? 0)), `${q.id}: not-covered exactly when it has no answer`);
+}
 
 // ---- counts
 const ms = performance.now() - t0;

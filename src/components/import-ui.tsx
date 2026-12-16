@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/calm';
 import { PressableScale } from '@/components/glass';
@@ -14,6 +14,8 @@ import {
   parseResult,
   resumeImports,
   scannedMinutes,
+  scanSecondsFor,
+  ScanPace,
   sizeWords,
   useImports,
   type ImportJob,
@@ -21,6 +23,9 @@ import {
 } from '@/lib/import';
 
 type T = ReturnType<typeof useT>;
+
+/** How fast this phone really reads scanned pages, per file, so the minutes left follow the real speed. */
+const pace = new ScanPace();
 
 /** One file's state in plain words: what is happening now, any warning, and the next step for a failure. */
 export function jobWords(j: ImportJob, snap: ImportSnapshot, t: T): { line: string; warn?: string; next?: string; pct: number | null } {
@@ -39,7 +44,9 @@ export function jobWords(j: ImportJob, snap: ImportSnapshot, t: T): { line: stri
     }
     case 'reading_pages': {
       const total = j.scanned_pages || 1;
-      const warn = j.scanned_pages > IMPORT_LIMITS.scannedWarnOver ? t('imports.slowWarn', { n: j.scanned_pages, min: scannedMinutes(Math.max(0, j.scanned_pages - j.scanned_done)) }) : undefined;
+      pace.note(j.id, j.scanned_done, Date.now());
+      const min = scannedMinutes(Math.max(0, j.scanned_pages - j.scanned_done), pace.seconds(j.id, scanSecondsFor(Platform.OS)));
+      const warn = j.scanned_pages > IMPORT_LIMITS.scannedWarnOver ? t('imports.slowWarn', { n: j.scanned_pages, min, count: min }) : undefined;
       if (snap.paused && live) return { line: t('imports.waitAsk'), warn, pct: pct(j.scanned_done, total) };
       return { line: t('imports.scanPage', { page: Math.min(total, j.scanned_done + 1), total }), warn, pct: pct(j.scanned_done, total) };
     }
@@ -107,6 +114,28 @@ export function FileAction({ title, a11y, onPress, strong, danger, testID }: { t
 /** Counts for a snapshot: files finished (done, skipped, stopped, failed) of all on the list. */
 export const importCounts = (s: ImportSnapshot) => ({ done: s.finished, total: s.total, active: s.jobs.some((j) => isActive(j.status)) });
 
+/** What happened to each file: saved, stopped, already added (skipped), could not be added. */
+export const importTally = (jobs: ImportJob[]) => ({
+  saved: jobs.filter((j) => j.status === 'done').length,
+  stopped: jobs.filter((j) => j.status === 'stopped').length,
+  already: jobs.filter((j) => j.status === 'duplicate').length,
+  failed: jobs.filter((j) => j.status === 'failed').length,
+  total: jobs.length,
+});
+
+/** "5 of 7 saved, 1 stopped, 1 already added": only saved files count as saved. */
+export function tallyWords(jobs: ImportJob[], t: T): string {
+  const n = importTally(jobs);
+  return [
+    t('imports.tallySaved', { saved: n.saved, total: n.total }),
+    n.stopped ? t('imports.tallyStopped', { n: n.stopped }) : '',
+    n.already ? t('imports.tallyAlready', { n: n.already }) : '',
+    n.failed ? t('imports.tallyFailed', { n: n.failed }) : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /**
  * The small line on Home while files are being added (and once after, until the list is cleared).
  * It also picks the queue up again after the app was closed. Counts only, never file names (a name
@@ -123,7 +152,9 @@ export function ImportingLine() {
   const { done, total, active } = counts;
   // Once files were added while the app is open, the line stays (saying "done") until the list is cleared.
   if (!active && !snap.failed && !snap.ranThisSession) return null;
-  const label = active ? t('imports.homeLine', { done, total }) : t('imports.homeDone', { done, total });
+  // Only saved files count as saved ("5 of 7 saved, 1 stopped, 1 already added"), never "7 of 7 done".
+  const tally = tallyWords(snap.jobs, t);
+  const label = active ? t('imports.homeAdding', { tally }) : t('imports.homeAdded', { tally });
   return (
     <PressableScale testID="home-importing" accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('imports.homeHint')} haptic="selection" onPress={() => router.push('/imports' as never)} style={{ alignSelf: 'stretch' }}>
       <Frost radius={16} style={{ gap: 8, paddingVertical: 10, paddingHorizontal: 14 }}>

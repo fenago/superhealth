@@ -47,6 +47,12 @@ export async function setVoicePrefs(patch: Partial<Prefs>) {
 }
 export const voicePrefs = () => prefs;
 export const useVoicePrefs = () => useSyncExternalStore(subscribe, voicePrefs, voicePrefs);
+/**
+ * Extra room at the bottom of a scrolling screen so its last lines can scroll clear of the floating
+ * chat button (components/voice-mode.tsx VoiceFab: 56 high, just above the tab bar). 0 when it is off.
+ */
+export const FAB_SPACE = 64;
+export const useFabSpace = () => (useVoicePrefs().fab ? FAB_SPACE : 0);
 
 /* ------------------------------ the voice sheet ------------------------------ */
 

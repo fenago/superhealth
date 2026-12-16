@@ -313,6 +313,8 @@ export async function saveLabReport(
   }
   // Open lab orders for these tests are done now (the doctor → labs loop).
   await careOrders.closeLabOrders(personId, reportId, clean.map((r) => r.name)).catch(() => 0);
+  // A lab-day plan (lab-plan.ts) with one of these tests is done too, linked to this report.
+  await import('@/lib/lab-plan').then((m) => m.closeLabDayOrders(personId, reportId, clean.map((r) => r.name))).catch(() => 0);
   // Patient details: only what the person switched on.
   const pt = meta.patient ?? {};
   const personPatch: { birth_year?: number; zip?: string; us_state?: string } = {};

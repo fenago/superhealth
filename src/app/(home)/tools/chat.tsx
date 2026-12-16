@@ -21,6 +21,7 @@ import { askAI, compactConversation, warmAI } from '@/lib/ai-ask';
 import { tokens, type ContextUse } from '@/lib/ai-context';
 import { ContextMeter } from '@/components/context-meter';
 import { CiteChips } from '@/components/cite-chips';
+import { AnswerGraphVisuals } from '@/components/graph-ui/answer-visuals';
 import type { Cite } from '@/lib/graph';
 import { forgetProfileBlock } from '@/lib/ai-profile';
 import { useChatLearning } from '@/lib/ai-learn';
@@ -40,6 +41,7 @@ import { useLang } from '@/lib/i18n';
 import { useT } from '@/i18n';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
+const NO_CITES: Cite[] = [];
 type Msg = { role: 'me' | 'ai'; text: string; flag?: RedFlag; actions?: Feature[]; memory?: Suggestion | null; saved?: 'yes' | 'no'; checked?: string[]; learned?: number; at?: number; cites?: Cite[] };
 
 /** Open-ended chat with the AI helper, about anything. The health profile is added only if the person turns it on. */
@@ -260,6 +262,7 @@ export default function Chat({ asTab }: { asTab?: boolean } = {}) {
               ) : null}
               <AIAnswer text={m.text} emergency={!!msgs[i - 1]?.flag} />
               {m.cites?.length ? <CiteChips cites={m.cites} /> : null}
+              <AnswerGraphVisuals question={msgs[i - 1]?.role === 'me' ? msgs[i - 1].text : ''} answer={m.text} cites={m.cites ?? NO_CITES} />
               {m.actions?.length ? <FeatureChips features={m.actions} /> : null}
               {m.learned ? <LearnedChip count={m.learned} personId={person.id} /> : null}
               {m.memory && !m.saved ? (

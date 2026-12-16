@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Linking, Platform } from 'react-native';
 
-import type { AccessResult, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType, Reading, Trend } from '@/lib/health-types';
+import { isHeadphoneSource } from '@/lib/ambient-math';
+import type { AccessResult, ExtraSample, ExtraType, HealthSample, HealthStatus, HealthSummary, HealthTrends, HealthType, Reading, Trend } from '@/lib/health-types';
 import { inExpoGo } from '@/lib/native';
 
 /**
@@ -24,8 +25,9 @@ export const HC_PACKAGE = 'com.google.android.apps.healthdata';
 const PLAY_MARKET = `market://details?id=${HC_PACKAGE}&url=healthconnect%3A%2F%2Fonboarding`;
 const PLAY_WEB = `https://play.google.com/store/apps/details?id=${HC_PACKAGE}`;
 
-type RT = 'Steps' | 'HeartRate' | 'RestingHeartRate' | 'BloodPressure' | 'Weight' | 'BloodGlucose' | 'OxygenSaturation' | 'SleepSession';
-const READ: RT[] = ['Steps', 'HeartRate', 'RestingHeartRate', 'BloodPressure', 'Weight', 'BloodGlucose', 'OxygenSaturation', 'SleepSession'];
+type RT = 'Steps' | 'HeartRate' | 'RestingHeartRate' | 'BloodPressure' | 'Weight' | 'BloodGlucose' | 'OxygenSaturation' | 'SleepSession' | 'FloorsClimbed' | 'SkinTemperature';
+// FloorsClimbed and SkinTemperature feed the extra kinds (readExtra); both are declared in app.json.
+const READ: RT[] = ['Steps', 'HeartRate', 'RestingHeartRate', 'BloodPressure', 'Weight', 'BloodGlucose', 'OxygenSaturation', 'SleepSession', 'FloorsClimbed', 'SkinTemperature'];
 const RT_OF: Record<HealthType, RT> = {
   steps: 'Steps',
   heartRate: 'HeartRate',
@@ -94,7 +96,9 @@ export async function requestAccess(): Promise<AccessResult> {
   if (st !== 'available') return { ok: false, reason: st === 'unsupported' ? 'unsupported' : st };
   if (!(await init())) return { ok: false, reason: 'error' };
   try {
-    const granted = await m.requestPermission(READ.map((recordType) => ({ accessType: 'read' as const, recordType })));
+    const ask = (types: RT[]) => m.requestPermission(types.map((recordType) => ({ accessType: 'read' as const, recordType })));
+    // An older Health Connect may not know SkinTemperature: then ask again without the extra kinds.
+    const granted = await ask(READ).catch(() => ask(READ.filter((r) => r !== 'SkinTemperature' && r !== 'FloorsClimbed')));
     // Health Connect stops showing the dialog after two "Don't allow" taps, so none granted means denied.
     return granted.some((p) => p.accessType === 'read') ? { ok: true } : { ok: false, reason: 'denied' };
   } catch {
@@ -315,5 +319,56 @@ export async function saveGlucose(mgdl: number, when = new Date()): Promise<bool
     return ids.length > 0;
   } catch {
     return false;
+  }
+}
+
+// ---------------------------------------------------------------- extra kinds (health-import importHealthExtras)
+
+/**
+ * Extra kinds between two dates, newest first. Health Connect has flights (FloorsClimbed), skin
+ * temperature (as a change from the person's baseline) and heart rate with the device that made it.
+ * It has no ECG, hearing tests, daylight, breathing disturbances, or sleep apnea or hypertension
+ * notifications, so those are always empty here.
+ */
+export async function readExtra(type: ExtraType, from: Date, to: Date): Promise<ExtraSample[]> {
+  const m = hc();
+  if (!m || !(await init())) return [];
+  switch (type) {
+    case 'flights': {
+      const out: ExtraSample[] = [];
+      const first = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+      for (let d = first.getTime(); d < to.getTime(); d += DAY) {
+        const start = new Date(d);
+        const end = new Date(Math.min(d + DAY, to.getTime()));
+        const r: any = await m.aggregateRecord({ recordType: 'FloorsClimbed', timeRangeFilter: between(start, end) }).catch(() => null);
+        const n = Math.round(Number(r?.FLOORS_CLIMBED_TOTAL ?? 0));
+        if (n > 0) out.push({ id: `flights:${start.toLocaleDateString('en-CA')}`, type, start, end, value: n, unit: 'count' });
+      }
+      return out.reverse();
+    }
+    case 'wristTemp': {
+      const xs = await records('SkinTemperature', from, to, 200);
+      return xs.flatMap((r: any, i: number) => {
+        const ds: number[] = (r.deltas ?? []).map((d: any) => Number(d?.delta?.inCelsius)).filter(Number.isFinite);
+        if (!ds.length) return [];
+        const avg = Math.round((ds.reduce((a, v) => a + v, 0) / ds.length) * 100) / 100;
+        return [{ id: String(r.metadata?.id ?? `skin-${r.startTime}-${i}`), type, start: new Date(r.startTime), end: new Date(r.endTime), value: avg, unit: '°C', delta: true, source: r.metadata?.dataOrigin }];
+      });
+    }
+    case 'headphoneHr': {
+      const xs = await records('HeartRate', from, to, 500);
+      const out: ExtraSample[] = [];
+      xs.forEach((r: any, i: number) => {
+        const dev = r.metadata?.device;
+        const name = [dev?.manufacturer, dev?.model].filter(Boolean).join(' ');
+        if (!isHeadphoneSource(name, r.metadata?.dataOrigin)) return;
+        (r.samples ?? []).forEach((s: any, j: number) =>
+          out.push({ id: `${r.metadata?.id ?? `hr-${r.startTime}-${i}`}#${j}`, type, start: new Date(s.time), end: new Date(s.time), value: Math.round(s.beatsPerMinute), unit: 'bpm', source: name || r.metadata?.dataOrigin }),
+        );
+      });
+      return out.sort((a, b) => b.end.getTime() - a.end.getTime());
+    }
+    default:
+      return [];
   }
 }

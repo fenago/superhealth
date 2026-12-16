@@ -17,9 +17,12 @@ import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { addFacts } from '@/lib/memory';
 import type { RecordState } from '@/lib/readings';
+import { activeId } from '@/lib/people';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
 
 export const CHECKIN_KEY = 'hsl-checkins';
+/** Each person's check-ins ("me" keeps the original key, so nothing saved before moves). */
+export const checkinKey = (personId: string) => (personId === 'me' ? CHECKIN_KEY : `${CHECKIN_KEY}-${personId}`);
 export type CheckIn = { day: string; mood: number; energy: number; pain: number; note: string; summary?: string };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -47,13 +50,13 @@ export default function CheckInScreen() {
   const [rec, setRec] = useState<RecordState>(null);
   // Kept in the health record (the entries table: My Care, "Evening check-ins").
   const keep = (list: CheckIn[]) =>
-    AsyncStorage.setItem(CHECKIN_KEY, JSON.stringify(list)).then(
+    AsyncStorage.setItem(checkinKey(activeId()), JSON.stringify(list)).then(
       () => (setRec(dbAvailable ? 'saved' : null), true),
       () => (setRec('failed'), false),
     );
 
   useEffect(() => {
-    AsyncStorage.getItem(CHECKIN_KEY).then((s) => {
+    AsyncStorage.getItem(checkinKey(activeId())).then((s) => {
       const list: CheckIn[] = s ? JSON.parse(s) : [];
       setHistory(list);
       const t = list.find((x) => x.day === today());

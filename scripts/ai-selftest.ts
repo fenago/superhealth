@@ -276,7 +276,7 @@ Next: Call your clinic today.`;
   const an = readFileSync('src/lib/anthropic-ai.ts', 'utf8');
   check('Anthropic tool loop: tool_use → tool_result, at most 4 rounds', /tool_result/.test(an) && /MAX_TOOL_ROUNDS = 4/.test(an) && /anthropicTools\(\)/.test(an));
   const lab = readFileSync('src/lib/lab-analysis.ts', 'utf8');
-  check('deeper analysis: best model from the key’s list, sensitive tests left out', /bestModel\(opts\.deep\)/.test(lab) && /reportLines\(personId, reportId, !!opts\.deep/.test(lab));
+  check('deeper analysis: best model from the key’s list, sensitive tests left out (unless the person allowed them: sensitive-cloud.ts)', /bestModel\(opts\.deep\)/.test(lab) && /reportLines\(personId, reportId, hideSensitiveFor\(!!opts\.deep/.test(lab));
 }
 
 // ---------------------------------------------------------------- B-057: keyword routing when the AI is off

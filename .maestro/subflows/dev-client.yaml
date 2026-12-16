@@ -1,0 +1,35 @@
+# After a clean install / clearState, an Expo development build opens its launcher instead of the app.
+# Point it at Metro (DEV_SERVER, default localhost:8081) and dismiss the dev menu's one-time intro.
+# Harmless on a release build: none of these screens appear.
+appId: com.drlee.superhealth
+---
+- runFlow:
+    when:
+      visible: "Development servers|DEVELOPMENT SERVERS|Enter URL manually"
+    commands:
+      - openLink: "exp+superhealth://expo-development-client/?url=${DEV_SERVER || 'http%3A%2F%2Flocalhost%3A8081'}"
+- extendedWaitUntil:
+    visible: "Continue|Let’s go|Go to my Home|What do you need help with\\?"
+    timeout: 120000
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Runtime version.*"
+    commands:
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn:
+                id: xmark
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn: "Close"
+      - waitForAnimationToEnd

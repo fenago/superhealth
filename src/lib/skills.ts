@@ -15,38 +15,12 @@
  * scripts/skills-selftest.ts checks it with bun.
  */
 import { APP_FEATURES, appFeature, suggestFeatures, type Pillar } from '@/lib/app-features';
+import type { PointKind } from '@/lib/health-graph/schema';
 
 export type SkillKind = 'answer' | 'action' | 'camera' | 'measure' | 'session';
 
-/** The point kinds of the graph (graph-core.md §3). 'approved' is the read-only approved layer. */
-export type PointKind =
-  | 'person'
-  | 'condition'
-  | 'symptom'
-  | 'allergy'
-  | 'medicine'
-  | 'supplement'
-  | 'prescription'
-  | 'price'
-  | 'doctor'
-  | 'pharmacy'
-  | 'lab'
-  | 'clinic'
-  | 'visit'
-  | 'visit_summary'
-  | 'lab_report'
-  | 'lab_result'
-  | 'vital'
-  | 'vaccine'
-  | 'procedure'
-  | 'coverage'
-  | 'bill'
-  | 'order'
-  | 'document'
-  | 'fact'
-  | 'chat_summary'
-  | 'series'
-  | 'approved';
+/** The point kinds of the graph (graph-core.md §3). 'approved' is the read-only approved layer. One list, in the health schema (graph-db-v3 §3). */
+export type { PointKind };
 
 export type Skill = {
   id: string; // the feature id (features.ts, app-features.ts)
@@ -98,6 +72,9 @@ const ANSWER: Record<string, Def> = {
   findspecialist: { reads: ['person', 'doctor'] },
   // Web research with their own Firecrawl key: only the words they type are sent, nothing from the record; results are shown, never saved.
   webresearch: { reads: ['person'] },
+  // The graph doctor: runs every check on the phone and reports in plain words. Its safe fixes are undoable
+  // decisions made by the check itself; anything else waits for the person on the screen (Fix / Show me).
+  graphdoctor: { reads: ['medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary'] },
 };
 
 const ACTION: Record<string, Def> = {
@@ -134,6 +111,11 @@ const ACTION: Record<string, Def> = {
   // Devices and hospital records (Phase 6): watch, cuff, scale and meter readings become series points;
   // a hospital records file (FHIR) comes in as suggestions to confirm, with where each came from.
   health: { reads: ['person', 'series', 'vital'], writes: ['series', 'vital', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'], tools: ['get_health_trends'] },
+  // Check these: Yes / No / Not mine on the app's suggestions and possible duplicates. Each answer is a decision the
+  // person taps (confirm), and each can be undone.
+  checkthese: { reads: ['medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'visit_summary', 'document'], writes: ['medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result'] },
+  // Change history: why something is there, and Undo for a run or a decision, after the person confirms.
+  graphhistory: { reads: ['document', 'visit_summary', 'medicine', 'condition', 'doctor', 'lab_result'], writes: ['medicine', 'condition', 'doctor', 'lab_result', 'document'] },
 };
 
 const CAMERA: Record<string, Def> = {
@@ -149,25 +131,50 @@ const CAMERA: Record<string, Def> = {
 };
 
 const MEASURE: Record<string, Def> = {
-  pulse: { reads: ['series'], writes: ['series'] },
+  pulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // heart rate + HRV; camera estimates of oxygen and BP behind CAMERA_ESTIMATES
+  // Front-camera face checks (lib/face-math.ts, modules/face-sensor). Face symmetry lives in the stroke check (fast).
+  facepulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Heart rate', source detail face_camera
+  pupil: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Pupil response' % constriction + latency ms
+  eyecolor: { reads: ['series', 'vital', 'lab_result'], writes: ['series', 'vital'] }, // camera estimates behind CAMERA_ESTIMATES; points to a blood test
   vitalskit: { reads: ['series', 'visit'], writes: ['series', 'vital', 'document'] },
-  walktest: { reads: ['series'], writes: ['series'] },
+  // Also heart rate recovery after the walk: reads the camera pulse checks saved since, writes the 1-minute drop.
+  walktest: { reads: ['series', 'vital'], writes: ['series'] },
+  outdoors: { reads: ['series', 'vital'], writes: ['series', 'vital'] },
   steady: { reads: ['series'], writes: ['series'] },
+  tapping: { reads: ['series'], writes: ['series'] },
+  spiral: { reads: ['series'], writes: ['series'] },
+  thinking: { reads: ['series'], writes: ['series'] },
+  colorvision: { reads: ['series'], writes: ['series'] },
+  sitstand: { reads: ['person', 'series'], writes: ['series'] },
+  tug: { reads: ['series'], writes: ['series'] },
+  scg: { reads: ['series'], writes: ['series'] },
+  footfeel: { reads: ['series', 'condition'], writes: ['series'] },
+  // Walking speed, cadence, step regularity and balance sway; step length from the saved Height.
+  gait: { reads: ['series', 'vital'], writes: ['series'] },
+  reaction: { reads: ['series'], writes: ['series'] },
   hearing: { reads: ['series'], writes: ['series'] },
   vision: { reads: ['series'], writes: ['series'] },
   night: { reads: ['series'], writes: ['series'] },
+  voicecheck: { reads: ['series'], writes: ['series'] },
+  lung: { reads: ['series', 'person'], writes: ['series'] },
+  sleepbreath: { reads: ['series'], writes: ['series'] },
   mood: { reads: ['series'], writes: ['series'] },
-  fast: { reads: ['person'], writes: ['series'] },
+  fast: { reads: ['person', 'vital'], writes: ['series', 'vital'] }, // + 'Face symmetry' vs the saved normal face (front-camera landmarks)
   fall: { reads: ['person'], writes: ['series'], tools: ['get_motion'] },
   technique: { reads: ['medicine'], writes: ['series'] },
   steps: { reads: ['series'], writes: ['series'], tools: ['get_steps'] },
   checkin: { reads: ['series', 'symptom'], writes: ['series'] },
+  // Depth-sensor checks (LiDAR / body tracking, with phone-only fallbacks): readings saved as vitals.
+  swelling: { reads: ['series', 'vital', 'condition'], writes: ['series', 'vital'] },
+  breathing: { reads: ['series', 'vital'], writes: ['series', 'vital'] },
+  range: { reads: ['series', 'vital'], writes: ['series', 'vital'] },
 };
 
 const SESSION: Record<string, Def> = {
   visit: { reads: ['doctor', 'condition', 'medicine'], writes: ['visit', 'visit_summary', 'order', 'document'] },
   translate: { reads: ['person'], writes: ['document'] },
-  skin: { reads: ['document'], writes: ['document', 'series'] },
+  // A measured size (depth sensor or coin) is a 'Wound size' vital linked "for" the spot's condition.
+  skin: { reads: ['document', 'symptom'], writes: ['document', 'series', 'vital'] },
   journal: { reads: ['document'], writes: ['document', 'series'] },
   handsfree: { reads: ['person'] },
   voice: { reads: ['medicine'], writes: ['medicine', 'supplement'] },
@@ -292,4 +299,42 @@ export function skillsPrompt(skills: Skill[]): string {
       })
       .join('\n')
   );
+}
+
+// ---------- Settings the AI can read, never change ----------
+
+/**
+ * A setting the AI may read as a fact, so it can say honestly what it can and can't see. No skill, tool,
+ * voice action or background job changes it: only the person's own tap on its screen (`screen`).
+ */
+export type SettingFact = {
+  id: string;
+  /** The screen where the person changes it (a NOT_SKILLS id). */
+  screen: (typeof NOT_SKILLS)[number];
+  title: string;
+  defaultOn: boolean;
+  /** Always true: the AI reads it, never writes it. */
+  readOnly: true;
+  /** What the model is told when it is on, and when it is off. */
+  on: string;
+  off: string;
+};
+
+export const SETTING_FACTS: readonly SettingFact[] = [
+  {
+    // lib/sensitive-cloud.ts. Only matters when a cloud model (the person's own key) answers.
+    id: 'sensitiveToCloud',
+    screen: 'aisettings',
+    title: 'Let my own cloud AI see sensitive results',
+    defaultOn: false,
+    readOnly: true,
+    on: 'The person turned on "Let my own cloud AI see sensitive results", so you may see their HIV, STD, pregnancy and drug test results. Still never put them in reminders, notifications or Home suggestions.',
+    off: 'Their HIV, STD, pregnancy and drug test results stay private on the phone and are hidden from you. Never say they were not tested. If they ask, say those results stay on the phone and they can see them on the lab results screen. Do not suggest changing this setting.',
+  },
+];
+
+/** The setting facts for the model, from their current values (read by the caller). Read-only. */
+export function settingFactsPrompt(values: Partial<Record<string, boolean>>): string {
+  const lines = SETTING_FACTS.filter((f) => f.id in values).map((f) => `- ${values[f.id] ? f.on : f.off}`);
+  return lines.length ? `Settings the person chose (you can read them, never change them; only the person can, in the app):\n${lines.join('\n')}` : '';
 }

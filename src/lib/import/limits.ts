@@ -11,8 +11,14 @@ export const IMPORT_LIMITS = {
   scannedPagesPerFile: 300,
   /** Over this many scanned pages, show "this will take about N minutes; keep the app open and the phone plugged in". */
   scannedWarnOver: 30,
-  /** About how long one scanned page takes to read on a phone (seconds), for the minutes estimate. */
-  secondsPerScannedPage: 4, // measured 1.5 to 5 s a page on iPhone
+  /**
+   * About how long one scanned page takes to read (seconds), for the minutes estimate before any page
+   * is read; after the first pages the measured speed is used (ScanPace below). The iPhone reads a page
+   * in bands (~0.8 s a band on the simulator, a few bands a page); Android's ML Kit reads a whole page
+   * in ~0.75 s (emulator). 4 s was about 3x too slow on Android.
+   */
+  secondsPerScannedPage: 2.5,
+  secondsPerScannedPageAndroid: 1,
   /** Plain text file size (bytes). */
   textFileBytes: 100 * 1024 * 1024,
   /** A JSON file is parsed whole (hospital "download my record" files): bigger ones are read as text. */
@@ -39,6 +45,37 @@ export const IMPORT_LIMITS = {
 
 export type ImportLimits = { [K in keyof typeof IMPORT_LIMITS]: number };
 
-/** Minutes to read `pages` scanned pages, rounded up (at least 1). */
-export const scannedMinutes = (pages: number, l: Pick<ImportLimits, 'secondsPerScannedPage'> = IMPORT_LIMITS) =>
-  Math.max(1, Math.ceil((pages * l.secondsPerScannedPage) / 60));
+/** The first guess of seconds per scanned page on this kind of phone ('ios' | 'android' | other). */
+export const scanSecondsFor = (os: string, l: Pick<ImportLimits, 'secondsPerScannedPage' | 'secondsPerScannedPageAndroid'> = IMPORT_LIMITS) =>
+  os === 'android' ? l.secondsPerScannedPageAndroid : l.secondsPerScannedPage;
+
+/**
+ * Minutes to read `pages` scanned pages, rounded up (at least 1). `secs` is seconds a page: the
+ * measured speed (ScanPace) when known, else the phone's first guess.
+ */
+export const scannedMinutes = (pages: number, l: Pick<ImportLimits, 'secondsPerScannedPage'> | number = IMPORT_LIMITS) =>
+  Math.max(1, Math.ceil((pages * (typeof l === 'number' ? l : l.secondsPerScannedPage)) / 60));
+
+/**
+ * The real reading speed of a file's scanned pages, measured as it goes: from the first page seen
+ * done to the latest. Until `minPages` pages are measured it gives the first guess. Pure (time is passed in).
+ */
+export class ScanPace {
+  private seen = new Map<string, { t0: number; d0: number; t: number; d: number }>();
+  constructor(private minPages = 3) {}
+  /** Note how many pages of a file are done at time `now` (ms). */
+  note(id: string, done: number, now: number) {
+    const s = this.seen.get(id);
+    if (!s || done < s.d0) this.seen.set(id, { t0: now, d0: done, t: now, d: done });
+    else if (done > s.d) this.seen.set(id, { ...s, t: now, d: done });
+  }
+  /** Seconds a page, measured, or `guess` until enough pages were read. */
+  seconds(id: string, guess: number): number {
+    const s = this.seen.get(id);
+    if (!s || s.d - s.d0 < this.minPages || s.t <= s.t0) return guess;
+    return (s.t - s.t0) / 1000 / (s.d - s.d0);
+  }
+  forget(id: string) {
+    this.seen.delete(id);
+  }
+}
