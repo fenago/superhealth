@@ -11,7 +11,7 @@
  * inbox, as before.
  */
 import { isJustList, listsShown, tablesAsked } from '@/lib/health-graph/facts';
-import { isExtraDose, smallTalk, namesNsaid } from '@/lib/answer-notes';
+import { isExtraDose, isLowSugar, smallTalk, namesNsaid } from '@/lib/answer-notes';
 import { aboutEarlier } from '@/lib/follow-up';
 import { FOUNDERS, isAreYouDoctor, isWhoMadeYou, joinNames } from '@/lib/easter-eggs';
 import { router } from 'expo-router';
@@ -308,6 +308,8 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
     }
 
     // A double dose: Poison Control first, at once, whatever the AI is doing.
+    // A low blood sugar now: the rule of 15 and when to call 911, at once.
+    if (isLowSugar(said)) return void reply({ text: t('voice.cxLowSugar'), links: [{ label: t('voice.cxCall911'), tel: 'tel:911' }] });
     if (isExtraDose(said)) return void reply({ text: t('voice.cxPoison'), links: [{ label: t('voice.callBtn', { name: t('voice.cxPoisonName') }), tel: 'tel:+18002221222' }] });
     // Two hidden surprises, answered straight away without the AI (src/lib/easter-eggs.ts, words in i18n/eggs.ts).
     if (isWhoMadeYou(said))
@@ -359,7 +361,11 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
       if (!r.text.trim()) return void (await fromRecords(said, meds, t('voice.cxWhyEmpty'), false));
       const lists = state.useProfile && shown.length ? recordsUnder(await recordsAnswer(said, person).catch(() => null), shown, t) : '';
       if (!alive()) return;
-      const body = namesNsaid(r.text, said) ? `${r.text}\n\n${t('voice.cxNsaid')}` : r.text;
+      let body = namesNsaid(r.text, said) ? `${r.text}\n\n${t('voice.cxNsaid')}` : r.text;
+      // Their own allergy or side effect, said by the app itself above the answer, whatever the AI wrote.
+      if (r.clash?.length) body = `${r.clash.map((c) => t(c.sideEffect ? 'voice.cxSideEffectClash' : 'voice.cxAllergyClash', { drug: c.drug, substance: c.substance, reaction: c.reaction ? ` (${c.reaction})` : '', family: c.family ? t('voice.cxSameFamily', { drug: c.drug, family: c.family }) : '' })).join('\n\n')}\n\n${body}`;
+      // "Next:" in their language (the AI writes the word in English whatever the language).
+      if (o.lang !== 'en') body = body.replace(/^Next:\s*/gm, `${t('care.nextStep')}: `);
       say({ text: weak ? `${t('voice.cxWeakAI')}\n\n${body}` : body, lists: lists || undefined, by: 'ai', actions: r.actions, memory: r.memory, checked: r.checked, cites: r.cites }, o);
       const at = state.msgs[state.msgs.length - 1].at;
       // Learn from the exchange: facts go to the "I noticed" inbox (never saved silently). Not in a private chat.

@@ -1240,6 +1240,7 @@ prov('medications', 'med-vitd', BB, 'CHOLECALCIFEROL (VIT D3) 2000 UNIT CAP', 'r
 prov('medications', 'med-strips', BB, 'BLOOD GLUCOSE TEST STRIP (ACCU-CHEK GUIDE)', 'raw_text');
 put('lab_results', '2026-12-01', { id: 'lr-va-fit-2024-06-24', test_key: 'x:fecal-immunochemical-test', name: 'FECAL IMMUNOCHEMICAL TEST (FIT)', value_text: 'NEGATIVE', ref_text: 'NEGATIVE', observed_on: '2024-06-24', report_id: 'rep-va-2024-06-12', lab_id: CC.vaClinic, specimen: 'stool', source: 'other', source_detail: 'blue_button' });
 prov('lab_results', 'lr-va-fit-2024-06-24', BB, 'Lab Test: FECAL IMMUNOCHEMICAL TEST (FIT)', 'name');
+put('lab_results', '2026-12-01', { id: 'lr-va-fit-2025-06-30', test_key: 'x:fecal-immunochemical-test', name: 'FECAL IMMUNOCHEMICAL TEST (FIT)', value_text: 'NEGATIVE', ref_text: 'NEGATIVE', observed_on: '2025-06-30', lab_id: CC.vaClinic, specimen: 'stool', source: 'other', source_detail: 'blue_button' });
 for (const [id, name] of [['vx-shingrix-1', 'ZOSTER RECOMBINANT (SHINGRIX), DOSE 1'], ['vx-pcv20', 'PNEUMOCOCCAL CONJUGATE (PCV20)'], ['vx-flu-2026', 'INFLUENZA (FLU) VACCINE']])
   prov('vaccines', id, BB, `Immunization: ${name}`, 'name');
 put('contact_events', '2026-12-01', { id: 'ev-va-lab-2027-01-12', contact_id: CC.vaClinic, kind: 'lab_draw', at: ms('2027-01-12', 13), state: 'scheduled', reason: 'fasting labs (A1c, lipids)', location: 'Gulf Palms VA Clinic', document_id: BB });

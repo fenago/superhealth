@@ -18,6 +18,20 @@ const { mock } = require('bun:test') as { mock: { module: (id: string, f: () => 
 
 const sql = bunSql();
 for (const p of [ROSA, LEO]) await writeKb(sql, buildKb(KB, p));
+// The saved records themselves too (medicines, doctors, bills, allergies…): on the phone they sit in the same
+// database as the graph, and the facts read them (a stop date, a phone number, what is owed).
+for (const [table, rows] of Object.entries(KB as unknown as Record<string, unknown>)) {
+  if (!Array.isArray(rows) || !rows.length || typeof rows[0] !== 'object') continue;
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r as object)).concat('deleted_at'))];
+  await sql.exec(`CREATE TABLE IF NOT EXISTS "${table}" (${cols.map((c) => `"${c}"`).join(', ')})`);
+  for (const r of rows as Record<string, unknown>[]) {
+    const vals = cols.map((c) => {
+      const v = r[c];
+      return v == null ? null : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : (v as string | number);
+    });
+    await sql.run(`INSERT INTO "${table}" VALUES (${cols.map(() => '?').join(', ')})`, ...vals);
+  }
+}
 const query = createGraphQuery(sql, { indexedProps: healthIndexedProps() });
 const people = [
   { id: ROSA, name: 'Rosa Delgado', relation: 'me' },
@@ -115,7 +129,18 @@ const CHATS: Record<string, string[][]> = {
   es: [['Ayúdeme a pagar menos por mi medicina', '¿Cómo está mi salud en general?', 'qué debo hacer primero'], ['qué medicinas tomo'], ['qué significa mi A1c'], ['me duele la cabeza']],
   ht: [['kijan sante mwen ye', 'kisa pou m fè an premye'], ['ki medikaman m ap pran']],
 };
-for (const turns of args.length ? [args] : CHATS[lang]) {
+// --file questions.txt: one chat per line, turns split by " || " (lines starting with # are skipped).
+const fileAt = args.indexOf('--file');
+const fromFile: string[][] | null =
+  fileAt >= 0
+    ? (require('fs') as { readFileSync: (p: string, e: string) => string })
+        .readFileSync(args.splice(fileAt, 2)[1], 'utf8')
+        .split('\n')
+        .map((l: string) => l.trim())
+        .filter((l: string) => l && !l.startsWith('#'))
+        .map((l: string) => l.split(' || ').map((x: string) => x.trim()))
+    : null;
+for (const turns of fromFile ?? (args.length ? [args] : CHATS[lang])) {
   chat.newChat();
   console.log('\n==============================');
   for (const q of turns) {

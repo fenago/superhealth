@@ -115,11 +115,20 @@ export function parseReply(raw: string): Parsed {
     .replace(/\s*\[(compare|range|chart|flow|prices|timeline|actions|memory|change over time)(:[^\n]*)?\]?(?=[\s.,]|$)/gi, '')
     .replace(/^#{1,4}\s*Next( steps?)?:?\s*\n+(?=Next:)/gim, '')
     .replace(/^(#{1,4}\s*)?(Next:\s*)+/gim, 'Next: ')
+    // "Next: Next" (the step itself left out): no line at all.
+    .replace(/^Next:\s*(Next\.?)?\s*$/gim, '')
     // The screen's name, never its code name: 'Tap the "pillscan" action' -> 'Tap the "Add a medicine" button'.
-    .replace(/["“'`]([a-z][a-z0-9_-]{2,30})["”'`](\s+(?:action|feature|tool|skill)\b)?/g, (whole, id: string, word?: string) => {
-      const f = getFeature(id);
-      return f && f.title.toLowerCase() !== id ? `"${f.title}"${word ? ' button' : ''}` : whole;
-    })
+    // Never inside a chart block: it turned the "label" key of every compare chart into "Read a pill bottle".
+    .split(/(```[\s\S]*?```)/)
+    .map((part) =>
+      part.startsWith('```')
+        ? part
+        : part.replace(/["“'`]([a-z][a-z0-9_-]{2,30})["”'`](\s+(?:action|feature|tool|skill)\b)?/g, (whole, id: string, word?: string) => {
+            const f = getFeature(id);
+            return f && f.title.toLowerCase() !== id ? `"${f.title}"${word ? ' button' : ''}` : whole;
+          }),
+    )
+    .join('')
     .trim();
   return { text: dropRepeats(text), actions, memory };
 }

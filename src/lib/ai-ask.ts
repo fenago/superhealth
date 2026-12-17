@@ -33,6 +33,7 @@ import { loadProfileSnapshot } from '@/lib/ai-profile';
 import { AIStopped, aiReady, cloudProvider, runAI, aiState, usingCloud } from '@/lib/ai';
 import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
+import type { Clash } from '@/lib/allergy-check';
 import { askContext, graphOn, type Cite } from '@/lib/graph';
 import { setLastWalk } from '@/lib/graph/lit';
 import { activeId, peopleNow } from '@/lib/people';
@@ -79,7 +80,7 @@ export type AskAIInput = {
    */
   onEarly?: (early: { cites: Cite[]; actions: Feature[] }) => void;
 };
-export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse };
+export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse; clash?: Clash[] };
 
 /** Specialist focus and hub facts added to the system prompt for a hub. */
 export const HUB_FOCUS: Record<Hub, string> = {
@@ -230,7 +231,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
         s.where,
       )
     : undefined;
-  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context };
+  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context, clash: walked?.clash };
 }
 
 export { describeSuggestion };

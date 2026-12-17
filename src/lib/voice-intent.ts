@@ -59,6 +59,7 @@ const MED_WORD = /\b(medicines?|medications?|meds|pills?|prescriptions?|drugs?|m
 const CALL = /^(please |can you |could you |i (want|need|would like) to |por favor |quiero |necesito |tanpri |mwen vle |m vle )?(call|phone|dial|ring|llama|llamar|llamame|marca|marcar|telefonea|rele|relem|telefone)\b|\b(phone )?number (for|of)\b|\b(telefono|numero) de(l)?\b/;
 const DOCTOR = /\b(doctor|doc|physician|my provider|medico|medica|doctora|dokte|dokte m)\b/;
 const VIDEO = /\b(video visit|video call|video appointment|video doctor|telehealth|telemedicine|virtual visit|virtual appointment|online doctor|consulta (por |de )?video|cita (por |de )?video|cita virtual|videollamada|videoconsulta|vizit (pa |sou )?videyo|vizit videyo|randevou videyo)\b/;
+const OVER_TIME = /\b(over (the )?(years?|time|months)|trend|history|chart|graph|going (up|down)|changed?|a lo largo|con el tiempo|historial|grafica|tendencia|sou tan|istorik)\b/;
 const DO_IT = /\b(book|schedule|start|open|get|find|set up|make|want|need|would like|order|buy|show|reserva|reservar|agenda|agendar|quiero|necesito|busca|buscar|abre|compra|comprar|pran|vle|bezwen|chache|jwenn|louvri)\b/;
 const BLOOD = /\b(my blood type|my blood group|mi tipo de sangre|mi grupo sanguineo|tip san (mwen|m)|ki tip san)\b/;
 const LABEL = /\b((read|scan) (this |the |my |a )?(label|bottle|box|prescription label)|whats on (this|the) (label|bottle)|lee (esta |la |el |este )?(etiqueta|frasco|caja)|leeme (la |esta )?etiqueta|li (etiket|bwat|bokal)( sa| la)?)\b/;
@@ -120,7 +121,8 @@ export function voiceIntent(text: string, opts: { meds?: string[]; waiting?: boo
   }
   if (RESULTS.test(t) && READ_OUT.test(t) && n <= 9) return { kind: 'results' };
   // "Book a blood test", "get labs near me".
-  if (lab && DO_IT.test(t) && !asking && n <= 8) return { kind: 'route', route: lab };
+  // "Show me my A1c over the years" wants their numbers (an answer with a chart), not the page that books a test.
+  if (lab && DO_IT.test(t) && !asking && !OVER_TIME.test(t) && n <= 8) return { kind: 'route', route: lab };
   // A medicine's name alone ("metformin", "lisinopril 10 mg") → its price.
   if (named && n <= 4 && !asking && looksLikeMedicine(text) && t.replace(/\b\d+( ?(mg|mcg|ml|units?))?\b/g, '').trim().split(' ').length <= 2) return { kind: 'cheaper', med: named };
   return ask;

@@ -36,7 +36,8 @@ export function aboutEarlier(text: string, history: readonly { role: 'me' | 'ai'
   const said: string[] = [];
   for (let i = asked.length - 1; i >= 0 && said.length < 3; i--) {
     said.unshift(asked[i]);
-    if (!isFollowUp(asked[i])) break;
+    // A short question names little ("Has the dose changed?"), so the one before it still says what it is about.
+    if (!isFollowUp(asked[i]) && plain(asked[i]).split(' ').length > 5) break;
   }
   return said.join('\n').slice(0, 400) || null;
 }

@@ -26,7 +26,8 @@ import { buildPoints, type Point, type Snapshot } from '@/lib/graph/points';
 import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
-import { listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
+import { allergyClash, clashRule, type AllergyRow, type Clash } from '@/lib/allergy-check';
+import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, day, listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -314,7 +315,7 @@ const FOLLOW_UP_RULE =
 const EMPTY_RECORD =
   'They asked about their whole health, and nothing is saved in their record yet. Say that kindly, and say how to start: add their medicines, conditions and allergies, or take a photo of a lab report or a pill bottle. Do not guess anything about their health.';
 
-export type AskContext = { prompt: string; cites: Cite[]; covered: boolean; skills: { id: string; score: number }[]; asked: Asked };
+export type AskContext = { prompt: string; cites: Cite[]; covered: boolean; skills: { id: string; score: number }[]; asked: Asked; clash?: Clash[] };
 
 /** The knowledge base's result with what this audience may not read taken out (links named or proved by private or document passages). */
 async function forAudience(kb: KbResult, o: { hide: boolean; notes: boolean; cloud: boolean; isVisible: (id: string) => Promise<boolean> }): Promise<KbResult> {
@@ -352,7 +353,9 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const notes = !cloud || cloudAllows('notes');
   const today = new Date().toISOString().slice(0, 10);
   const rt = await liveGraph(id);
-  const kb0 = await kbSearch(id, search, { cloud: hide, k: 12 });
+  let kb0 = await kbSearch(id, search, { cloud: hide, k: 12 });
+  // "What was it a year before?": the time words alone can narrow the search to nothing; the question it leans on finds the records.
+  if (about && !kb0?.hits.length) kb0 = await kbSearch(id, about, { cloud: hide, k: 12 });
   const visible = new Map<string, boolean>();
   const isVisible = async (nid: string) => {
     if (!visible.has(nid)) visible.set(nid, !!(rt && (await rt.query.node(nid, ask))));
@@ -383,6 +386,38 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   if (whole && facts.length) prompt = `${wholeRule(!!opts.lists)}\n\n${prompt}`;
   else if (about && facts.length) prompt = `${FOLLOW_UP_RULE}\n\n${prompt}`;
   else if (opts.lists && facts.length && listsShown(query).length) prompt = `${LIST_RULE}\n\n${prompt}`;
+  // A medicine they ask about that shares a family with one they reacted to: said first, in code.
+  const allergyRows = rt ? await rt.sql.all<AllergyRow>('SELECT substance, reaction, type FROM allergies WHERE person_id = ? AND deleted_at IS NULL', id).catch(() => [] as AllergyRow[]) : [];
+  const clash = allergyClash(about ? `${about} ${query}` : query, allergyRows);
+  if (clash.length) prompt = `${clashRule(clash)}\n\n${prompt}`;
+  // Booked visits after today, and their own goals checked against the latest number.
+  if (rt && covered && ASKS_UPCOMING.test(about ? `${about} ${query}` : query)) prompt = `${prompt}\n\n${await upcoming(rt, id, today)}`;
+  if (rt && ASKS_OWED.test(query)) {
+    const money = await owed(rt, id, today).catch(() => '');
+    if (money) prompt = `${money}\n\n${prompt}`;
+  }
+  const cover = rt && covered ? await coverageLine(rt, id, today).catch(() => '') : '';
+  if (cover) prompt = `${cover}\n${prompt}`;
+  const condSaid = rt ? await conditionsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
+  if (condSaid) prompt = `${condSaid}\n\n${prompt}`;
+  if (rt && ASKS_FILL_COST.test(query)) {
+    const fills = await fillCosts(rt, id).catch(() => '');
+    if (fills) prompt = `${fills}\n\n${prompt}`;
+  }
+  const vaxSaid = rt ? await vaccinesNamed(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+  if (vaxSaid) prompt = `${vaxSaid}\n\n${prompt}`;
+  if (rt && ASKS_COLON.test(plainQ(query))) {
+    const colon = await colonScreening(rt, id, today).catch(() => '');
+    if (colon) prompt = `${colon}\n\n${prompt}`;
+  }
+  const medsSaid = rt ? await medsNamed(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+  if (medsSaid) prompt = `${medsSaid}\n\n${prompt}`;
+  const docs = rt ? await doctorsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
+  if (docs) prompt = `${prompt}\n\n${docs}`;
+  const goals = rt ? await goalChecks(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+  if (goals) prompt = `${goals}\n\n${prompt}`;
+  // Today's date, said: the AI gave a visit in October as the "next appointment" in December.
+  if (covered) prompt = `Today is ${day(today)}. Dates before today are past; dates after today are still to come.\n\n${prompt}`;
   const moved = rt && facts.length ? await trends(rt, facts, ask).catch(() => '') : '';
   if (moved) prompt = `${prompt}\n\n${moved}`;
 
@@ -397,13 +432,14 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
     }
   }
   if (asked.kind === 'profile') prompt = `${profileRule(asked.name, asked.who)}\n\n${prompt}`;
+  else if ('family' in asked && asked.family) prompt = `The question is about their ${asked.family}, as their family history. Answer only from the "Family history" lines in their records. Never use their own conditions, medicines or results as their ${asked.family}'s. If the family history does not say, say so.\n\n${prompt}`;
   else if ('mentions' in asked && asked.mentions) prompt = `${prompt}\n\nThe question also names ${asked.mentions}. These records are the asker's own, not ${asked.mentions}'s: never say ${asked.mentions} has, takes or was told anything from them.`;
   // The last guard: no line names a private thing (by the words, or by the name of a private node of theirs).
   if (hide && rt) {
     const priv = await rt.sql.all<{ name: string }>("SELECT DISTINCT name FROM pg_nodes WHERE scope = ? AND sensitive = 1 AND layer IN ('thing', 'record')", id).catch(() => []);
     prompt = scrubPrivate(prompt, true, priv.map((p) => p.name));
   } else if (hide) prompt = scrubPrivate(prompt, true);
-  return { prompt, cites, covered: covered || !!kb?.covered, skills, asked };
+  return { prompt, cites, covered: covered || !!kb?.covered, skills, asked, clash };
 }
 
 /**
