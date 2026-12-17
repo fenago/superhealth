@@ -163,7 +163,8 @@ export async function findNudges(): Promise<Nudge[]> {
   }
 
   // Blood pressure trend from saved readings.
-  const bp = (await loadReadings().catch(() => [])).filter((r) => r.kind === 'bp' && r.sys);
+  // loadReadings gives the newest first; here the newest is last.
+  const bp = (await loadReadings(person).catch(() => [])).filter((r) => r.kind === 'bp' && r.sys).sort((a, b) => a.t - b.t);
   if (bp.length >= 4) {
     const recent = bp.slice(-3);
     const before = bp.slice(-8, -3);
@@ -177,17 +178,20 @@ export async function findNudges(): Promise<Nudge[]> {
         label: 'What can I do?',
         route: chat('My blood pressure readings have been going up lately. What could be causing it and what should I do?'),
       });
-    if ((recent.at(-1)?.sys ?? 0) >= 180)
-      out.unshift({
-        id: `bp-very-${bp.at(-1)!.t}`,
-        emoji: '🚨',
-        title: 'Your last blood pressure was very high',
-        body: 'Call your doctor today. If you have chest pain, trouble breathing, weakness or trouble speaking, call 911.',
-        label: 'Where should I go?',
-        route: '/tools/triage',
-        urgent: true,
-      });
   }
+
+  // Very high, even when it's the only reading saved: same numbers as readings.ts. A week later it's old news.
+  const last = bp.at(-1);
+  if (last && now - last.t < 7 * DAY && ((last.sys ?? 0) >= 180 || (last.dia ?? 0) >= 120))
+    out.unshift({
+      id: `bp-very-${last.t}`,
+      emoji: '🚨',
+      title: 'Your last blood pressure was very high',
+      body: 'Call your doctor today. If you have chest pain, trouble breathing, weakness or trouble speaking, call 911.',
+      label: 'Where should I go?',
+      route: '/tools/triage',
+      urgent: true,
+    });
 
   // Follow-ups from visit notes: open follow-up orders in the person's record (visit-store.ts), not yet booked.
   for (const f of await openFollowUps(person).catch(() => [])) {

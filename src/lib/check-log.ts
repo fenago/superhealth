@@ -45,6 +45,20 @@ export function saveCheckLog(kind: CheckKind, data: Record<string, unknown>): st
   }
 }
 
+/** The newest check log, if it was made in the last half hour: the one a problem report is most likely about. */
+export function lastCheckLog(): { uri: string } | null {
+  if (Platform.OS === 'web') return null;
+  try {
+    const dir = folder();
+    if (!dir.exists) return null;
+    const at = (f: File) => new Date(`${f.name.replace(/^superhealth-[a-z-]*?-(?=\d{4}-)/, '').slice(0, 19).replace(/^(.{10})-(..)-(..)-(..)$/, '$1T$2:$3:$4')}Z`).getTime();
+    const f = dir.list().filter((x): x is File => x instanceof File).sort((a, b) => at(b) - at(a))[0];
+    return f && Date.now() - at(f) < 30 * 60_000 ? { uri: f.uri } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Opens the phone's share sheet, so the person picks who gets it. */
 export async function shareCheckLog(uri: string, title: string): Promise<boolean> {
   const Sharing = require('expo-sharing') as typeof import('expo-sharing');

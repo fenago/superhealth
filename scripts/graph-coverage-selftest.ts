@@ -92,6 +92,8 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-simple': ['setting', 'simple mode'],
   'hsl-lock': ['setting', 'Face ID lock on/off'],
   'hsl-voice-mode': ['setting', 'voice mode prefs'],
+  'hsl-error-reports': ['setting', 'send error reports on or off'],
+  'hsl-report-button': ['setting', 'show the report button on or off'],
   'hsl-map-view': ['setting', 'map view choice'],
   'hsl-my-care-layout-v1': ['setting', 'Arrange My Care: section order, folded and hidden (screen state, no health data)'],
   'hsl-search-recent-*': ['setting', 'Search my health: recent search words per person (screen state; private searches are never kept, search-health.ts)'],

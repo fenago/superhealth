@@ -64,7 +64,8 @@ export function cueInputFrom(d: YouData, x: Extras, today = todayLocal()): CueIn
     hasPharmacy: pharmaciesOf(d).length > 0 || !!x.kvPharmacy,
     lastVisitOn: lastVisit(d)?.date ?? null,
     followUps: followUps(d),
-    labsOut: d.labs.filter((l) => OUT_FLAG.test((l.values.flag ?? '').trim())).map((l) => ({ test: l.values.name || l.values.test_key?.toUpperCase() || l.title, date: l.values.observed_on ?? '' })),
+    // Never a private result (HIV, STI, pregnancy…): these cues name the test, and the top one shows on Home.
+    labsOut: d.labs.filter((l) => OUT_FLAG.test((l.values.flag ?? '').trim()) && l.values.sensitive !== '1' && !isSensitiveName(l.values.name || l.title)).map((l) => ({ test: l.values.name || l.values.test_key?.toUpperCase() || l.title, date: l.values.observed_on ?? '' })),
     hasLabs: d.labs.length > 0,
     lowMeds: x.lowMeds,
     tele: { low: CARE_COSTS.tele.low, high: CARE_COSTS.tele.high },

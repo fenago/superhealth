@@ -13,6 +13,7 @@ import { useLang } from '@/lib/i18n';
 import { MATERIAL } from '@/lib/icons';
 import { displayName, useMemory } from '@/lib/memory';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
+import { findNudges, type Nudge } from '@/lib/proactive';
 import { setSimple } from '@/lib/simple-mode';
 import { ttsLocale } from '@/lib/languages';
 
@@ -33,6 +34,7 @@ export function SimpleHome() {
   const insets = useSafeAreaInsets();
   const [family, setFamily] = useState<{ name: string; phone: string } | null>(null);
   const [pills, setPills] = useState(0);
+  const [urgent, setUrgent] = useState<Nudge | null>(null);
   const name = displayName(mem);
   const t = useT();
   const { lang } = useLang();
@@ -49,6 +51,9 @@ export function SimpleHome() {
       const f = i?.contacts.find((x) => x.phone);
       if (f) setFamily({ name: f.name || f.relation || t('home.simpleFamily'), phone: f.phone });
     });
+    findNudges()
+      .then((all) => setUrgent(all.find((x) => x.urgent) ?? null))
+      .catch(() => {});
     pillsTakenToday().then(setPills).catch(() => {});
     const h = new Date().getHours();
     speak(`${greetingT(t, name)}. ${h < 12 ? t('home.simpleMorningSay') : t('home.simpleTapSay')}`);
@@ -93,6 +98,14 @@ export function SimpleHome() {
       <Text accessibilityRole="header" style={{ color: c.text, fontSize: 36, fontWeight: '800', lineHeight: 42 }}>
         {greetingT(t, name)}
       </Text>
+      {/* Only what can't wait, such as a very high blood pressure. */}
+      {urgent ? (
+        <Pressable testID="simple-urgent" accessibilityRole="button" accessibilityHint={urgent.label} onPress={() => router.push(urgent.route as never)} style={{ backgroundColor: c.surface, borderColor: c.danger, borderWidth: 3, borderRadius: 26, padding: 20, gap: 8 }}>
+          <Text style={{ color: c.danger, fontSize: 24, fontWeight: '800' }}>{urgent.title}</Text>
+          <Text style={{ color: c.text, fontSize: 20, lineHeight: 27 }}>{urgent.body}</Text>
+          <Text style={{ color: c.link, fontSize: 20, fontWeight: '700' }}>{urgent.label}</Text>
+        </Pressable>
+      ) : null}
       {buttons.map((b) => (
         <Pressable
           key={b.label}

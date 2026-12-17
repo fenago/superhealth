@@ -39,6 +39,7 @@ Approval covers that one run only.
 - [ ] Share the build link.
 - [ ] If it fails, read the logs (`build_logs` or `eas build:view`), find the root cause, and tell the user plainly that nothing reached TestFlight.
 - [ ] Only say "it's on TestFlight" once the submission has finished. Apple's processing takes 5–30 minutes more.
+- [ ] Right before `eas build`, run `bun scripts/next-version.ts`: build 54 is 2.0.0, and every build after adds one (2.0.1, 2.0.2…).
 - [ ] Note the build number and its contents in `docs/` or the commit message.
 
 ## Never

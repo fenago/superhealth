@@ -13,7 +13,7 @@ export const PRIVACY_UPDATED = 'December 16, 2026';
 const PRIVACY_IOS: { h: string; p: string }[] = [
   {
     h: 'The short version',
-    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads, analytics or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google, Anthropic or Ollama AI key and agree to what is sent. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
+    p: 'Super Health works without an account. We do not sell or share your information, and there are no ads or tracking. What you enter is saved on your phone. Information leaves your phone only in these cases: if you sign in (our sign-in service, Supabase), if you buy Plus once it opens (Apple and RevenueCat), when a feature looks something up in a free public database (such as a medicine name or the weather), and if you add your own Google, Anthropic or Ollama AI key and agree to what is sent. If something breaks, a report about the error, without your health information, goes to Expo; you can turn that off. Your health information is never sent to an AI company unless you turn that on yourself, one kind at a time.',
   },
   {
     h: 'What stays on your phone',
@@ -82,11 +82,15 @@ const PRIVACY_IOS: { h: string; p: string }[] = [
   },
   {
     h: 'Services we use',
-    p: 'Supabase (sign-in, only if you sign in). RevenueCat and Apple (purchases, once Plus opens). Hugging Face (one-time AI model download). Google Gemini API (only with your own key and your consent). Anthropic API (only with your own key and your consent). U.S. Food and Drug Administration, openFDA (medicine products, labels and recalls). National Library of Medicine, RxNorm/RxNav and MedlinePlus (medicine names and health topics). CMS NADAC (drug prices) and the CMS NPI Registry (doctor search). U.S. National Weather Service and Open-Meteo (weather and air alerts). GitHub (default AI personality text). Expo (app updates). Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone).',
+    p: 'Supabase (sign-in, only if you sign in). RevenueCat and Apple (purchases, once Plus opens). Hugging Face (one-time AI model download). Google Gemini API (only with your own key and your consent). Anthropic API (only with your own key and your consent). U.S. Food and Drug Administration, openFDA (medicine products, labels and recalls). National Library of Medicine, RxNorm/RxNav and MedlinePlus (medicine names and health topics). CMS NADAC (drug prices) and the CMS NPI Registry (doctor search). U.S. National Weather Service and Open-Meteo (weather and air alerts). GitHub (default AI personality text). Expo (app updates and error reports). Apple (Sign in with Apple, speech recognition, maps, Apple Health on your phone).',
   },
   {
     h: 'Sharing and links',
     p: 'If you tap Share or Copy, your phone’s share sheet or clipboard is used, and you choose where it goes. Links to pharmacies, clinics and government sites open those sites, which have their own privacy policies.',
+  },
+  {
+    h: 'Error reports and “Report a problem”',
+    p: 'When something in the app breaks, it sends an error report to Expo, the service we use to build the app. The report says what part of the app broke, with the app version, phone model, system version, how quickly the app started and a random number for this installation. Words in an error that could be personal are taken out on your phone first. It never includes your health information, what you type, your photos, your account or which screen you were on. You can turn this off in More → Send error reports; the phone then deletes what was waiting and sends nothing. “Report a problem” is separate and sends nothing by itself: it makes a report with what you write, a picture of the screen, and, if you did one just before, the readings from your last check. You see it all, can leave out the picture and the readings, and send it yourself from your own email or share sheet. A picture of the screen can show health information, so look at it first.',
   },
   { h: 'Children', p: 'Super Health is meant for adults. It is not directed to children under 13, and we do not knowingly collect information from children.' },
   {

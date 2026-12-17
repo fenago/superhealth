@@ -53,6 +53,7 @@ export const MATERIAL: Record<string, string> = {
   'flame.fill': 'local_fire_department',
   'water.waves': 'flood',
   'exclamationmark.triangle.fill': 'warning',
+  'exclamationmark.bubble.fill': 'feedback',
   'cloud.sun.bolt': 'partly_cloudy_day',
   cpu: 'memory',
   creditcard: 'credit_card',

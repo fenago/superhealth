@@ -267,8 +267,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
     parameters: noArgs,
     run: async () =>
       (await loadReadings())
-        .slice(-12)
-        .reverse()
+        .slice(0, 12)
         .map((r) => (r.kind === 'bp' ? { when: new Date(r.t).toDateString(), bp: `${r.sys}/${r.dia}`, pulse: r.pulse } : { when: new Date(r.t).toDateString(), sugar: r.mgdl, fasting: r.fasting })),
   },
   {

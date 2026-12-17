@@ -9,20 +9,25 @@ import { Celebrations } from '@/components/celebrate';
 import { FallWatcher } from '@/components/fall-watcher';
 import { FirstRun } from '@/components/first-run';
 import { FixHost } from '@/components/graph-tools/fix-sheet';
+import { ReportProblem, ScreenGuard } from '@/components/report-problem';
 import { VoiceModeHost } from '@/components/voice-mode';
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageProvider } from '@/lib/i18n';
 import { LockProvider } from '@/lib/lock';
 import { initAuth } from '@/lib/auth';
+import { startErrorReports } from '@/lib/error-report';
 import { defineLabDayTask } from '@/lib/lab-day-run';
 import { definePharmacyTask } from '@/lib/pharmacy';
 import { initPlus } from '@/lib/plus';
 import { initNotifications } from '@/lib/reminders';
 import { ShortcutHandler } from '@/lib/shortcuts';
+import { useVoiceOpen } from '@/lib/voice-mode';
 import { ThemePrefProvider, useThemePref } from '@/lib/theme-pref';
 // Loads the saved "Learn about me" switches at start, so every learning gate sees them.
 import '@/lib/learning';
 
+// First, so anything that fails after this is seen.
+startErrorReports();
 initNotifications();
 definePharmacyTask();
 defineLabDayTask();
@@ -98,6 +103,7 @@ export default function RootLayout() {
 
 function Themed() {
   const { scheme } = useThemePref();
+  const chatOpen = useVoiceOpen();
   const c = useTheme();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
@@ -108,14 +114,24 @@ function Themed() {
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <LockProvider>
-        <AppTabs />
-        <FirstRun />
-        <Celebrations />
-        <FallWatcher />
-        <AmbientWatcher />
-        <ShortcutHandler />
-        <VoiceModeHost />
-        <FixHost />
+        <ScreenGuard>
+          <AppTabs />
+        </ScreenGuard>
+        <ScreenGuard quiet>
+          <FirstRun />
+        </ScreenGuard>
+        <ScreenGuard quiet>
+          <Celebrations />
+          <FallWatcher />
+          <AmbientWatcher />
+          <ShortcutHandler />
+        </ScreenGuard>
+        <ScreenGuard quiet>
+          <VoiceModeHost />
+          <FixHost />
+        </ScreenGuard>
+        {/* The chat covers the screen, so it has its own report button (voice-mode.tsx). */}
+        <ReportProblem active={!chatOpen} />
       </LockProvider>
     </ThemeProvider>
   );

@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
-import { findNudges } from '@/lib/proactive';
+import { findNudges, scheduleMorning, type Nudge } from '@/lib/proactive';
 import { loadForm } from '@/lib/profile';
 import { upcomingVisits, type Appt } from '@/lib/visit-prep';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
@@ -51,6 +51,27 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
   const [n, setN] = useState(0);
 
   const load = useCallback(async () => {
+    const noticing = findNudges().catch(() => [] as Nudge[]);
+    const show = (top: Nudge, all: Nudge[]) =>
+      setNow({
+        sf: NUDGE_SF[top.emoji] ?? 'bell',
+        emoji: top.emoji,
+        kicker: top.urgent ? t('home.nowImportant') : t('home.nowHeadsUp'),
+        important: !!top.urgent,
+        title: top.title,
+        body: top.body,
+        action: top.label,
+        onPress: () => router.push(top.route as never),
+        more: all.length - 1,
+      });
+    // Something urgent (a very high blood pressure) takes the card, even over a visit, the morning pills or the
+    // evening check-in. Those show first, since noticing can take a moment.
+    const urgentOver = async () => {
+      const all = await noticing;
+      scheduleMorning(all).catch(() => {});
+      const u = all.find((x) => x.urgent);
+      if (u) show(u, all);
+    };
     const h = new Date().getHours();
     const [visits, form, taken, checkins] = await Promise.all([
       upcomingVisits(2).catch(() => [] as Appt[]),
@@ -65,7 +86,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
     if (visit) {
       const isToday = new Date(visit.start).toDateString() === new Date().toDateString();
       const soon = visit.start - Date.now() < 45 * 60_000;
-      return setNow({
+      setNow({
         sf: 'stethoscope',
         emoji: '🩺',
         kicker: isToday ? t('home.nowToday') : t('home.nowTomorrow'),
@@ -74,9 +95,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         action: soon ? t('home.nowTakeNotes') : t('home.nowPrepare'),
         onPress: () => router.push(soon ? '/tools/visit' : { pathname: '/tools/visit-prep', params: { id: visit.id } }),
       });
+      return urgentOver();
     }
-    if (h >= 5 && h < 12 && meds && !taken)
-      return setNow({
+    if (h >= 5 && h < 12 && meds && !taken) {
+      setNow({
         sf: 'pills.fill',
         emoji: '💊',
         kicker: t('home.nowMorning'),
@@ -89,8 +111,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
           setN((x) => x + 1);
         },
       });
-    if (h >= 18 && !checkedIn)
-      return setNow({
+      return urgentOver();
+    }
+    if (h >= 18 && !checkedIn) {
+      setNow({
         sf: 'moon.stars',
         emoji: '🌙',
         kicker: t('home.nowEvening'),
@@ -99,20 +123,13 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         action: t('home.nowCheckIn'),
         onPress: () => router.push('/tools/checkin' as never),
       });
-    const nudges = await findNudges().catch(() => []);
-    const top = nudges.find((x) => x.id !== 'interview');
-    if (top)
-      return setNow({
-        sf: NUDGE_SF[top.emoji] ?? 'bell',
-        emoji: top.emoji,
-        kicker: top.urgent ? t('home.nowImportant') : t('home.nowHeadsUp'),
-        important: !!top.urgent,
-        title: top.title,
-        body: top.body,
-        action: top.label,
-        onPress: () => router.push(top.route as never),
-        more: nudges.length - 1,
-      });
+      return urgentOver();
+    }
+    const nudges = await noticing;
+    // Set again at each visit to Home, so the morning notice keeps coming, with what matters now.
+    scheduleMorning(nudges).catch(() => {});
+    const top = nudges.find((x) => x.urgent) ?? nudges.find((x) => x.id !== 'interview');
+    if (top) return show(top, nudges);
     setNow(null);
   }, [t]);
 

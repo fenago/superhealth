@@ -17,6 +17,7 @@ import {
   Muted,
   Screen,
 } from "@/components/ui";
+import { openReport, setReportFlag, useReportFlag } from "@/components/report-problem";
 import { Radius } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { t, useLang } from "@/lib/i18n";
@@ -25,6 +26,8 @@ import { useLock } from "@/lib/lock";
 import { eraseEverything, restartApp } from "@/lib/privacy";
 import { clearForm } from "@/lib/profile";
 import { useT } from "@/i18n";
+import { phoneFacts } from "@/lib/check-log";
+import { setErrorReports, useErrorReports } from "@/lib/error-report";
 import { setMotion, useMotion } from "@/lib/motion-pref";
 import { setVoicePrefs, useVoicePrefs } from "@/lib/voice-mode";
 import { setSimple, useSimple } from "@/lib/simple-mode";
@@ -78,6 +81,8 @@ export default function More() {
   const simple = useSimple();
   const motion = useMotion();
   const voice = useVoicePrefs();
+  const reports = useErrorReports();
+  const flag = useReportFlag();
   const { pref, setPref } = useThemePref();
   const [onboard, setOnboard] = useState<null | number>(null);
   // Taps on the version line: 7 opens the hidden graph test (made-up data only); in development builds,
@@ -100,6 +105,7 @@ export default function More() {
     <Screen>
       <TopActions />
       <Hero title={tr("tools.tabMore")} subtitle={tr("tools.moreSub")} />
+      <Text testID="more-version" selectable style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>{tr("problem.version", { v: phoneFacts().app })}</Text>
       <View style={group}>
         <Row
           testID="more-account"
@@ -317,6 +323,21 @@ export default function More() {
           onPress={() => router.push("/more/report")}
         />
       </View>
+      <Card>
+        <Pressable testID="more-problem" accessibilityRole="button" onPress={() => openReport()} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: c.link, fontSize: 17, fontWeight: "700" }}>{tr("problem.button")}</Text>
+        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: "600", flex: 1 }}>{tr("problem.flagTitle")}</Text>
+          <Switch testID="more-report-button" accessibilityLabel={tr("problem.flagTitle")} value={flag} onValueChange={setReportFlag} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr("problem.flagSub")}</Muted>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: "600", flex: 1 }}>{tr("problem.autoTitle")}</Text>
+          <Switch testID="more-error-reports" accessibilityLabel={tr("problem.autoTitle")} value={reports} onValueChange={(v) => void setErrorReports(v)} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr("problem.autoSub")}</Muted>
+      </Card>
       <Card>
         <H level={3}>{tr("screens.moreYourPrivacy")}</H>
         <Muted>{tr("screens.moreYourPrivacyBody")}</Muted>

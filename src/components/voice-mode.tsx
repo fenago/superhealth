@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/calm';
 import { ChatPanel } from '@/components/chat-panel';
+import { ReportProblem } from '@/components/report-problem';
 import { EmergencyLink } from '@/components/safety-bar';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -106,6 +107,7 @@ function ChatSheet() {
           <Text accessibilityRole="header" numberOfLines={1} style={[Type.headline, { color: c.text, flex: 1, textAlign: 'center' }]}>
             {t('voice.chatTitle')}
           </Text>
+          <ReportProblem header />
           <EmergencyLink compact />
         </View>
         <ChatPanel sheet bottom={insets.bottom} talk={talk} />
