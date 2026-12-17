@@ -2,13 +2,13 @@
   "expo": {
     "name": "Super Health",
     "slug": "superhealth",
-    "version": "2.0.4",
+    "version": "2.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "superhealth",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "buildNumber": "58",
+      "buildNumber": "59",
       "bundleIdentifier": "com.drlee.superhealth",
       "supportsTablet": true,
       "infoPlist": {
