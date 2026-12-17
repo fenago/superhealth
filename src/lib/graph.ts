@@ -27,7 +27,7 @@ import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
 import { allergyClash, clashRule, type AllergyRow, type Clash } from '@/lib/allergy-check';
-import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, day, listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
+import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, day, listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -353,7 +353,9 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const notes = !cloud || cloudAllows('notes');
   const today = new Date().toISOString().slice(0, 10);
   const rt = await liveGraph(id);
-  let kb0 = await kbSearch(id, search, { cloud: hide, k: 12 });
+  // In another profile's records, "my son" / "Leo's" is not part of what is asked.
+  const own = asked.kind === 'profile' ? searchAsProfile(search, asked.who, asked.name) : search;
+  let kb0 = await kbSearch(id, own, { cloud: hide, k: 12 });
   // "What was it a year before?": the time words alone can narrow the search to nothing; the question it leans on finds the records.
   if (about && !kb0?.hits.length) kb0 = await kbSearch(id, about, { cloud: hide, k: 12 });
   const visible = new Map<string, boolean>();

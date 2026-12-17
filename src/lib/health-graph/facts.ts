@@ -100,6 +100,18 @@ export function whoIsAsked(question: string, people: readonly { id: string; name
   return { kind: 'self' };
 }
 
+/**
+ * The question as a search in that person's own records: "what inhaler does my son take" searched in Leo's records
+ * read "my son" as Leo's son and found nothing. The family words and their name come out.
+ */
+export function searchAsProfile(question: string, who: string, name: string): string {
+  const first = name.trim().split(/\s+/)[0] ?? '';
+  let q = who && who !== name ? question.split(who).join(' ') : question;
+  if (first.length >= 2) q = q.replace(new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:['’]s)?(?=[^\\p{L}]|$)`, 'giu'), '$1 ');
+  q = q.replace(/\s+/g, ' ').trim();
+  return q.length >= 3 ? q : question;
+}
+
 /** Told to the AI when the question is about someone with no records on this phone. */
 export const otherPersonRule = (who: string) =>
   `The question is about ${who}, not the person asking. This phone has no records for ${who}. Never use the asker's own records, medicines or results to answer about ${who}. Say you don't have ${who}'s records, and that they can add ${who} as a person in the app (More, then People) to keep ${who}'s records apart. A general health answer is fine.`;
@@ -223,13 +235,33 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
   const things = await thingsOf(rt, node.id, ask);
   if (isPossible(node) || things.some(isPossible)) out.push('POSSIBLE, NOT CONFIRMED: a doctor listed this as something to check, not a diagnosis. Never say they have it');
 
+  // A result's own lab, and the doctor on its own report: the test's links gather every lab and doctor over the
+  // years, so "HEMOGLOBIN A1c 6.8 (Quest)" read "tested at Gulf Palms VA Clinic; … tested at Quest".
+  const OWN_RELS = new Set(['tested at', 'ordered by']);
+  const own: string[] = [];
+  if (table === 'lab_results') {
+    const mine = await rt.query.neighbors(node.id, { dir: 'out', limit: 20 }, ask).catch(() => []);
+    const rep = mine.filter((x) => x.edge.rel === 'in report').map((x) => x.node.id);
+    const fromRep = rep.length ? await rt.query.neighbors(rep, { dir: 'out', limit: 20 }, ask).catch(() => []) : [];
+    for (const rel of ['ordered by', 'tested at']) {
+      const hit = mine.find((x) => x.edge.rel === rel) ?? fromRep.find((x) => x.edge.rel === rel);
+      if (hit) own.push(`${rel} ${hit.node.name}`);
+    }
+  }
   // The thing's links, in words ("prescribed by Dr. Anita Patel; for type 2 diabetes").
-  if (things.length) {
-    const links = (await rt.query.neighbors(things.map((t) => t.id), { dir: 'out', layer: 'thing', limit: 40 }, ask)).filter((s) => !SKIP_RELS.has(s.edge.rel) && s.node.kind !== 'topic');
-    const said = links.slice(0, 4).map((s) => {
+  if (things.length || own.length) {
+    const links = (things.length ? await rt.query.neighbors(things.map((t) => t.id), { dir: 'out', layer: 'thing', limit: 40 }, ask) : []).filter(
+      (s) => !SKIP_RELS.has(s.edge.rel) && s.node.kind !== 'topic' && !(table === 'lab_results' && OWN_RELS.has(s.edge.rel)),
+    ).filter((s) => {
+      // A link that ended before this record began says nothing about it (a pharmacy left before this bottle).
+      const began = String(row?.started_on ?? node.first_on ?? '');
+      const until = s.edge.valid_until;
+      return !(began && until && until !== 'ended' && until.slice(0, 10) < began.slice(0, 10));
+    });
+    const said = own.concat(links.slice(0, 4 - own.length).map((s) => {
       const ended = s.edge.valid_until ? (s.edge.valid_until === 'ended' ? ' (in the past)' : ` (until ${day(s.edge.valid_until)})`) : '';
       return `${s.edge.rel} ${s.node.name}${isPossible(s.node) ? ' (possible, not confirmed)' : ''}${s.edge.suggested ? ' (not confirmed)' : ''}${ended}`;
-    });
+    }));
     if (said.length) out.push(said.join('; '));
   }
 
@@ -244,7 +276,12 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
       // Said in code: a small AI read "Metformin 500 mg, twice a day" with no word of the stop and said "yes, still taking it".
       if (r.taking === 'no' || r.stopped_on) out.push(`STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}: they do NOT take this now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}`);
       else if (r.taking === 'yes' || r.started_on) out.push(`taking it now${r.started_on ? `, since ${day(String(r.started_on))}` : ''}`);
-      const prices = await rt.sql.all<Row>('SELECT * FROM med_prices WHERE medication_id = ? AND person_id = ? AND deleted_at IS NULL ORDER BY price_cents', String(r.id ?? ''), scope).catch(() => [] as Row[]);
+      const all = await rt.sql.all<Row>('SELECT * FROM med_prices WHERE medication_id = ? AND person_id = ? AND deleted_at IS NULL ORDER BY price_cents', String(r.id ?? ''), scope).catch(() => [] as Row[]);
+      // Prices from the last year: a copay from two years and another plan ago is not what it costs now.
+      const yearAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 365 * 86_400_000).getTime();
+      const fresh = all.filter((x) => Number(x.checked_at ?? 0) >= yearAgo);
+      const prices = fresh.length ? fresh : all;
+      const old = !fresh.length && all.length > 0;
       if (prices.length) {
         const lo = prices[0];
         const hi = prices[prices.length - 1];
@@ -252,8 +289,8 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
         const fills = Math.round(365 / Number(rx?.days_supply || 30));
         const now = prices.find((x) => x.source === 'person');
         const vs = now && now !== lo ? now : hi;
-        out.push(`cheapest known: ${usd(lo.price_cents)} at ${lo.seller}${lo.quantity_text ? ` for ${lo.quantity_text}` : ''}${lo.checked_at ? ` (checked ${day(iso10(lo.checked_at))})` : ''}`);
-        if (vs !== lo && vs.price_cents > lo.price_cents) out.push(`${usd(vs.price_cents - lo.price_cents)} less than ${vs === now ? 'what they pay now' : vs.seller} each fill, about ${usd(Math.round(((vs.price_cents - lo.price_cents) * fills) / 100) * 100)} a year`);
+        out.push(`cheapest known: ${usd(lo.price_cents)} at ${lo.seller}${lo.quantity_text ? ` for ${lo.quantity_text}` : ''}${lo.checked_at ? ` (checked ${day(iso10(lo.checked_at))}${old ? ', over a year ago: may have changed' : ''})` : ''}`);
+        if (!old && vs !== lo && vs.price_cents > lo.price_cents) out.push(`${usd(vs.price_cents - lo.price_cents)} less than ${vs === now ? 'what they pay now' : vs.seller} each fill, about ${usd(Math.round(((vs.price_cents - lo.price_cents) * fills) / 100) * 100)} a year`);
         if (prices.length >= 2)
           card = { type: 'prices', title: node.name, items: prices.slice(0, 5).map((x) => ({ label: x.source === 'person' ? 'What you pay now' : String(x.seller), dollars: x.price_cents / 100, date: x.checked_at ? iso10(x.checked_at) : undefined })) };
       }
@@ -262,7 +299,11 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
     case 'lab_results': {
       const v = Number(r.value);
       const has = r.value != null && !Number.isNaN(v);
-      const said = labStatus(node.name, has ? v : null, r.ref_low, r.ref_high);
+      // The range printed on the report wins over stored numbers that came from another report ("<5.7" vs 4.8-5.6).
+      const printed = /report's range ([^,]+)/i.test(node.name) || r.ref_text;
+      const said = printed
+        ? labStatus(r.ref_text ? node.name.replace(/report's range [^,]+/i, `report's range ${r.ref_text}`) : node.name, has ? v : null)
+        : labStatus(node.name, has ? v : null, r.ref_low, r.ref_high);
       if (said) out.push(said);
       // The result before this one, from the thing's series (numbers worked out in code).
       if (has && things[0]) {

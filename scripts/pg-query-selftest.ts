@@ -80,7 +80,7 @@ const page = await q.nodes({ layer: 'record', kind: 'lab_result', limit: 5, offs
 ok(page.length === 5, 'nodes: limit and offset');
 
 const who = await q.neighbors(lisinopril.id, { rel: 'prescribed by' }, ROSA);
-ok(who.length === 1 && /Ruiz/.test(who[0].node.name) && who[0].edge.valid_until === '2022-01-18', `neighbors: Lisinopril prescribed by Dr. Ruiz until 2022 (${who.map((s) => s.node.name)})`);
+ok(who.length === 1 && /Ruiz/.test(who[0].node.name) && who[0].edge.valid_until === '2023-04-18', `neighbors: Lisinopril prescribed by Dr. Ruiz until his last visit, Apr 2023 (he retired) (${who.map((s) => s.node.name)})`);
 const whoNow = await q.neighbors(glargine.id, { rel: 'prescribed by', when: { asOf: '2026-12-15' } }, ROSA);
 ok(whoNow.length === 1 && /Okafor/.test(whoNow[0].node.name), 'neighbors asOf today: Glargine prescribed by Dr. Okafor');
 ok(!(await q.neighbors(glargine.id, { rel: 'prescribed by', when: { asOf: '2024-01-01' } }, ROSA)).length, 'neighbors asOf 2024: no prescriber yet');
