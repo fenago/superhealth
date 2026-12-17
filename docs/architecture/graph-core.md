@@ -640,7 +640,7 @@ one run each while other work was running, so ±20%. Build + save in ms; search 
 
 ### Phase 7: the health map (2026-12-13)
 
-- The Deep memory screen (`app/(home)/tools/graph.tsx`) is now the health map. `graph/map.ts` (pure) lays out one person's graph: them in the middle, then six groups (health, medicines, tests, readings, care team, money), up to 7 dots a group ("+3 more"), lines for links. A prescription folds into its medicine; only each test's newest result is drawn.
+- The Deep memory screen (`app/(home,you,map,more,ask)/tools/graph.tsx`) is now the health map. `graph/map.ts` (pure) lays out one person's graph: them in the middle, then six groups (health, medicines, tests, readings, care team, money), up to 7 dots a group ("+3 more"), lines for links. A prescription folds into its medicine; only each test's newest result is drawn.
 - Badges come from the records only: **late** (an order, bill or refill date passed), **due soon** (within 14 days), **ask your doctor** (a result outside the range on their own report), **costs too much** (a known price $5 or more a fill below what they say they pay now). "What needs you" lists them in words above the map.
 - Tap a dot: everything linked to it (never another person's; private results hidden), "Ask about this" (opens Ask with the question), "Open the record", and remove the AI's suggested links. Dots are drawn with plain views (no new library); each is a button with its full name and badge for screen readers, and the map is also listed in words.
 - Private results stay off the map until the person turns them on (Face ID or fingerprint first when the lock is on), for one person at a time.

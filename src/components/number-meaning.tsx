@@ -112,9 +112,10 @@ function OneMeaning({ row, rows, first }: { row: ReadingRow; rows: ReadingRow[];
 /**
  * "What this number means", under a check's result: the latest saved reading for each name, straight from the person's
  * record. Readings from an older check are left out (no temperature from last month under today's pulse) unless `older`.
+ * `detail`: only from this kind of check, so a watch's number never shows under a check just made.
  * `refresh` changes when a new reading is saved. `card` puts it in its own card. Nothing when there is no reading yet.
  */
-export function NumberMeaning({ names, refresh, card, older }: { names: readonly string[]; refresh?: unknown; card?: boolean; older?: boolean }) {
+export function NumberMeaning({ names, refresh, card, older, detail }: { names: readonly string[]; refresh?: unknown; card?: boolean; older?: boolean; detail?: string }) {
   const c = useTheme();
   const t = useT();
   const { active } = usePeople();
@@ -130,7 +131,7 @@ export function NumberMeaning({ names, refresh, card, older }: { names: readonly
       live = false;
     };
   }, [active, refresh]);
-  const latest = names.flatMap((n) => rows.filter((r) => r.name === n).sort((a, b) => timeOf(b) - timeOf(a))[0] ?? []);
+  const latest = names.flatMap((n) => rows.filter((r) => r.name === n && (!detail || (r as { source_detail?: string | null }).source_detail === detail)).sort((a, b) => timeOf(b) - timeOf(a))[0] ?? []);
   const newest = Math.max(0, ...latest.map(timeOf));
   const shown = older ? latest : latest.filter((r) => newest - timeOf(r) < SAME_CHECK_MS);
   if (!shown.length) return null;

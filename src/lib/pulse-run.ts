@@ -10,8 +10,8 @@ export const RUN_STEP = 2;
 /** The usual length, shown as the countdown. */
 export const RUN_USUAL = 30;
 export const RUN_MAX = 46;
-/** The fingertip keeps trying longer: finding the right spot for the finger can take a minute, and only the newest part counts. */
-export const FINGER_MAX = 90;
+/** The fingertip gets a little longer, then stops and offers another way. Nobody should sit for minutes and get nothing. */
+export const FINGER_MAX = 50;
 export const FINGER_WINDOW = 20;
 /** The face too: a weak signal gets more time instead of a failure. */
 export const FACE_MAX = 70;

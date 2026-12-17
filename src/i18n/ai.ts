@@ -1,6 +1,6 @@
 /**
  * Words for the AI helper: first-time setup (Gemma on the phone first, your own Google key second),
- * the "Other options" Anthropic key and model pickers (app/(home)/tools/ai-settings.tsx), the
+ * the "Other options" Anthropic key and model pickers (app/(home,you,map,more,ask)/tools/ai-settings.tsx), the
  * "I noticed" inbox (components/noticed-inbox.tsx), the text alternative under every chart
  * (components/markdown.tsx) and the safety lines added after answers (lib/ai-format.ts).
  * Reading level: about 6th grade.

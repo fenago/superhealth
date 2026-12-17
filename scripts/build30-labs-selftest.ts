@@ -179,7 +179,7 @@ const qs = (url: string) => Object.fromEntries(new URL(url).searchParams.entries
 
 /* ---------------------------------- 4. USPSTF is out of scope ---------------------------------- */
 {
-  for (const f of ['src/lib/lab-words.ts', 'src/lib/lab-words-core.ts', 'src/app/(home)/tools/prevention.tsx', 'src/lib/sensor-tools.ts']) {
+  for (const f of ['src/lib/lab-words.ts', 'src/lib/lab-words-core.ts', 'src/app/(home,you,map,more,ask)/tools/prevention.tsx', 'src/lib/sensor-tools.ts']) {
     check(`no USPSTF call in ${f}`, !/uspstf/i.test(readFileSync(f, 'utf8')));
   }
 }

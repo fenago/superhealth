@@ -13,7 +13,7 @@ import UIKit
 ///               small color grid (for the wound-size outline).
 ///   - "scan":   startScan() collects depth points around the lower leg in world space (5 mm cells, y = up);
 ///               stopScan() returns them with the floor height when a floor was found.
-///   - "breath": onSample sends the chest distance (LiDAR) or the camera's up-down motion (no LiDAR), many a second.
+///   - "breath": onSample sends the chest distance (LiDAR, or the front depth sensor with facing "front") or the camera's up-down motion (no LiDAR), many a second.
 ///   - "body":   onBody sends the skeleton's joint positions (world space, y = up) about 10 times a second.
 public class DepthSenseModule: Module {
   public func definition() -> ModuleDefinition {
@@ -27,6 +27,7 @@ public class DepthSenseModule: Module {
         "depth": ar && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth),
         "body": ARBodyTrackingConfiguration.isSupported,
         "motion": ar,
+        "front": ARFaceTrackingConfiguration.isSupported,
       ]
     }
 
@@ -35,6 +36,11 @@ public class DepthSenseModule: Module {
 
       Prop("mode") { (view: DepthSenseView, mode: String) in
         view.setMode(mode)
+      }
+
+      // "back" (default) or "front"; only "breath" can use the front camera.
+      Prop("facing") { (view: DepthSenseView, facing: String) in
+        view.setFacing(facing)
       }
 
       AsyncFunction("capture") { (view: DepthSenseView) throws -> [String: Any] in
@@ -65,6 +71,9 @@ final class DepthSenseView: ExpoView, ARSessionDelegate {
   private let arView = ARSCNView(frame: .zero)
   private var mode = "photo"
   private var running = false
+  private var front = false
+  private var startedAt: TimeInterval = 0
+  private var frontDepth = false
   private let ci = CIContext()
 
   // breath
@@ -118,6 +127,13 @@ final class DepthSenseView: ExpoView, ARSessionDelegate {
     if window != nil { run() }
   }
 
+  func setFacing(_ f: String) {
+    let on = f == "front"
+    if on == front { return }
+    front = on
+    if window != nil && running { run() }
+  }
+
   private func status(_ state: String, _ message: String = "") {
     onStatus(["state": state, "message": message, "mode": mode])
   }
@@ -127,7 +143,12 @@ final class DepthSenseView: ExpoView, ARSessionDelegate {
     batch = []
     prevProfile = nil
     motion = 0
-    if mode == "body" {
+    startedAt = 0
+    frontDepth = false
+    if mode == "breath" && front {
+      guard ARFaceTrackingConfiguration.isSupported else { return status("unsupported") }
+      s.run(ARFaceTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+    } else if mode == "body" {
       guard ARBodyTrackingConfiguration.isSupported else { return status("unsupported") }
       s.run(ARBodyTrackingConfiguration(), options: [.resetTracking, .removeExistingAnchors])
     } else {
@@ -184,6 +205,19 @@ final class DepthSenseView: ExpoView, ARSessionDelegate {
       if v > 0 { batch.append([t, Double(v)]) }
       if batch.count >= 6 { flush("depth") }
       return
+    }
+    if front {
+      // The front depth sensor sends a picture only every few frames. Phones without one never do: after a second,
+      // follow the movement in the picture instead.
+      if startedAt == 0 { startedAt = frame.timestamp }
+      if let dd = frame.capturedDepthData {
+        frontDepth = true
+        let v = Self.centerDepth(dd.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32).depthDataMap, confidence: nil)
+        if v > 0 { batch.append([t, Double(v)]) }
+        if batch.count >= 6 { flush("depth") }
+        return
+      }
+      if frontDepth || frame.timestamp - startedAt < 1 { return }
     }
     // No LiDAR: how far the picture moved up or down since the last frame (a chest rising and falling).
     let p = Self.rowProfile(frame.capturedImage)

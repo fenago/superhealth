@@ -14,7 +14,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { saveCheck, useChecks } from '@/lib/depth-checks';
 import { angleBetween, bestAngle, DEPTH_VITALS, jointAngle, meanVec, median, rangeFromGravity, rangeVitalName, spread, type JointId, type P3 } from '@/lib/depth-math';
-import { announce, success, tick } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { usePeople } from '@/lib/people';
 
 /**
@@ -42,7 +43,7 @@ export default function Range() {
     setSaved(st);
     if (st === 'saved') {
       success();
-      announce(t('depth.saved'));
+      cue(t('depth.saved'));
     }
     reload();
   };
@@ -105,7 +106,7 @@ function BodyTrack({ joint, onSave }: { joint: JointId; onSave: (deg: number) =>
       const s = series.current;
       const r = joint === 'posture_head' ? (s.length ? Math.round(median(s.map((x) => x.deg))) : null) : bestAngle(s);
       setRes(r);
-      announce(r != null ? t('depth.rgResult', { n: r }) : t('depth.rgNoBody'));
+      cue(r != null ? t('depth.rgResult', { n: r }) : t('depth.rgNoBody'));
     }, RECORD_MS);
     return () => clearTimeout(id);
   }, [running, joint, t]);
@@ -191,11 +192,11 @@ function PhoneAlong({ onSave }: { onSave: (deg: number) => void }) {
     if (which === 'start') {
       setStartG(g);
       setRes(null);
-      announce(t('depth.startMarked'));
+      cue(t('depth.startMarked'));
     } else if (startG) {
       const d = rangeFromGravity(startG, g);
       setRes(d);
-      announce(t('depth.rgResult', { n: d }));
+      cue(t('depth.rgResult', { n: d }));
     }
   };
   if (avail === false) return <Muted>{t('depth.noMotion')}</Muted>;

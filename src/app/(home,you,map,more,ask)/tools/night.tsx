@@ -13,7 +13,7 @@ import { runAI, useAI } from '@/lib/ai';
 import { dbAvailable } from '@/lib/db';
 import { success } from '@/lib/haptics';
 import { startNight, stopNight, useNightLive } from '@/lib/night-run';
-import { hoursOf, loadNights, streamSupported, type Night } from '@/lib/night-sound';
+import { HEARD_LITTLE, hoursOf, loadNights, streamSupported, type Night } from '@/lib/night-sound';
 import type { RecordState } from '@/lib/readings';
 
 const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
@@ -34,6 +34,8 @@ export default function NightScreen() {
   }
   return <NightCheck />;
 }
+
+const little = (n: Night) => n.heard != null && n.heard < HEARD_LITTLE;
 
 function NightCheck() {
   const c = useTheme();
@@ -82,7 +84,7 @@ function NightCheck() {
 
   const write = async () => {
     setReport('');
-    const lines = week.map((n) => `${fmtDay(n.start)}: ${hoursOf(n).toFixed(1)} h recorded, ${n.coughs} coughs, ${mins(n.snoreSec)} min snoring, ${n.pauses} possible breathing pauses`).join('\n');
+    const lines = week.map((n) => `${fmtDay(n.start)}: ${hoursOf(n).toFixed(1)} h recorded, ${n.coughs} coughs, ${mins(n.snoreSec)} min snoring, ${n.pauses} possible breathing pauses${little(n) ? ` (the microphone only heard ${n.heard} minutes, so these counts say little)` : ''}`).join('\n');
     const prompt = `Here are counts from a phone microphone left by the bed overnight. They are a screening count, not a sleep study.
 ${lines}
 Write a short note this person can show their doctor: 4 to 6 plain sentences. Say the average per night and any trend. If there are several possible breathing pauses with snoring on most nights, say it is worth asking about a sleep apnea test. If coughing is frequent or rising, say it is worth mentioning, especially with fever, shortness of breath or a cough over 3 weeks. Do not diagnose.`;
@@ -141,6 +143,7 @@ Write a short note this person can show their doctor: 4 to 6 plain sentences. Sa
                 <Text style={{ color: c.textSecondary, fontSize: 14 }}>
                   {t('toolsb.nightRow', { coughs: n.coughs, snore: mins(n.snoreSec), pauses: n.pauses })}
                 </Text>
+                {little(n) ? <Text style={{ color: c.danger, fontSize: 14 }}>{t('toolsb.nightLittle', { n: n.heard ?? 0 })}</Text> : null}
               </View>
             ))}
         </Card>

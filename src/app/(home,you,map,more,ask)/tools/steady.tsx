@@ -5,6 +5,7 @@ import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
+import { CheckGuide, CheckPicture } from '@/components/check-guide';
 import { CostBars } from '@/components/charts';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
@@ -15,6 +16,7 @@ import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { announce, success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { useLang } from '@/lib/i18n';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
@@ -90,7 +92,7 @@ export default function Steady() {
     const stamp = (ts: number | undefined) => (ts && ts > 0 ? ts * 1000 : Date.now());
     const a = Accelerometer.addListener((m) => acc.push({ t: stamp(m.timestamp), x: m.x, y: m.y, z: m.z }));
     const g = hasGyro ? Gyroscope.addListener((m) => gyr.push({ t: stamp(m.timestamp), x: m.x, y: m.y, z: m.z })) : null;
-    Speech.speak(t('steady.hold'), { language: ttsLocale(lang) });
+    cue(t('steady.hold'));
     const t0 = Date.now();
     let told = SECONDS;
     const timer = setInterval(() => {
@@ -119,12 +121,12 @@ export default function Steady() {
       const r = analyzeTremor(acc, gyr);
       if (!r.ok) {
         setProblem(r.problem ?? 'short');
-        announce(t(r.problem === 'slow' ? 'steady.slow' : 'steady.short'));
+        cue(t(r.problem === 'slow' ? 'steady.slow' : 'steady.short'));
         return;
       }
       setResults((x) => ({ ...x, [mode]: r }));
       tick();
-      Speech.speak(t('steady.saved'), { language: ttsLocale(lang) });
+      cue(t('steady.saved'));
       await addSteadyCheck(activeId(), { at: Date.now(), mode, rmsMg: r.rmsMg, freqHz: r.freqHz, rateHz: r.rateHz, gyroDps: r.gyroDps }).catch(() => {});
       // Also a reading in the health record (My Care, Readings), so the AI and the doctor report see it.
       const row = await saveReading(activeId(), {
@@ -135,7 +137,7 @@ export default function Steady() {
         tool: 'steady',
       }).catch(() => undefined);
       setRec(row === undefined ? 'failed' : row ? 'saved' : null);
-      announce(t('steady.levelA11y', { mode: t(mode === 'rest' ? 'steady.rest' : 'steady.arm'), mg: r.rmsMg.toFixed(1) }));
+      cue(t('steady.levelA11y', { mode: t(mode === 'rest' ? 'steady.rest' : 'steady.arm'), mg: r.rmsMg.toFixed(1) }));
       if (mode === 'arm') success();
       refresh();
     };
@@ -194,11 +196,13 @@ export default function Steady() {
         <>
           <GlassCard gap={8}>
             <Text style={[Type.headline, { color: c.text }]}>{t('steady.restH')}</Text>
+            <CheckGuide pose="lap" how={t('steady.restHow')} />
             <Muted>{t('steady.restHow')}</Muted>
             <Button title={t('steady.startRest')} variant={results.rest ? 'ghost' : 'primary'} onPress={() => run('rest')} testID="steady-rest" />
           </GlassCard>
           <GlassCard gap={8}>
             <Text style={[Type.headline, { color: c.text }]}>{t('steady.armH')}</Text>
+            <CheckPicture pose="arm" label={t('steady.armHow')} />
             <Muted>{t('steady.armHow')}</Muted>
             <Button title={t('steady.startArm')} variant={results.rest && !results.arm ? 'primary' : 'ghost'} onPress={() => run('arm')} testID="steady-arm" />
           </GlassCard>

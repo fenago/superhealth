@@ -7,7 +7,7 @@
  * heart repeats, in window after window; noise and a moving hand don't.
  */
 export type ColorSample = { t: number; r: number; g: number; b: number };
-export type Mix = 'rg' | 'r' | 'g';
+export type Mix = 'rg' | 'r' | 'g' | 'rgb' | 'gb';
 export type BeatFacts = { color: Mix; ok: boolean; bpm: number; quality: number; match: number; agree: number; n: number };
 
 const HZ = 30;
@@ -16,6 +16,9 @@ const STEP = 2;
 /** How alike one beat and the next must be (1 = identical), how many windows must agree, and by how much (beats). */
 export const BEAT_MATCH = 0.5;
 export const BEAT_SHARE = 0.7;
+/** A weak beat shows only over a long stretch: how alike over the whole recording, with each half finding the same rate. */
+export const WHOLE_MATCH = 0.3;
+const WHOLE_MIN = 16;
 const NEAR = 6;
 const FAST = Math.floor((60 * HZ) / 190);
 const SLOW = Math.ceil((60 * HZ) / 42);
@@ -51,7 +54,7 @@ function even(s: ColorSample[], v: (x: ColorSample) => number): number[] {
 /** The line to look at: rising blood is up, as a share of the light. */
 export function mixed(s: ColorSample[], mix: Mix): number[] {
   const log = (x: number) => Math.log(x + 1);
-  return even(s, mix === 'rg' ? (x) => log(x.g) - log(x.r) : mix === 'r' ? (x) => -log(x.r) : (x) => -log(x.g));
+  return even(s, mix === 'rg' ? (x) => log(x.g) - log(x.r) : mix === 'rgb' ? (x) => log(x.g + x.b) - log(x.r) : mix === 'gb' ? (x) => -log(x.g + x.b) : mix === 'r' ? (x) => -log(x.r) : (x) => -log(x.g));
 }
 
 /** The rhythm of one window, or null when nothing repeats. */
@@ -96,17 +99,36 @@ export function windowBeat(line: number[]): { bpm: number; match: number } | nul
 }
 
 const MIXES: Mix[] = ['rg', 'r', 'g'];
+/** Green and blue together carry less grain than green alone, which matters when the beat is weak. */
+const WHOLE_MIXES: Mix[] = ['rgb', 'rg', 'r', 'gb', 'g'];
 /** A color that is nearly black, or stuck at its ceiling, carries no heartbeat. */
 const usable = (s: ColorSample[], mix: Mix) => {
   const r = s.reduce((a, x) => a + x.r, 0) / s.length;
   const g = s.reduce((a, x) => a + x.g, 0) / s.length;
-  return mix === 'rg' ? r > 8 && g > 8 : mix === 'r' ? r > 8 : g > 8;
+  return mix === 'rg' || mix === 'rgb' ? r > 8 && g > 8 : mix === 'r' ? r > 8 : g > 8;
 };
+
+/**
+ * A weak beat (a light touch, cold hands, thick or dark skin): too faint in any 10 seconds, plain over 20. The whole
+ * stretch must repeat AND each half, read by itself, must give the same rate, which noise and a drifting hand don't do.
+ */
+export function beatWhole(samples: ColorSample[]): { bpm: number; match: number; color: Mix } | null {
+  if (samples.length < 2 || samples[samples.length - 1].t - samples[0].t < WHOLE_MIN) return null;
+  const found = WHOLE_MIXES.filter((m) => usable(samples, m)).flatMap((color) => {
+    const line = mixed(samples, color);
+    const w = windowBeat(line);
+    if (!w || w.match < WHOLE_MATCH) return [];
+    const mid = line.length >> 1;
+    const halves = [windowBeat(line.slice(0, mid)), windowBeat(line.slice(mid))];
+    return halves.every((h) => h != null && Math.abs(h.bpm - w.bpm) <= NEAR) ? [{ ...w, color }] : [];
+  });
+  return found.sort((a, b) => b.match - a.match)[0] ?? null;
+}
 
 /** What each color says over the whole recording, and whether it is steady enough to show. Best first. */
 export function beatFacts(samples: ColorSample[]): BeatFacts[] {
   if (samples.length < 2 || samples[samples.length - 1].t - samples[0].t < BEAT_WIN + 3 * STEP) return [];
-  return MIXES.filter((m) => usable(samples, m))
+  const facts = MIXES.filter((m) => usable(samples, m))
     .flatMap((color) => {
       const line = mixed(samples, color);
       const all: ({ bpm: number; match: number } | null)[] = [];
@@ -122,6 +144,10 @@ export function beatFacts(samples: ColorSample[]): BeatFacts[] {
       return [{ color, ok: all.length >= 3 && agree >= BEAT_SHARE, bpm: Math.round(bpm), quality: d2(Math.max(0, Math.min(1, (match - 0.3) / 0.5))), match: d2(match), agree: d2(agree), n: all.length }];
     })
     .sort((a, b) => Number(b.ok) - Number(a.ok) || b.match * b.agree - a.match * a.agree);
+  if (facts[0]?.ok) return facts;
+  const weak = beatWhole(samples);
+  // Never called very clear, so three looks in a row must agree on it (lib/pulse-run.ts).
+  return weak ? [{ color: weak.color, ok: true, bpm: Math.round(weak.bpm), quality: Math.round(Math.min(0.55, 0.35 + (weak.match - WHOLE_MATCH)) * 100) / 100, match: Math.round(weak.match * 100) / 100, agree: 1, n: 2 }, ...facts] : facts;
 }
 
 /** The last 10 seconds: the rhythm if there is one, for the number on screen and to tell a finger from a table. */

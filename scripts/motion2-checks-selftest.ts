@@ -267,6 +267,14 @@ for (const [bpm, seed] of [
     const start = analyzeScg(jolt(scg(regular(bpm, 70, 0.03, bpm), bpm), 0, 1.5, 0.3));
     check(`SCG: ${bpm} a minute, hand moving at the start`, start.ok && Math.abs((start.bpm ?? 0) - bpm) <= 3, start);
   }
+  // The phone says "20 seconds left" and "10 seconds left": its own speaker shakes the sensor.
+  const spoke: [number, number][] = [[15000, 17500], [25000, 27500]];
+  for (const bpm of [52, 68, 85, 110]) {
+    const talked = jolt(jolt(scg(regular(bpm, 70, 0.03, bpm), bpm), 10, 2.2, 0.06), 20, 2.2, 0.06);
+    const got = analyzeScg(talked, spoke);
+    check(`SCG: ${bpm} a minute while the phone counts down out loud`, got.ok && Math.abs((got.bpm ?? 0) - bpm) <= 3 && !got.irregular, got);
+  }
+  check('SCG: the countdown alone is no heartbeat', !analyzeScg(jolt(jolt(scg(regular(70, 70, 0.03, 8), 8, 0), 10, 2.2, 0.06), 20, 2.2, 0.06), spoke).ok);
   let made = 0;
   for (let k = 0; k < 100; k++) {
     const r = rng(900 + k);

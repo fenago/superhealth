@@ -202,9 +202,10 @@ export type ScgResult = {
 /**
  * Heart rate from chest vibrations: the up-down axis is high-passed (breathing and drift removed), squared
  * and smoothed into an energy curve with one bump per heartbeat. Its repeat time (autocorrelation, 40 to
- * 180 a minute) gives the rate; beats picked at least 60% of a beat apart give the gaps for regularity.
+ * 180 a minute) gives the rate; `spoke` are the times (from, to, in the samples' own ms) when the phone talked: its
+ * speaker shakes the sensor, so those moments count as neither beat nor quiet. Beats picked at least 60% of a beat apart give the gaps for regularity.
  */
-export function analyzeScg(xs: Sample[]): ScgResult {
+export function analyzeScg(xs: Sample[], spoke: [number, number][] = []): ScgResult {
   const rateHz = sampleRate(xs);
   if (rateHz && rateHz < 50) return { ok: false, rateHz, problem: 'slow' };
   if (xs.length < 2 || (xs[xs.length - 1].t - xs[0].t) / 1000 < 12) return { ok: false, rateHz, problem: 'short' };
@@ -215,6 +216,13 @@ export function analyzeScg(xs: Sample[]): ScgResult {
     hp.map((x) => x * x),
     0.15 * rateHz,
   );
+  // A moment longer on both sides, since the energy curve is smoothed.
+  const talk = xs.map((s) => spoke.some(([a, b]) => s.t >= a - 150 && s.t <= b + 150));
+  const heard = env.filter((_, i) => !talk[i]);
+  if (heard.length && heard.length < env.length) {
+    const usual = heard.reduce((a, b) => a + b, 0) / heard.length;
+    for (let i = 0; i < env.length; i++) if (talk[i]) env[i] = usual;
+  }
   // One cough, or the hand letting go of the phone, is many times stronger than a heartbeat and would hide all of
   // them. The usual strongest bump in 1.5 seconds holds a beat; anything 5 times stronger is a slip: read the
   // longest stretch without one, if that is still long enough.
@@ -233,7 +241,7 @@ export function analyzeScg(xs: Sample[]): ScgResult {
     }
     const clean = xs.slice(best[0], best[1]);
     if (clean.length < 2 || (clean[clean.length - 1].t - clean[0].t) / 1000 < 12) return { ok: false, rateHz, problem: 'unclear' };
-    return analyzeScg(clean);
+    return analyzeScg(clean, spoke);
   }
   const mean = env.reduce((a, b) => a + b, 0) / env.length;
   const e = env.map((x) => x - mean);
@@ -284,7 +292,7 @@ export function analyzeScg(xs: Sample[]): ScgResult {
   const top = sorted[Math.floor(sorted.length * 0.98)];
   const thr = floor + 0.25 * (top - floor);
   for (let i = 1; i < env.length - 1; i++) {
-    if (env[i] < thr || env[i] < env[i - 1] || env[i] < env[i + 1]) continue;
+    if (talk[i] || env[i] < thr || env[i] < env[i - 1] || env[i] < env[i + 1]) continue;
     const last = peaks[peaks.length - 1];
     if (last != null && i - last < minGap) {
       if (env[i] > env[last]) peaks[peaks.length - 1] = i;
@@ -302,7 +310,7 @@ export function analyzeScg(xs: Sample[]): ScgResult {
   const tall = peaks.map((i) => env[i]).sort((a, b) => a - b);
   const alike = tall.length > 0 && tall[Math.floor(tall.length * 0.8)] <= (clarity < 0.3 ? 2.5 : 4) * tall[Math.floor(tall.length * 0.2)];
   const gaps: number[] = [];
-  for (let i = 1; i < peaks.length; i++) gaps.push((xs[peaks[i]].t - xs[peaks[i - 1]].t) / 1000);
+  for (let i = 1; i < peaks.length; i++) if (!spoke.length || !talk.slice(peaks[i - 1], peaks[i]).includes(true)) gaps.push((xs[peaks[i]].t - xs[peaks[i - 1]].t) / 1000);
   const mid = med(gaps);
   // A missed or doubled beat makes one gap about twice or half the rest: leave those out.
   const good = gaps.filter((g) => g >= 0.33 && g <= 2 && g >= 0.55 * mid && g <= 1.7 * mid);

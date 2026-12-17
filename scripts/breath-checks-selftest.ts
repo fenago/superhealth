@@ -1,6 +1,6 @@
 // Self-test for src/lib/breath-math.ts (lung function estimate and sleep-breathing sonar), on made-up signals.
 // Run: bun scripts/breath-checks-selftest.ts
-import { LUNG, SONAR, SonarMixer, analyzeEffort, analyzeSonar, bestOf, peakZone, predictedLung, toneWav, type Effort } from '../src/lib/breath-math';
+import { LUNG, SONAR, SonarMixer, analyzeEffort, analyzeSonar, bestOf, blowState, frameAmps, peakZone, predictedLung, toneWav, type Effort } from '../src/lib/breath-math';
 
 declare const process: { exit(code: number): never };
 
@@ -27,7 +27,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, rnd()))) * Math.cos(
 /* ------------------------------ lung ------------------------------ */
 
 const FS = 16000;
-type Blow = { pefLs: number; tau: number; riseS?: number; quietS?: number; totalS?: number; cough?: boolean; gain?: number; noise?: number };
+type Blow = { pefLs: number; tau: number; riseS?: number; quietS?: number; totalS?: number; cough?: boolean; gust?: number; gain?: number; noise?: number };
 
 /** A blow: 1 s of quiet room, then flow rising to the peak and decaying; sound amplitude = (flow / K)². */
 function blow(b: Blow): { x: Float32Array; fvc: number; fev1: number } {
@@ -42,7 +42,8 @@ function blow(b: Blow): { x: Float32Array; fvc: number; fev1: number } {
     const t = i / FS - quiet;
     let flow = 0;
     if (t >= 0) flow = t < rise ? b.pefLs * (t / rise) : b.pefLs * Math.exp(-(t - rise) / b.tau);
-    if (b.cough && t > 0.35 && t < 0.45) flow *= 0.1;
+    if (b.cough && t > 0.3 && t < 0.55) flow *= 0.02;
+    if (b.gust) flow *= 1 + b.gust * Math.sin(2 * Math.PI * 7 * t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 23 * t));
     fvc += flow / FS;
     if (t >= 0 && t < 1) fev1 += flow / FS;
     const amp = (flow / LUNG.K) ** 2 * (b.gain ?? 1);
@@ -74,12 +75,23 @@ function blow(b: Blow): { x: Float32Array; fvc: number; fev1: number } {
   const e = analyzeEffort(blow({ pefLs: 8, tau: 0.55, cough: true }).x, FS, { quietS: 0.8 });
   ok(e.quality === 'cough', `a cough in the first second is caught (got ${e.quality})`);
 }
+for (const gust of [0.3, 0.5, 0.7]) {
+  const e = analyzeEffort(blow({ pefLs: 8, tau: 0.7, gust }).x, FS, { quietS: 0.8 });
+  ok(e.quality === 'good', `one smooth blow with wind flutter ${gust} is not called a cough or a slow start (got ${e.quality})`);
+}
+{
+  const s = blow({ pefLs: 8, tau: 0.5 });
+  const { amps } = frameAmps(s.x, FS);
+  const at = (sec: number) => blowState(amps.subarray(90, Math.round(sec * 100)), 0.002);
+  ok(!at(1).heard && at(1.5).heard && !at(1.5).over, 'the live screen sees the blow start');
+  ok(at(amps.length / 100).over, 'and sees when it is over');
+}
 {
   const e = analyzeEffort(blow({ pefLs: 8, tau: 0.12 }).x, FS, { quietS: 0.8 });
   ok(e.quality === 'short', `a very short blow is caught (got ${e.quality}, dur ${e.durS})`);
 }
 {
-  const e = analyzeEffort(blow({ pefLs: 8, tau: 0.55, gain: 4 }).x.map((v) => Math.max(-1, Math.min(1, v))), FS, { quietS: 0.8 });
+  const e = analyzeEffort(blow({ pefLs: 8, tau: 0.55, gain: 8 }).x.map((v) => Math.max(-1, Math.min(1, v))), FS, { quietS: 0.8 });
   ok(e.quality === 'clipped', `too loud (clipped) is caught (got ${e.quality})`);
 }
 {

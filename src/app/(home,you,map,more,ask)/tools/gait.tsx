@@ -4,6 +4,7 @@ import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { RideNote } from '@/components/moving-note';
@@ -15,7 +16,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { ftIn, loadBody } from '@/lib/body-basics';
 import { fmtNumber } from '@/lib/format';
-import { announce, success, tick } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { useLang } from '@/lib/i18n';
 import { ttsLocale } from '@/lib/languages';
 import { activeId } from '@/lib/people';
@@ -72,7 +74,7 @@ export default function Gait() {
     };
   }, []);
 
-  const say = (k: MessageKey) => Speech.speak(t(k), { language: ttsLocale(lang), rate: 0.95 });
+  const say = (k: MessageKey) => cue(t(k));
 
   /** Runs the steps in order with one accelerometer listener; samples go to the step that records. */
   const start = (kind: 'walk' | 'bal', steps: Step[], done: (b: Partial<Record<Stage, Sample[]>>, stoppedEarly: boolean) => void) => {
@@ -97,7 +99,7 @@ export default function Gait() {
       setRun({ kind, i, left, steps });
       if (left > 0 && left % 10 === 0 && left !== told && steps[i].stage !== 'prep') {
         told = left;
-        announce(t('tools.gaitSecondsLeft', { n: left }));
+        cue(t('tools.gaitSecondsLeft', { n: left }));
       }
       if (el < steps[i].seconds) return;
       i++;
@@ -139,13 +141,13 @@ export default function Gait() {
       // "I'm at the end" was never tapped: the time isn't the walk's time, so there is no speed to show or save.
       if (distM && !tapped) {
         setProblem('tools.gaitDistHow');
-        announce(t('tools.gaitDistHow'));
+        cue(t('tools.gaitDistHow'));
         return;
       }
       const r = analyzeGait(b.walk ?? [], { heightCm: heightIn ? heightIn * 2.54 : undefined, distanceM: distM, trimSec: distM ? 0 : 2, minSeconds: distM ? 3 : 10 });
       if (!r.ok) {
         setProblem(PROBLEM[r.problem ?? 'short']);
-        announce(t(PROBLEM[r.problem ?? 'short']));
+        cue(t(PROBLEM[r.problem ?? 'short']));
         return;
       }
       setWalk(r);
@@ -158,7 +160,7 @@ export default function Gait() {
         saveReading(pid, { name: 'Step regularity', value: String(r.regularity), unit: '%', context: `phone motion check${r.symmetry !== null ? `, left-right evenness ${r.symmetry}%` : ''}`, tool: 'gait' }),
       ]).catch(() => undefined);
       setWalkRec(rows === undefined ? 'failed' : rows[0] ? 'saved' : null);
-      announce(t('tools.gaitSpeedLine', { ms: fmtNumber(r.speedMs), mph: fmtNumber(Math.round(r.speedMs * 22.37) / 10) }));
+      cue(t('tools.gaitSpeedLine', { ms: fmtNumber(r.speedMs), mph: fmtNumber(Math.round(r.speedMs * 22.37) / 10) }));
     });
   };
 
@@ -186,7 +188,7 @@ export default function Gait() {
       if (bad || !out.closed) {
         const p: MessageKey = bad?.problem === 'moving' || bad?.problem === 'slow' ? PROBLEM[bad.problem] : 'tools.gaitBalProblemShort';
         setProblem(p);
-        announce(t(p));
+        cue(t(p));
       }
       if (Object.values(out).some((r) => r.ok)) setSway(out);
       // Eyes closed is the number that is saved.
@@ -263,6 +265,7 @@ export default function Gait() {
             <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
               {t('tools.gaitWalkH')}
             </Text>
+            <CheckGuide pose="walk" how={t('tools.gaitWalkHow')} />
             <Muted>{t('tools.gaitWalkHow')}</Muted>
             <Muted style={{ fontSize: 13 }}>{heightIn ? t('tools.gaitHeightUsed', { height: ftIn(heightIn) }) : t('tools.gaitHeightNone')}</Muted>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

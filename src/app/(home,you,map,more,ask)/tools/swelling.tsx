@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { CallRow, DepthCamera, NoDepth, SaveLine, TrendBars, useDepthCaps } from '@/components/depth-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
@@ -14,7 +15,8 @@ import { useT } from '@/i18n';
 import { loadBody } from '@/lib/body-basics';
 import { saveCheck, useChecks } from '@/lib/depth-checks';
 import { cmToIn, DEPTH_VITALS, inToCmExact, measureLeg, weekChange, type P3, type SwellingResult } from '@/lib/depth-math';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { usePeople } from '@/lib/people';
 import type { DepthViewRef } from '../../../../modules/depth-sense';
 
@@ -55,7 +57,7 @@ export default function Swelling() {
     setSaved(st);
     if (st === 'saved') {
       success();
-      announce(t('depth.saved'));
+      cue(t('depth.saved'));
     }
     reload();
   };
@@ -124,7 +126,7 @@ function LegScan({ showLen, onSave }: { showLen: (cm: number) => string; onSave:
     try {
       await ref.current!.startScan();
       setScanning(true);
-      announce(t('depth.scanStarted'));
+      cue(t('depth.scanStarted'));
     } catch {
       setErr(t('depth.captureFailed'));
     }
@@ -136,7 +138,7 @@ function LegScan({ showLen, onSave }: { showLen: (cm: number) => string; onSave:
       for (let i = 0; i + 2 < out.points.length; i += 3) pts.push({ x: out.points[i], y: out.points[i + 1], z: out.points[i + 2] });
       const r = measureLeg(pts, out.floorY);
       setRes(r);
-      announce(r.ok && r.ankleCm != null ? t('depth.scanResult', { c: showLen(r.ankleCm) }) : t('depth.scanMore'));
+      cue(r.ok && r.ankleCm != null ? t('depth.scanResult', { c: showLen(r.ankleCm) }) : t('depth.scanMore'));
     } catch {
       setErr(t('depth.captureFailed'));
     }
@@ -148,6 +150,7 @@ function LegScan({ showLen, onSave }: { showLen: (cm: number) => string; onSave:
       <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
         {t('depth.scanTitle')}
       </Text>
+      <CheckGuide pose="ankle" how={t('depth.scanHow')} />
       <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('depth.scanHow')}</Text>
       <DepthCamera ref={ref} mode="scan" height={320} label={t('depth.cameraA11y')} onStatus={(e) => e.nativeEvent.points != null && setPoints(e.nativeEvent.points)} />
       {scanning ? (

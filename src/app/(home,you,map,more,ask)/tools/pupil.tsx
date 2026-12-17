@@ -19,7 +19,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { FaceSensor, PUPIL_VITAL, faceCheckBlocker, faceHistory, pupilSeries, saveFaceVital, startFaceFrames, type LiveFrame, type SavedReading } from '@/lib/face-checks';
 import { lightOnset, pupilResponse, pupilTrend, type PupilResult } from '@/lib/face-math';
-import { announce, success, tick } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
 import { usePeople } from '@/lib/people';
@@ -94,10 +95,10 @@ export default function Pupil() {
     const ms = onset != null && lats.length ? Math.round(lats.reduce((s, v) => s + v, 0) / lats.length) : null;
     setOut({ a, b, pct, ms, trend: pct != null ? pupilTrend(pct, history.map((h) => h.value)) : null });
     setPhase('done');
-    if (pct == null) return announce(t('tools.puNone'));
+    if (pct == null) return cue(t('tools.puNone'));
     success();
     track('reading');
-    announce(`${t('tools.puResult', { pct })}. ${ms != null ? t('tools.puLatency', { ms }) : ''}`);
+    cue(`${t('tools.puResult', { pct })}. ${ms != null ? t('tools.puLatency', { ms }) : ''}`);
     const side = (r: PupilResult | null) => (r?.ok ? `${r.constrictionPct}%` : 'not measured');
     setSaved(
       await saveFaceVital({
@@ -134,7 +135,7 @@ export default function Pupil() {
       return setErr(t('tools.fcCamFail'));
     }
     setPhase('dark');
-    announce(t('tools.puReady'));
+    cue(t('tools.puReady'));
     if (mode === 'front') FaceSensor?.setBrightness(0.3).then((b) => (brightness.current = b)).catch(() => {});
     const began = nowMs();
     const wait = setInterval(() => {
@@ -144,7 +145,7 @@ export default function Pupil() {
       } else if (nowMs() - began > FIND_S * 1000) {
         stop();
         setErr(t('tools.puNoFace'));
-        announce(t('tools.puNoFace'));
+        cue(t('tools.puNoFace'));
       }
     }, 200);
     timers.current.push(wait);

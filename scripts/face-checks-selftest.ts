@@ -14,6 +14,8 @@ import {
   pupilResponse,
   pupilTrend,
   faceMoved,
+  faceGuide,
+  faceLine,
   facePlace,
   rppgBpm,
   rppgRead,
@@ -155,6 +157,18 @@ for (const [name, amp, sway, color, least] of [['still', 0.4, 0, 0, 57], ['small
 {
   const slow = rppgRead(moving(47, 0.5, 1, 0));
   ok(slow.ok && Math.abs(slow.bpm - 47) <= 2, `a real, clear slow pulse is still read (${JSON.stringify(slow)})`);
+  // Breathing and swaying at a slow, steady rhythm, over a real pulse near 80: never a made-up slow number.
+  let madeSlow = 0;
+  for (let i = 0; i < 60; i++) {
+    const at = 43 + rnd() * 14;
+    const s = moving(80, 0.25, 1, 0).map((x) => {
+      const k = 1 + 0.012 * Math.sin((2 * Math.PI * at * x.t) / 60);
+      return { t: x.t, r: x.r * k, g: x.g * (1 + (k - 1) * 0.9), b: x.b * (1 + (k - 1) * 0.8) };
+    });
+    const r = rppgRead(s);
+    if (r.ok && r.bpm < 65) madeSlow++;
+  }
+  ok(madeSlow === 0, `slow swaying is never read as a slow pulse (${madeSlow} of 60)`);
   const dark = rppgRead(moving(70, 0, 0, 0).map((s) => ({ t: s.t, r: s.r / 4, g: s.g / 4, b: s.b / 4 })));
   ok(!dark.ok && dark.why === 'dark', 'too dark is named');
   const walk = Array.from({ length: 100 }, (_, i) => ({ x: 0.2 + i * 0.003, y: 0.3, w: 0.4 }));
@@ -239,6 +253,10 @@ const pupil = (o: { amp?: number; latency?: number; blinks?: boolean; noise?: nu
   // x, y, w, h of the picture. The first is like a phone held too far away.
   ok(facePlace([0.33, 0.47, 0.17, 0.23]) === 'far', 'a small, distant face: come closer');
   ok(facePlace([0.3, 0.25, 0.4, 0.4]) === 'ok' && facePlace([0.2, 0.15, 0.6, 0.6]) === 'ok', 'a face filling half the picture is fine');
+  const at = (w: number): [number, number, number, number] => [0.5 - w / 2, 0.2, w, w];
+  ok(faceGuide(at(0.15)) === 'far' && faceGuide(at(0.45)) === 'ok' && faceGuide(at(0.8)) === 'close', 'says closer, just right, back a little');
+  ok(faceGuide(at(0.21), 'far') === 'far' && faceGuide(at(0.21), 'ok') === 'ok' && faceGuide(at(0.69), 'close') === 'close' && faceGuide(at(0.69), 'ok') === 'ok', 'the words do not flicker at the edges');
+  ok(faceLine(0.45).at > faceLine(0.45).from && faceLine(0.45).at < faceLine(0.45).to && faceLine(0).at === 0 && faceLine(1).at === 1, 'the dot sits in the good part when the distance is right');
   ok(facePlace([-0.1, 0.2, 0.4, 0.4]) === 'center' && facePlace([0.7, 0.2, 0.35, 0.4]) === 'center', 'half out of the picture: move to the middle');
 }
 

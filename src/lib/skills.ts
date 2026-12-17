@@ -143,7 +143,7 @@ const CAMERA: Record<string, Def> = {
 };
 
 const MEASURE: Record<string, Def> = {
-  pulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // heart rate + HRV; camera estimates of oxygen and BP behind FINGER_ESTIMATES (off)
+  pulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // heart rate + HRV; camera estimates of oxygen and BP behind FINGER_ESTIMATES (on)
   // Front-camera face checks (lib/face-math.ts, modules/face-sensor). Face symmetry lives in the stroke check (fast).
   facepulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Heart rate', source detail face_camera
   pupil: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Pupil response' % constriction + latency ms

@@ -24,7 +24,7 @@ Rules that follow from this:
 The profile is what lets the app deeply personalize the experience. The user called it "very important". It covers who the person is: age, conditions, medicines, allergies, labs, language, location, insurance or budget, and who they care for.
 - Today it's spread across several places:
   - `src/lib/profile.ts` (the health form)
-  - `src/lib/persona.ts` and `src/app/(home)/tools/persona.tsx` (about you)
+  - `src/lib/persona.ts` and `src/app/(home,you,map,more,ask)/tools/persona.tsx` (about you)
   - `src/lib/memory.ts` and the memory tool (what the AI remembers)
   - `src/lib/people.ts` and `household.ts` (the people someone cares for)
 - Every agent asks two things:
@@ -60,8 +60,8 @@ The user wants **more visuals in AI answers**: charts, diagrams, price compariso
 ## Where things are
 
 - Home has three big doors: `src/app/(home)/index.tsx`.
-- Each door opens a hub with one big starting action: `src/lib/needs.ts` (doctor, medicine, labs, plus other needs) and `src/app/(home)/need/[id].tsx`.
-- About 60 single-purpose tools live in `src/app/(home)/tools/`. Their list is in `src/lib/features.ts`. **This sprawl is a known reason the app feels scattered.**
+- Each door opens a hub with one big starting action: `src/lib/needs.ts` (doctor, medicine, labs, plus other needs) and `src/app/(home,you,map,more,ask)/need/[id].tsx`.
+- About 60 single-purpose tools live in `src/app/(home,you,map,more,ask)/tools/`. Their list is in `src/lib/features.ts`. **This sprawl is a known reason the app feels scattered.**
 - Plain-language guide: `src/app/guide/`.
 - Account, sign-in and Plus: `src/app/more/`. Sign-in is Apple, Google or an emailed link (`src/lib/auth.ts`).
 - Shared UI: `src/components/`. Logic: `src/lib/`.

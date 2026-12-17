@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { GlassCard } from '@/components/glass';
 import { NextSteps } from '@/components/feature-ui';
 import { RideNote } from '@/components/moving-note';
@@ -11,7 +12,8 @@ import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { activeId } from '@/lib/people';
 import type { RecordState } from '@/lib/readings';
 import { VITAL, pastResults, saveResults, type Point } from '@/lib/screen-tests';
@@ -38,7 +40,7 @@ export default function Tapping() {
   const finishHand = (h: Hand, r: TapResult | null) => {
     const next = r ? { ...res, [h]: r } : res;
     setRes(next);
-    if (r) announce(t('tools.tapA11yDone', { n: r.taps }));
+    if (r) cue(t('tools.tapA11yDone', { n: r.taps }));
     if (h === 'right') setHand('left');
     else {
       setHand(null);
@@ -84,6 +86,7 @@ export default function Tapping() {
 
       <GlassCard gap={8}>
         <Text style={[Type.headline, { color: c.text }]}>{t('tools.tapHowH')}</Text>
+        <CheckGuide pose="tap" how={t('tools.tapHow')} />
         <Muted>{t('tools.tapHow')}</Muted>
         <Button title={saved ? t('tools.stAgain') : t('tools.tapStart')} onPress={start} testID="tapping-start" />
       </GlassCard>

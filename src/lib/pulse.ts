@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
-import { beatFacts, BEAT_MATCH, beatNow, mixed, type Mix } from '@/lib/beat';
+import { beatFacts, BEAT_MATCH, beatNow, beatWhole, mixed, type Mix } from '@/lib/beat';
 import { detrend, resample, spectralPeak, steadyFacts } from '@/lib/face-math';
 
 /**
@@ -43,19 +43,26 @@ export function lensState(s: Sample): 'finger' | 'dark' | 'light' {
   return s.r + s.g + s.b < 60 ? 'dark' : 'light';
 }
 
+/**
+ * Surely a finger over the lens, not a room under warm lamps (which is just as orange): a covered lens gives one smooth
+ * glow, a room has light and dark parts. Older builds don't send `uneven`; there the heartbeat decides (use-finger-pulse).
+ */
+export const SMOOTH = 0.7;
+export const fingerSure = (s: Sample) => fingerOn(s) && s.uneven != null && s.uneven >= 0 && s.uneven < SMOOTH;
+
 export type PulseLens = 'none' | 'finger' | 'dark' | 'light';
 /** Seconds without a finger before the screen gives the fuller tips, and before it stops by itself. */
 export const PULSE_STUCK = 8;
-export const PULSE_GIVE_UP = 120;
+export const PULSE_GIVE_UP = 75;
 
 /**
  * What to say while measuring. `frameAge`: seconds since the last camera picture (null = none yet);
  * `since`: seconds since Start. The screen must never sit there without saying what's wrong.
  */
-export function pulseStatus(lens: PulseLens, since: number, frameAge: number | null) {
+export function pulseStatus(lens: PulseLens, since: number, frameAge: number | null, sure = false) {
   const noPicture = since > 3 && (frameAge == null || frameAge > 3);
-  const key = noPicture ? 'vitals.pulseNoPicture' : lens === 'none' ? 'vitals.pulseStarting' : lens === 'finger' ? 'vitals.pulseHold' : lens === 'dark' ? 'vitals.pulseDark' : 'vitals.pulseCover';
-  return { key, noPicture, stuck: !noPicture && lens !== 'finger' && since > PULSE_STUCK, giveUp: since > PULSE_GIVE_UP } as const;
+  const key = noPicture ? 'vitals.pulseNoPicture' : lens === 'none' ? 'vitals.pulseStarting' : lens === 'finger' ? (sure ? 'vitals.pulseGot' : 'vitals.pulseHold') : lens === 'dark' ? 'vitals.pulseDark' : 'vitals.pulseCover';
+  return { key, tip: lens === 'dark' ? 'vitals.pulseDarkTip' : 'vitals.pulseLens', noPicture, stuck: !noPicture && !(lens === 'finger' && sure) && since > PULSE_STUCK, giveUp: since > PULSE_GIVE_UP } as const;
 }
 
 function movingAvg(xs: number[], win: number) {
@@ -123,6 +130,9 @@ export function pulseNow(samples: Sample[]): { bpm: number | null; signal: Signa
     const pk = ([['r', r], ['g', g]] as const).flatMap(([mix, x]) => { const p = spectralPeak(detrend(channel(x), 45)); return p ? [{ ...p, mix }] : []; }).sort((a, b) => b.snr - a.snr)[0];
     if (pk && pk.snr >= 1) return { bpm: Math.round(pk.hz * 60), signal: 'clear', mix: pk.mix };
   }
+  // Too weak for 10 seconds: the last 20 may still show it.
+  const weak = beatWhole(samples.filter((x) => x.t >= end - 20));
+  if (weak) return { bpm: Math.round(weak.bpm), signal: 'clear', mix: weak.color };
   return { bpm: null, signal: 'faint', mix: null };
 }
 

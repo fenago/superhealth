@@ -85,19 +85,21 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
   const band = kind === 'bp' ? (bpPossible(s, di) ? bpBand(s, di) : null) : sugarPossible(g) ? sugarBand(g, fasting) : null;
   const bandColor = band ? [c.primary, c.accent, c.danger, c.danger][band.level] : c.line;
 
-  const save = async () => {
+  /** `sure`: the person looked again and wants an unusual number kept. */
+  const save = async (sure = false) => {
     const now = new Date();
     setRec(null);
     setSaved('');
     setNeed(false);
-    if (kind === 'bp' ? !bpPossible(s, di) : !sugarPossible(g)) return setNeed(true);
+    if (!sure && (kind === 'bp' ? !bpPossible(s, di) : !sugarPossible(g))) return setNeed(true);
+    const odd = sure ? ', unusual number, kept by the person' : '';
     const f = (await loadForm()) ?? EMPTY_FORM;
     const pid = activeId();
     let health = false;
     // In the health record too (My Care, Readings): one confirmed reading per number.
     let row: { id: string } | null | undefined = null;
     if (kind === 'bp' && s && di) {
-      row = await saveReading(pid, { name: 'Blood pressure', value: `${s}/${di}`, unit: 'mmHg', context: photo ? 'read from a photo of the cuff screen' : 'typed in', tool: 'meter' }).catch(() => undefined);
+      row = await saveReading(pid, { name: 'Blood pressure', value: `${s}/${di}`, unit: 'mmHg', context: `${photo ? 'read from a photo of the cuff screen' : 'typed in'}${odd}`, tool: 'meter' }).catch(() => undefined);
       const p = parseFloat(pulse);
       if (p && row !== undefined) row = await saveReading(pid, { name: 'Heart rate', value: String(p), unit: 'bpm', context: 'from the blood pressure cuff', tool: 'meter' }).catch(() => undefined);
       // Saved above (record rows); the web build has no record, so it keeps its list.
@@ -105,7 +107,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
       await saveForm({ ...f, labs: { ...f.labs, sbp: String(s), dbp: String(di) } });
       if (healthAvailable()) health = await saveBloodPressure(s, di, now).catch(() => false);
     } else if (kind === 'glucose' && g) {
-      row = await saveReading(pid, { name: 'Blood sugar', value: String(g), unit: 'mg/dL', context: fasting ? 'fasting' : 'after eating', tool: 'meter' }).catch(() => undefined);
+      row = await saveReading(pid, { name: 'Blood sugar', value: String(g), unit: 'mg/dL', context: `${fasting ? 'fasting' : 'after eating'}${odd}`, tool: 'meter' }).catch(() => undefined);
       setLog(dbAvailable ? await loadReadings(pid) : await addReading({ t: now.getTime(), kind: 'glucose', mgdl: g, fasting }, pid));
       if (fasting) await saveForm({ ...f, labs: { ...f.labs, glu: String(g) } });
       if (healthAvailable()) health = await saveGlucose(g, now).catch(() => false);
@@ -159,8 +161,9 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
           </>
         )}
         {band ? <Text style={{ color: band.level >= 2 ? c.danger : c.text, fontWeight: '800', fontSize: 16 }}>{band.label}</Text> : null}
-        <Button title={t('toolsb.mtrSave')} onPress={save} testID="meter-save" />
+        <Button title={t('toolsb.mtrSave')} onPress={() => save()} testID="meter-save" />
         {need ? <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15 }}>{t(kind === 'bp' ? (sys && dia ? 'toolsb.mtrCheckBp' : 'toolsb.mtrNeedNumbers') : mg ? 'vitals.sugarCheck' : 'toolsb.mtrNeedNumbers')}</Text> : null}
+        {need && (kind === 'bp' ? s > 0 && di > 0 : g > 0) ? <Button title={t('imports.saveAnyway')} variant="ghost" onPress={() => save(true)} testID="meter-save-anyway" /> : null}
         {saved ? <Muted>{saved}</Muted> : null}
         <SavedToRecord state={rec} about={kind === 'bp' ? ['Blood pressure', 'Heart rate'] : ['Blood sugar']} testID="meter-saved" />
       </Card>

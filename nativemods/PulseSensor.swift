@@ -27,7 +27,7 @@ final class PulseSensor: Module {
       return [
         "camera": c.localizedName, "width": Int(d.width), "height": Int(d.height),
         "iso": Double(c.iso), "shutter": CMTimeGetSeconds(c.exposureDuration),
-        "light": c.isTorchActive, "lens": Double(c.lensPosition),
+        "light": c.isTorchActive, "torch": Double(c.torchLevel), "maxIso": Double(c.activeFormat.maxISO), "lens": Double(c.lensPosition),
       ]
     }
 
@@ -138,6 +138,9 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
   private var tries = 0
   private var probes = 0
   private var heldAt = 0.0
+  private var dark = 0
+  private var brighter = 0
+  private var fullLight = false
 
   init(onBatch: @escaping ([[Double]]) -> Void) {
     self.onBatch = onBatch
@@ -160,6 +163,18 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     // from the lens, and on darker skin, it is a tan glow. Whether it IS a finger is decided by the heartbeat.
     let finger = r > 25 && r > g * 1.05 && r > b * 1.2
     guard finger else {
+      // Nearly black: most likely a finger pressed over the lens with the light far away. Automatic brightness stops too
+      // early for that, and a brightness held from before can't follow. So: full light, then a brighter picture.
+      if r + g + b < 60 {
+        dark += 1
+        guard dark > 10 else { return }
+        if !fullLight { fullLight = true; light() }
+        if brighter < 8 {
+          brighter = scale(min(6, max(1.5, pow(120 / max(r, 5), 2.2)))) ? brighter + 1 : 8
+        }
+        return
+      }
+      dark = 0
       // Very strong light through a finger washes out to white: darken a little and look again.
       if probes < 3, clip > 0.4, r >= g, r >= b {
         probes += 1
@@ -172,12 +187,15 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         manual = false
         tries = 0
         probes = 0
+        brighter = 0
         wait = 15
       }
       return
     }
     off = 0
     probes = 0
+    dark = 0
+    brighter = 0
     if held {
       // Pressed much harder or lighter: set it again, but not for a moment's slip.
       bad = (clip > 0.15 || r < heldAt * 0.5) ? bad + 1 : 0
@@ -193,6 +211,11 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let ask = clip > 0.02 ? (clip > 0.5 ? 0.35 : 0.6) : pow(160 / max(r, 20), 2.2)
     // Can't do better (the camera is at its limit, or it won't settle): hold what there is.
     if tries > 12 || !scale(min(4, max(0.25, ask))) { hold(r) }
+  }
+
+  /// The flashlight at its brightest.
+  private func light() {
+    change { if $0.hasTorch, $0.isTorchAvailable { try? $0.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel) } }
   }
 
   private func hold(_ r: Double) {
@@ -237,6 +260,7 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let h = CVPixelBufferGetHeight(px)
     let rowBytes = CVPixelBufferGetBytesPerRow(px)
     let p = base.assumingMemoryBound(to: UInt8.self)
+    // Every pixel of the middle: the more that are averaged, the less grain, and a weak heartbeat is smaller than grain.
     var r = 0, g = 0, b = 0, n = 0, top = 0
     var cell = [Int](repeating: 0, count: 16), count = [Int](repeating: 0, count: 16)
     var y = h / 4
@@ -252,9 +276,9 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         cell[c] += Int(p[i + 1]) + Int(p[i + 2])
         count[c] += 1
         n += 1
-        x += 3
+        x += 1
       }
-      y += 3
+      y += 1
     }
     guard n > 0 else { return }
     let t = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))

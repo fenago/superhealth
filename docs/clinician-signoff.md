@@ -12,7 +12,7 @@ and the date.
 ## 1. Stroke check (FAST): arm drift, speech score, eyes-closed self-test
 
 - **Arm drift: 10°** counts as a sign (`DRIFT_DEG`, `src/lib/fast.ts` line 44). The phone measures how
-  far it tilts or drops during a 10-second hold (`ARM_SECONDS`, `src/app/(home)/tools/fast.tsx`).
+  far it tilts or drops during a 10-second hold (`ARM_SECONDS`, `src/app/(home,you,map,more,ask)/tools/fast.tsx`).
 - **Speech: 0.6** word-match score; below it counts as a sign (`SPEECH_MIN`, `src/lib/fast.ts` line 46).
 - **Eyes-closed self-test.** The arm test asks the person to close their eyes for 10 seconds. The
   words now say "Have the person hold the phone…" and "If you're alone and feel weak or numb, call 911
@@ -137,7 +137,7 @@ glucose and calcium, g/L hemoglobin and per-µL platelets are converted before c
 
 ## 11. Face photo sent to a cloud AI
 
-The stroke check's smile photo (`takePhoto`, `src/app/(home)/tools/fast.tsx`) can go to the person's
+The stroke check's smile photo (`takePhoto`, `src/app/(home,you,map,more,ask)/tools/fast.tsx`) can go to the person's
 own cloud AI key (Google or Anthropic) for a droop read, only when they allowed sending health details
 (`cloudAllows('health')`). A face photo is **biometric data**. Is that consent enough, or should the
 cloud read be removed (phone AI only), or need a separate yes? The skin timeline now uses the same

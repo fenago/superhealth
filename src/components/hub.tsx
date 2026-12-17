@@ -34,8 +34,10 @@ import { useNextSteps } from "@/lib/next-steps/use-next-steps";
 import { usePeople } from "@/lib/people";
 import { loadForm } from "@/lib/profile";
 import { usePromise } from "@/lib/promises";
+import { careContacts, contactEvents } from "@/lib/repo";
 import { loadCareTeam, nameWithCredential, type CareMember } from "@/lib/care-team";
 import { loadYou } from "@/lib/you";
+import { localeOf } from "@/lib/format";
 
 type Card = {
   key: string;
@@ -79,7 +81,27 @@ async function forYou(
   const out: Card[] = [];
   const on = form?.on ?? [];
   const noIns = on.includes("i_none");
-  // Medicine: prices, refills and "add a medicine" are in the next-step card and the price list below.
+  if (hub === "medicine") {
+    for (const m of you.meds.slice(0, 3))
+      out.push({
+        key: `med-${m.id}`,
+        title: t("tools.fyMedPrice", { name: m.title }),
+        sub: t("tools.fyMedPriceSub"),
+        sf: "pills",
+        route: {
+          pathname: "/tools/cheaper",
+          params: { q: m.values.raw_text || m.title },
+        },
+      });
+    if (!you.meds.length)
+      out.push({
+        key: "add-med",
+        title: t("tools.fyAddMed"),
+        sub: t("tools.fyAddMedSub"),
+        sf: "plus.circle",
+        route: "/you/meds",
+      });
+  }
   if (hub === "doctor") {
     if (form && (form.age || on.some((x) => x.startsWith("c_"))))
       out.push({
@@ -89,6 +111,27 @@ async function forYou(
         sf: "stethoscope",
         route: "/tools/triage",
       });
+    if (dbAvailable) {
+      const last = (await contactEvents.list(personId, { limit: 5 })).find(
+        (e) => e.kind === "visit" || e.kind === "telehealth",
+      );
+      const who = last?.contact_id
+        ? await careContacts.get(last.contact_id)
+        : null;
+      if (last && who) {
+        const when = new Date(last.at).toLocaleDateString(
+          localeOf(lang),
+          { month: "long", day: "numeric" },
+        );
+        out.push({
+          key: "follow",
+          title: t("tools.fyFollow", { name: who.name }),
+          sub: t("tools.fyFollowSub", { when }),
+          sf: "calendar",
+          route: "/tools/visit-prep",
+        });
+      }
+    }
     if (noIns || on.includes("i_under"))
       out.push({
         key: "coverage",

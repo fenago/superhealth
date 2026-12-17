@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { CheckLogButton } from '@/components/check-log-button';
+import { FingerGuide, FingerStatus } from '@/components/finger-guide';
 import { GlassButton } from '@/components/glass';
 import { Field, Label } from '@/components/tool-ui';
 import { Type } from '@/constants/theme';
@@ -13,7 +14,8 @@ import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { breathingRate, type Accel } from '@/lib/breathing';
-import { announce, success, tick } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { pulseStatus, pulseSupported } from '@/lib/pulse';
 import { RUN_USUAL } from '@/lib/pulse-run';
 import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
@@ -64,11 +66,11 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
     if (!r.ok) {
       setWhy(r.why);
       setState('failed');
-      announce(t('vitals.pulseFailed'));
+      cue(t('vitals.pulseFailed'));
       return;
     }
     success();
-    announce(t('vitals.pulseDone', { n: r.look.bpm }));
+    cue(t('vitals.pulseDone', { n: r.look.bpm }));
     onDone(r.look.bpm);
   });
 
@@ -88,9 +90,9 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
   if (state === 'type') return <TypeIt testID="kit-pulse-typed" label={t('vitals.pulseType')} lo={30} hi={220} onDone={onDone} />;
   // No picture for 3 seconds, finger not seen, or counting down: always say which.
   const { lens, rgb, line, moving } = pulse;
-  const now = pulseStatus(lens, pulse.since, pulse.frameAge);
+  const now = pulseStatus(lens, pulse.since, pulse.frameAge, pulse.sure);
   const finger = lens === 'finger' && !now.noPicture;
-  const status = finger && pulse.settling ? t('numbers.setting') : finger && pulse.left === 0 ? t('numbers.moreTime') : t(now.key, { n: pulse.left });
+  const status = finger && pulse.settling ? t('numbers.setting') : pulse.sure && pulse.left === 0 ? t('numbers.moreTime') : t(now.key, { n: pulse.left });
   // A few seconds without a finger seen: give the troubleshooting tips and a way out.
   const stuck = now.stuck;
   const max = Math.max(1e-6, ...line.map(Math.abs));
@@ -104,13 +106,8 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>{pulse.live == null && pulse.signal === 'faint' ? t('numbers.sigFaint') : t('vitals.bpm')}</Text>
           </View>
           {/* What's happening right now, in words, with the color the camera sees. */}
-          <View testID="pulse-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: finger ? c.strong : c.line }}>
-            <View
-              accessible={false}
-              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: rgb ? `rgb(${Math.round(rgb[0])},${Math.round(rgb[1])},${Math.round(rgb[2])})` : 'transparent' }}
-            />
-            <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text, flex: 1 }]}>{status}</Text>
-          </View>
+          <FingerStatus lens={lens} sure={pulse.sure && !now.noPicture} rgb={rgb} text={status} />
+          {!pulse.sure ? <FingerGuide /> : null}
           {finger ? (
             <View style={{ height: 60 }} accessible={false} importantForAccessibility="no-hide-descendants">
               {line.map((v, i) => (
@@ -119,7 +116,7 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
             </View>
           ) : null}
           <Progress value={pulse.elapsed / RUN_USUAL} label={t('vitals.pulseProgress')} />
-          {stuck ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('vitals.pulseLens')}</Text> : null}
+          {stuck ? <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t(now.tip)}</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             <GlassButton testID="kit-pulse-stop" title={t('vitals.stop')} icon="stop.fill" variant="glass" onPress={() => { pulse.stop(); setState('ready'); }} style={{ flexGrow: 1 }} />
             {stuck ? <GlassButton testID="kit-pulse-type" title={t('vitals.typeInstead')} variant="glass" onPress={() => { pulse.stop(); setState('type'); }} style={{ flexGrow: 1 }} /> : null}
@@ -128,6 +125,7 @@ export function PulseMeasure({ onDone }: { onDone: (bpm: number | null) => void 
       ) : (
         <>
           {state === 'failed' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t(why === 'car' ? 'numbers.failCar' : why === 'phone' ? 'numbers.failPhone' : why === 'bright' ? 'numbers.failBright' : 'vitals.pulseFailedTip')}</Text> : null}
+          <FingerGuide />
           <GlassButton testID="kit-pulse-start" title={state === 'failed' ? t('vitals.tryAgain') : t('vitals.start')} icon="heart.fill" size="lg" onPress={start} />
           <GlassButton title={t('vitals.typeInstead')} variant="glass" onPress={() => setState('type')} />
           <CheckLogButton uri={pulse.log} />
@@ -175,12 +173,12 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
     if (!r || r.quality < 0.5 || !clearEnough(r.quality, m)) {
       setShook(m);
       setState('failed');
-      announce(t('vitals.breathFailed'));
+      cue(t('vitals.breathFailed'));
       success();
       return;
     }
     success();
-    announce(t('vitals.breathDone', { n: r.rate }));
+    cue(t('vitals.breathDone', { n: r.rate }));
     onDone(r.rate);
   };
 
@@ -199,7 +197,7 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
     setShook(null);
     setState('settle');
     setLeft(SETTLE);
-    announce(t('vitals.breathPlace'));
+    cue(t('vitals.breathPlace'));
     let n = SETTLE;
     timer.current = setInterval(() => {
       n -= 1;

@@ -2,12 +2,15 @@ import AsyncStorage from '@/lib/store';
 import { Camera } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { CheckLogButton } from '@/components/check-log-button';
+import { FingerGuide, FingerStatus } from '@/components/finger-guide';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
+import { OddPulse, useOddPulse } from '@/components/odd-pulse';
 import { SavedToRecord } from '@/components/saved-to-record';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
@@ -17,7 +20,7 @@ import { useT } from '@/i18n';
 import { BP_ESTIMATE_VITAL, FINGER_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
 import { dbAvailable } from '@/lib/db';
 import { pulseHistory } from '@/lib/graph-gap-rows';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
 import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import * as repo from '@/lib/repo';
@@ -25,6 +28,7 @@ import { phoneName, type RecordState } from '@/lib/readings';
 import { track } from '@/lib/progress';
 import { pulseStatus, pulseSupported, type Sample } from '@/lib/pulse';
 import { RUN_USUAL } from '@/lib/pulse-run';
+import { useCues } from '@/lib/voice-cues';
 import { analyzePulse, bpWorrying, spo2Worrying, type Why } from '@/lib/pulse-math';
 
 /** Web only (no database there): the screen's list. On phones the history is the person's vitals (graph-coverage.md G17). */
@@ -74,13 +78,26 @@ export default function Pulse() {
       .then((rows) => setHistory(pulseHistory(rows).map((h) => ({ t: h.t, bpm: h.bpm, id: h.row.id }))))
       .catch(() => setHistory([]));
   }, [active, reload]);
+  const cue = useCues();
+  const { odd, check, clear } = useOddPulse(active);
+  const later = useRef<(() => void) | null>(null);
   const keep = async (r: { bpm: number; quality: number }, samples: Sample[]) => {
     const x = analyzePulse(samples, r.bpm);
     setResult(r);
     setExtra(x);
     setState('done');
     success();
+    const far = await check(r.bpm);
+    if (far) {
+      later.current = () => store(r, x);
+      return void cue(t('numbers.oddSay', { n: far.bpm, usual: far.usual }), { now: true });
+    }
+    await store(r, x);
+  };
+  const store = async (r: { bpm: number; quality: number }, x: ReturnType<typeof analyzePulse>) => {
+    clear();
     track('reading');
+    cue(t('vitals.pulseDone', { n: r.bpm }), { now: true });
     const next = [...history, { t: Date.now(), bpm: r.bpm }].slice(-60);
     setHistory(next);
     if (!dbAvailable) await AsyncStorage.setItem(KEY, JSON.stringify(next));
@@ -109,7 +126,7 @@ export default function Pulse() {
     if (r.ok) return void keep(r.look, r.samples);
     setWhy(r.why);
     setState('failed');
-    announce(t('toolsb.pulseFailTitle'));
+    cue(t('toolsb.pulseFailTitle'), { now: true });
   });
 
   const row = (h: Saved) => t('toolsb.pulseRow', { date: new Date(h.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), n: h.bpm });
@@ -145,6 +162,7 @@ export default function Pulse() {
     setResult(null);
     setSaved(null);
     setExtra(null);
+    clear();
     try {
       pulse.start();
       setState('measuring');
@@ -159,7 +177,7 @@ export default function Pulse() {
     setState('ready');
   };
   const { lens, rgb, line, elapsed, moving, signal, live: shown } = pulse;
-  const status = pulseStatus(lens, pulse.since, pulse.frameAge);
+  const status = pulseStatus(lens, pulse.since, pulse.frameAge, pulse.sure);
   const finger = lens === 'finger' && !status.noPicture;
   const max = Math.max(1e-6, ...line.map(Math.abs));
   const avg = history.length ? Math.round(history.slice(-7).reduce((a, h) => a + h.bpm, 0) / Math.min(7, history.length)) : null;
@@ -185,19 +203,12 @@ export default function Pulse() {
         <GlassCard tint="accent" gap={12}>
           <View style={{ alignItems: 'center', gap: 4 }}>
             <Text style={{ fontSize: 60, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? '—'}</Text>
-            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(shown == null ? (finger && !pulse.settling ? (signal === 'faint' ? 'numbers.sigFaint' : 'numbers.sigNone') : 'numbers.liveYet') : 'numbers.beats')}</Text>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(shown == null ? (pulse.sure && !pulse.settling ? (signal === 'faint' ? 'numbers.sigFaint' : 'numbers.sigNone') : 'numbers.liveYet') : 'numbers.beats')}</Text>
           </View>
           {/* What's happening right now, in words, with the color the camera sees. */}
-          <View testID="pulse-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: finger ? c.strong : c.line }}>
-            <View
-              accessible={false}
-              style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: rgb ? `rgb(${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v)))).join(',')})` : 'transparent' }}
-            />
-            <Text accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text, flex: 1 }]}>
-              {finger && pulse.settling ? t('numbers.setting') : finger && pulse.left === 0 ? t('numbers.moreTime') : t(status.key, { n: String(pulse.left) })}
-            </Text>
-          </View>
-          {status.stuck ? <Text testID="pulse-tips" style={[Type.body, { color: c.text }]}>{t('vitals.pulseLens')}</Text> : null}
+          <FingerStatus lens={lens} sure={pulse.sure && !status.noPicture} rgb={rgb} text={finger && pulse.settling ? t('numbers.setting') : pulse.sure && pulse.left === 0 ? t('numbers.moreTime') : t(status.key, { n: String(pulse.left) })} />
+          {!pulse.sure ? <FingerGuide /> : null}
+          {status.stuck ? <Text testID="pulse-tips" style={[Type.body, { color: c.text }]}>{t(status.tip)}</Text> : null}
           <View style={{ height: 70 }} accessibilityLabel={t('toolsb.pulseWave')}>
             {line.map((v, i) => (
               <View key={i} style={{ position: 'absolute', left: `${(i / 90) * 100}%`, top: 33 - (v / max) * 30, width: 4, height: 4, borderRadius: 2, backgroundColor: c.danger }} />
@@ -214,7 +225,7 @@ export default function Pulse() {
         <GlassCard tint="primary" gap={8}>
           <Text style={{ fontSize: 56, fontWeight: '800', color: c.text, textAlign: 'center' }}>{result.bpm}</Text>
           <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('toolsb.pulseBpm')}</Text>
-          {saved !== 'saved' ? <Muted>{t(result.bpm < 60 ? 'toolsb.pulseLow' : result.bpm > 100 ? 'toolsb.pulseHigh' : 'toolsb.pulseNormal')}</Muted> : null}
+          {saved !== 'saved' && !odd ? <Muted>{t(result.bpm < 60 ? 'toolsb.pulseLow' : result.bpm > 100 ? 'toolsb.pulseHigh' : 'toolsb.pulseNormal')}</Muted> : null}
           {extra && !(extra.hrv.ok && saved === 'saved') ? (
             <View style={{ gap: 2 }} accessible accessibilityLabel={`${extra.hrv.ok ? t('tools.pulseHrv', { n: extra.hrv.rmssd }) : t('tools.pulseHrvNo', { why: t(WHY_KEY[extra.hrv.why] as never) })}. ${t('tools.pulseHrvWhat')}`}>
               <Text style={[Type.headline, { color: c.text }]}>
@@ -223,11 +234,12 @@ export default function Pulse() {
               <Muted style={{ fontSize: 14 }}>{t('tools.pulseHrvWhat')}</Muted>
             </View>
           ) : null}
-          <SavedToRecord state={saved} about={FINGER_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" />
+          <SavedToRecord state={saved} about={FINGER_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" detail="camera" />
         </GlassCard>
       ) : null}
+      {state === 'done' && odd ? <OddPulse odd={odd} onAgain={start} onKeep={() => later.current?.()} /> : null}
 
-      {state === 'done' && !FINGER_ESTIMATES ? (
+      {state === 'done' ? (
         <GlassCard gap={8} testID="pulse-bp">
           <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{t('tools.pulseBpTitle')}</Text>
           <Muted>{t('tools.pulseBpHow')}</Muted>
@@ -253,9 +265,12 @@ export default function Pulse() {
         <GlassCard tint="danger" gap={6}>
           <Text style={[Type.headline, { color: c.text }]}>{t('toolsb.pulseFailTitle')}</Text>
           <Muted testID="pulse-why">{t(FAIL[why] as never)}</Muted>
+          {why === 'car' ? null : <GlassButton testID="pulse-try-face" title={t('numbers.tryFace')} icon="face.smiling" variant="glass" onPress={() => router.push('/tools/face-pulse' as never)} />}
         </GlassCard>
       ) : null}
 
+      {state === 'ready' || state === 'failed' ? <FingerGuide /> : null}
+      {state === 'ready' || state === 'failed' ? <CheckGuide how={t('toolsb.pulseIntro')} /> : null}
       {state !== 'measuring' ? <CheckLogButton uri={pulse.log} /> : null}
       {state !== 'measuring' ? <GlassButton testID="pulse-start" title={state === 'ready' ? t('toolsb.pulseStart') : t('toolsb.pulseAgain')} icon="heart.fill" size="lg" onPress={start} disabled={!pulseSupported} /> : null}
 

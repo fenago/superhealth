@@ -12,22 +12,25 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { CheckLogButton } from '@/components/check-log-button';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
+import { CheckGuide } from '@/components/check-guide';
 import { NumberMeaning } from '@/components/number-meaning';
+import { OddPulse, useOddPulse } from '@/components/odd-pulse';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { faceCheckBlocker, faceHistory, removeFaceVital, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
-import { facePlace, rppgFacts, rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
+import { faceGuide, faceLine, rppgFacts, rppgLive, rppgRead, type FaceGuide, type FaceWhy, type RgbSample } from '@/lib/face-math';
 import { saveCheckLog, short } from '@/lib/check-log';
-import { announce, success } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
 import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import { track } from '@/lib/progress';
 import { afterLook, FACE_MAX, lookDue, newRun, RUN_USUAL, RUN_WINDOW } from '@/lib/pulse-run';
+import { useCues } from '@/lib/voice-cues';
 import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 
 import { FacePreview, FaceSensor } from '../../../../modules/face-sensor';
@@ -36,6 +39,8 @@ const DETAIL = 'face_camera';
 /** Seconds skipped once the face is found: the camera is still setting its brightness (then it holds it). */
 const SETTLE = 1.5;
 const WHY = { short: 'tools.fpFailBody', dark: 'tools.fpWhyDark', moving: 'tools.fpWhyMoving', weak: 'tools.fpFailBody', car: 'numbers.failCar', phone: 'numbers.failPhone' } as const satisfies Record<FaceWhy | 'phone' | 'car', string>;
+
+const SAY = { far: 'tools.fpCloser', close: 'tools.fpBack', center: 'tools.fpCenter' } as const;
 
 export default function FacePulse() {
   useKeepAwake();
@@ -57,12 +62,20 @@ export default function FacePulse() {
   const [why, setWhy] = useState<FaceWhy | 'phone' | 'car'>('weak');
   const { moving, mark, moved, shaking } = useMoving({ limit: SHAKE_LIMIT_HELD });
   const [removed, setRemoved] = useState(0);
+  const cue = useCues();
+  const { odd, check, clear } = useOddPulse(active);
   const samples = useRef<RgbSample[]>([]);
   /** Every frame of this check and every look at them, for the log. */
   const raw = useRef<number[][]>([]);
   const looks = useRef<Record<string, unknown>[]>([]);
   const run = useRef(newRun());
   const [log, setLog] = useState<string | null>(null);
+  /** What the person is being told about distance, and when "just right" was last said. */
+  const [place, setPlace] = useState<FaceGuide | null>(null);
+  const placeNow = useRef<FaceGuide | null>(null);
+  const rightAt = useRef(0);
+  const toldAt = useRef(0);
+  const saidHalf = useRef(false);
   const boxes = useRef<{ x: number; y: number; w: number }[]>([]);
   const faceAt = useRef<number | null>(null);
   const since = useRef<number | null>(null);
@@ -71,7 +84,7 @@ export default function FacePulse() {
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    faceHistory(active, 'Heart rate').then((rows) => setHistory(rows.filter((r) => r.context.includes('face camera'))));
+    faceHistory(active, 'Heart rate', DETAIL).then(setHistory);
   }, [active, saved, removed]);
   useEffect(() => () => stopRef.current?.(), []);
 
@@ -100,15 +113,23 @@ export default function FacePulse() {
     if (typeof r === 'string') {
       setWhy(r);
       setState('failed');
-      announce(t('tools.fpFailTitle'));
+      cue(`${t('tools.fpFailTitle')} ${t(WHY[r])}`, { now: true });
       return;
     }
     setResult(r);
     setState('done');
     success();
     track('reading');
-    announce(t('tools.fpResultA11y', { n: r.bpm }));
-    setSaved(await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: `resting, face camera check, ${STEADY_NOTE} (signal ${Math.round(r.quality * 100)}%)` }));
+    const far = await check(r.bpm);
+    if (far) return void cue(t('numbers.oddSay', { n: far.bpm, usual: far.usual }), { now: true });
+    await keep(r);
+  };
+
+  const keep = async (r: { bpm: number; quality: number }) => {
+    clear();
+    const ok = await saveFaceVital({ name: 'Heart rate', value: r.bpm, unit: 'bpm', detail: DETAIL, context: `resting, face camera check, ${STEADY_NOTE} (signal ${Math.round(r.quality * 100)}%)` });
+    setSaved(ok);
+    cue(`${t('tools.fpResultA11y', { n: r.bpm })} ${t(ok ? 'tools.fcSaved' : 'tools.fcNotSaved')}`, { now: true });
   };
 
   const start = async () => {
@@ -131,6 +152,13 @@ export default function FacePulse() {
     setElapsed(0);
     setFound(false);
     setSeen(false);
+    setBox(null);
+    setPlace(null);
+    placeNow.current = null;
+    rightAt.current = 0;
+    toldAt.current = 0;
+    saidHalf.current = false;
+    clear();
     setState('measuring');
     try {
       stopRef.current = startFaceFrames('front', false, (frames) => {
@@ -139,6 +167,25 @@ export default function FacePulse() {
         raw.current.push(...frames.map((f) => f.raw));
         setFound(last.found);
         setBox(last.found ? last.box : null);
+        const before = placeNow.current;
+        const at = last.found ? faceGuide(last.box, before) : null;
+        placeNow.current = at;
+        setPlace(at);
+        // A small buzz the moment the distance is right; a spoken line for people who use VoiceOver.
+        if (at && at !== before) {
+          // Out loud, but not over and over while they find the spot.
+          if (at !== 'ok') {
+            if (Date.now() - toldAt.current > 2500) {
+              toldAt.current = Date.now();
+              cue(t(SAY[at]), { now: true });
+            }
+          }
+          else if (Date.now() - rightAt.current > 5000) {
+            rightAt.current = Date.now();
+            tick();
+            cue(t('tools.fpRight'), { now: true });
+          }
+        }
         if (!last.found) {
           // A short loss (under 4 seconds) is skipped; longer, and the count starts over when the face is back.
           if (lost.current == null) lost.current = last.t;
@@ -155,7 +202,7 @@ export default function FacePulse() {
         }
         lost.current = null;
         // Too far or half out of the picture: say so, and don't start the count until the face is placed well.
-        if (since.current == null && facePlace(last.box) !== 'ok') {
+        if (since.current == null && (at === 'far' || at === 'center')) {
           faceAt.current = null;
           return;
         }
@@ -171,6 +218,10 @@ export default function FacePulse() {
         }
         const el = last.t - since.current;
         setElapsed(el);
+        if (!saidHalf.current && el >= RUN_USUAL - 10) {
+          saidHalf.current = true;
+          cue(t('tools.scgLeftSay', { n: 10 }));
+        }
         if (el > 10 && Math.floor(el) % 3 === 0) {
           setLive(rppgLive(samples.current.filter((s) => s.t >= last.t - 12)));
         }
@@ -209,7 +260,6 @@ export default function FacePulse() {
     ]);
   const when = (ms: number) => new Date(ms).toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-  const place = box ? facePlace(box) : null;
   const placed = found && place === 'ok';
 
   // No number in a moving car: the road has a rhythm of its own.
@@ -236,8 +286,9 @@ export default function FacePulse() {
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>
           <Text style={[Type.title3, { color: placed ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite" testID="facepulse-status">
-            {!found ? t(seen ? 'tools.fpNoFace' : 'tools.fpLooking') : place === 'far' ? t('tools.fpCloser') : place === 'center' ? t('tools.fpCenter') : !seen || elapsed === 0 ? t('numbers.setting') : elapsed >= RUN_USUAL ? t('numbers.moreTime') : t('tools.fpHold', { n: String(Math.ceil(RUN_USUAL - elapsed)) })}
+            {!found ? t(seen ? 'tools.fpNoFace' : 'tools.fpLooking') : place && place !== 'ok' ? t(SAY[place]) : !seen || elapsed === 0 ? t('numbers.setting') : elapsed >= RUN_USUAL ? t('numbers.moreTime') : t('tools.fpHold', { n: String(Math.ceil(RUN_USUAL - elapsed)) })}
           </Text>
+          <DistanceLine width={found && box ? box[2] : null} right={placed} />
           {/* The live picture, like a mirror, with a ring where the face goes. The camera's own 3:4 shape, so the ring lines up. */}
           <View
             accessible
@@ -280,11 +331,12 @@ export default function FacePulse() {
             <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('tools.fpBpm')}</Text>
           </View>
           {q ? <Muted style={{ textAlign: 'center' }}>{t('tools.fpSignal', { q: t(q as 'tools.fpQClear') })}</Muted> : null}
-          {!saved ? <Muted>{result.bpm < 60 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted> : null}
+          {!saved && !odd ? <Muted>{result.bpm < 60 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted> : null}
           {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
-          {saved ? <NumberMeaning names={['Heart rate']} refresh={saved} /> : null}
+          {saved ? <NumberMeaning names={['Heart rate']} detail={DETAIL} refresh={saved} /> : null}
         </GlassCard>
       ) : null}
+      {state === 'done' && odd && result ? <OddPulse odd={odd} onAgain={start} onKeep={() => keep(result)} /> : null}
 
       {state === 'failed' ? (
         <GlassCard tint="danger" gap={8} testID="facepulse-failed">
@@ -294,6 +346,7 @@ export default function FacePulse() {
         </GlassCard>
       ) : null}
 
+      {state === 'ready' || state === 'failed' ? <CheckGuide pose="face" how={t('tools.fpIntro')} /> : null}
       {state !== 'measuring' ? <CheckLogButton uri={log} /> : null}
       {state !== 'measuring' ? (
         <GlassButton testID="facepulse-start" title={state === 'ready' ? t('tools.fpStart') : t('tools.fpAgain')} icon="face.smiling" size="lg" onPress={start} disabled={!!blocker} />
@@ -325,5 +378,26 @@ export default function FacePulse() {
       <Muted style={{ fontSize: 12.5 }}>{t('tools.fpFooter')}</Muted>
       <Muted style={{ fontSize: 12.5 }}>{t('tools.fcNotMedical')}</Muted>
     </Screen>
+  );
+}
+
+/** "Too far … just right … too close": the dot follows the face, so people can see which way to move the phone. */
+function DistanceLine({ width, right }: { width: number | null; right: boolean }) {
+  const c = useTheme();
+  const t = useT();
+  const line = faceLine(width ?? 0);
+  return (
+    <View testID="facepulse-distance" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ gap: 4 }}>
+      <View style={{ height: 22, justifyContent: 'center' }}>
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement }} />
+        <View style={{ position: 'absolute', left: `${line.from * 100}%`, width: `${(line.to - line.from) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.strong, opacity: right ? 1 : 0.45 }} />
+        {width != null ? <View style={{ position: 'absolute', left: `${line.at * 100}%`, marginLeft: -11, width: 22, height: 22, borderRadius: 11, borderWidth: 3, borderColor: c.text, backgroundColor: right ? c.strong : c.danger }} /> : null}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Muted style={{ fontSize: 13 }}>{t('tools.fpFar')}</Muted>
+        <Muted style={{ fontSize: 13 }}>{t('tools.fpJust')}</Muted>
+        <Muted style={{ fontSize: 13 }}>{t('tools.fpNear')}</Muted>
+      </View>
+    </View>
   );
 }

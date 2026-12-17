@@ -11,7 +11,7 @@ import type { RecordState } from '@/lib/readings';
  * Under a self-check result: says the reading is saved in the person's health record and where
  * (My Care, Readings), with a button that opens the health map on it, and what the numbers mean (`about`: the readings' names). If the save failed, says so plainly. Nothing when state is null.
  */
-export function SavedToRecord({ state, about, testID = 'saved-to-record' }: { state: RecordState; about?: readonly string[]; testID?: string }) {
+export function SavedToRecord({ state, about, detail, testID = 'saved-to-record' }: { state: RecordState; about?: readonly string[]; detail?: string; testID?: string }) {
   const c = useTheme();
   const t = useT();
   if (!state) return null;
@@ -23,7 +23,7 @@ export function SavedToRecord({ state, about, testID = 'saved-to-record' }: { st
     );
   return (
     <View testID={testID} style={{ gap: 6 }}>
-      {about ? <NumberMeaning names={about} refresh={state} /> : null}
+      {about ? <NumberMeaning names={about} detail={detail} refresh={state} /> : null}
       <Text accessibilityLiveRegion="polite" accessibilityLabel={t('toolsb.recSaved')} style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
         ✓ {t('toolsb.recSaved')}
       </Text>

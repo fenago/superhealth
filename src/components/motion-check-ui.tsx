@@ -3,13 +3,12 @@
  * accelerometer, speaking a cue, a big tap target and a +/- fixer. Math is in lib/motion-checks-math.ts.
  */
 import { Accelerometer } from 'expo-sensors';
-import * as Speech from 'expo-speech';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { ttsLocale } from '@/lib/languages';
+import { speakCue } from '@/lib/voice-cues';
 import type { Sample } from '@/lib/motion-checks-math';
 import { loadForm } from '@/lib/profile';
 
@@ -33,9 +32,9 @@ export function recordAccel(intervalMs = 10) {
   return { samples, stop: () => sub.remove() };
 }
 
+/** The spoken coach (lib/voice-cues.ts): respects the voice switch and the screen reader. */
 export function say(text: string, lang: string) {
-  Speech.stop();
-  Speech.speak(text, { language: ttsLocale(lang) });
+  speakCue(text, lang, { now: true });
 }
 
 /** Age and sex from the person's profile (the graph), for norms. */

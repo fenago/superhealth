@@ -2,7 +2,9 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { CallRow, DepthCamera, NoDepth, SaveLine, TrendBars, useDepthCaps } from '@/components/depth-ui';
+import { ChoiceChip } from '@/components/care-ui';
 import { NextSteps } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
@@ -14,9 +16,11 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { saveCheck, useChecks } from '@/lib/depth-checks';
 import { breathingRate, DEPTH_VITALS, tapRate, type BreathResult, type Sample } from '@/lib/depth-math';
-import { announce, success, tick } from '@/lib/haptics';
+import { success, tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { usePeople } from '@/lib/people';
 import { clearEnough } from '@/lib/still';
+import AsyncStorage from '@/lib/store';
 
 /**
  * Breathing rate without touching (Doctor promise). The phone is propped up facing the chest for 60 seconds. With
@@ -26,6 +30,8 @@ import { clearEnough } from '@/lib/still';
  * source detail depth_camera, camera_motion or tap_count.
  */
 const SECONDS = 60;
+/** Which camera they picked last (a setting, not health data). */
+const FACING_KEY = 'hsl-breathing-camera';
 
 export default function Breathing() {
   // A minute without a touch: keep the phone from locking.
@@ -37,12 +43,12 @@ export default function Breathing() {
   const { rows, reload } = useChecks(active, [DEPTH_VITALS.breathing]);
   const [saved, setSaved] = useState<'saved' | 'failed' | null | undefined>(undefined);
 
-  const save = async (bpm: number, tool: string) => {
-    const st = await saveCheck(active, { name: DEPTH_VITALS.breathing, value: bpm, unit: '/min', tool, context: 'resting' });
+  const save = async (bpm: number, tool: string, front = false) => {
+    const st = await saveCheck(active, { name: DEPTH_VITALS.breathing, value: bpm, unit: '/min', tool, context: front ? 'resting, front camera' : 'resting' });
     setSaved(st);
     if (st === 'saved') {
       success();
-      announce(t('depth.saved'));
+      cue(t('depth.saved'));
     }
     reload();
   };
@@ -56,7 +62,7 @@ export default function Breathing() {
         <Muted style={{ fontSize: 16 }}>{t('depth.brIntro')}</Muted>
       </FadeIn>
       {caps.motion ? (
-        <CameraCount depth={caps.depth} onSave={save} />
+        <CameraCount depth={caps.depth} canFront={!!caps.front} onSave={save} />
       ) : (
         <NoDepth need="depth">
           <TapCount onSave={(n) => save(n, 'tap_count')} />
@@ -102,11 +108,24 @@ function useCountdown(running: boolean, onEnd: () => void) {
 }
 
 /** The camera way: 60 seconds of chest movement, then the rate (shown before it is saved). */
-function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, tool: string) => void }) {
+function CameraCount({ depth, canFront, onSave }: { depth: boolean; canFront: boolean; onSave: (bpm: number, tool: string, front: boolean) => void }) {
   const c = useTheme();
   const t = useT();
   const samples = useRef<Sample[]>([]);
   const kind = useRef<'depth' | 'motion'>(depth ? 'depth' : 'motion');
+  const [facing, setFacing] = useState<'back' | 'front'>('back');
+  const front = canFront && facing === 'front';
+  // The last choice is kept for next time.
+  useEffect(() => {
+    AsyncStorage.getItem(FACING_KEY)
+      .then((v) => v === 'front' && setFacing('front'))
+      .catch(() => {});
+  }, []);
+  const choose = (f: 'back' | 'front') => {
+    setFacing(f);
+    setRes(null);
+    AsyncStorage.setItem(FACING_KEY, f).catch(() => {});
+  };
   const [running, setRunning] = useState(false);
   const [res, setRes] = useState<BreathResult | null>(null);
   const finish = () => {
@@ -116,15 +135,18 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
     // A clear breathing rhythm counts even if the phone shook; in a car nothing does.
     if (m && !(r.ok && clearEnough(r.quality, m))) {
       setShook(m);
-      announce(t(m === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
+      cue(t(m === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
       return;
     }
     setRes(r);
-    announce(r.ok ? t('depth.brResult', { n: r.bpm }) : t('depth.brUnclear'));
+    cue(r.ok ? t('depth.brResult', { n: r.bpm }) : t('depth.brUnclear'));
   };
   const { moving, mark, moved } = useMoving();
   const [shook, setShook] = useState<'phone' | 'car' | null>(null);
   const { left, reset } = useCountdown(running, finish);
+  useEffect(() => {
+    if (running && (left === 30 || left === 10)) cue(t('tools.scgLeftSay', { n: left }));
+  }, [running, left, t]);
   // While the breathing itself is coming in clearly, don't scold about movement.
   const [clear, setClear] = useState(false);
   useEffect(() => {
@@ -144,19 +166,29 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
     setRes(null);
     setRunning(true);
     tick();
-    announce(t('depth.brStarted'));
+    cue(t('depth.brStarted'));
   };
   return (
     <GlassCard gap={10} testID="breathing-camera">
       <MovingNote moving={moving === 'phone' && (clear || !running) ? 'still' : moving} />
+      {running ? null : <CheckGuide pose="breathe" how={t('depth.brHow')} />}
       <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('depth.brHow')}</Text>
-      <Muted>{t(depth ? 'depth.brDepth' : 'depth.brMotion')}</Muted>
+      {canFront && !running ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('depth.brWhich')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <ChoiceChip testID="breathing-back" label={t('depth.brBack')} selected={!front} onPress={() => choose('back')} />
+          <ChoiceChip testID="breathing-front" label={t('depth.brFront')} selected={front} onPress={() => choose('front')} />
+        </View>
+      ) : null}
+      <Muted>{t(front ? 'depth.brFrontHow' : depth ? 'depth.brDepth' : 'depth.brMotion')}</Muted>
       <DepthCamera
         mode="breath"
+        facing={front ? 'front' : 'back'}
         height={260}
         label={t('depth.cameraA11y')}
         onSample={(e) => {
           if (!running) return;
+          // Distance and picture movement are different numbers: never mix them in one reading.
+          if (samples.current.length && kind.current !== e.nativeEvent.kind) samples.current = [];
           kind.current = e.nativeEvent.kind;
           for (const [tm, v] of e.nativeEvent.samples) samples.current.push({ t: tm, v });
         }}
@@ -176,7 +208,7 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
         res.ok ? (
           <View style={{ gap: 6 }}>
             <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{t('depth.brResult', { n: res.bpm })}</Text>
-            <GlassButton testID="breathing-save" title={t('depth.save')} onPress={() => onSave(res.bpm, kind.current === 'depth' ? 'depth_camera' : 'camera_motion')} />
+            <GlassButton testID="breathing-save" title={t('depth.save')} onPress={() => onSave(res.bpm, kind.current === 'depth' ? 'depth_camera' : 'camera_motion', front)} />
           </View>
         ) : (
           <Text accessibilityLiveRegion="polite" style={{ color: c.danger, fontSize: 16 }}>
@@ -204,7 +236,7 @@ function TapCount({ onSave }: { onSave: (bpm: number) => void }) {
     const r = n60 != null && n60 >= 4 && n60 <= 80 ? n60 : null;
     setBpm(r);
     setFailed(r == null);
-    announce(r != null ? t('depth.brResult', { n: r }) : t('vitals.breathFailed'));
+    cue(r != null ? t('depth.brResult', { n: r }) : t('vitals.breathFailed'));
   });
   return (
     <View style={{ gap: 10 }} testID="breathing-tap">

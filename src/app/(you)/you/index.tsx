@@ -9,7 +9,7 @@ import { GlassButton, GlassCard } from "@/components/glass";
 import { NextQuestionCard } from "@/components/model-notes";
 import { PersonSwitcher } from "@/components/person-switcher";
 import { AtAGlance, NextSteps, recordSections, urgentCues } from "@/components/you-dashboard";
-import GraphScreen from "@/app/(home)/tools/graph";
+import GraphScreen from "@/app/(home,you,map,more,ask)/tools/graph";
 import {
   LearnedCard,
   LinkRow,
@@ -233,7 +233,13 @@ export default function YouScreen() {
     <>
       <GraphScreen
         card
-        top={<PersonSwitcher key="who" />}
+        top={
+          <View key="who" style={{ gap: 12 }}>
+            <PersonSwitcher />
+            {/* Height, weight and the phone checks, one tap from the top: no scrolling to find them. */}
+            <GlassButton testID="you-basics-go" title={t("home.topBodyLabel")} icon="scalemass" onPress={() => router.push("/you/profile?edit=1" as never)} />
+          </View>
+        }
         needs={
           <View key="top" style={{ gap: 12 }}>
             {/* Pinned, never hidden or folded: urgent cues (red flags) and Emergency. */}

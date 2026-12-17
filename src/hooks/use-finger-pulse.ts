@@ -3,9 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMoving } from '@/hooks/use-moving';
 import { saveCheckLog, short } from '@/lib/check-log';
 import { type Mix } from '@/lib/beat';
-import { lensState, pulseCamera, pulseFacts, pulseNow, pulseStatus, startPulse, wave, type PulseLens, type Sample, type Signal } from '@/lib/pulse';
+import { fingerSure, lensState, pulseCamera, pulseFacts, pulseNow, pulseStatus, startPulse, wave, type PulseLens, type Sample, type Signal } from '@/lib/pulse';
 import { afterLook, lookDue, FINGER_MAX, FINGER_WINDOW, newRun, RUN_USUAL, type Look } from '@/lib/pulse-run';
 import { clearEnough } from '@/lib/still';
+import { useT } from '@/i18n';
+import { success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 
 export type FingerWhy = 'finger' | 'signal' | 'picture' | 'phone' | 'car' | 'bright';
 
@@ -18,6 +21,8 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
   const [running, setRunning] = useState(false);
   const [lens, setLens] = useState<PulseLens>('none');
   const [rgb, setRgb] = useState<[number, number, number] | null>(null);
+  /** The right lens is covered by a finger: the screen turns red and says so. */
+  const [sure, setSure] = useState(false);
   const [settling, setSettling] = useState(false);
   const [since, setSince] = useState(0);
   const [frameAge, setFrameAge] = useState<number | null>(null);
@@ -27,6 +32,7 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
   const [line, setLine] = useState<number[]>([]);
   const [log, setLog] = useState<string | null>(null);
   const { moving, mark, moved, shaking } = useMoving();
+  const t = useT();
 
   const stopCamera = useRef<(() => void) | null>(null);
   const over = useRef(true);
@@ -98,6 +104,21 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
     let waitFrom: number | null = null;
     let mix: Mix = 'rg';
     let shownAt = 0;
+    let smoothFrom: number | null = null;
+    let told = false;
+    /** Seconds in when it was last said that the signal is weak, and what to do. */
+    let helpedAt = 0;
+    let toldAt = -99;
+    // Found the right lens: turn red, buzz and say it. Not again for a moment's slip.
+    const found = (at: number) => {
+      if (told) return;
+      told = true;
+      setSure(true);
+      if (at - toldAt < 5) return;
+      toldAt = at;
+      success();
+      cue(t('vitals.pulseGotSay'));
+    };
     all.current = [];
     samples.current = [];
     looks.current = [];
@@ -106,6 +127,7 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
     startedAt.current = Date.now();
     over.current = false;
     setLens('none');
+    setSure(false);
     setRgb(null);
     setSettling(false);
     setSince(0);
@@ -113,6 +135,7 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
     setLog(null);
     const reset = () => {
       run = newRun();
+      helpedAt = 0;
       onSince = null;
       samples.current = [];
       setElapsed(0);
@@ -132,12 +155,17 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
       setRgb([last.r, last.g, last.b]);
       if (seen !== 'finger') {
         setSettling(false);
+        smoothFrom = null;
+        told = false;
+        setSure(false);
         // A short slip (under 4 seconds) is ignored; longer, and the count starts again when the finger is back.
         offSince ??= last.t;
         if (onSince != null && last.t - offSince >= 4) reset();
         return;
       }
       fingerSeen.current = true;
+      if (!fingerSure(last)) smoothFrom = null;
+      else if (last.t - (smoothFrom ??= last.t) >= 0.6) found(last.t);
       offSince = null;
       // The camera sets its brightness for the finger first. Never wait on it for long: the reading can do without.
       waitFrom ??= last.t;
@@ -159,7 +187,12 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
         shownAt = last.t;
         const now = pulseNow(samples.current);
         setLive(now.bpm);
+        if (now.bpm != null) found(last.t);
         setSignal(now.signal);
+        if (now.signal === 'faint' && el >= 10 && (!helpedAt || el - helpedAt >= 18)) {
+          helpedAt = el;
+          cue(t('numbers.sigHelp'));
+        }
         if (now.mix) mix = now.mix;
       }
       const recent = samples.current.slice(-150);
@@ -182,9 +215,9 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
       setRunning(false);
       throw e;
     }
-  }, [finish, mark, moved]);
+  }, [finish, mark, moved, t]);
 
-  return { running, start, stop: () => finish('stopped'), lens, rgb, settling, since, frameAge, live: moving === 'car' ? null : live, signal, elapsed, left: Math.max(0, Math.ceil(RUN_USUAL - elapsed)), line,
+  return { running, sure, start, stop: () => finish('stopped'), lens, rgb, settling, since, frameAge, live: moving === 'car' ? null : live, signal, elapsed, left: Math.max(0, Math.ceil(RUN_USUAL - elapsed)), line,
     // A hand that moves a little while the heartbeat is coming through is fine: say nothing.
     moving: moving === 'phone' && signal === 'clear' ? ('still' as const) : moving,
     log,

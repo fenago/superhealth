@@ -63,6 +63,30 @@ export function shakingNow(xs: readonly Shake[], limit = SHAKE_LIMIT): boolean {
   return s.length >= 4 && s.filter((v) => v > limit).length * 2 >= s.length;
 }
 
+/** One position from the phone. `speed` in m/s, `acc` in meters. */
+export type Fix = { t: number; speed: number | null; acc: number | null; lat: number; lon: number };
+/** Indoors a phone's position jumps around and reports a speed nobody is going: fixes this vague don't count. */
+const FIX_ACC = 25;
+/** This many in a row, over at least this long. */
+const FIX_N = 4;
+const FIX_MS = 6000;
+
+/**
+ * Really riding: several good positions in a row, all fast, and the phone truly got somewhere. One jumpy position
+ * told people on a sofa they were in a moving car.
+ */
+export function ridingFixes(fixes: readonly Fix[]): boolean {
+  const last = fixes.slice(-FIX_N);
+  if (last.length < FIX_N || last.some((f) => (f.speed ?? -1) < RIDE_SPEED || f.acc == null || f.acc > FIX_ACC)) return false;
+  const a = last[0];
+  const b = last[last.length - 1];
+  const secs = (b.t - a.t) / 1000;
+  if (secs * 1000 < FIX_MS) return false;
+  const rad = Math.PI / 180;
+  const meters = Math.hypot((b.lat - a.lat) * 111_320, (b.lon - a.lon) * 111_320 * Math.cos(a.lat * rad));
+  return meters >= Math.max(2 * FIX_ACC, 0.6 * RIDE_SPEED * secs);
+}
+
 /** Speeds (m/s) with their times: riding now, or within the last minute. Unknown speeds come as null or below 0. */
 export function ridingAt(lastFast: number | null, now: number): boolean {
   return lastFast != null && now - lastFast <= RIDE_HOLD_MS;

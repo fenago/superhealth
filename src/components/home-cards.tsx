@@ -175,17 +175,90 @@ export function CheckInHomeCard() {
   );
 }
 
+type Pick = { f: Feature; why?: MessageKey };
+
+/** The tools that fit what Super Health knows about the person, each with the reason. */
+function personalPicks(mem: ReturnType<typeof useMemory>): Pick[] {
+  const f = mem.form;
+  const has = (k: string, re?: RegExp) => mem.facts.some((x) => x.kind === k && (!re || re.test(x.text)));
+  const out: [string[], MessageKey][] = [];
+  if (f.on.includes('i_none') || has('insurance', /^No insurance|Not sure/)) out.push([['coverage', 'nearby', 'aid'], 'home.tryNoIns']);
+  if (f.meds || has('med', /^(?!Takes no)/)) out.push([['cheaper', 'refills', 'interactions', 'pillscan'], 'home.tryMeds']);
+  if (f.on.some((x) => ['c_sugar', 'c_bp', 'c_chol', 'c_kidney', 'c_heart'].includes(x))) out.push([['labtests', 'labphoto', 'explain'], 'home.tryConditions']);
+  if (f.on.includes('s_kids') || f.on.includes('s_care') || has('life', /care/i)) out.push([['reminders', 'visitprep'], 'home.tryCare']);
+  return out.flatMap(([ids, why]) => ids.flatMap((id) => (getFeature(id) ? [{ f: getFeature(id)!, why }] : [])));
+}
+
+const GENERAL = (['doctor', 'medicine', 'labs', 'bills'] as const).flatMap((p) => mainTools().filter((f) => f.promise === p));
+const dayIndex = () => Math.floor(Date.now() / 86_400_000);
+
+/**
+ * "Try this": one useful tool at a time, so people discover more than the three doors without a
+ * wall of tiles. Picked from what the app knows about them first (with the reason), then the rest
+ * of the main tools. A new one each day; "Show another" moves on. Pinned tools are left out.
+ */
+export function TryThisCard() {
+  const t = useT();
+  const { lang } = useLang();
+  const mem = useMemory();
+  const pins = usePins();
+  const [offset, setOffset] = useState(0);
+  const personal = personalPicks(mem);
+  const seen = new Set<string>(pins);
+  const list: Pick[] = [];
+  for (const p of [...personal, ...GENERAL.map((f) => ({ f }))]) {
+    if (p.f.mergedInto || seen.has(p.f.id)) continue;
+    seen.add(p.f.id);
+    list.push(p);
+  }
+  if (!list.length) return null;
+  // Start among the personal picks when there are some, so the first card fits them.
+  const base = personal.length ? dayIndex() % Math.min(personal.length, list.length) : dayIndex() % list.length;
+  const pick = list[(base + offset) % list.length];
+  const name = toolName(pick.f, lang);
+  const tagline = toolTagline(pick.f, lang);
+  const why = pick.why ? t(pick.why) : null;
+  return (
+    <Frost radius={22} style={{ padding: 14, gap: 10 }}>
+      <PressableScale
+        testID="try-this"
+        accessibilityRole="button"
+        accessibilityLabel={t('home.tryLabel', { name, tagline })}
+        accessibilityHint={why ?? undefined}
+        haptic="selection"
+        onPress={() => router.push(pick.f.route as never)}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon sf={pick.f.sf ?? 'sparkles'} size={20} color={OnScene.text} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: OnScene.soft, fontSize: 13, fontWeight: '600', ...sceneShadow }}>{why ? `${t('home.tryKicker')} · ${why}` : t('home.tryKicker')}</Text>
+            <Text style={{ color: OnScene.text, fontSize: 17, fontWeight: '700', ...sceneShadow }}>{name}</Text>
+            <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 19, ...sceneShadow }}>{tagline}</Text>
+          </View>
+          <Icon sf="chevron.right" size={15} color={OnScene.soft} />
+        </View>
+      </PressableScale>
+      {list.length > 1 ? (
+        <PressableScale testID="try-another" accessibilityRole="button" haptic="selection" onPress={() => setOffset((x) => x + 1)} style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+          <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('home.tryAnother')}</Text>
+        </PressableScale>
+      ) : null}
+    </Frost>
+  );
+}
+
 /**
  * Home's start cards, right under the doors: "Your first three steps" (after the story, until put
  * away) and "Connect Apple Health" (iPhone, until connected; then what came in, for a week).
  */
-export function HomeStartCards({ plan: showPlan = true }: { plan?: boolean } = {}) {
+export function HomeStartCards() {
   const start = useStart();
   const plan = usePlan();
   if (!start.loaded || !start.done) return null;
   return (
     <>
-      {showPlan && plan.loaded && !plan.hidden ? <FirstSteps home /> : null}
+      {plan.loaded && !plan.hidden ? <FirstSteps home /> : null}
       <HealthCard />
     </>
   );

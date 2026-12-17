@@ -1,7 +1,7 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Type } from '@/constants/theme';
-import { useMoving } from '@/hooks/use-moving';
+import { notRiding, useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import type { Moving } from '@/lib/still';
@@ -16,7 +16,15 @@ export function MovingNote({ moving }: { moving: Moving }) {
       <Text accessible={false} style={{ fontSize: 26 }}>
         {moving === 'car' ? '🚗' : '📳'}
       </Text>
-      <Text style={[Type.subheadline, { color: c.text, flex: 1, fontWeight: '700' }]}>{t(moving === 'car' ? 'numbers.car' : 'numbers.phone')}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t(moving === 'car' ? 'numbers.car' : 'numbers.phone')}</Text>
+        {/* The phone can be wrong: the person decides, and the check goes on. */}
+        {moving === 'car' ? (
+          <Pressable testID="not-riding" accessibilityRole="button" onPress={notRiding} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={[Type.subheadline, { color: c.link, fontWeight: '700' }]}>{t('numbers.notCar')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }

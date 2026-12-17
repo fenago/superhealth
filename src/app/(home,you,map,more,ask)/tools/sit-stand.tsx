@@ -3,6 +3,7 @@ import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigNumber, BigTap, Fixer, recordAccel, say, useAccelAvailable, useAgeSex } from '@/components/motion-check-ui';
@@ -12,7 +13,8 @@ import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { useLang } from '@/lib/i18n';
 import { chairStandNorm, chairStandVerdict, countChairStands } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
@@ -82,7 +84,7 @@ export default function SitStand() {
       setLeft(l);
       if (l === 10 && !told) {
         told = true;
-        announce(t('tools.mcSecondsLeft', { n: 10 }));
+        cue(t('tools.mcSecondsLeft', { n: 10 }));
       }
       if (l <= 0) finish();
     }, 250);
@@ -106,7 +108,7 @@ export default function SitStand() {
       }
       setStands(n);
       setPhase('done');
-      announce(t('tools.ssCountA11y', { n }));
+      cue(t('tools.ssCountA11y', { n }));
       success();
     };
   };
@@ -168,6 +170,7 @@ export default function SitStand() {
         </GlassCard>
       ) : (
         <GlassCard gap={8}>
+          {phase === 'done' ? null : <CheckGuide pose="chair" how={useHand ? t('tools.ssManualHow') : t('tools.ssHow')} />}
           <Muted>{useHand ? t('tools.ssManualHow') : t('tools.ssHow')}</Muted>
           <Button title={phase === 'done' ? t('tools.mcAgain') : t('tools.ssStart')} variant={phase === 'done' ? 'ghost' : 'primary'} onPress={start} testID="sitstand-start" />
           {avail ? <Button title={manual ? t('tools.ssSensor') : t('tools.ssManual')} variant="ghost" onPress={() => setManual((m) => !m)} testID="sitstand-manual" /> : null}

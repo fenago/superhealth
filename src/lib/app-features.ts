@@ -1,6 +1,6 @@
 /**
  * The AI's map of the whole app: every feature in src/lib/features.ts (the same list the Tools
- * screen, src/app/(home)/tools/index.tsx, is built from), with when to suggest it and which promise
+ * screen, src/app/(home,you,map,more,ask)/tools/index.tsx, is built from), with when to suggest it and which promise
  * it serves. Pure (no native modules), so scripts/ai-selftest.ts can check it with bun.
  *
  * - APP_FEATURES: the full catalog (id, route, what it does, when to suggest it, promise).
@@ -80,7 +80,7 @@ const WHEN: Record<string, string> = {
   steps: 'wants to walk more or see steps',
   walktest: 'wants a 6-minute walk test for heart or lung fitness',
   outdoors: 'wants to track outdoor walking speed, time outside, how far they get from home (life-space), or daylight exposure',
-  pulse: 'wants to check heart rate or heart rate variability (stress and recovery) with the camera; it can’t measure blood pressure or oxygen (use a cuff)',
+  pulse: 'wants to check heart rate or heart rate variability (stress and recovery) with the camera; also gives rough camera estimates of blood oxygen and blood pressure that are not reliable',
   facepulse: 'wants to check heart rate without touching the phone, with the front camera looking at their face',
   pupil: 'wants to track how their pupils react to light over time (not for a head injury or a sudden uneven pupil: 911 first)',
   eyecolor: 'wonders if their eyes look yellow (jaundice) or their inner eyelid or nails look pale (anemia); a rough photo estimate that points to a blood test',
@@ -131,7 +131,7 @@ const CARE_FEATURES: AppFeature[] = [
   { id: 'adddoctor', route: '/you/doctor-add', title: 'Add my doctor', what: 'Find your doctor in the free NPI Registry and save their details', when: 'names a doctor who isn’t saved yet, or wants a doctor’s phone, fax or address', promise: 'doctor' },
   { id: 'profilecheck', route: '/you/checkin', title: 'Quick questions', what: 'Every few days, 2 to 6 quick questions about what is new (tap, fill in, or just talk) to keep the profile up to date', when: 'wants answers that fit them better, their profile looks out of date, or they just added labs, a medicine, a condition or a visit', promise: 'foundation' },
   { id: 'nextsteps', route: '/', title: 'Your next step', what: 'The one thing most worth doing now, from your own record: a follow-up, a result to ask about, a refill, a lower price, a lab test you may be due for or a number that is missing, with why and one button; put it away with Done, Not now or Not for me. Also one true thing from your health map each day', when: 'asks what to do next, what they should do now, or what the app suggests for them', promise: 'foundation' },
-  { id: 'bodybasics', route: '/you', title: 'Body basics', what: 'Height, weight over time, waist, smoking, alcohol and exercise, so lab ranges, screenings and answers fit you', when: 'mentions their weight, height, BMI, smoking, drinking or exercise, or wants to track weight', promise: 'foundation' },
+  { id: 'bodybasics', route: '/you/profile', title: 'Body basics', what: 'Height, weight over time, waist, smoking, alcohol and exercise, so lab ranges, screenings and answers fit you', when: 'mentions their weight, height, BMI, smoking, drinking or exercise, or wants to track weight', promise: 'foundation' },
   { id: 'recentlearned', route: '/you', title: 'Recently added', what: 'What Super Health learned most recently and when, and re-reading everything with a bigger AI', when: 'asks whether something was saved, what the app knows now, or switched to a bigger AI model', promise: 'foundation' },
   { id: 'addrecord', route: '/you/tell', title: 'Add a record', what: 'The + at the top of every screen: add any health record by photo, several screenshots from their photos at once, file (PDF, Word, text, a hospital or VA download), pasted text, talking or typing; you pick what to save, or Yes, add all', when: 'has medical records, papers or a file to add, asks where to upload or add a record or screenshots, or downloaded records from a portal or the VA', promise: 'foundation' },
   { id: 'importfiles', route: '/imports', title: 'Add many files', what: 'Pick many health files at once (PDFs, scanned PDFs, Word, text, hospital or VA downloads, photos); each is read on the phone page by page, with progress and Stop, and saved to Documents and photos', when: 'has a lot of records, a long export or a folder of PDFs or scans to add, asks how to upload many files at once, or asks about files still being added', promise: 'foundation' },

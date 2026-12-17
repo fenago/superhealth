@@ -36,6 +36,8 @@ const DOC = 'docs/architecture/graph-coverage.md';
 type Kind = 'log' | 'web' | 'setting' | 'gap';
 /** Key pattern (a template's ${…} is written *) → kind and why. A gap's note names its row in graph-coverage.md. */
 const KEYS: Record<string, [Kind, string]> = {
+  'hsl-breathing-camera': ['setting', 'which camera the breathing check uses'],
+  'hsl-voice-cues': ['setting', 'spoken coaching on or off'],
   // ---- log: log-lists.ts logInfo turns these lists into `entries` rows, which loadSnapshot reads as series points.
   'hsl-doses-*-*': ['log', 'dose log per person per day → entries kind dose (series per medicine)'],
   'hsl-mood-*': ['log', 'mood check-ins → entries kind mood'],
@@ -210,8 +212,9 @@ const KEYS: Record<string, [Kind, string]> = {
 
 /** Writes whose key is a parameter (wrappers): the file, why that is fine, and the wrapper calls to resolve instead. */
 const DYNAMIC: Record<string, { why: string; wrappers?: string[] }> = {
+  'src/lib/due-checks-load.ts': { why: 'laterKey(person): hsl-checks-later-<pid>, when the quick-checks card was put off (screen state)' },
   'src/lib/store.ts': { why: 'the Store itself (getItem/setItem/multiSet on any key)' },
-  'src/app/(home)/tools/checkin.tsx': { why: 'checkinKey(person): hsl-checkins or hsl-checkins-<pid>, both log keys routed by db.ts' },
+  'src/app/(home,you,map,more,ask)/tools/checkin.tsx': { why: 'checkinKey(person): hsl-checkins or hsl-checkins-<pid>, both log keys routed by db.ts' },
   'src/lib/consent.ts': { why: 'useAck(key): one-time acknowledgements, keys are ACK.*' },
   'src/lib/lab-words.ts': { why: 'public health-content cache (MedlinePlus / healthfinder)' },
   'src/lib/i18n-runtime.ts': { why: 'translation cache (app text)' },

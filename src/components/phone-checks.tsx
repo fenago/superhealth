@@ -14,7 +14,8 @@ import { useT, type MessageKey } from '@/i18n';
 import { CAMERA_ESTIMATES } from '@/lib/camera-estimates';
 import { dbAvailable } from '@/lib/db';
 import { listChecks } from '@/lib/list-checks';
-import { meaningKey, normFor } from '@/lib/number-meaning';
+import { meaningKey, normFor, timeOf } from '@/lib/number-meaning';
+import { onDataChanged } from '@/lib/repo/base';
 import { getFeature } from '@/lib/features';
 import { useLang } from '@/lib/i18n';
 
@@ -111,7 +112,7 @@ export function PhoneChecks({ personId }: { personId: string }) {
   useEffect(() => {
     if (!dbAvailable) return;
     let live = true;
-    import('@/lib/repo')
+    const load = () => import('@/lib/repo')
       .then(async (repo) => [...(await repo.vitals.list(personId)), ...(await listChecks(personId))])
       .then((rows) => {
         const out: Latest = {};
@@ -119,14 +120,18 @@ export function PhoneChecks({ personId }: { personId: string }) {
           if (!ck.vital) continue;
           const r = rows
             .filter((v) => isOf(ck, v))
-            .sort((a, b) => (b.measured_at ?? b.created_at) - (a.measured_at ?? a.created_at))[0];
+            .sort((a, b) => timeOf(b as never) - timeOf(a as never))[0];
           if (r) out[ck.id] = { name: r.name, value_text: r.value_text, unit: r.unit, context: r.context, on: r.measured_on };
         }
         if (live) setLatest(out);
       })
       .catch(() => {});
+    load();
+    // A check just done shows here the moment they come back.
+    const off = onDataChanged(load);
     return () => {
       live = false;
+      off();
     };
   }, [personId]);
 

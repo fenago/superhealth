@@ -1,5 +1,5 @@
 /** Moving car or shaking phone: caught, without false alarms when someone sits still. Made-up signals. bun scripts/still-selftest.ts */
-import { clearEnough, movedDuring, RIDE_HOLD_MS, ridingAt, SHAKE_LIMIT, SHAKE_LIMIT_HELD, shakeShare, shakingNow, type Shake } from '../src/lib/still';
+import { clearEnough, movedDuring, RIDE_HOLD_MS, ridingAt, ridingFixes, SHAKE_LIMIT, SHAKE_LIMIT_HELD, shakeShare, shakingNow, type Fix, type Shake } from '../src/lib/still';
 
 let pass = 0;
 let fail = 0;
@@ -26,6 +26,14 @@ const realHand = make(30, (t) => sum(noise(0.012), wob(0.035, 8, t), wob(0.02, 1
 const settling = make(60, (t) => sum(noise(0.009), t % 13 < 1 ? noise(0.085) : [0, 0, 0]));
 const car = make(30, (t) => sum(noise(0.04), wob(0.08, 12, t), wob(0.1, 1.8, t)));
 const bump = make(30, (t) => sum(noise(0.004), t > 10 && t < 10.3 ? noise(0.5) : [0, 0, 0]));
+
+// Speed from the phone's position. Indoors it jumps: that told people on a sofa they were in a car.
+const fix = (t: number, speed: number, acc: number, north: number): Fix => ({ t: t * 1000, speed, acc, lat: 26 + north / 111_320, lon: -80 });
+ok('one jumpy position is not a ride', !ridingFixes([fix(0, 0, 10, 0), fix(2, 0, 10, 0), fix(4, 12, 12, 24), fix(6, 0, 10, 0)]));
+ok('vague indoor positions are not a ride', !ridingFixes([0, 2, 4, 6, 8].map((s) => fix(s, 6, 65, s * 6))));
+ok('fast numbers without getting anywhere are not a ride', !ridingFixes([0, 2, 4, 6, 8].map((s) => fix(s, 6, 10, s % 4))));
+ok('walking is not a ride', !ridingFixes([0, 2, 4, 6, 8].map((s) => fix(s, 1.5, 8, s * 1.5))));
+ok('a real ride is seen', ridingFixes([0, 2, 4, 6, 8].map((s) => fix(s, 13, 8, s * 13))));
 
 ok('on a table', shakeShare(table) === 0 && !shakingNow(table));
 ok('finger resting on the camera', shakeShare(finger) === 0 && !shakingNow(finger));

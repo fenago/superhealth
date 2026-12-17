@@ -1,7 +1,7 @@
 /**
  * First run (src/components/first-run.tsx): the welcome card on Home, the "See the welcome screens again"
  * steps from More, the one-question profile invitations after a first win, and the get-to-know-you
- * interview (src/app/(home)/tools/interview.tsx).
+ * interview (src/app/(home,you,map,more,ask)/tools/interview.tsx).
  * Source: docs/audits/2026-12-12/words.md ("Onboarding") and imagineer.md §2 ("The first 60 seconds").
  */
 const en = {

@@ -10,6 +10,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { announce, success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { MAX_REACTION_MS, reactionDelay, REACTION_TRIALS, summarizeReaction, type ReactionSummary } from '@/lib/motion-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
@@ -68,11 +69,11 @@ export default function Reaction() {
     setSum(s);
     go('done');
     if (!s.ok) {
-      announce(t('tools.reactRetry'));
+      cue(t('tools.reactRetry'));
       return;
     }
     success();
-    announce(t('tools.reactMedianA11y', { ms: s.medianMs }));
+    cue(t('tools.reactMedianA11y', { ms: s.medianMs }));
     const row = await saveReading(activeId(), {
       name: 'Reaction time',
       value: String(s.medianMs),

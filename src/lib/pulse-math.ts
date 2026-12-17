@@ -175,9 +175,9 @@ export function hrv(samples: Sample[]): HrvResult {
 
 /**
  * The average beat of one color channel: every beat lined up on its upstroke (found in red) and averaged,
- * so frame noise mostly cancels. `dt` is the spacing in seconds; null with fewer than 5 usable beats.
+ * so frame noise mostly cancels. `flip`: every other beat upside down, which cancels the beat and leaves only what isn't one. `dt` is the spacing in seconds; null with fewer than 5 usable beats.
  */
-export function averageBeat(samples: Sample[], ch: Channel, beats: Beat[]): { wave: number[]; dt: number } | null {
+export function averageBeat(samples: Sample[], ch: Channel, beats: Beat[], flip = false): { wave: number[]; dt: number } | null {
   if (beats.length < 5) return null;
   const fps = fpsOf(samples);
   const w = cleanWave(samples.map((s) => s[ch]), fps);
@@ -188,7 +188,7 @@ export function averageBeat(samples: Sample[], ch: Channel, beats: Beat[]): { wa
     let k = b.lo;
     while (k < b.hi && samples[k].t < b.t) k++;
     if (k - n < 0 || k + n >= w.length) continue;
-    for (let o = -n; o <= n; o++) sum[o + n] += w[k + o];
+    for (let o = -n; o <= n; o++) sum[o + n] += (flip && used % 2 ? -1 : 1) * w[k + o];
     used++;
   }
   return used < 5 ? null : { wave: sum.map((v) => v / used), dt: 1 / fps };
@@ -228,10 +228,42 @@ export const ratioOfRatios = (red: { ac: number; dc: number }, other: { ac: numb
 export const SPO2_CAL = { a: 110, b: 25 };
 export const spo2FromRatio = (r: number) => SPO2_CAL.a - SPO2_CAL.b * r;
 
+/**
+ * How high red's beat is against the second color's, from the whole average beat (a line fitted through every point).
+ * Highest minus lowest counts grain as heartbeat, and the hand's drift moves both colors alike: either one makes a weak
+ * signal look like low oxygen. So what isn't heartbeat is measured (averageBeat's `flip`) and taken out, and when there
+ * is much of it there is no estimate.
+ */
+const STRAY = 0.2;
+function ratioFitted(samples: Sample[], other: Channel, beats: Beat[]): number {
+  const parts = (flip: boolean) => {
+    const r = averageBeat(samples, 'r', beats, flip)?.wave;
+    const o = averageBeat(samples, other, beats, flip)?.wave;
+    if (!r || !o) return null;
+    const [mr, mo] = [mean(r), mean(o)];
+    const dot = (x: number[], mx: number, y: number[], my: number) => x.reduce((a, v, i) => a + (v - mx) * (y[i] - my), 0);
+    return { rr: dot(r, mr, r, mr), ro: dot(r, mr, o, mo), oo: dot(o, mo, o, mo) };
+  };
+  const all = parts(false);
+  const stray = parts(true);
+  if (!all || !stray || !(all.ro > 0) || stray.rr > STRAY * all.rr || stray.oo > STRAY * all.oo) return NaN;
+  // The two colors must show the same beat.
+  if (all.ro / Math.sqrt(all.rr * all.oo) < 0.9) return NaN;
+  const k = (all.ro - stray.ro) / (all.rr - stray.rr);
+  return ratioOfRatios({ ac: 1, dc: mean(samples.map((s) => s.r)) }, { ac: k, dc: mean(samples.map((s) => s[other])) });
+}
+/** The first and second half of the beats must give nearly the same answer, or it isn't one worth showing. */
+const halves = (beats: Beat[]): [Beat[], Beat[]] => [beats.slice(0, beats.length >> 1), beats.slice(beats.length >> 1)];
+/** 0.16 is 4 points of oxygen. */
+const RATIO_STEADY = 0.16;
+/** Seconds of rise time: about 10 points of blood pressure. */
+const RISE_STEADY = 0.04;
+
 /** Blood oxygen estimate (%), red against blue (green when blue is too dark to read). */
 export function spo2(samples: Sample[]): Spo2Result {
   if (samples.length < 30 || samples[samples.length - 1].t - samples[0].t < 10) return { ok: false, why: 'short' };
-  const beats = findBeats(samples);
+  // Timed on green and blue against red: the hand's drift moves all three alike and drops out, so it can't pass for a beat.
+  const beats = findBeats(samples.map((s) => ({ ...s, r: (100 * (s.g + s.b)) / Math.max(1, s.r) })));
   const red = acdc(samples, 'r', beats);
   if (red.dc >= 250) return { ok: false, why: 'saturated' };
   if (beats.length < 5) return { ok: false, why: 'few-beats' };
@@ -241,7 +273,10 @@ export function spo2(samples: Sample[]): Spo2Result {
   // The average beat cancels most noise in the second color, so red needs the full margin and it needs less.
   if (snr(samples, 'r', beats) < MIN_SNR || snr(samples, useBlue ? 'b' : 'g', beats) < 2) return { ok: false, why: 'weak' };
   if (!(red.ac > 0.02) || !(other.ac > 0.02) || other.dc < 2) return { ok: false, why: 'weak' };
-  const ratio = ratioOfRatios(red, other);
+  const ch: Channel = useBlue ? 'b' : 'g';
+  const ratio = ratioFitted(samples, ch, beats);
+  const [a, b] = halves(beats).map((x) => ratioFitted(samples, ch, x));
+  if (!Number.isFinite(ratio) || !(Math.abs(a - b) <= RATIO_STEADY)) return { ok: false, why: 'weak' };
   const raw = spo2FromRatio(ratio);
   if (!Number.isFinite(raw) || raw < 70 || raw > 104) return { ok: false, why: 'out-of-range' };
   return { ok: true, pct: Math.round(Math.min(100, raw)), ratio: Math.round(ratio * 1000) / 1000 };
@@ -277,6 +312,8 @@ export function bpEstimate(samples: Sample[], hr: number): BpResult {
   const avg = averageBeat(samples, 'r', usual);
   const rise = avg ? riseTime(avg) : NaN;
   if (!(rise >= 0.03 && rise <= 0.3)) return { ok: false, why: 'weak' };
+  const [a, b] = halves(usual).map((x) => { const w = averageBeat(samples, 'r', x); return w ? riseTime(w) : NaN; });
+  if (!(Math.abs(a - b) <= RISE_STEADY)) return { ok: false, why: 'weak' };
   return { ok: true, ...bpFromFeatures(hr, rise), rise: Math.round(rise * 1000) / 1000 };
 }
 

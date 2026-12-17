@@ -36,7 +36,7 @@ export function useNightLive(): Live {
   );
 }
 
-/** Under this much sound heard, the night isn't kept: counts of nothing would read as a quiet night. */
+/** With less sound heard than this, the night is kept with a note: counts of nothing must not read as a quiet night. */
 const MIN_HEARD_MS = 10 * 60_000;
 
 /** Starts listening. Returns 'mic' (not allowed), 'app' (needs the full app on a phone), 'start' (would not start), or ''. */
@@ -69,7 +69,7 @@ export async function startNight(): Promise<string> {
   timer = setInterval(() => {
     if (!det) return;
     set({ coughs: det.coughs, snoreSec: det.snoreSec, pauses: det.pauses });
-    if (++ticks % 60 === 0 && det.heardMs > MIN_HEARD_MS) saveNight(det.summary(live.since, det.lastHeard)).catch(() => {});
+    if (++ticks % 60 === 0) saveNight(det.summary(live.since, det.heardMs > MIN_HEARD_MS ? det.lastHeard : undefined)).catch(() => {});
   }, 5000);
   return '';
 }
@@ -86,7 +86,7 @@ function cleanup() {
   stream = null;
 }
 
-/** Stops and saves. Returns the saved list, or null if it heard under 10 minutes. */
+/** Stops and saves. Returns the saved list, or null if it ran under 10 minutes. */
 export async function stopNight(): Promise<Night[] | null> {
   const d = det;
   const since = live.since;
@@ -97,6 +97,6 @@ export async function stopNight(): Promise<Night[] | null> {
   set({ running: false });
   stopSession('night');
   // The night ends when the microphone last heard something, so lost hours don't count as quiet ones.
-  if (d && d.heardMs > MIN_HEARD_MS) return saveNight(d.summary(since, d.lastHeard));
+  if (d && Date.now() - since > MIN_HEARD_MS) return saveNight(d.summary(since, d.heardMs > MIN_HEARD_MS ? d.lastHeard : undefined));
   return null;
 }

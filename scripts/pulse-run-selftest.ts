@@ -84,6 +84,19 @@ many('finger, pulse', (b) => tip(b, 1, 0.2), finger, true, 148, 0);
 many('finger, pulse, shaky hand', (b) => tip(b, 1, 0.5), finger, true, 140, 1, 'phone');
 many('finger, faint pulse', (b) => tip(b, 0.3, 0.1), finger, true, 140, 1);
 many('finger, red too bright', (b) => tip(b, 1, 0.2, true), finger, true, 145, 1);
+/** A red finger whose beat is a fraction of a percent (thick skin, cold hands, a hard press): reading 10 seconds at a time misses most of these. */
+const weakRed = (bpm: number, amp: number) => {
+  let dr = 0, p = rnd();
+  return Array.from({ length: N }, (_, i) => {
+    p += (bpm / 1800) * (1 + 0.03 * Math.sin(i / 19));
+    dr += g() * 0.0006;
+    const x = p % 1;
+    const v = amp * (Math.exp(-(((x - 0.2) / 0.09) ** 2)) + 0.35 * Math.exp(-(((x - 0.5) / 0.12) ** 2)));
+    return { t: i / 30, r: 190 * (1 + dr - 0.55 * v) + g() * 0.06, g: 40 * (1 + dr - v) + g() * 0.06, b: 25 * (1 + dr - 0.95 * v) + g() * 0.06 };
+  });
+};
+many('red finger, weak beat', (b) => weakRed(b, 0.004), finger, true, 130, 1);
+many('red finger, no beat', () => weakRed(70, 0), finger, false, 0, 1);
 many('finger, in a car: never', (b) => tip(b, 1, 0.2), finger, true, 0, 0, 'car');
 many('face, no pulse', () => skin(70, 0, 0, 0), face, false, 0, 1);
 many('face, no pulse, moving', () => skin(70, 0, 1, 0), face, false, 0, 1);

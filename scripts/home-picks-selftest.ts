@@ -52,7 +52,7 @@ for (const who of KB.people as any[]) {
       ok(!H.FORBIDDEN_WORDS.test(line) && !isSensitiveName(line + why), `${who.id} ${lang}: safe for Home (${line})`);
       if (lang === 'en') console.log(`${who.id}: ${line} — ${why} [${translate(p.action, lang)} → ${p.route}]`);
     }
-  for (const p of xs) if (p.route.startsWith('/tools/')) ok(fs.existsSync(`src/app/(home)${p.route.split('?')[0]}.tsx`), `${p.route} exists`);
+  for (const p of xs) if (p.route.startsWith('/tools/')) ok(fs.existsSync(`src/app/(home,you,map,more,ask)${p.route.split('?')[0]}.tsx`), `${p.route} exists`);
   ok(xs.length >= 1 && xs.length <= 2, `${who.id}: one or two cards`);
 }
 H.setLearnSource(null);

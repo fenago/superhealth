@@ -20,7 +20,8 @@ import { useT, type MessageKey } from '@/i18n';
 import { CAMERA_ESTIMATES } from '@/lib/camera-estimates';
 import { EYE_YELLOW_VITAL, FaceSensor, PALLOR_VITAL, faceCheckBlocker, faceHistory, saveFaceVital, type FaceRGB, type SavedReading } from '@/lib/face-checks';
 import { PALLOR_FLAG, YELLOW_FLAG, pallorIndex, pinkTissue, whiteOk, yellownessIndex } from '@/lib/face-math';
-import { announce, tick } from '@/lib/haptics';
+import { tick } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
 import { usePeople } from '@/lib/people';
@@ -34,7 +35,7 @@ const MODES: { id: Mode; title: MessageKey; sub: MessageKey; how: MessageKey }[]
 ];
 const WHAT: Record<Mode, string> = { yellow: 'whites of the eyes', lid: 'inner eyelid', nail: 'nail beds' };
 type Photo = { uri: string; w: number; h: number };
-type Reading = { index: number };
+type Reading = { index: number; referenced: boolean; natural: boolean };
 
 export default function EyeColor() {
   const c = useTheme();
@@ -56,23 +57,19 @@ export default function EyeColor() {
     Promise.all([faceHistory(active, EYE_YELLOW_VITAL), faceHistory(active, PALLOR_VITAL)]).then(([a, b]) => setHistory([...a, ...b].sort((x, y) => x.t - y.t)));
   }, [active, saved]);
 
-  const done = async (m: Mode, index: number, white: FaceRGB | undefined) => {
-    // No white paper: the room's light alone can make eyes look yellow or a lid look pale. No number.
-    if (!whiteOk(white)) {
-      setProblem('tools.ecNoWhite');
-      return announce(t('tools.ecNoWhite'));
-    }
-    setReading({ index });
+  const done = async (m: Mode, index: number, white: FaceRGB | undefined, natural = false) => {
+    const referenced = whiteOk(white);
+    setReading({ index, referenced, natural });
     track('reading');
     const flag = m === 'yellow' ? index >= YELLOW_FLAG : index >= PALLOR_FLAG;
-    announce(`${t(m === 'yellow' ? 'tools.ecYellowVal' : 'tools.ecPallorVal', { n: index })}. ${t('tools.ecEstimate')}. ${t(m === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}`);
+    cue(`${t(m === 'yellow' ? 'tools.ecYellowVal' : 'tools.ecPallorVal', { n: index })}. ${t('tools.ecEstimate')}. ${t(m === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : natural ? 'tools.ecNotPink' : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}`);
     setSaved(
       await saveFaceVital({
         name: m === 'yellow' ? EYE_YELLOW_VITAL : PALLOR_VITAL,
         value: index,
         unit: 'index',
         detail: 'camera_estimate',
-        context: `${WHAT[m]}; camera estimate, not reliable; white paper reference`,
+        context: `${WHAT[m]}; camera estimate, not reliable; ${referenced ? 'white paper reference' : 'no white reference'}${natural ? '; natural color may hide the pink' : ''}`,
       }),
     );
   };
@@ -88,11 +85,8 @@ export default function EyeColor() {
     try {
       const r = await FaceSensor.photoColors(p.uri, x, y, 0.035);
       if (!r) return setProblem('tools.fcBaselineFail');
-      if (whiteOk(r.white) && !pinkTissue(r.target, r.white)) {
-        setProblem('tools.ecNotPink');
-        return announce(t('tools.ecNotPink'));
-      }
-      await done(m, pallorIndex(r.target, r.white), r.white);
+      // Brown nail beds are common in darker skin: their number is shown, but never called pale.
+      await done(m, pallorIndex(r.target, r.white), r.white, !pinkTissue(r.target, r.white));
     } catch {
       setProblem('tools.fcCamFail');
     } finally {
@@ -133,7 +127,7 @@ export default function EyeColor() {
   };
 
   const when = (ms: number) => new Date(ms).toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric' });
-  const flag = reading ? (mode === 'yellow' ? reading.index >= YELLOW_FLAG : reading.index >= PALLOR_FLAG) : false;
+  const flag = reading && !reading.natural ? (mode === 'yellow' ? reading.index >= YELLOW_FLAG : reading.index >= PALLOR_FLAG) : false;
 
   return (
     <Screen noTopInset>
@@ -220,8 +214,9 @@ export default function EyeColor() {
               <Text style={{ color: c.text, fontSize: 13, fontWeight: '800', textTransform: 'uppercase' }}>{t('tools.ecEstimate')}</Text>
               <Text style={[Type.title2, { color: c.text }]}>{t(mode === 'yellow' ? 'tools.ecYellowVal' : 'tools.ecPallorVal', { n: reading.index })}</Text>
               <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>
-                {t(mode === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}
+                {t(mode === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : reading.natural ? 'tools.ecNotPink' : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}
               </Text>
+              {!reading.referenced ? <Muted>{t('tools.ecNoWhite')}</Muted> : null}
               <Text style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>{t(mode === 'yellow' ? 'tools.ecTestYellow' : 'tools.ecTestPale')}</Text>
               <GlassButton testID="eyecolor-labs" title={t('tools.ecLabs')} icon="drop" onPress={() => router.push('/labs' as never)} />
               {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}

@@ -33,6 +33,7 @@ const NUDGE_SF: Record<string, string> = {
   '🙂': 'pills',
   '🚨': 'cross.case.fill',
   '🚶': 'figure.walk',
+  '📋': 'checklist',
   '🧾': 'doc.text.magnifyingglass',
 };
 

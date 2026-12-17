@@ -29,6 +29,8 @@ class PulseSensor : Module() {
   // Brightness for a lit fingertip: brought down until red is inside its range, then held still, or the camera's
   // own corrections cancel the pulse (the same idea as PulseSensor.swift).
   private var darkest = 0
+  private var brightest = 0
+  private var dark = 0
   private var comp = 0
   private var held = false
   private var setting = 0
@@ -68,11 +70,23 @@ class PulseSensor : Module() {
     // The same loose rule as fingerOn in lib/pulse.ts: a finger is often a tan glow, not deep red.
     val finger = r > 25 && r > g * 1.05 && r > b * 1.2
     if (!finger) {
+      // Nearly black: most likely a finger pressed over the lens. Make the picture brighter (as in PulseSensor.swift).
+      if (r + g + b < 60) {
+        if (++dark > 10 && (held || comp < brightest)) {
+          comp = minOf(brightest, comp + maxOf(1, brightest / 2))
+          setting++
+          wait = 10
+          apply(false)
+        }
+        return
+      }
+      dark = 0
       // No finger for a second: back to automatic, so the next one is seen.
       if (++off > 30 && (held || comp != 0)) { comp = 0; setting++; wait = 15; apply(false) }
       return
     }
     off = 0
+    dark = 0
     if (held) return
     if (r > 225 && comp > darkest) {
       comp = maxOf(darkest, comp - maxOf(1, -darkest / 4))
@@ -82,6 +96,7 @@ class PulseSensor : Module() {
     } else if (++good >= 5) apply(true)
   }
 
+  /** Every second dot: the more that are averaged, the less grain, and a weak heartbeat is smaller than grain. */
   private fun avgPlane(plane: Image.Plane, w: Int, h: Int): Double {
     val buf = plane.buffer
     val rs = plane.rowStride
@@ -97,11 +112,27 @@ class PulseSensor : Module() {
           sum += (buf.get(i).toInt() and 0xFF)
           n++
         }
-        x += 4
+        x += 2
       }
-      y += 4
+      y += 2
     }
     return if (n > 0) sum.toDouble() / n else 0.0
+  }
+
+  /** How uneven the light is over the middle of the picture: a covered lens is one smooth glow near 0, a room is not. */
+  private fun unevenness(plane: Image.Plane, w: Int, h: Int): Double {
+    val buf = plane.buffer
+    val sum = DoubleArray(16)
+    val n = IntArray(16)
+    for (y in h / 4 until h * 3 / 4 step 4) for (x in w / 4 until w * 3 / 4 step 4) {
+      val i = y * plane.rowStride + x * plane.pixelStride
+      if (i >= buf.limit()) continue
+      val c = minOf(3, (y - h / 4) * 8 / h) * 4 + minOf(3, (x - w / 4) * 8 / w)
+      sum[c] += (buf.get(i).toInt() and 0xFF).toDouble()
+      n[c]++
+    }
+    val cells = sum.indices.map { sum[it] / maxOf(1, n[it]) }
+    return (cells.maxOf { it } - cells.minOf { it }) / maxOf(1.0, cells.average())
   }
 
   private fun startCamera(): Boolean {
@@ -116,7 +147,10 @@ class PulseSensor : Module() {
     thread = t
     val h = Handler(t.looper)
     handler = h
-    darkest = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)?.lower ?: 0
+    val range = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+    darkest = range?.lower ?: 0
+    brightest = range?.upper ?: 0
+    dark = 0
     comp = 0
     held = false
     setting = 0
@@ -136,7 +170,7 @@ class PulseSensor : Module() {
         val green = yy - 0.344 * (u - 128) - 0.714 * (v - 128)
         val blue = yy + 1.772 * (u - 128)
         // The camera's own time for the picture: the time it arrives here jumps around.
-        batch.add(listOf(img.timestamp / 1e9, red, green, blue, if (full >= 250) 1.0 else 0.0, setting.toDouble(), if (held) 1.0 else 0.0))
+        batch.add(listOf(img.timestamp / 1e9, red, green, blue, if (full >= 250) 1.0 else 0.0, setting.toDouble(), if (held) 1.0 else 0.0, unevenness(img.planes[0], img.width, img.height)))
         tune(red, green, blue)
         if (batch.size >= 10) {
           sendEvent("onSamples", mapOf("samples" to ArrayList(batch)))

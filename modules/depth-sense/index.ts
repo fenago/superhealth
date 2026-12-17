@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 
 /** What this phone can measure. On Android every flag is false for now (ARCore Depth isn't wired up yet). */
-export type DepthCaps = { platform: 'ios' | 'android'; ar: boolean; depth: boolean; body: boolean; motion: boolean };
+export type DepthCaps = { platform: 'ios' | 'android'; ar: boolean; depth: boolean; body: boolean; motion: boolean; /** The front camera can follow the chest too (missing in older builds). */ front?: boolean };
 
 /** A photo with what's needed to turn pixels into millimeters (portrait, pixels from the top left). */
 export type DepthPhoto = {
@@ -31,6 +31,8 @@ export type StatusEvent = { nativeEvent: { state: 'running' | 'scanning' | 'unsu
 
 export type DepthViewProps = ViewProps & {
   mode: DepthMode;
+  /** 'breath' only. */
+  facing?: 'back' | 'front';
   onSample?: (e: SampleEvent) => void;
   onBody?: (e: BodyEvent) => void;
   onStatus?: (e: StatusEvent) => void;

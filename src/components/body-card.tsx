@@ -21,7 +21,7 @@ export function heightFrom(ft: string, inch: string): number | undefined {
   return f >= 3 && f <= 8 && n >= 0 && n < 12 ? total : undefined;
 }
 
-export function BodyCard({ personId }: { personId: string }) {
+export function BodyCard({ personId, edit }: { personId: string; /** Open the form right away (from "Update your weight"). */ edit?: boolean }) {
   const c = useTheme();
   const t = useT();
   const [b, setB] = useState<Body | null>(null);
@@ -46,7 +46,7 @@ export function BodyCard({ personId }: { personId: string }) {
       if (!live) return;
       setB(x);
       // Nothing saved yet: the form stays open until Save (a tap on a choice must not close it).
-      setEditing(!x.heightIn && !x.weights?.length && !x.smoke && !x.drink && x.activeDays === undefined);
+      setEditing(!!edit || (!x.heightIn && !x.weights?.length && !x.smoke && !x.drink && x.activeDays === undefined));
       fillFrom(x);
     });
     // A weight from Apple Health / Health Connect, or an edit made elsewhere, shows here too.
@@ -57,7 +57,7 @@ export function BodyCard({ personId }: { personId: string }) {
       live = false;
       off();
     };
-  }, [personId]);
+  }, [personId, edit]);
   if (!b) return null;
   const metric = b.units === 'metric';
   const has = !!(b.heightIn || b.weights?.length || b.smoke || b.drink || b.activeDays !== undefined);

@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 
+import { sharedScreens } from "@/components/shared-screens";
 import { useStackOptions } from "@/components/stack-options";
 import { useT } from "@/i18n";
 import { t as tc, useLang } from "@/lib/i18n";
@@ -49,6 +50,7 @@ export default function MoreLayout() {
         name="guide/search"
         options={{ title: tc("search", lang) }}
       />
+      {sharedScreens(t, lang)}
     </Stack>
   );
 }

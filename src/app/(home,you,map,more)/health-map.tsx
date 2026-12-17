@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import GraphScreen from '@/app/(home)/tools/graph';
+import GraphScreen from '@/app/(home,you,map,more,ask)/tools/graph';
 import { useT } from '@/i18n';
 import { usePeople } from '@/lib/people';
 

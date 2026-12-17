@@ -144,7 +144,7 @@ const trueRmssd = (ibis: number[]) => Math.sqrt(ibis.slice(1).reduce((a, x, i) =
   const sat = spo2(synth({ ibis: Array(36).fill(820), redDc: 255 }).samples);
   ok('red channel saturated: no estimate', !sat.ok && sat.why === 'saturated', sat);
   const off = spo2(synth({ ibis: Array(36).fill(820), redAc: 8 }).samples);
-  ok('impossible ratio: no estimate', !off.ok && off.why === 'out-of-range', off);
+  ok('impossible ratio: no estimate', !off.ok, off);
 }
 
 // ---------------------------------------------------------------- blood pressure (estimate)

@@ -2,7 +2,8 @@ import AsyncStorage from '@/lib/store';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { translate } from '@/i18n';
+import { translate, type MessageKey } from '@/i18n';
+import { loadDueChecks } from '@/lib/due-checks-load';
 import { liveGraph } from '@/lib/graph-ui/use-graph';
 import { healthAvailable, healthTrends } from '@/lib/health';
 import { savedLang } from '@/lib/i18n';
@@ -261,6 +262,21 @@ export async function findNudges(): Promise<Nudge[]> {
   // Walk test every month.
   const walk = facts.filter((x) => x.text.startsWith('6-minute walk test')).at(-1);
   if (walk && now - walk.at > 30 * DAY) out.push({ id: `walk-${Math.floor(walk.at / DAY)}`, emoji: '🚶', title: 'Time to repeat your walk test', body: 'It’s been a month. See if your distance went up.', label: 'Start the walk test', route: '/tools/walk-test' });
+
+  // Weight, pulse and the checks they already use, when it has been a while: after everything above.
+  const check = (await loadDueChecks(person).catch(() => []))[0];
+  if (check) {
+    const lang = await savedLang();
+    const tr = (k: MessageKey, v?: Record<string, string>) => translate(k, lang, v);
+    out.push({
+      id: `check-${check.id}-${check.last ?? 'never'}`,
+      emoji: '📋',
+      title: ['weight', 'pulse', 'bp'].includes(check.id) ? tr(`home.due_${check.id}` as MessageKey) : tr('home.dueAgain', { name: tr(`tools.n_${check.id}` as MessageKey) }),
+      body: tr('home.dueSub'),
+      label: tr('home.dueGo'),
+      route: check.route,
+    });
+  }
 
   // Getting set up.
   if ((await AsyncStorage.getItem(INTERVIEW_KEY)) !== '1')

@@ -95,16 +95,22 @@ export const LUNG = {
   minOverNoise: 4,
   /** From 25% of peak flow to the peak: longer than this is a slow start. (The sound of breathing in just before reaches 10–20%.) */
   startShare: 0.25,
-  maxRiseS: 0.3,
+  maxRiseS: 0.27,
   /** Shorter than this is too short (the sound fades before the lungs are empty at arm's length, so this is lenient). */
   minDurS: 1,
   /** Flow under this share of the peak ends the blow. */
   endShare: 0.05,
-  /** A dip under this share of the peak, then a rise of this share, in the first second: a cough or a stop. */
-  coughDip: 0.25,
-  coughRise: 0.2,
-  /** More than this share of samples at full scale: the phone is too close. */
-  clipShare: 0.01,
+  /**
+   * A cough or a stop: in the first second the sound all but goes away for this long, then comes back this strong.
+   * Wind on a microphone flutters, and a single dip used to be called a cough on one smooth blow.
+   */
+  coughDip: 0.2,
+  coughQuietS: 0.1,
+  coughRise: 0.3,
+  /** The flutter is smoothed over this long before judging how the blow went. */
+  smoothS: 0.1,
+  /** More than this share of samples at full scale: the phone is too close. A short burst at the start is normal for a hard blow. */
+  clipShare: 0.08,
   /** Repeatable when the best two peak flows are within this share. */
   repeatShare: 0.1,
 } as const;
@@ -182,6 +188,17 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
   // Start: walk back from the peak to the last frame under a quarter of it.
   let rise = pk;
   while (rise > 0 && flow[rise - 1] >= LUNG.startShare * peak) rise--;
+  // How it went is judged on the sound without its flutter: one late gust is not a slow start.
+  const half0 = Math.round(LUNG.smoothS / dt / 2);
+  const soft = new Float64Array(flow.length);
+  let top = 0;
+  for (let i = 0; i < flow.length; i++) {
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - half0); j <= Math.min(flow.length - 1, i + half0); j++, n++) sum += flow[j];
+    soft[i] = sum / n;
+    if (soft[i] > top) top = soft[i];
+  }
   let start = rise;
   while (start > 0 && flow[start - 1] > 0 && flow[start - 1] < flow[start]) start--;
   // End: the first 0.3 s run under 5% of the peak after it.
@@ -194,7 +211,9 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
       break;
     }
   }
-  const riseS = (pk - rise) * dt;
+  let full = rise;
+  while (full < pk && soft[full] < 0.8 * top) full++;
+  const riseS = (full - rise) * dt;
   const durS = (end - start + 1) * dt;
   // Volumes: sum of flow × time, plus the quiet tail from the decay rate near the end.
   let vol = 0;
@@ -223,17 +242,32 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
   let clip = 0;
   for (let i = start; i <= end; i++) clip += clips[i];
   clip /= Math.max(1, end - start + 1);
-  // A cough or a stop: in the first second after the peak, a dip then a rise.
   let cough = false;
-  let low = peak;
-  for (let i = pk + 1; i < Math.min(end, pk + Math.round(1 / dt)); i++) {
-    low = Math.min(low, flow[i]);
-    if (low < LUNG.coughDip * peak && flow[i] - low > LUNG.coughRise * peak) cough = true;
+  let gone = 0;
+  for (let i = full; i < Math.min(end, full + Math.round(1.2 / dt)); i++) {
+    if (soft[i] < LUNG.coughDip * top) gone++;
+    else if (gone * dt >= LUNG.coughQuietS && soft[i] > LUNG.coughRise * top) cough = true;
+    else if (soft[i] > LUNG.coughRise * top) gone = 0;
   }
   const quality: EffortQuality =
     clip > LUNG.clipShare ? 'clipped' : riseS > LUNG.maxRiseS ? 'slowStart' : cough ? 'cough' : durS < LUNG.minDurS ? 'short' : 'good';
   const r2 = (x: number) => Math.round(x * 100) / 100;
   return { quality, pef: Math.round(peak * 60), fev1: r2(Math.min(fev1, fvc)), fvc: r2(fvc), riseS: r2(riseS), durS: r2(durS) };
+}
+
+/** Is the blow still going? `recent`: loudness of the newest 10 ms pieces, `room`: the quiet before it. For the live screen. */
+export function blowState(amps: ArrayLike<number>, room: number): { heard: boolean; over: boolean; level: number } {
+  let top = 0;
+  let last = -1;
+  for (let i = 0; i < amps.length; i++) if (amps[i] > top) top = amps[i];
+  const floor = Math.max(0.003, room * LUNG.minOverNoise);
+  const heard = top >= floor;
+  const still = Math.max(room * 1.6, top * 0.01);
+  for (let i = 0; i < amps.length; i++) if (amps[i] > still) last = i;
+  let now = 0;
+  const n = Math.min(10, amps.length);
+  for (let i = amps.length - n; i < amps.length; i++) now += amps[i] / Math.max(1, n);
+  return { heard, over: heard && amps.length - 1 - last >= 60, level: heard ? Math.min(1, Math.sqrt(now / top)) : 0 };
 }
 
 export type LungResult = {

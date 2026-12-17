@@ -252,6 +252,8 @@ const READ_STEP = 2;
 const READ_SNR = -1; // dB over the whole recording
 const READ_SHARE = 0.6; // of the windows that must agree within 5 beats
 const READ_LOW = 52; // below this, movement and light drift look most like a pulse: ask for a clearer signal
+/** Under this, one way of reading it is not enough unless it is very clear. */
+const READ_SLOW = 58;
 export type FaceWhy = 'short' | 'dark' | 'moving' | 'weak';
 export type FaceRead = { ok: true; bpm: number; quality: number } | { ok: false; why: FaceWhy };
 
@@ -294,10 +296,14 @@ export function rppgRead(samples: RgbSample[], boxes: { x: number; y: number; w:
   const { r, g, b } = resample(samples, hz);
   if (g.length < hz * 20) return { ok: false, why: 'short' };
   const held = rppgFacts(samples, hz);
-  if (held?.ok) return { ok: true, bpm: held.bpm, quality: held.quality };
   // Second way: red against green, by its rhythm (lib/beat.ts).
-  const beat = beatFacts(samples).find((f) => f.color === 'rg' && f.ok);
-  if (beat) return { ok: true, bpm: beat.bpm, quality: beat.quality };
+  const beat = beatFacts(samples).find((f) => f.color === 'rg');
+  // A slow number is what swaying and breathing imitate best: it must be very clear, or both ways must find it.
+  const slow = (bpm: number) => bpm < READ_SLOW;
+  const both = !!held && !!beat && beat.bpm > 0 && Math.abs(held.bpm - beat.bpm) <= 5;
+  const clear = !!held && held.snr >= 4.5 && held.agree >= 0.9;
+  if (held?.ok && (!slow(held.bpm) || clear || both)) return { ok: true, bpm: held.bpm, quality: held.quality };
+  if (beat?.ok && (!slow(beat.bpm) || (both && held.agree >= READ_SHARE))) return { ok: true, bpm: beat.bpm, quality: beat.quality };
   const light = mean(r.map((v, i) => 0.299 * v + 0.587 * g[i] + 0.114 * b[i]));
   if (light < 40) return { ok: false, why: 'dark' };
   return { ok: false, why: faceMoved(boxes) ? 'moving' : 'weak' };
@@ -319,6 +325,22 @@ export function facePlace(box: [number, number, number, number]): FacePlace {
   if (x < -0.05 || x + w > 1.05 || y < -0.05 || y + h > 1.1 || cx < 0.2 || cx > 0.8) return 'center';
   return w < FACE_MIN_W ? 'far' : 'ok';
 }
+
+/** What to tell the person while they move: nearer, further, to the middle, or just right. */
+export type FaceGuide = FacePlace | 'close';
+/** Wider than this, the forehead or chin soon leaves the picture. */
+export const FACE_MAX_W = 0.72;
+/** Like facePlace, plus "too close". It takes a little extra to count as right again, so the words don't flicker at the edge. */
+export function faceGuide(box: [number, number, number, number], before: FaceGuide | null = null): FaceGuide {
+  const w = box[2];
+  if (w > (before === 'close' ? FACE_MAX_W - 0.06 : FACE_MAX_W)) return 'close';
+  const place = facePlace(box);
+  return place === 'ok' && before === 'far' && w < FACE_MIN_W + 0.03 ? 'far' : place;
+}
+/** Where the face is on the "too far … too close" line, 0 to 1, and where the good part starts and ends. */
+const LINE = [0.08, 0.88];
+const onLine = (w: number) => Math.max(0, Math.min(1, (w - LINE[0]) / (LINE[1] - LINE[0])));
+export const faceLine = (w: number) => ({ at: onLine(w), from: onLine(FACE_MIN_W), to: onLine(FACE_MAX_W) });
 
 /** The face wandered by more than a tenth of its own width. */
 export function faceMoved(boxes: { x: number; y: number; w: number }[]): boolean {

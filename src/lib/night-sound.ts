@@ -32,7 +32,11 @@ export type Night = {
   snoreSec: number;
   pauses: number;
   byHour: Record<number, { c: number; s: number }>;
+  /** Minutes of sound really heard. Missing in older nights. */
+  heard?: number;
 };
+/** Heard less than this: the counts say little about the night. */
+export const HEARD_LITTLE = 10;
 
 type Event = { start: number; frames: number; peak: number; zcr: number; peakAt: number };
 
@@ -150,7 +154,7 @@ export class NightDetector {
   }
 
   summary(start: number, end = Date.now()): Night {
-    return { id: String(start), start, end, coughs: this.coughs, snoreSec: Math.round(this.snoreSec), pauses: this.pauses, byHour: this.byHour };
+    return { id: String(start), start, end, coughs: this.coughs, snoreSec: Math.round(this.snoreSec), pauses: this.pauses, byHour: this.byHour, heard: Math.round(this.heardMs / 60_000) };
   }
 }
 

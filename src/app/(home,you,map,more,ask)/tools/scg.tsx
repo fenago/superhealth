@@ -11,16 +11,26 @@ import { SavedToRecord } from '@/components/saved-to-record';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
+import { CheckGuide } from '@/components/check-guide';
+import { OddPulse, useOddPulse } from '@/components/odd-pulse';
+import { RecentPulse } from '@/components/recent-checks';
 import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { analyzeScg, type ScgResult } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
+import { cue } from '@/lib/voice-cues';
 import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 
+const DETAIL = 'chest_motion';
 const SECONDS = 30;
+/** Time to put the phone down before the count starts, and when the phone says how long is left. */
+const READY = 8;
+const SAY_AT = [20, 10];
+/** How long a short line takes to say, in ms: the speaker shakes the sensor, so those moments are left out. */
+const TALK_MS = 2500;
 
 /** Heartbeat vibrations (seismocardiography): lying down, phone flat on the chest for 30 seconds → heart rate and how steady the beats are. */
 export default function Scg() {
@@ -32,6 +42,8 @@ export default function Scg() {
   const avail = useAccelAvailable();
   const [running, setRunning] = useState(false);
   const [left, setLeft] = useState(SECONDS);
+  const [ready, setReady] = useState<number | null>(null);
+  const [live, setLive] = useState<number | null>(null);
   const [res, setRes] = useState<ScgResult | null>(null);
   const [rec, setRec] = useState<RecordState>(null);
   const [why, setWhy] = useState<'phone' | 'car' | null>(null);
@@ -47,21 +59,45 @@ export default function Scg() {
     [],
   );
 
-  const start = () => {
-    setRes(null);
-    setRec(null);
-    setWhy(null);
-    setRunning(true);
-    setLeft(SECONDS);
-    say(t('tools.scgHold'), lang);
+  const [odd, setOdd] = useState<ScgResult | null>(null);
+  const far = useOddPulse(activeId());
+
+  const keep = async (out: ScgResult) => {
+    setOdd(null);
+    const row = await saveReading(activeId(), {
+      name: 'Heart rate',
+      value: String(out.bpm),
+      unit: 'bpm',
+      context: `30-second chest motion check lying down (seismocardiography); beats looked ${out.irregular ? 'uneven' : 'steady'}`,
+      tool: DETAIL,
+    }).catch(() => undefined);
+    setRec(row === undefined ? 'failed' : row ? 'saved' : null);
+    cue(t(row ? 'toolsb.recSaved' : 'toolsb.recFailed'));
+  };
+
+  const measure = () => {
     const r = recordAccel(10);
     mark();
     const t0 = Date.now();
     let done = false;
+    const spoke: [number, number][] = [];
+    const talks = [...SAY_AT];
+    let looked = 12;
     const timer = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
       setLeft(Math.max(0, SECONDS - el));
-      if (el >= SECONDS) finish();
+      if (el >= SECONDS) return finish();
+      if (talks.length && SECONDS - el <= talks[0]) {
+        const at = r.samples.at(-1)?.t;
+        if (at != null) spoke.push([at, at + TALK_MS]);
+        say(t('tools.scgLeftSay', { n: talks.shift()! }), lang);
+      }
+      // The number so far, every 3 seconds once there is enough to go on.
+      if (el >= looked + 3) {
+        looked = el;
+        const now = analyzeScg(r.samples, spoke);
+        if (now.ok && now.bpm) setLive(now.bpm);
+      }
     }, 250);
     const stop = () => {
       clearInterval(timer);
@@ -74,36 +110,64 @@ export default function Scg() {
       stop();
       stopRef.current = null;
       setRunning(false);
-      const shook = moved(r.samples);
-      const out = analyzeScg(r.samples);
+      const shook = moved(r.samples.filter((s) => !spoke.some(([a, b]) => s.t >= a && s.t <= b)));
+      const out = analyzeScg(r.samples, spoke);
       // The heartbeat decides: some shaking only raises how clear it must be. In a car nothing counts.
       if (shook && !(out.ok && clearEnough(out.clarity ?? 0, shook))) {
         setWhy(shook);
-        announce(t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
+        say(`${t('tools.scgFailSay')} ${t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone')}`, lang);
         return;
       }
       setRes(out);
       if (!out.ok || !out.bpm) {
-        announce(t(out.problem === 'slow' ? 'tools.scgSlow' : out.problem === 'short' ? 'tools.scgShort' : 'tools.scgUnclear'));
+        // Out loud: the phone is lying on the chest, where nobody can read it.
+        say(`${t('tools.scgFailSay')} ${t(out.problem === 'slow' ? 'tools.scgSlow' : out.problem === 'short' ? 'tools.scgShort' : 'tools.scgUnclear')}`, lang);
         return;
       }
       success();
-      say(t('tools.scgBpm', { n: out.bpm }), lang);
-      const row = await saveReading(activeId(), {
-        name: 'Heart rate',
-        value: String(out.bpm),
-        unit: 'bpm',
-        context: `30-second chest motion check lying down (seismocardiography); beats looked ${out.irregular ? 'uneven' : 'steady'}`,
-        tool: 'chest_motion',
-      }).catch(() => undefined);
-      setRec(row === undefined ? 'failed' : row ? 'saved' : null);
+      const strange = await far.check(out.bpm);
+      if (strange) {
+        setOdd(out);
+        say(t('numbers.oddSay', { n: strange.bpm, usual: strange.usual }), lang);
+        return;
+      }
+      say(`${t('tools.scgDoneSay', { n: out.bpm })}${out.irregular ? ` ${t('tools.scgIrregular')}` : ''}`, lang);
+      await keep(out);
     };
+  };
+  const start = () => {
+    setOdd(null);
+    setRes(null);
+    setRec(null);
+    setWhy(null);
+    setRunning(true);
+    setLeft(SECONDS);
+    setLive(null);
+    // First time to put the phone down, then the count.
+    say(t('tools.scgReadySay'), lang);
+    setReady(READY);
+    const from = Date.now();
+    let told = false;
+    const wait = setInterval(() => {
+      const s = READY - (Date.now() - from) / 1000;
+      setReady(Math.max(0, Math.ceil(s)));
+      if (s <= 3 && !told) {
+        told = true;
+        say(t('tools.scgNowSay'), lang);
+      }
+      if (s > 0) return;
+      clearInterval(wait);
+      setReady(null);
+      measure();
+    }, 200);
+    stopRef.current = () => clearInterval(wait);
   };
 
   const cancel = () => {
     stopRef.current?.();
     stopRef.current = null;
     Speech.stop();
+    setReady(null);
     setRunning(false);
   };
 
@@ -133,12 +197,23 @@ export default function Scg() {
 
       {running ? (
         <GlassCard tint="primary" gap={10} testID="scg-running">
-          <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t('tools.scgHold')}</Text>
-          <BigNumber n={left} label={t('tools.mcSecondsLeft', { n: left })} />
+          <Text style={[Type.headline, { color: c.text, textAlign: 'center' }]}>{t(ready != null ? 'tools.scgReady' : 'tools.scgHold')}</Text>
+          <BigNumber n={ready ?? left} label={t('tools.mcSecondsLeft', { n: ready ?? left })} />
+          {ready == null ? (
+            <>
+              <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
+                <View style={{ width: `${((SECONDS - left) / SECONDS) * 100}%`, height: '100%', backgroundColor: c.primary }} />
+              </View>
+              <Text testID="scg-live" style={{ color: c.text, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>
+                {live != null ? t('tools.scgSoFar', { n: live }) : t('tools.scgListen')}
+              </Text>
+            </>
+          ) : null}
           <Button title={t('tools.mcStop')} variant="ghost" onPress={cancel} testID="scg-stop" />
         </GlassCard>
       ) : (
         <GlassCard gap={8}>
+          {res ? null : <CheckGuide pose="chest" how={t('tools.scgHow')} />}
           <Muted>{t('tools.scgHow')}</Muted>
           {avail === false ? null : <Button title={res ? t('tools.mcAgain') : t('tools.scgStart')} variant={res?.ok ? 'ghost' : 'primary'} onPress={start} testID="scg-start" />}
         </GlassCard>
@@ -158,9 +233,11 @@ export default function Scg() {
           <Text accessibilityRole={res.irregular ? 'alert' : undefined} style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
             {res.irregular ? t('tools.scgIrregular') : t('tools.scgRegular')}
           </Text>
-          <SavedToRecord state={rec} about={['Heart rate']} testID="scg-saved" />
+          <SavedToRecord state={rec} about={['Heart rate']} detail={DETAIL} testID="scg-saved" />
         </GlassCard>
       ) : null}
+      {odd && far.odd ? <OddPulse odd={far.odd} onAgain={start} onKeep={() => keep(odd)} /> : null}
+      {running ? null : <RecentPulse person={activeId()} detail={DETAIL} title={t('numbers.lastOnes')} refresh={rec} />}
 
       <Muted style={{ fontSize: 12.5 }}>{t('tools.mcNote')}</Muted>
       <NextSteps id="scg" />

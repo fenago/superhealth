@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from 'expo-router';
+
 import { BloodCard } from '@/components/blood-card';
 import { BodyCard } from '@/components/body-card';
 import { PhoneChecks } from '@/components/phone-checks';
@@ -7,9 +9,10 @@ import { usePeople } from '@/lib/people';
 /** Your basics, on their own screen (opened from My Care's "Your basics" card): height, weight, habits, the checks the phone itself can take, blood type. */
 export default function ProfileScreen() {
   const { active } = usePeople();
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
   return (
     <Screen>
-      <BodyCard personId={active} />
+      <BodyCard personId={active} edit={edit === '1'} />
       <PhoneChecks personId={active} />
       <BloodCard personId={active} />
     </Screen>

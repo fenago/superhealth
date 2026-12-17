@@ -5,7 +5,7 @@ import { dbAvailable } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 
 /**
- * Outdoors and daylight (src/app/(home)/tools/outdoors.tsx). Off until the person turns them on.
+ * Outdoors and daylight (src/app/(home,you,map,more,ask)/tools/outdoors.tsx). Off until the person turns them on.
  *
  * What is saved, as daily readings in the person's record (vitals, which the graph is built from):
  * - 'Outdoor walking speed' (m/s, from steady walking stretches while a walk is recorded),

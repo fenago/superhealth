@@ -3,6 +3,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { NextSteps } from '@/components/feature-ui';
 import { GlassCard } from '@/components/glass';
 import { BigTap } from '@/components/motion-check-ui';
@@ -12,7 +13,7 @@ import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
-import { announce } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { FOOT_CATCH, FOOT_WINDOW_MS, footFlag, footPlan, footScore, type FootAnswer, type FootScore } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
@@ -73,7 +74,7 @@ export default function FootFeel() {
     setRunning(null);
     setScores((x) => ({ ...x, [foot]: s }));
     const footName = t(foot === 'left' ? 'tools.ffLeft' : 'tools.ffRight');
-    announce(t('tools.ffScore', { foot: footName, n: s.score, max: s.max }));
+    cue(t('tools.ffScore', { foot: footName, n: s.score, max: s.max }));
     if (!s.reliable) return;
     // Nothing felt on this foot, and no buzz felt on the other yet: the phone may not be buzzing at all, so wait.
     // Once one foot feels a buzz, a zero on the other is real, and both are saved.
@@ -148,6 +149,7 @@ export default function FootFeel() {
         </GlassCard>
       ) : (
         <GlassCard gap={8}>
+          <CheckGuide pose="toe" how={t('tools.ffHow')} />
           <Muted>{t('tools.ffHow')}</Muted>
           <Button title={t('tools.ffStartLeft')} variant={scores.left ? 'ghost' : 'primary'} onPress={() => run('left')} testID="footfeel-left" />
           <Button title={t('tools.ffStartRight')} variant={scores.left && !scores.right ? 'primary' : 'ghost'} onPress={() => run('right')} testID="footfeel-right" />

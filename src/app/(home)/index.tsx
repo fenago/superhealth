@@ -10,10 +10,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Breathe, Icon } from '@/components/calm';
 import { openVoiceMode, useFabSpace } from '@/lib/voice-mode';
 import { CareCheckIn } from '@/components/care-check-in';
+import { DueChecksCard } from '@/components/due-checks-card';
 import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run';
+import { ForYou } from '@/components/for-you';
 import { toolName } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
-import { CheckInHomeCard, FinishProfileCard, HomeStartCards } from '@/components/home-cards';
+import { CheckInHomeCard, FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
 import { MapHighlight, NextStepCard } from '@/components/next-step';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
@@ -28,7 +30,7 @@ import { useT, type MessageKey } from '@/i18n';
 import { ACK, useAck } from '@/lib/consent';
 import { getFeature } from '@/lib/features';
 import { useLang, type Lang } from '@/lib/i18n';
-import { getNeed } from '@/lib/needs';
+import { getNeed, type NeedId } from '@/lib/needs';
 import { useHighlight, useNextSteps } from '@/lib/next-steps/use-next-steps';
 import { PROMISES, promiseName, promiseSubline, type PromiseId } from '@/lib/promises';
 import { displayName, useMemory } from '@/lib/memory';
@@ -40,6 +42,7 @@ import { money, startOfYear, totalSaved, useWins } from '@/lib/wins';
 /** The three big doors on Home: the main reasons people open Super Health. Everything else is one tap behind them. */
 const DOORS: PromiseId[] = ['doctor', 'medicine', 'labs'];
 /** One honest, typical self-pay price per door, so people see a real number before they tap. */
+const NO_NEEDS: NeedId[] = [];
 const HINT: Record<PromiseId, MessageKey> = { doctor: 'home.hintDoctor', medicine: 'home.hintMedicine', labs: 'home.hintLabs' };
 
 /** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
@@ -57,7 +60,7 @@ let startOpened = false;
  * on top as a normal screen (never a modal), skippable on every step. Until the six profile basics
  * are in, "Finish your profile" sits near the top with its progress, and under it "Your next step": the one
  * thing from their own record most worth doing (next-steps/). Further down, one true thing from their
- * health map. The three blocks fade up in turn
+ * health map, then "For you" and "Try this". The three blocks fade up in turn
  * (Entrance always lands visible; none with Reduce Motion).
  */
 export default function Home() {
@@ -76,8 +79,8 @@ export default function Home() {
   const fabSpace = useFabSpace();
   const next = useNextSteps('home');
   const highlight = useHighlight();
-  // Once the record itself says what to do next, the general "first three steps" would only repeat it.
-  const known = next.built.some((s) => s.source !== 'start' && s.source !== 'number' && s.source !== 'risk');
+  // The model's ideas the next-step card is already showing: "For you" doesn't say them twice.
+  const shown = next.steps.slice(0, 3).flatMap((s) => (s.pick ? [s.pick.id] : []));
   // What the next-step card already knows about: the heads-up card shows something else.
   const skipNow = next.built.flatMap((s) => (s.source === 'refill' ? [`refill-${s.id.slice(7)}-`] : s.id.startsWith('care:followup:') ? [`fu-${s.id.slice(14)}`] : [])).join('|');
   // Fresh install: open the story once the flags are read and Home is on screen.
@@ -115,24 +118,14 @@ export default function Home() {
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 + fabSpace }}>
         <Entrance index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1 }} />
-            <Frost radius={999} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {/* Talk and Magic Snap, in the same top-right spot as on every other screen. */}
-              <PressableScale testID="home-add" accessibilityRole="button" accessibilityLabel={t('care.addTitle')} accessibilityHint={t('care.addSub')} hitSlop={4} haptic="selection" onPress={() => setAddOpen(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
-                <Icon sf="plus" size={18} color={OnScene.text} />
-              </PressableScale>
-              <PressableScale testID="home-talk" accessibilityRole="button" accessibilityLabel={t('voice.fab')} accessibilityHint={t('voice.fabHint')} hitSlop={4} haptic="selection" onPress={() => openVoiceMode(true)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
-                <Icon sf="mic.fill" size={17} color={OnScene.text} />
-              </PressableScale>
-              <PressableScale testID="home-snap" accessibilityRole="button" accessibilityLabel={t('screens.tileSnap')} accessibilityHint={t('screens.tileSnapSub')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools/snap' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
-                <Icon sf="camera.fill" size={17} color={OnScene.text} />
-              </PressableScale>
-              <PressableScale testID="home-search" accessibilityRole="button" accessibilityLabel={t('search.title')} accessibilityHint={t('search.hint')} hitSlop={4} haptic="selection" onPress={() => router.push('/search' as never)} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
-                <Icon sf="magnifyingglass" size={17} color={OnScene.text} />
-              </PressableScale>
-              <PressableScale accessibilityRole="button" accessibilityLabel={t('home.everything')} hitSlop={4} haptic="selection" onPress={() => router.push('/tools')} style={{ paddingVertical: 9, paddingHorizontal: 12 }}>
-                <Icon sf="square.grid.2x2" size={17} color={OnScene.text} />
-              </PressableScale>
+            {/* Every button has its name under it (owner: icons alone didn't say what they do). */}
+            <Frost radius={24} style={{ flex: 1, flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: 4 }}>
+              <TopButton testID="home-add" sf="plus" name={t('home.topAdd')} label={t('care.addTitle')} hint={t('care.addSub')} onPress={() => setAddOpen(true)} />
+              <TopButton testID="home-talk" sf="mic.fill" name={t('home.topAsk')} label={t('voice.fab')} hint={t('voice.fabHint')} onPress={() => openVoiceMode(true)} />
+              <TopButton testID="home-snap" sf="camera.fill" name={t('home.topSnap')} label={t('screens.tileSnap')} hint={t('screens.tileSnapSub')} onPress={() => router.push('/tools/snap' as never)} />
+              <TopButton testID="home-body" sf="scalemass" name={t('home.topBody')} label={t('home.topBodyLabel')} hint={t('home.topBodyHint')} onPress={() => router.push('/you/profile' as never)} />
+              <TopButton testID="home-search" sf="magnifyingglass" name={t('home.topSearch')} label={t('search.title')} hint={t('search.hint')} onPress={() => router.push('/search' as never)} />
+              <TopButton testID="home-all" sf="square.grid.2x2" name={t('home.topAll')} label={t('home.everything')} onPress={() => router.push('/tools')} />
             </Frost>
             <AddRecordSheet visible={addOpen} onClose={() => setAddOpen(false)} />
             <PressableScale accessibilityRole="button" accessibilityLabel={t('home.settings')} hitSlop={6} haptic="selection" onPress={() => router.push('/more' as never)}>
@@ -148,6 +141,7 @@ export default function Home() {
           <GraphHomeCard />
           <FinishProfileCard />
           <NextStepCard next={next} scene />
+          <DueChecksCard />
           <CheckInHomeCard />
         </Entrance>
 
@@ -218,12 +212,14 @@ export default function Home() {
         <Entrance index={2} style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
             <WeekCard />
-            <HomeStartCards plan={!known} />
+            <HomeStartCards />
             <ProfileInvite />
             <NowCard scene skip={skipNow} />
             {/* One ask per visit, and none before the first win. */}
             {wins.length > 0 && !asking ? <SetupChecklist scene /> : null}
             <MapHighlight h={highlight} />
+            <ForYou needs={NO_NEEDS} scene noAsk shown={shown} />
+            <TryThisCard />
           </View>
           {pinnedTiles(pins, lang).length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
@@ -250,5 +246,17 @@ export default function Home() {
       </ScrollView>
       <StatusBarBackdrop color="#2A2229" />
     </View>
+  );
+}
+
+/** One button of the top row: the picture with its short name; VoiceOver hears the full name. */
+function TopButton({ testID, sf, name, label, hint, onPress }: { testID: string; sf: string; name: string; label: string; hint?: string; onPress: () => void }) {
+  return (
+    <PressableScale testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} haptic="selection" onPress={onPress} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 7 }}>
+      <Icon sf={sf} size={18} color={OnScene.text} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={{ color: OnScene.text, fontSize: 11, fontWeight: '600', ...sceneShadow }}>
+        {name}
+      </Text>
+    </PressableScale>
   );
 }

@@ -157,10 +157,10 @@ export default function FastCheck() {
 
   const sentence = t('fast.sentence');
   const dict = useDictation((text) => setHeard(text), lang);
-  // Only where the phone can listen in the language of the sentence. Creole heard as French (or a language
-  // heard as English) never matches, which would read as slurred speech in a healthy person.
+  // The button works in every language, but words are only scored where the phone can listen in the language of the
+  // sentence. Creole heard as French never matches, which would read as slurred speech in a healthy person.
   const canHear = sttLocale(lang).split('-')[0].replace('fil', 'tl') === lang.split('-')[0];
-  const score = heard ? speechMatch(sentence, heard) : null;
+  const score = heard && canHear ? speechMatch(sentence, heard) : null;
   const decision = fastDecision({ face, faceAuto, armLeft: armL, armRight: armR, arm, speech, speechScore: score });
 
   // What the check found, for the record (saved once: at the 911 call, or when leaving the screen).
@@ -235,10 +235,10 @@ export default function FastCheck() {
         const s = f ? faceSymmetry(photoMarks(f)) : null;
         if (s) {
           const v = droopVerdict(s, baseline?.marks);
-          // Head turned: the two sides can't be compared, so no score is shown or saved.
-          setSym({ score: s.turned ? null : s.score, verdict: v.verdict, turned: s.turned, noFace: false });
+          // Head turned: the score is shown and saved with that note, and never reads as "even" (droopVerdict says unsure).
+          setSym({ score: s.score, verdict: v.verdict, turned: s.turned, noFace: false });
           setFaceAuto(v.verdict);
-          if (!s.turned) saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: symmetryContext(s, false) });
+          saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: `${symmetryContext(s, false)}${s.turned ? '; head turned, less sure' : ''}` });
           return;
         }
         setSym({ score: null, verdict: 'unsure', turned: false, noFace: true });
@@ -438,15 +438,16 @@ export default function FastCheck() {
           </Text>
           <Muted>{t('fast.speechHow')}</Muted>
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '700', lineHeight: 28 }}>“{sentence}”</Text>
-          {dict.available && canHear && !(dict.error && !heard) ? (
+          {dict.available ? (
             <Button title={dict.listening ? t('fast.stopListening') : t('fast.speak')} variant="ghost" onPress={() => (dict.listening ? dict.stop() : (setHeard(''), dict.start()))} testID="fast-speak" />
           ) : (
             <Muted>{t('fast.speechUnavailable')}</Muted>
           )}
+          {dict.error && !heard ? <Muted>{t('fast.speechUnavailable')}</Muted> : null}
           {dict.listening ? <Muted>{dict.partial || t('fast.listening')}</Muted> : null}
           {heard ? (
             <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
-              {t('fast.heard', { text: heard })} {score != null && score < SPEECH_MIN ? t('fast.speechMismatch') : t('fast.speechOk')}
+              {t('fast.heard', { text: heard })} {score == null ? t('fast.speechOwnEars') : score < SPEECH_MIN ? t('fast.speechMismatch') : t('fast.speechOk')}
             </Text>
           ) : null}
           <YesNoRow q={t('fast.speechQ')} value={speech} onChange={setSpeech} testID="fast-speech-q" />

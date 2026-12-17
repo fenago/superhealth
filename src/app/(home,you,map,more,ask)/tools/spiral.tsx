@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 
+import { CheckGuide } from '@/components/check-guide';
 import { GlassCard } from '@/components/glass';
 import { NextSteps } from '@/components/feature-ui';
 import { RideNote } from '@/components/moving-note';
@@ -11,7 +12,8 @@ import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { announce, success } from '@/lib/haptics';
+import { success } from '@/lib/haptics';
+import { cue } from '@/lib/voice-cues';
 import { activeId } from '@/lib/people';
 import type { RecordState } from '@/lib/readings';
 import { VITAL, pastResults, saveResults, type Point } from '@/lib/screen-tests';
@@ -37,7 +39,7 @@ export default function SpiralScreen() {
   const done = (h: Hand, r: SpiralResult | null) => {
     const next = r ? { ...res, [h]: r } : res;
     setRes(next);
-    if (r) announce(t('tools.spA11yDone', { score: r.score }));
+    if (r) cue(t('tools.spA11yDone', { score: r.score }));
     if (h === 'right') return setHand('left');
     setHand(null);
     save(next);
@@ -83,6 +85,7 @@ export default function SpiralScreen() {
 
       <GlassCard gap={8}>
         <Text style={[Type.headline, { color: c.text }]}>{t('tools.tapHowH')}</Text>
+        <CheckGuide pose="tap" how={t('tools.spHow')} />
         <Muted>{t('tools.spHow')}</Muted>
         <Button title={saved ? t('tools.stAgain') : t('tools.spStart')} onPress={start} testID="spiral-start" />
       </GlassCard>
@@ -166,7 +169,7 @@ function Canvas({ onDone }: { onDone: (r: SpiralResult | null) => void }) {
     const r = scoreSpiral(s, pts.current);
     if (!r.ok) {
       setProblem(r.problem ?? 'short');
-      announce(t(r.problem === 'partial' ? 'tools.spPartial' : 'tools.spShort'));
+      cue(t(r.problem === 'partial' ? 'tools.spPartial' : 'tools.spShort'));
       return;
     }
     onDone(r);

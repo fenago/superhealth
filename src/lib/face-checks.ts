@@ -4,6 +4,7 @@
  * record (vitals: the graph is built from them; nothing personal lives only in kv storage).
  * The math is in face-math.ts.
  */
+import { timeOf } from '@/lib/number-meaning';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
@@ -114,14 +115,14 @@ export async function removeFaceVital(id: string): Promise<boolean> {
 }
 
 export type SavedReading = { id: string; t: number; value: number; value2: number | null; context: string };
-/** Earlier readings of one vital for the person, oldest first. */
-export async function faceHistory(personId: string, name: string): Promise<SavedReading[]> {
+/** Earlier readings of one vital for the person, oldest first. `detail`: only from one kind of check (a watch's heart rate is not a face check). */
+export async function faceHistory(personId: string, name: string, detail?: string): Promise<SavedReading[]> {
   if (!dbAvailable) return [];
   try {
     const rows = await repo().vitals.list(personId);
     return rows
-      .filter((r) => r.name === name)
-      .map((r) => ({ id: r.id, t: Number(r.measured_at ?? r.created_at), value: Number(r.value_num ?? parseFloat(r.value_text)), value2: r.value2_num ?? null, context: r.context ?? '' }))
+      .filter((r) => r.name === name && (!detail || r.source_detail === detail))
+      .map((r) => ({ id: r.id, t: timeOf(r as never), value: Number(r.value_num ?? parseFloat(r.value_text)), value2: r.value2_num ?? null, context: r.context ?? '' }))
       .filter((r) => Number.isFinite(r.value) && Number.isFinite(r.t))
       .sort((a, b) => a.t - b.t);
   } catch {

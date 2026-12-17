@@ -71,6 +71,12 @@ export function EverythingButton(p: CornerProps) {
   return <CornerButton {...p} sf="square.grid.2x2" testID="everything-button" label={t('home.everything')} hint={t('tools.mEverythingSub')} onPress={() => router.push('/tools' as never)} />;
 }
 
+/** Body basics (weight, height, habits), one tap from the top. */
+export function BodyButton(p: CornerProps) {
+  const t = useT();
+  return <CornerButton {...p} sf="scalemass" testID="body-button" label={t('home.topBodyLabel')} hint={t('home.topBodyHint')} onPress={() => router.push('/you/profile' as never)} />;
+}
+
 /** Add a record from every screen: a photo, a file (PDF, Word, a hospital or VA download), talking or typing. */
 export function AddRecordButton(p: CornerProps) {
   const t = useT();
@@ -86,8 +92,9 @@ export function AddRecordButton(p: CornerProps) {
 /** The top-right corner of a screen without a header: add a record, Search my health, every tool, talk, Magic Snap, then "Emergency?". */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, style]}>
+    <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }, style]}>
       <AddRecordButton />
+      <BodyButton />
       <SearchButton />
       <EverythingButton />
       <TalkButton />
