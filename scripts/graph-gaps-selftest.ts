@@ -172,6 +172,17 @@ ok(!issues.some((i) => i.type === 'bad_link'), 'no new link breaks a rule', issu
 const gone = checkGraph({ ...snap, vaccines: [{ ...base, id: 'vx3', name: 'Shingles', place_id: 'nope' }] }, pts, edges, '2026-12-17').issues;
 ok(gone.some((i) => i.type === 'broken_link' && /place_id/.test(i.why)), 'a shot given at a place that is gone is listed');
 
+// A family history fact says who has it first (a small model read "Heart disease (mother)" as the person's own and
+// said "no"), and a family question never shows the person's own list of conditions.
+const { familyLabel } = await import('@/lib/graph/points');
+const { listsShown } = await import('@/lib/health-graph/facts');
+ok(familyLabel({ id: 'x', label: 'Heart disease (mother)', relative: 'mother' }) === 'Family history: mother has heart disease', 'family history says who has it', familyLabel({ id: 'x', label: 'Heart disease (mother)', relative: 'mother' }));
+ok(familyLabel({ id: 'x', label: 'COPD', relative: 'father' }) === 'Family history: father has COPD', 'and keeps a short name in capitals');
+ok(familyLabel({ id: 'x', label: 'Breast cancer', relative: null }) === 'Family history: Breast cancer', 'no relative saved: as before');
+ok(!listsShown('Does anyone in my family have heart disease?').includes('conditions'), 'a family question does not show their own conditions');
+ok(!listsShown('¿Alguien en mi familia tiene enfermedad del corazón?').includes('conditions'), 'nor in Spanish');
+ok(listsShown('What conditions do I have?').includes('conditions'), 'their own conditions still show for their own question');
+
 // ---------- 2. loadSnapshot reads again only what changed ----------
 raw.exec(V1_DDL);
 raw.exec(V2_DDL);

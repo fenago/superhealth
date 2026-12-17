@@ -419,9 +419,13 @@ const TOPIC: [RecordTable[], RegExp][] = [
 ];
 /** Lists the app can show itself, exactly as saved, under an answer. */
 const SHOWN: RecordTable[] = ['medications', 'allergies', 'conditions', 'vaccines', 'procedures', 'care_orders'];
+/** A question about family history ("does anyone in my family have heart disease?"): never the person's own list. */
+const FAMILY_Q = /\b(family|families|relatives?|mother|father|mom|mum|dad|parents?|siblings?|brothers?|sisters?|grand\w+|aunts?|uncles?|cousins?|hereditary|runs? in|familia\w*|madre|padre|mama|papa|hermanos?|hermanas?|abuel\w+|fanmi|manman|fre)\b/;
 export const listsShown = (q: string): RecordTable[] => {
   const t = tablesAsked(q);
-  return isWholeHealth(q) ? ['conditions', 'medications', 'allergies', 'vitals', 'lab_results', 'care_orders'] : t.filter((x) => SHOWN.includes(x));
+  if (isWholeHealth(q)) return ['conditions', 'medications', 'allergies', 'vitals', 'lab_results', 'care_orders'];
+  // "Does my mother have heart disease?" names a disease but is not asking for their own conditions.
+  return t.filter((x) => SHOWN.includes(x) && !(x === 'conditions' && FAMILY_Q.test(plainQ(q))));
 };
 /** "What medicines do I take?", "show my allergies": only the list is wanted, so the app answers with it, no AI. */
 const JUST_LIST =

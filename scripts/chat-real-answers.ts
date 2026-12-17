@@ -50,6 +50,8 @@ mock.module('@/lib/ai', () => ({
   AIStopped: Stopped,
   cloudProvider: () => null,
   runAI: async (parts: { text: string }[], onToken: ((t: string) => void) | undefined, _m: unknown, system: string, o: { phoneSystem?: string } = {}) => {
+    // CHAT_DUMP=1: print what the model is given (system and prompt), to see why an answer came out as it did.
+    if (process.env.CHAT_DUMP) console.error(`--- system\n${o.phoneSystem ?? system}\n--- prompt\n${parts.map((p) => p.text).join('\n')}\n---`);
     const r = await fetch('http://127.0.0.1:8765', { method: 'POST', body: JSON.stringify({ system: o.phoneSystem ?? system, prompt: parts.map((p) => p.text).join('\n') }) });
     const x = (await r.json()) as { text?: string; error?: string; s: number };
     if (x.error) throw new Error(x.error);

@@ -87,6 +87,21 @@ export const NONE_TEXT: Record<string, string> = {
 };
 export const noneText = (what: unknown) => NONE_TEXT[String(what)] ?? (what ? `None: ${String(what).replace(/_/g, ' ')}` : '');
 
+/**
+ * A family history row in words that say who has it first: "Family history: mother has heart disease". A small
+ * model read "Family history: Heart disease (mother)" as the person's own record and answered "no".
+ */
+export function familyLabel(r: Row): string {
+  const rel = String(r.relative ?? '').trim().toLowerCase();
+  const label = String(r.label ?? '').trim();
+  if (!rel) return `Family history: ${label}`;
+  // The relative already written in the label ("Heart disease (mother)") is said once.
+  const what = label.replace(new RegExp(`\\s*[(,-]?\\s*(in |of )?(my |their |his |her )?${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\)?$`, 'i'), '').trim() || label;
+  // "Heart disease" → "heart disease", but "COPD" stays.
+  const lower = /^[A-Z][a-z]/.test(what) ? what.charAt(0).toLowerCase() + what.slice(1) : what;
+  return `Family history: ${rel} has ${lower}`;
+}
+
 const CONTACT_KIND: Record<string, PointKind> = { doctor: 'doctor', pharmacy: 'pharmacy', lab: 'lab' };
 const CONDITION_KIND: Record<string, PointKind> = { symptom: 'symptom' };
 
@@ -97,7 +112,7 @@ export const POINT_SOURCES: Record<string, Source> = {
   },
   conditions: {
     kind: (r) => CONDITION_KIND[r.category] ?? 'condition',
-    label: (r) => (r.category === 'family_history' ? `Family history: ${r.label}` : r.label),
+    label: (r) => (r.category === 'family_history' ? familyLabel(r) : r.label),
     date: (r) => iso(r.since),
     // An unconfirmed diagnosis (FHIR verificationStatus provisional / differential) reads as one everywhere.
     more: (r) =>
