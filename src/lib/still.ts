@@ -7,12 +7,13 @@ export type Shake = { t: number; x: number; y: number; z: number };
 export type Moving = 'still' | 'phone' | 'car';
 
 /**
- * In g. Was 0.03, which a normal hand holding a real phone goes over all the time (a finger pressed on the lens moves
- * the phone with every heartbeat), so people sitting still were told they were moving. Cars are caught by their speed.
+ * In g. Was 0.03, then 0.06: both scolded people who were sitting still. In a real recording a hand at rest measured
+ * 0.017 on average with short bursts to 0.15 as the finger found its place: at 0.1 that person is never told they are
+ * moving, and a car still is. While the heartbeat is clear the screen says nothing at all (hooks/use-finger-pulse.ts).
  */
-export const SHAKE_LIMIT = 0.06;
-/** Phone held out in front of the face: an arm shakes more. */
-export const SHAKE_LIMIT_HELD = 0.09;
+export const SHAKE_LIMIT = 0.1;
+/** Phone held out in front of the face. */
+export const SHAKE_LIMIT_HELD = 0.1;
 /** Faster than walking or an easy jog (m/s; about 9 mph). */
 export const RIDE_SPEED = 4;
 /** Still riding for this long after the last fast moment: a red light. */

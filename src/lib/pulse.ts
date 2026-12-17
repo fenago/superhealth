@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
+import { beatFacts, BEAT_MATCH, beatNow, mixed, type Mix } from '@/lib/beat';
 import { detrend, resample, spectralPeak, steadyFacts } from '@/lib/face-math';
 
 /**
@@ -22,12 +23,19 @@ export const pulseSupported = !!Native;
  * One frame. `clip`: share of the picture where red is at its ceiling. `set`: goes up each time the camera's
  * brightness is changed. `held`: the brightness is now kept still. The last three are missing in older builds.
  */
-export type Sample = { t: number; r: number; g: number; b: number; clip?: number; set?: number; held?: boolean };
+export type Sample = { t: number; r: number; g: number; b: number; clip?: number; set?: number; held?: boolean; uneven?: number };
 
-/** A finger over the lens with the light on looks red: much more red than green or blue. */
+/**
+ * Could this be a finger? Only a hint for the screen: whether it is one is decided by the heartbeat (lib/beat.ts).
+ * It used to insist on deep red. On phones whose light sits far from the lens, and on darker skin, a finger is a tan
+ * glow, and people were told to cover the camera while their pulse was plainly in the picture.
+ * The same numbers as `finger` in nativemods/PulseSensor.
+ */
 export function fingerOn(s: Sample) {
-  return s.r > 70 && s.r > s.g * 1.4 && s.r > s.b * 1.4;
+  return s.r > 25 && s.r > s.g * 1.05 && s.r > s.b * 1.2;
 }
+/** Light shining right through a finger: the old way of reading red works well on these. */
+const deepRed = (xs: Sample[]) => xs.filter((s) => s.r > 70 && s.r > s.g * 1.4 && s.r > s.b * 1.4).length > xs.length * 0.9;
 
 /** What the camera sees, in words, so the screen can say what's wrong. */
 export function lensState(s: Sample): 'finger' | 'dark' | 'light' {
@@ -63,22 +71,12 @@ function movingAvg(xs: number[], win: number) {
   return out;
 }
 
-/** The color that shows the heartbeat best right now. Red alone goes flat when the light is too strong for it. */
-export function bestColor(samples: Sample[]): 'r' | 'g' {
-  const s = resample(samples);
-  const snr = (x: number[]) => spectralPeak(detrend(channel(x), 45))?.snr ?? -99;
-  return snr(s.g) > snr(s.r) ? 'g' : 'r';
-}
-
-/** The cleaned pulse wave: slow drift removed, jitter smoothed. Inverted so each heartbeat is a peak. */
-export function wave(samples: Sample[], color: 'r' | 'g' = 'r'): number[] {
+/** The line on the screen: slow drift removed, jitter smoothed, each heartbeat a peak. */
+export function wave(samples: Sample[], mix: Mix): number[] {
   if (samples.length < 10) return [];
-  const span = samples.at(-1)!.t - samples[0].t;
-  const fps = Math.max(10, Math.min(60, (samples.length - 1) / Math.max(span, 0.1)));
-  const red = samples.map((s) => s[color]);
-  const trend = movingAvg(red, Math.round(fps * 1.2));
-  const detrended = red.map((v, i) => trend[i] - v);
-  return movingAvg(detrended, Math.max(2, Math.round(fps / 10)));
+  const line = mixed(samples, mix);
+  const trend = movingAvg(line, 36);
+  return movingAvg(line.map((v, i) => v - trend[i]), 3);
 }
 
 /** The red or green signal, upside down so a heartbeat is a peak, as a share of its own level. */
@@ -88,23 +86,25 @@ const channel = (xs: number[]) => {
 };
 
 /**
- * The number to show and save after the 30 seconds, or null. Counting bumps finds a "pulse" in plain camera
- * noise, so the rate must be one clear, steady rhythm (steadyRate). Green helps when red is washed out.
+ * The number to show and save, or null. Counting bumps finds a "pulse" in plain camera noise, so the rate must be
+ * one clear, steady rhythm (lib/beat.ts, or steadyRate for a deep red finger).
  */
 export function pulseRead(samples: Sample[]): { bpm: number; quality: number } | null {
-  const best = pulseFacts(samples).filter((x) => x.ok).sort((a, b) => b.quality - a.quality)[0];
+  const best = pulseFacts(samples).find((x) => x.ok);
   return best ? { bpm: best.bpm, quality: best.quality } : null;
 }
 
-/** What each color says and why it did or didn't count (for the check log). */
-export function pulseFacts(samples: Sample[]) {
+/** What each way of reading says and why it did or didn't count, the one to trust first (also for the check log). */
+export function pulseFacts(samples: Sample[]): { how: 'beat' | 'steady'; color: Mix; ok: boolean; bpm: number; quality: number; [k: string]: unknown }[] {
+  const beat = beatFacts(samples).map((f) => ({ how: 'beat' as const, ...f }));
+  if (beat[0]?.ok || !deepRed(samples)) return beat;
   const s = resample(samples);
-  if (s.r.length < 30 * 20) return [];
-  return (['r', 'g'] as const).flatMap((color) => {
-    const x = s[color];
-    const f = steadyFacts((i, n) => channel(x.slice(i, i + n)), x.length);
-    return f ? [{ color, ...f }] : [];
+  if (s.r.length < 30 * 20) return beat;
+  const steady = (['r', 'g'] as const).flatMap((color) => {
+    const f = steadyFacts((i, n) => channel(s[color].slice(i, i + n)), s[color].length);
+    return f ? [{ how: 'steady' as const, color, ...f }] : [];
   });
+  return [...steady.filter((f) => f.ok).sort((a, b) => b.quality - a.quality), ...beat, ...steady.filter((f) => !f.ok)];
 }
 
 /** How clear the heartbeat is right now, in words the screen can show. */
@@ -112,12 +112,18 @@ export type Signal = 'none' | 'faint' | 'clear';
 
 /** The number shown while measuring: the last 10 seconds, only when the rhythm is clear. */
 export const pulseLive = (samples: Sample[]): number | null => pulseNow(samples).bpm;
-export function pulseNow(samples: Sample[]): { bpm: number | null; signal: Signal } {
+export function pulseNow(samples: Sample[]): { bpm: number | null; signal: Signal; mix: Mix | null } {
   const end = samples.at(-1)?.t ?? 0;
-  const { r, g } = resample(samples.filter((s) => s.t >= end - 10));
-  if (r.length < 30 * 8) return { bpm: null, signal: 'none' };
-  const pk = [r, g].map((x) => spectralPeak(detrend(channel(x), 45))).filter((x) => x != null).sort((a, b) => b.snr - a.snr)[0];
-  return pk && pk.snr >= 1 ? { bpm: Math.round(pk.hz * 60), signal: 'clear' } : { bpm: null, signal: 'faint' };
+  const s = samples.filter((x) => x.t >= end - 10);
+  const beat = beatNow(s);
+  if (beat && beat.match >= BEAT_MATCH) return { bpm: Math.round(beat.bpm), signal: 'clear', mix: beat.color };
+  const { r, g } = resample(s);
+  if (r.length < 30 * 8) return { bpm: null, signal: 'none', mix: null };
+  if (deepRed(s)) {
+    const pk = ([['r', r], ['g', g]] as const).flatMap(([mix, x]) => { const p = spectralPeak(detrend(channel(x), 45)); return p ? [{ ...p, mix }] : []; }).sort((a, b) => b.snr - a.snr)[0];
+    if (pk && pk.snr >= 1) return { bpm: Math.round(pk.hz * 60), signal: 'clear', mix: pk.mix };
+  }
+  return { bpm: null, signal: 'faint', mix: null };
 }
 
 /** The camera's settings right now, for the check log. */
@@ -131,7 +137,7 @@ export function pulseCamera(): Record<string, unknown> {
 
 export function startPulse(onSamples: (s: Sample[]) => void): () => void {
   if (!Native) return () => {};
-  const sub = Native.addListener('onSamples', (e) => onSamples(e.samples.map(([t, r, g, b, clip, set, held]) => ({ t, r, g, b, clip, set, held: held == null ? undefined : held === 1 }))));
+  const sub = Native.addListener('onSamples', (e) => onSamples(e.samples.map(([t, r, g, b, clip, set, held, uneven]) => ({ t, r, g, b, clip, set, held: held == null ? undefined : held === 1, uneven }))));
   const ok = Native.start();
   if (!ok) {
     sub.remove();

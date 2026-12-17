@@ -27,7 +27,7 @@ import { intlLocale } from '@/lib/languages';
 import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import { track } from '@/lib/progress';
-import { afterLook, lookDue, newRun, RUN_USUAL, RUN_WINDOW } from '@/lib/pulse-run';
+import { afterLook, FACE_MAX, lookDue, newRun, RUN_USUAL, RUN_WINDOW } from '@/lib/pulse-run';
 import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 
 import { FacePreview, FaceSensor } from '../../../../modules/face-sensor';
@@ -140,9 +140,9 @@ export default function FacePulse() {
         setFound(last.found);
         setBox(last.found ? last.box : null);
         if (!last.found) {
-          // A short loss (under 2 seconds) is skipped; longer, and the count starts over when the face is back.
+          // A short loss (under 4 seconds) is skipped; longer, and the count starts over when the face is back.
           if (lost.current == null) lost.current = last.t;
-          if (last.t - lost.current > 2) {
+          if (last.t - lost.current > 4) {
             samples.current = [];
             boxes.current = [];
             run.current = newRun();
@@ -180,7 +180,7 @@ export default function FacePulse() {
         const r = rppgRead(win, boxes.current);
         const shook = moved();
         looks.current.push({ at: short(el, 1), moved: shook, ok: r.ok, why: r.ok ? null : r.why, facts: rppgFacts(win) });
-        const said = afterLook(run.current, el, r.ok && clearEnough(r.quality, shook) ? { bpm: r.bpm, quality: r.quality } : null);
+        const said = afterLook(run.current, el, r.ok && clearEnough(r.quality, shook) ? { bpm: r.bpm, quality: r.quality } : null, FACE_MAX);
         if (said === 'more') return;
         finish(said !== 'stop' ? said : (shook ?? (r.ok ? 'weak' : r.why)));
       });
@@ -231,7 +231,7 @@ export default function FacePulse() {
         </GlassCard>
       ) : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
-      <MovingNote moving={moving} />
+      <MovingNote moving={moving === 'phone' && live != null ? 'still' : moving} />
 
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>

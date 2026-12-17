@@ -307,6 +307,7 @@ export default function VitalsKit() {
               <View style={{ gap: 6 }}>
                 <Label>{t('vitals.sugarLabel')}</Label>
                 <Field testID="kit-sugar" value={sugar} onChangeText={setSugar} keyboardType="number-pad" accessibilityLabel={t('vitals.sugarLabel')} style={{ maxWidth: 160 }} />
+                {sugar && plainNumber(sugar, 15, 900) == null ? <Muted style={{ color: c.danger }}>{t('vitals.sugarCheck')}</Muted> : null}
               </View>
               <View style={{ gap: 6 }}>
                 <Label>{t('vitals.noteLabel')}</Label>

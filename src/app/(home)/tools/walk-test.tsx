@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import { Pedometer } from 'expo-sensors';
 import { router, useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -55,6 +56,8 @@ const KEY_PHRASES: Record<number, MessageKey> = {
 
 /** Guided 6-minute walk test with a voice coach. Counts steps with the phone's motion chip. */
 export default function WalkTest() {
+  // Six minutes without a touch: a locked phone stops the coach and the clock.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const [state, setState] = useState<'ready' | 'walking' | 'done'>('ready');
@@ -63,6 +66,11 @@ export default function WalkTest() {
   const [height, setHeight] = useState('66');
   const [avail, setAvail] = useState<boolean | null>(null);
   const [rec, setRec] = useState<RecordState>(null);
+  const [denied, setDenied] = useState(false);
+  /** Not a 6-minute walk: stopped in the first minute, or the phone was away past the end. */
+  const [unsaved, setUnsaved] = useState(false);
+  const startedAt = useRef(0);
+  const asking = useRef(false);
   // Heart rate recovery: pulse right after, and 1 minute after the walk ended.
   const [endAt, setEndAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -130,25 +138,45 @@ export default function WalkTest() {
   const feet = Math.round(steps * strideFt);
   const meters = Math.round(feet * 0.3048);
 
-  const finish = async (n: number) => {
+  const finish = async (seen: number) => {
+    const t0 = startedAt.current;
+    if (!t0) return; // already ending
+    startedAt.current = 0;
+    const el = Math.min(SECONDS, Math.round((Date.now() - t0) / 1000));
+    const late = Date.now() - t0 > (SECONDS + 10) * 1000;
     sub.current?.remove();
     if (timer.current) clearInterval(timer.current);
+    // The live count runs a few seconds behind, and keeps counting if the app was away. The iPhone can say exactly
+    // how many steps fell inside the walk; Android can't.
+    const exact = Platform.OS === 'ios' ? await Pedometer.getStepCountAsync(new Date(t0), new Date(t0 + el * 1000)).then((r) => r.steps).catch(() => null) : null;
+    const n = late ? (exact ?? 0) : Math.max(seen, exact ?? 0);
+    const tooShort = el < 60 || (late && exact == null);
+    setSteps(n);
+    setUnsaved(tooShort);
     stopSession('walk');
     endWalk({ endsAt: Date.now(), steps: n, meters: Math.round(n * strideFt * 0.3048), label: t('toolsc.walkWidgetDone') });
-    setEndAt(Date.now());
+    if (!tooShort) setEndAt(Date.now());
     setNow(Date.now());
     setState('done');
     track('walktest');
     const ft = Math.round(n * strideFt);
-    if (n > 0) {
+    if (n > 0 && !tooShort) {
       // Saved as a reading in the person's health record (My Care, Readings).
-      const row = await saveReading(activeId(), { name: '6-minute walk distance', value: String(ft), unit: 'ft', context: `about ${Math.round(ft * 0.3048)} m, ${n} steps, phone step count`, tool: 'walk-test' }).catch(() => undefined);
+      const row = await saveReading(activeId(), { name: '6-minute walk distance', value: String(ft), unit: 'ft', context: `about ${Math.round(ft * 0.3048)} m, ${n} steps, phone step count${el < SECONDS ? `, stopped early after ${Math.floor(el / 60)}:${String(el % 60).padStart(2, '0')}` : ''}`, tool: 'walk-test' }).catch(() => undefined);
       setRec(row === undefined ? 'failed' : row ? 'saved' : null);
-      await addWin(`Finished a 6-minute walk: ${ft.toLocaleString('en-US')} feet`, { emoji: '🚶' });
+      if (el >= SECONDS) await addWin(`Finished a 6-minute walk: ${ft.toLocaleString('en-US')} feet`, { emoji: '🚶' });
     }
   };
 
-  const start = () => {
+  const start = async () => {
+    // Ask before the walk. Without this, Android counts nothing and the person learns it 6 minutes later.
+    if (asking.current) return;
+    asking.current = true;
+    const p = await Pedometer.requestPermissionsAsync().catch(() => null);
+    asking.current = false;
+    setDenied(p?.granted === false);
+    if (p?.granted === false) return;
+    setUnsaved(false);
     setRec(null);
     setEndAt(null);
     setP1('');
@@ -166,6 +194,7 @@ export default function WalkTest() {
       setSteps(r.steps);
     });
     const t0 = Date.now();
+    startedAt.current = t0;
     startSession({ kind: 'walk', label: t('toolsc.walkSession'), since: t0, route: '/tools/walk-test' });
     const live = (k: number) => ({ endsAt: t0 + SECONDS * 1000, steps: k, meters: Math.round(k * strideFt * 0.3048), label: t('toolsc.walkTitlePlain') });
     startWalk(live(0));
@@ -206,6 +235,13 @@ export default function WalkTest() {
         <GlassCard tint="danger">
           <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.walkUnavailTitle')}</Text>
           <Muted>{t('toolsc.walkUnavailBody')}</Muted>
+        </GlassCard>
+      ) : null}
+
+      {denied && state !== 'walking' ? (
+        <GlassCard tint="danger" testID="walk-denied">
+          <Text style={[Type.headline, { color: c.text }]}>{t('toolsc.stepsDeniedTitle')}</Text>
+          <Muted>{t('toolsc.stepsDeniedBody')}</Muted>
         </GlassCard>
       ) : null}
 
@@ -250,7 +286,11 @@ export default function WalkTest() {
             </Text>
             <Muted>{t('toolsc.walkSteps', { count: steps, n: fmtNumber(steps) })}</Muted>
           </View>
-          {steps > 0 ? (
+          {unsaved ? (
+            <Text accessibilityRole="alert" style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
+              {t('tools.gaitStopped')}
+            </Text>
+          ) : steps > 0 ? (
             <Muted>
               {t('toolsc.walkDoneBody')}
             </Muted>

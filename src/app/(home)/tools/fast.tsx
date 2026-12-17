@@ -6,7 +6,7 @@
  * Reached from triage, the emergency card, and Home's "Emergency?" sheet (2 taps).
  */
 import { Image } from 'expo-image';
-import { intlLocale, ttsLocale } from '@/lib/languages';
+import { intlLocale, sttLocale, ttsLocale } from '@/lib/languages';
 import * as ImagePicker from 'expo-image-picker';
 import { Accelerometer } from 'expo-sensors';
 import * as Speech from 'expo-speech';
@@ -113,6 +113,7 @@ export default function FastCheck() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [faceAuto, setFaceAuto] = useState<'droop' | 'even' | 'unsure' | null>(null);
   const [faceBusy, setFaceBusy] = useState(false);
+  const [camOff, setCamOff] = useState(false);
   // The phone's own face landmarks (modules/face-sensor): symmetry now, and the person's saved normal face.
   const [sym, setSym] = useState<{ score: number | null; verdict: 'droop' | 'even' | 'unsure'; turned: boolean; noFace: boolean } | null>(null);
   const [baseline, setBaseline] = useState<{ marks: { mouth: number; eye: number }; score: number; t: number } | null>(null);
@@ -126,7 +127,7 @@ export default function FastCheck() {
   const saveNormalFace = async () => {
     if (!FaceSensor) return;
     const p = await ImagePicker.requestCameraPermissionsAsync();
-    if (!p.granted) return;
+    if (!p.granted) return setBaseMsg(t('tools.fcCamOff'));
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], cameraType: ImagePicker.CameraType.front, quality: 0.6, exif: false });
     const a = r.canceled ? null : r.assets[0];
     if (!a) return;
@@ -156,6 +157,9 @@ export default function FastCheck() {
 
   const sentence = t('fast.sentence');
   const dict = useDictation((text) => setHeard(text), lang);
+  // Only where the phone can listen in the language of the sentence. Creole heard as French (or a language
+  // heard as English) never matches, which would read as slurred speech in a healthy person.
+  const canHear = sttLocale(lang).split('-')[0].replace('fil', 'tl') === lang.split('-')[0];
   const score = heard ? speechMatch(sentence, heard) : null;
   const decision = fastDecision({ face, faceAuto, armLeft: armL, armRight: armR, arm, speech, speechScore: score });
 
@@ -215,7 +219,8 @@ export default function FastCheck() {
 
   const takePhoto = async () => {
     const p = await ImagePicker.requestCameraPermissionsAsync();
-    if (!p.granted) return;
+    setCamOff(!p.granted);
+    if (!p.granted) return announce(t('tools.fcCamOff'));
     const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], cameraType: ImagePicker.CameraType.front, quality: 0.5, base64: true, exif: false });
     const a = r.canceled ? null : r.assets[0];
     if (!a) return;
@@ -230,9 +235,10 @@ export default function FastCheck() {
         const s = f ? faceSymmetry(photoMarks(f)) : null;
         if (s) {
           const v = droopVerdict(s, baseline?.marks);
-          setSym({ score: s.score, verdict: v.verdict, turned: s.turned, noFace: false });
+          // Head turned: the two sides can't be compared, so no score is shown or saved.
+          setSym({ score: s.turned ? null : s.score, verdict: v.verdict, turned: s.turned, noFace: false });
           setFaceAuto(v.verdict);
-          saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: symmetryContext(s, false) });
+          if (!s.turned) saveFaceVital({ name: FACE_SYMMETRY_VITAL, value: s.score, unit: 'score', detail: 'face_camera', context: symmetryContext(s, false) });
           return;
         }
         setSym({ score: null, verdict: 'unsure', turned: false, noFace: true });
@@ -373,6 +379,7 @@ export default function FastCheck() {
           </Text>
           <Muted>{t('fast.faceHow')}</Muted>
           {Platform.OS !== 'web' ? <Button title={photo ? t('fast.retake') : t('fast.takePhoto')} variant="ghost" onPress={takePhoto} testID="fast-photo" /> : null}
+          {camOff ? <Muted style={{ color: c.danger }}>{t('tools.fcCamOff')}</Muted> : null}
           {photo ? <Image source={{ uri: photo }} accessibilityLabel={t('fast.photoA11y')} style={{ width: '100%', aspectRatio: 1, borderRadius: Radius.control }} contentFit="cover" /> : null}
           {faceBusy ? <Muted>{t('fast.checking')}</Muted> : null}
           {sym && !sym.noFace ? (
@@ -431,7 +438,7 @@ export default function FastCheck() {
           </Text>
           <Muted>{t('fast.speechHow')}</Muted>
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '700', lineHeight: 28 }}>“{sentence}”</Text>
-          {dict.available ? (
+          {dict.available && canHear && !(dict.error && !heard) ? (
             <Button title={dict.listening ? t('fast.stopListening') : t('fast.speak')} variant="ghost" onPress={() => (dict.listening ? dict.stop() : (setHeard(''), dict.start()))} testID="fast-speak" />
           ) : (
             <Muted>{t('fast.speechUnavailable')}</Muted>

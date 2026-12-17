@@ -13,6 +13,16 @@ const when = (p: Point): number => {
   return 0;
 };
 
+/** The newest saved point with one of these names (a reading just taken), or the newest of all when there are none. */
+export function newestNamed(points: Point[], names: string[], person: string): string | null {
+  const mine = points.filter((p) => p.person === person && p.table === 'vitals');
+  for (const name of names) {
+    const hit = recentlyAdded(mine.filter((p) => p.row?.name === name), 1)[0];
+    if (hit) return hit.point.ref;
+  }
+  return names.length ? null : (recentlyAdded(points.filter((p) => p.person === person), 1)[0]?.point.ref ?? null);
+}
+
 /** The newest `n` points (by when they were saved), private ones only when shown. */
 export function recentlyAdded(points: Point[], n = 8, showPrivate = false): { point: Point; at: number }[] {
   return points

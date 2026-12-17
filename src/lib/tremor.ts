@@ -197,6 +197,30 @@ function bandStats(axes: number[][], fs: number, band: [number, number]) {
   return { ms, freq };
 }
 
+/**
+ * One bump (a phone caught as it slips, a knock on the arm) can outweigh 15 seconds of holding still. Half seconds far
+ * rougher than this person's usual one (6 times, and over 50 mg) are bumps: returns the longest stretch without one,
+ * or everything when there is no such stretch. Shaking that comes and goes is not a bump: it stays in.
+ */
+export function withoutBumps(s: Sample[]): Sample[] {
+  const t0 = s[0].t;
+  const parts: Sample[][] = [];
+  for (const p of s) (parts[Math.max(0, Math.floor((p.t - t0) / 500))] ??= []).push(p);
+  const rough = Array.from(parts, (q) => (q && q.length > 3 ? Math.sqrt((['x', 'y', 'z'] as const).reduce((a, k) => a + detrend(q.map((p) => p[k])).reduce((b, v) => b + v * v, 0) / q.length, 0)) : 0));
+  const limit = Math.max(0.05, 6 * median(rough));
+  // The first and last second hardly count in the spectrum anyway (Hann window).
+  if (!rough.slice(2, -2).some((r) => r > limit)) return s;
+  let best = [0, 0];
+  let from = 0;
+  for (let i = 0; i <= rough.length; i++) {
+    if (i < rough.length && rough[i] <= limit) continue;
+    if (i - from > best[1] - best[0]) best = [from, i];
+    from = i + 1;
+  }
+  const out = s.filter((p) => p.t >= t0 + best[0] * 500 && p.t < t0 + best[1] * 500);
+  return out.length >= 32 && out[out.length - 1].t - out[0].t >= 5000 ? out : s;
+}
+
 /** Shake level and dominant frequency from accelerometer samples (g), plus gyroscope (rad/s) if given. */
 export function analyzeTremor(acc: Sample[], gyro: Sample[] = []): TremorResult {
   const rateHz = sampleRate(acc);
@@ -205,8 +229,9 @@ export function analyzeTremor(acc: Sample[], gyro: Sample[] = []): TremorResult 
   if (secs < MIN_SECONDS || acc.length < 32) return { ...empty, problem: 'short' };
   if (rateHz < MIN_RATE_HZ) return { ...empty, problem: 'slow' };
   const fs = Math.min(200, Math.round(rateHz));
+  const held = withoutBumps(acc);
   const a = bandStats(
-    (['x', 'y', 'z'] as const).map((k) => resample(acc, k, fs)),
+    (['x', 'y', 'z'] as const).map((k) => resample(held, k, fs)),
     fs,
     BAND,
   );

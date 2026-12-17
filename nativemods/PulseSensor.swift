@@ -121,7 +121,8 @@ final class PulseSensor: Module {
 /// then every heartbeat looks the same and the line is flat. It also keeps correcting the brightness, which
 /// cancels the pulse. So once a finger is on, red is brought into the middle of its range and held there.
 ///
-/// Each row: [time, red, green, blue, share of pixels at the red ceiling, setting number, 1 when brightness is held].
+/// Each row: [time, red, green, blue, share of pixels at the red ceiling, setting number, 1 when brightness is held,
+/// unevenness (a finger is a smooth glow near 0; a room has edges)].
 /// The setting number goes up each time the brightness changes, so the math never mixes two settings.
 final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private let onBatch: ([[Double]]) -> Void
@@ -135,6 +136,8 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
   private var bad = 0
   private var off = 0
   private var tries = 0
+  private var probes = 0
+  private var heldAt = 0.0
 
   init(onBatch: @escaping ([[Double]]) -> Void) {
     self.onBatch = onBatch
@@ -153,48 +156,69 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
 
   private func tune(_ r: Double, _ g: Double, _ b: Double, _ clip: Double) {
     if wait > 0 { wait -= 1; return }
-    let finger = r > 40 && r > g * 1.3 && r > b * 1.3
+    // The same loose rule as fingerOn in lib/pulse.ts. A finger is not always deep red: on a phone whose light sits far
+    // from the lens, and on darker skin, it is a tan glow. Whether it IS a finger is decided by the heartbeat.
+    let finger = r > 25 && r > g * 1.05 && r > b * 1.2
     guard finger else {
+      // Very strong light through a finger washes out to white: darken a little and look again.
+      if probes < 3, clip > 0.4, r >= g, r >= b {
+        probes += 1
+        if scale(0.35) { return }
+      }
       off += 1
       // No finger for a second: back to automatic, or the room looks black and the finger is never seen again.
       if manual, off > 30 {
         change { if $0.isExposureModeSupported(.continuousAutoExposure) { $0.exposureMode = .continuousAutoExposure } }
         manual = false
         tries = 0
+        probes = 0
         wait = 15
       }
       return
     }
     off = 0
+    probes = 0
     if held {
       // Pressed much harder or lighter: set it again, but not for a moment's slip.
-      bad = (clip > 0.15 || r < 55) ? bad + 1 : 0
+      bad = (clip > 0.15 || r < heldAt * 0.5) ? bad + 1 : 0
       if bad > 45 { held = false; tries = 0 } else { return }
     }
     if clip < 0.02, r >= 95, r <= 215 {
       good += 1
-      if good >= 5 { held = true; manual = true; lock() }
-      return
-    }
-    guard tries < 12, let cam = camera, cam.isExposureModeSupported(.custom) else {
-      // Can't do better: hold what there is.
-      if !held { held = true; manual = true; lock() }
+      if good >= 5 { hold(r) }
       return
     }
     tries += 1
     // The picture's brightness grows slower than the light (a curve of about 2.2).
     let ask = clip > 0.02 ? (clip > 0.5 ? 0.35 : 0.6) : pow(160 / max(r, 20), 2.2)
-    let factor = min(4, max(0.25, ask))
+    // Can't do better (the camera is at its limit, or it won't settle): hold what there is.
+    if tries > 12 || !scale(min(4, max(0.25, ask))) { hold(r) }
+  }
+
+  private func hold(_ r: Double) {
+    held = true
+    manual = true
+    heldAt = r
+    lock()
+  }
+
+  /// Makes the picture brighter or darker by this much. False when the camera can't go any further.
+  private func scale(_ factor: Double) -> Bool {
+    guard let cam = camera, cam.isExposureModeSupported(.custom) else { return false }
+    let now = CMTimeGetSeconds(cam.exposureDuration) * Double(cam.iso)
+    guard now.isFinite, now > 0 else { return false }
     let f = cam.activeFormat
-    let want = CMTimeGetSeconds(cam.exposureDuration) * Double(cam.iso) * factor
+    let want = now * factor
     // Longest light first (less grain), up to one frame's time; then sensitivity.
     let lo = CMTimeGetSeconds(f.minExposureDuration), hi = min(1.0 / 32, CMTimeGetSeconds(f.maxExposureDuration))
     let dur = min(hi, max(lo, want / Double(f.minISO)))
     let iso = min(Double(f.maxISO), max(Double(f.minISO), want / dur))
+    if abs(dur * iso / now - 1) < 0.05 { return false }
     manual = true
     // Kept inside the camera's own limits: a rounding step outside them would crash the app.
     let time = CMTimeMaximum(f.minExposureDuration, CMTimeMinimum(CMTime(seconds: dur, preferredTimescale: 1_000_000_000), f.maxExposureDuration))
     change { $0.setExposureModeCustom(duration: time, iso: min(f.maxISO, max(f.minISO, Float(iso))), completionHandler: nil) }
+    return true
   }
 
   /// Already custom: nothing moves by itself. Still automatic (it was right from the start): freeze it.
@@ -214,6 +238,7 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let rowBytes = CVPixelBufferGetBytesPerRow(px)
     let p = base.assumingMemoryBound(to: UInt8.self)
     var r = 0, g = 0, b = 0, n = 0, top = 0
+    var cell = [Int](repeating: 0, count: 16), count = [Int](repeating: 0, count: 16)
     var y = h / 4
     while y < h * 3 / 4 {
       var x = w / 4
@@ -223,6 +248,9 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         g += Int(p[i + 1])
         r += Int(p[i + 2])
         if p[i + 2] >= 250 { top += 1 }
+        let c = min(3, (y - h / 4) * 8 / h) * 4 + min(3, (x - w / 4) * 8 / w)
+        cell[c] += Int(p[i + 1]) + Int(p[i + 2])
+        count[c] += 1
         n += 1
         x += 3
       }
@@ -232,7 +260,9 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let t = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
     let k = Double(n)
     let row = [Double(r) / k, Double(g) / k, Double(b) / k, Double(top) / k]
-    batch.append([t] + row + [Double(setting), held ? 1 : 0])
+    let cells = (0..<16).map { Double(cell[$0]) / Double(max(1, count[$0])) }
+    let uneven = ((cells.max() ?? 0) - (cells.min() ?? 0)) / max(1, cells.reduce(0, +) / 16)
+    batch.append([t] + row + [Double(setting), held ? 1 : 0, uneven])
     tune(row[0], row[1], row[2], row[3])
     if batch.count >= 10 {
       onBatch(batch)

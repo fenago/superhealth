@@ -13,7 +13,7 @@ import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { saveCheck, useChecks } from '@/lib/depth-checks';
-import { bestAngle, DEPTH_VITALS, jointAngle, meanVec, median, rangeFromGravity, rangeVitalName, spread, type JointId, type P3 } from '@/lib/depth-math';
+import { angleBetween, bestAngle, DEPTH_VITALS, jointAngle, meanVec, median, rangeFromGravity, rangeVitalName, spread, type JointId, type P3 } from '@/lib/depth-math';
 import { announce, success, tick } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
 
@@ -175,7 +175,10 @@ function PhoneAlong({ onSave }: { onSave: (deg: number) => void }) {
       const sub = Accelerometer.addListener((m) => xs.push({ x: m.x, y: m.y, z: m.z }));
       setTimeout(() => {
         sub.remove();
-        resolve(xs.length >= 10 && spread(xs) < 0.05 ? meanVec(xs) : null);
+        // A hand that trembles in place is fine: its average still points one way. Turning during the second is not.
+        const half = xs.length >> 1;
+        const turned = angleBetween(meanVec(xs.slice(0, half)), meanVec(xs.slice(half)));
+        resolve(xs.length >= 10 && spread(xs) < 0.2 && turned < 8 ? meanVec(xs) : null);
       }, 1000);
     });
   const mark = async (which: 'start' | 'end') => {

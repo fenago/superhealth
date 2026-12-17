@@ -79,7 +79,7 @@ function SleepBreathing() {
     const problem = await startSleepBreathing();
     if (problem === 'mic') return setErr(t('tools.lungMicOff'));
     if (problem === 'app') return setErr(t('tools.sbNeedsApp'));
-    if (problem) return setErr(problem);
+    if (problem) return setErr(t('tools.vcMicFail'));
     setDark(false);
   };
 

@@ -100,6 +100,7 @@ const en = {
   mtrIntro: 'Take a photo of your blood pressure cuff or glucose meter screen. Super Health reads the numbers, tells you what they mean and saves them (to Apple Health too, if you allow it).',
   mtrPhoto: 'Photograph my meter',
   mtrReading: 'Reading the numbers…',
+  mtrCheckBp: 'Check the numbers. The top one should be bigger than the bottom one.',
   mtrBp: 'Blood pressure',
   mtrSugar: 'Blood sugar',
   mtrTop: 'Top',
@@ -239,17 +240,17 @@ const en = {
   pulseCamOff: 'Camera is off for Super Health. Turn it on in Settings to check your pulse.',
   pulseCamFail: 'The camera could not start.',
   pulseTitle: 'Check my pulse',
-  pulseIntro: 'Rest your fingertip gently over the back camera and flashlight. Sit still and breathe normally for 30 seconds. The light will turn on.',
+  pulseIntro: 'Rest a fingertip flat on a back camera lens. The light turns on to help. Sit comfortably for about 30 seconds.',
   pulseNeedsApp: 'This needs the full Super Health app on an iPhone or Android phone.',
   pulseBpm: 'beats per minute',
-  pulseCover: 'Cover the camera and light with your fingertip',
+  pulseCover: 'Rest a fingertip flat on a back camera lens',
   pulseWave: 'Pulse wave',
   pulseLow: 'That’s on the low side. It can be normal for very fit people or with some heart medicines. If you feel dizzy, weak or faint, call your doctor.',
   pulseHigh: 'That’s above the usual resting range (60–100). Rest for 5 minutes and check again. If it stays high, or you have chest pain or trouble breathing, get care now.',
   pulseNormal: 'That’s in the usual resting range for adults (60–100).',
   pulseSaved: 'Added to your health map.',
   pulseFailTitle: 'Couldn’t get a steady reading',
-  pulseFailBody: 'Cover both the camera and the light, press very lightly, keep your hand still and rest it on a table. Warm hands work best.',
+  pulseFailBody: 'No clear heartbeat this time, so nothing was saved. Cover one lens completely, press lightly and rest your hand on a table. Warm hands and a bright lamp help.',
   pulseStart: 'Start',
   pulseAgain: 'Check again',
   pulseRecent: 'Your recent checks',
@@ -306,7 +307,7 @@ const en = {
   remTime: 'Time',
   remSave: 'Save reminder',
   pulseHold: 'Hold still · {n} seconds left',
-  pulseFailFinger: 'The camera never saw your fingertip. Cover both the back camera and the flashlight completely, then try again.',
+  pulseFailFinger: 'The camera didn’t find a fingertip. Cover one back lens completely, then try again. Your finger doesn’t have to cover the light.',
   pulseSee: 'See it on your map',
   recSaved: 'Added to your health map. Find it in My Care, under Readings.',
   recFailed: 'This reading could not be saved to your health record. It is still shown here. Please try again.',
@@ -314,8 +315,20 @@ const en = {
   walkNoSteps: 'No steps were counted, so nothing was saved. In your phone’s Settings, let Super Health count your steps (motion or physical activity), then try again.',
 };
 
-const es: { [K in keyof typeof en]?: string } = {};
+const es: { [K in keyof typeof en]?: string } = {
+  mtrCheckBp: 'Revise los números. El de arriba debe ser mayor que el de abajo.',
+  pulseIntro: 'Apoye la yema del dedo sobre un lente de la cámara de atrás. La luz se enciende para ayudar. Siéntese cómodo unos 30 segundos.',
+  pulseCover: 'Apoye la yema del dedo sobre un lente de la cámara de atrás',
+  pulseFailBody: 'Esta vez no hubo un latido claro, así que no se guardó nada. Tape un lente por completo, apriete poco y apoye la mano en una mesa. Ayudan las manos tibias y una lámpara.',
+  pulseFailFinger: 'La cámara no encontró el dedo. Tape un lente de atrás por completo e intente otra vez. No hace falta tapar la luz.',
+};
 
-const ht: { [K in keyof typeof en]?: string } = {};
+const ht: { [K in keyof typeof en]?: string } = {
+  mtrCheckBp: 'Tcheke chif yo. Chif anwo a dwe pi gwo pase chif anba a.',
+  pulseIntro: 'Poze pwent dwèt ou sou yon lantiy kamera dèyè a. Limyè a limen pou ede. Chita alèz pandan anviwon 30 segonn.',
+  pulseCover: 'Poze pwent dwèt ou sou yon lantiy kamera dèyè a',
+  pulseFailBody: 'Fwa sa a pa te gen yon batman kè ki klè, kidonk anyen pa sove. Kouvri yon lantiy nèt, peze dousman epi apiye men w sou yon tab. Men cho ak yon lanp klere ap ede.',
+  pulseFailFinger: 'Kamera a pa jwenn dwèt ou. Kouvri yon lantiy dèyè nèt epi eseye ankò. Ou pa bezwen kouvri limyè a.',
+};
 
 export default { en, es, ht };

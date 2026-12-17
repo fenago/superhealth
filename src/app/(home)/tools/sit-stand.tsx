@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -21,6 +22,8 @@ const SECONDS = 30;
 
 /** 30-second chair stand (CDC STEADI): phone held to the chest counts full stands, or a helper counts by hand. */
 export default function SitStand() {
+  // Nobody touches the screen during this check: without this the phone locks after 30 seconds and it stops.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -73,10 +76,14 @@ export default function SitStand() {
     setLeft(SECONDS);
     const r = useHand ? null : recordAccel(10);
     const t0 = Date.now();
+    let told = false;
     const timer = setInterval(() => {
       const l = Math.max(0, SECONDS - Math.floor((Date.now() - t0) / 1000));
       setLeft(l);
-      if (l === 10) announce(t('tools.mcSecondsLeft', { n: 10 }));
+      if (l === 10 && !told) {
+        told = true;
+        announce(t('tools.mcSecondsLeft', { n: 10 }));
+      }
       if (l <= 0) finish();
     }, 250);
     let done = false;
@@ -168,7 +175,7 @@ export default function SitStand() {
       )}
 
       {phase === 'done' ? (
-        <GlassCard tint={verdict === 'below' ? 'danger' : 'primary'} gap={10} testID="sitstand-result">
+        <GlassCard tint={verdict === 'below' && !(still && !stands) ? 'danger' : 'primary'} gap={10} testID="sitstand-result">
           {still ? <Text style={{ color: c.text, fontSize: 15 }}>{t('tools.ssStill')}</Text> : null}
           <Muted>{t('tools.ssFix')}</Muted>
           <Fixer
@@ -180,10 +187,12 @@ export default function SitStand() {
             moreLabel={t('tools.mcMore')}
             testID="sitstand-fix"
           />
-          <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
-            {verdict === 'below' ? t('tools.ssBelow', { norm: norm ?? 0 }) : verdict === 'ok' ? t('tools.ssOk', { norm: norm ?? 0 }) : age && age < 60 ? t('tools.ssNoNorm') : t('tools.mcProfile')}
-          </Text>
-          {rec !== 'saved' ? <Button title={t('tools.mcSave')} onPress={save} testID="sitstand-save" /> : null}
+          {still && !stands ? null : (
+            <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
+              {verdict === 'below' ? t('tools.ssBelow', { norm: norm ?? 0 }) : verdict === 'ok' ? t('tools.ssOk', { norm: norm ?? 0 }) : age && age < 60 ? t('tools.ssNoNorm') : t('tools.mcProfile')}
+            </Text>
+          )}
+          {rec !== 'saved' && !(still && !stands) ? <Button title={t('tools.mcSave')} onPress={save} testID="sitstand-save" /> : null}
           <SavedToRecord state={rec} about={['Chair stands in 30 s']} testID="sitstand-saved" />
         </GlassCard>
       ) : null}

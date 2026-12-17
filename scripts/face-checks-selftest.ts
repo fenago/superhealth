@@ -10,6 +10,7 @@ import {
   labVsWhite,
   lightOnset,
   pallorIndex,
+  pinkTissue,
   pupilResponse,
   pupilTrend,
   faceMoved,
@@ -184,6 +185,17 @@ const pupil = (o: { amp?: number; latency?: number; blinks?: boolean; noise?: nu
   ok(slow.latencyMs! > r.latencyMs! + 250, 'a slower start shows a longer latency');
   const none = pupilResponse(pupil({ amp: 0.002 }), 2)!;
   ok(!none.ok, 'no response: not ok');
+  let made = 0;
+  let found = 0;
+  for (let k = 0; k < 60; k++) {
+    for (const n of [0.006, 0.012, 0.025]) if (pupilResponse(pupil({ amp: 0, noise: n }), 2)?.ok) made++;
+    if (pupilResponse(pupil({ noise: 0.02 }), 2)?.ok) found++;
+  }
+  ok(made <= 2, `shaky picture, no response: no made-up number (${made} of 180)`);
+  ok(found >= 57, `shaky picture, real response: still found (${found} of 60)`);
+  const squint = pupil({ amp: 0 }).map((x) => (x.t > 2.15 ? { ...x, d: x.d * 0.75, open: 0.18 } : x));
+  ok(!pupilResponse(squint, 2)?.ok, 'squinting at the flash is not a pupil response');
+  ok(!pupilResponse(pupil().map((x) => ({ ...x, d: x.d * 1.3 })), 2)!.ok, 'a dark iris measured as the pupil: no number');
   ok(pupilResponse(pupil().filter((x) => x.t > 1.9), 2) === null, 'no time before the light: no answer');
   const lum = Array.from({ length: 150 }, (_, i) => ({ t: i / 30, lum: (i / 30 >= 2.1 ? 140 : 90) + 0.5 * gauss() }));
   const on = lightOnset(lum, 1.8);
@@ -212,6 +224,9 @@ const pupil = (o: { amp?: number; latency?: number; blinks?: boolean; noise?: nu
   const pp = pallorIndex(pink, white);
   const pa = pallorIndex(pale, white);
   ok(pp < PALLOR_FLAG && pa >= PALLOR_FLAG, `pale inner eyelid flag (${pp} vs ${pa})`);
+  ok(pinkTissue(pink, white) && pinkTissue(pale, white) && pinkTissue(warm(pink), warm(white)), 'inner eyelid, pink or pale, is measured');
+  const skins: RGB[] = [[235, 195, 170], [200, 150, 120], [141, 95, 70], [95, 62, 45], [62, 42, 32]];
+  ok(skins.every((s) => !pinkTissue(s, white)), `skin of any shade tapped by mistake: no number (${skins.map((s) => pinkTissue(s, white))})`);
   ok(pallorIndex(warm(pale), warm(white)) >= PALLOR_FLAG, 'pale still pale under warm light with the paper');
 }
 
@@ -224,7 +239,7 @@ const pupil = (o: { amp?: number; latency?: number; blinks?: boolean; noise?: nu
   // x, y, w, h of the picture. The first is like a phone held too far away.
   ok(facePlace([0.33, 0.47, 0.17, 0.23]) === 'far', 'a small, distant face: come closer');
   ok(facePlace([0.3, 0.25, 0.4, 0.4]) === 'ok' && facePlace([0.2, 0.15, 0.6, 0.6]) === 'ok', 'a face filling half the picture is fine');
-  ok(facePlace([-0.1, 0.2, 0.4, 0.4]) === 'center' && facePlace([0.6, 0.2, 0.35, 0.4]) === 'center', 'half out of the picture: move to the middle');
+  ok(facePlace([-0.1, 0.2, 0.4, 0.4]) === 'center' && facePlace([0.7, 0.2, 0.35, 0.4]) === 'center', 'half out of the picture: move to the middle');
 }
 
 console.log(`face-checks-selftest: ${pass} passed, ${fail} failed`);

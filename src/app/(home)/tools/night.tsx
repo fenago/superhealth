@@ -57,7 +57,7 @@ function NightCheck() {
     setErr('');
     setRec(null);
     const problem = await startNight();
-    if (problem) return setErr(problem);
+    if (problem) return setErr(t(problem === 'mic' ? 'tools.lungMicOff' : problem === 'app' ? 'toolsb.nightNeedsApp' : 'tools.vcMicFail'));
     setDark(true);
   };
 

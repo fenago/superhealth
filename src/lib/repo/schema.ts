@@ -1018,6 +1018,17 @@ export const NEW_TABLES_DDL = `
     page_from INTEGER, page_to INTEGER,
     PRIMARY KEY (document_id, part_no)
   );
+  -- What the person did with each "next step" card (lib/next-steps/log.ts): shown, opened, done, auto_done, dismissed or
+  -- not_for_me. Step ids and numbers only, never a name or a health value. Stays on this phone: not in a backup, a
+  -- prompt or anything sent, and not read by the graph.
+  CREATE TABLE IF NOT EXISTS step_log (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    step_id TEXT NOT NULL, promise TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+    event TEXT NOT NULL,
+    surface TEXT NOT NULL, rank INTEGER, priority REAL, sig TEXT NOT NULL,
+    features TEXT,
+    at INTEGER NOT NULL
+  );
 `;
 
 /** Indexes, made after every table and column exists (some are on new columns). */
@@ -1044,6 +1055,7 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS gl_b_rel ON graph_links (person_id, b_ref, rel, a_ref) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
   CREATE INDEX IF NOT EXISTS prov_run ON provenance (run_id) WHERE run_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS step_log_person ON step_log (person_id, step_id, at);
 `;
 
 /** The new soft-deletable tables (purged like HEALTH_TABLES). */

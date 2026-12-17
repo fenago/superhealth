@@ -39,6 +39,9 @@ export default function HearingScreen() {
   const [rec, setRec] = useState<RecordState>(null);
   const heard = useRef(false);
   const stop = useRef(false);
+  // Each start gets its own number, so a stopped run can't carry on beside a new one.
+  const runId = useRef(0);
+  const [err, setErr] = useState('');
 
   useEffect(() => {
     AsyncStorage.getItem(key()).then((s) => s && setPast(JSON.parse(s)));
@@ -48,27 +51,45 @@ export default function HearingScreen() {
     };
   }, []);
 
-  const run = async () => {
-    stop.current = false;
-    setPhase('test');
-    setText('');
-    setRec(null);
+  /** Plays every tone and fills in `r`. False if stopped. */
+  const listen = async (r: Result, id: number): Promise<boolean> => {
+    const stopped = () => stop.current || id !== runId.current;
     await prepareTones();
-    const r: Result = { t: Date.now(), left: [], right: [] };
     for (const ear of ['right', 'left'] as Ear[]) {
       for (const freq of FREQS) {
         let got: number | null = null;
         for (let step = 0; step < LEVELS.length && got === null; step++) {
-          if (stop.current) return;
+          if (stopped()) return false;
           setNow({ ear, freq, step });
-          heard.current = false;
           await wait(600 + Math.random() * 1200); // so you can't guess the timing
+          if (stopped()) return false;
+          heard.current = false; // a tap before the tone plays isn't hearing it
           await playTone(freq, LEVELS[step], ear);
           await wait(1200);
           if (heard.current) got = LEVELS[step];
         }
         r[ear].push(got);
       }
+    }
+    return !stopped();
+  };
+
+  const run = async () => {
+    stop.current = false;
+    const id = ++runId.current;
+    setErr('');
+    setNow(null);
+    setPhase('test');
+    setText('');
+    setRec(null);
+    const r: Result = { t: Date.now(), left: [], right: [] };
+    try {
+      if (!(await listen(r, id))) return;
+    } catch {
+      // The sound couldn't play: no result, back to the start.
+      if (id !== runId.current) return;
+      setPhase('intro');
+      return setErr(t('toolsb.lblWrong'));
     }
     setNow(null);
     setResult(r);
@@ -114,6 +135,7 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
         </SetupSheet>
       ) : null}
 
+      {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
       {phase === 'test' && now ? (
         <View style={{ gap: 14 }}>
           <Muted>

@@ -65,7 +65,8 @@ class PulseSensor : Module() {
 
   private fun tune(r: Double, g: Double, b: Double) {
     if (wait > 0) { wait--; return }
-    val finger = r > 40 && r > g * 1.3 && r > b * 1.3
+    // The same loose rule as fingerOn in lib/pulse.ts: a finger is often a tan glow, not deep red.
+    val finger = r > 25 && r > g * 1.05 && r > b * 1.2
     if (!finger) {
       // No finger for a second: back to automatic, so the next one is seen.
       if (++off > 30 && (held || comp != 0)) { comp = 0; setting++; wait = 15; apply(false) }

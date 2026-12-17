@@ -73,17 +73,17 @@ export async function startSleepBreathing(): Promise<string> {
   if (!p.granted) return 'mic';
   const M = requireOptionalNativeModule('ExpoAudio') as any;
   if (!M?.AudioStream) return 'app';
-  await setAudioModeAsync({
-    allowsRecording: true,
-    playsInSilentMode: true,
-    allowsBackgroundRecording: true,
-    shouldPlayInBackground: true,
-    shouldRouteThroughEarpiece: false,
-  });
   personId = activeId();
   countedTo = -1;
   mixer = new SonarMixer();
   try {
+    await setAudioModeAsync({
+      allowsRecording: true,
+      playsInSilentMode: true,
+      allowsBackgroundRecording: true,
+      shouldPlayInBackground: true,
+      shouldRouteThroughEarpiece: false,
+    });
     player = createAudioPlayer({ uri: toneFile().uri });
     player.loop = true;
     player.volume = 1;
@@ -103,8 +103,11 @@ export async function startSleepBreathing(): Promise<string> {
   timer = setInterval(() => {
     if (!mixer) return;
     ticks++;
-    // After about 5 seconds: is the tone reaching the microphone?
-    if (live.toneOk === null && mixer.i.length >= SONAR.baseRate * 5) set({ toneOk: mixer.snr >= SONAR.minToneSnr });
+    // After about 5 seconds, and from then on: is the tone reaching the microphone? Moving the phone can fix it.
+    if (mixer.i.length >= SONAR.baseRate * 5) {
+      const toneOk = mixer.snr >= SONAR.minToneSnr || mixer.toneOk;
+      if (toneOk !== live.toneOk) set({ toneOk });
+    }
     // Every minute, a look at the last 12 minutes for the live numbers. Pauses are counted once each:
     // only those starting after the last one counted and at least 2 minutes ago (so they are complete).
     if (ticks % 12 === 0) {
@@ -156,7 +159,7 @@ export async function stopSleepBreathing(): Promise<NightResult | null> {
   mixer = null;
   deactivateKeepAwake('sleep-breathing').catch(() => {});
   await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => {});
-  const toneOk = live.toneOk !== false && (m?.snr ?? 0) >= SONAR.minToneSnr;
+  const toneOk = m?.toneOk ?? false;
   set({ running: false });
   stopSession('sleepbreath');
   if (!m || Date.now() - since < 10 * 60_000) return null;

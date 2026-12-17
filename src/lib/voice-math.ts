@@ -123,7 +123,8 @@ function percentile(xs: number[], p: number): number {
 
 /** Which envelope frames are voice: well over the room's quiet level and not far below the loudest. */
 export function activeFrames(env: number[], minOverQuiet = 10, maxUnderPeak = 30): boolean[] {
-  const quiet = percentile(env, 0.1);
+  // The quietest 10%, or about 20 frames of a long recording: a 20-second "aah" leaves under 10% quiet.
+  const quiet = percentile(env, Math.min(0.1, 20 / Math.max(1, env.length)));
   const peak = percentile(env, 0.98);
   const th = Math.max(quiet + minOverQuiet, peak - maxUnderPeak);
   if (peak - quiet < minOverQuiet) return env.map(() => false);
@@ -476,10 +477,19 @@ export type AahResult = {
   cycles: number;
 };
 
+/** A recording with no quiet part counts as voice only above this loudness. */
+const ALL_VOICE_DB = -40;
+
 /** The "aah" check on raw samples: phonation time, then pitch, jitter and shimmer on its steady middle. */
 export function analyzeAah(x: Float32Array, sr: number): AahResult {
   const env = envelopeDb(x, sr);
-  const ph = phonationTime(env);
+  let ph = phonationTime(env);
+  // No quiet part at all (started at once, tapped Stop still going): count it only if it is loud and
+  // has a clear pitch nearly all the way, so a fan or a noisy room still gives nothing.
+  if (ph.seconds === 0 && percentile(env, 0.1) > ALL_VOICE_DB) {
+    const f = pitchTrack(x, sr, 0.1).f0;
+    if (f.length && f.filter((v) => v > 0).length >= 0.8 * f.length) ph = { seconds: env.length * HOP_S, startS: 0, endS: env.length * HOP_S };
+  }
   const none: AahResult = { mpt: Math.round(ph.seconds * 10) / 10, pitch: null, jitter: null, shimmer: null, cycles: 0 };
   if (ph.seconds < 1) return none;
   // The steady middle: skip the first and last 0.5 s (onset and fade), at most 3 s.

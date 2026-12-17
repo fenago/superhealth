@@ -61,6 +61,16 @@ const auto = autoOutline(rgb, W, W, { x: 200, y: 200 }, { w: 400, h: 400 });
 const autoSize = auto ? outlineSize(auto, 0.1) : null;
 ok(near(autoSize?.areaMm2, 120 * 120 * 0.01, 2), `auto outline finds the 12×12 mm spot (got ${autoSize?.areaMm2})`);
 const flat = new Array(W * W * 3).fill(200);
+// Dark brown skin, a slightly redder spot, grainy picture; then the same skin with no spot.
+const grain = (i: number) => (((i * 7919) % 13) - 6) / 3;
+const onSkin = (skin: number[], spot: number[]) =>
+  Array.from({ length: W * W * 3 }, (_, i) => {
+    const p = Math.floor(i / 3);
+    const inSpot = Math.hypot((p % W) - W / 2, Math.floor(p / W) - W / 2) < W * 0.12;
+    return (inSpot ? spot : skin)[i % 3] + grain(i);
+  });
+ok(autoOutline(onSkin([60, 40, 30], [72, 42, 33]), W, W, { x: 200, y: 200 }, { w: 400, h: 400 }) !== null, 'a faint spot on dark skin is outlined');
+ok(autoOutline(onSkin([60, 40, 30], [60, 40, 30]), W, W, { x: 200, y: 200 }, { w: 400, h: 400 }) === null, 'dark skin with no spot → null');
 ok(autoOutline(flat, W, W, { x: 200, y: 200 }, { w: 400, h: 400 }) === null, 'no spot → null');
 const wv = woundVital('p1', { lengthMm: 20, widthMm: 12.34, areaMm2: 188.6, perimeterMm: 60, method: 'depth' }, new Date(2026, 11, 15, 9).getTime());
 ok(wv.name === 'Wound size' && wv.value_text === '189' && wv.unit === 'mm²' && wv.measured_on === '2026-12-15', 'wound vital row');

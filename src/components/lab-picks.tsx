@@ -9,10 +9,10 @@ import { openLink } from '@/components/rich-text';
 import { Muted } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { translateOr, useT, type MessageKey, type TFn } from '@/i18n';
+import { useT, type MessageKey } from '@/i18n';
 import { localeOf } from '@/lib/format';
 import { useLang, type Lang } from '@/lib/i18n';
-import { labFacts } from '@/lib/lab-facts';
+import { labFacts, labPartName } from '@/lib/lab-facts';
 import { BIG_THREE, pickLabs, type BigPick, type DuePick, type LabPicks } from '@/lib/lab-picks';
 import { labcorpFile } from '@/lib/labcorp-ondemand';
 import { usePeople } from '@/lib/people';
@@ -22,14 +22,6 @@ import { ymd } from '@/lib/daily-vitals';
 // The reasons are written in three languages; others read them in English.
 const ruleLang = (l: Lang) => (l === 'es' || l === 'ht' ? l : 'en');
 const dateText = (iso: string, lang: Lang) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString(localeOf(lang), { month: 'short', day: 'numeric', year: 'numeric' });
-// Labcorp pages that are the only seller of a part have their own plain name.
-const PART: Record<string, MessageKey> = {
-  'lipoprotein-a-test': 'labpick.k_lpa',
-  'albumin-creatinine-ratio-acr-test': 'labpick.k_uacr',
-  'hepatitis-c-test': 'labpick.k_hcv',
-  'prothrombin-time-inr-pt-inr-test': 'labpick.k_inr',
-};
-const partName = (t: TFn, d: DuePick, lang: Lang) => (PART[d.part] ? t(PART[d.part]) : translateOr(`labs.t_${d.part}`, lang, d.name));
 
 function BigCard({ x }: { x: BigPick }) {
   const c = useTheme();
@@ -63,7 +55,7 @@ function DueRow({ d, first }: { d: DuePick; first: boolean }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
-  const name = partName(t, d, lang);
+  const name = labPartName(d, lang);
   return (
     <View style={{ gap: 8, paddingTop: first ? 0 : 12, borderTopWidth: first ? 0 : 0.5, borderTopColor: c.line }} testID={`lab-due-${d.part}`}>
       <Text style={[Type.headline, { color: c.text }]}>{name}</Text>

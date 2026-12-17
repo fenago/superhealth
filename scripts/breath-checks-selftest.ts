@@ -83,6 +83,19 @@ function blow(b: Blow): { x: Float32Array; fvc: number; fev1: number } {
   ok(e.quality === 'clipped', `too loud (clipped) is caught (got ${e.quality})`);
 }
 {
+  // People breathe in during the "quiet" second, and right up to the blow.
+  for (const inhale of [0.002, 0.005, 0.01]) {
+    const s = blow({ pefLs: 8, tau: 0.55 });
+    const clean = analyzeEffort(s.x, FS, { quietS: 0.8 });
+    const x = s.x.map((v, i) => (i > 0.2 * FS && i < FS ? v + inhale * white() : v));
+    const e = analyzeEffort(x, FS, { quietS: 0.8 });
+    ok(e.quality === 'good' && near(e.fvc, clean.fvc, 0.1) && near(e.pef, clean.pef, 0.08), `breathing in first (${inhale}) still reads the same blow (got ${JSON.stringify(e)} vs ${JSON.stringify(clean)})`);
+  }
+  // A breath in alone, talking-loud room noise: no blow.
+  const only = new Float32Array(FS * 6).map((_, i) => (i > 0.2 * FS && i < 1.2 * FS ? 0.0025 : 0.002) * white());
+  ok(analyzeEffort(only, FS, { quietS: 0.8 }).quality === 'none', 'breathing in with no blow is "none"');
+}
+{
   const quiet = new Float32Array(FS * 5).map(() => 0.002 * white());
   ok(analyzeEffort(quiet, FS, { quietS: 0.8 }).quality === 'none', 'silence is "none"');
   ok(analyzeEffort(new Float32Array(10), FS).quality === 'none', 'too little sound is "none"');
@@ -176,6 +189,27 @@ function night(n: Night): SonarMixer {
 {
   const m = night({ minutes: 3, bpm: 15, mm: 3, tone: false });
   ok(m.snr < SONAR.minToneSnr, `no tone is noticed (snr ${m.snr.toFixed(1)})`);
+}
+{
+  // Picked up at the start and at the end (the tone covered for a few seconds): the night still counts.
+  const mix = new SonarMixer();
+  const at = (sec: number, tone: boolean) => {
+    const x = new Float32Array(sec * SR).map((_, i) => (tone ? 0.3 * Math.cos((2 * Math.PI * SONAR.tone * i) / SR) : 0) + 0.003 * gauss());
+    mix.push(x, SR);
+  };
+  at(6, false);
+  at(30, true);
+  at(6, false);
+  ok(mix.snr < SONAR.minToneSnr && mix.toneOk, `covered at both ends is still a readable night (${mix.goodBlocks} of ${mix.blocks})`);
+  const none = new SonarMixer();
+  none.push(new Float32Array(20 * SR).map(() => 0.003 * gauss()), SR);
+  ok(!none.toneOk, 'never any tone is not');
+}
+{
+  // An empty bed: a steady tone, nothing breathing.
+  const i = Array.from({ length: 1800 }, () => 0.15 + 0.0005 * gauss());
+  const r = analyzeSonar(i, i.map(() => 0.0005 * gauss()));
+  ok(r.rate === null, `empty bed gives no breathing rate (got ${r.rate})`);
 }
 {
   const r = analyzeSonar([1, 2, 3], [1, 2, 3]);

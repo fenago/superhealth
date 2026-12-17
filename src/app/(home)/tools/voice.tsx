@@ -101,6 +101,7 @@ export default function VoiceScreen() {
     t0: 0,
     base: [] as number[],
     heard: false,
+    early: false,
     lastVoice: 0,
   });
 
@@ -210,7 +211,12 @@ export default function VoiceScreen() {
         return;
       }
       const sorted = [...s.base].sort((a, b) => a - b);
-      const base = Math.min(sorted[Math.floor(sorted.length / 2)] ?? -50, -35);
+      const first = sorted[Math.floor(sorted.length / 2)] ?? -50;
+      // Already loud at the start: they began at once. That level is their voice, not the room, unless
+      // something clearly louder comes later.
+      if (db > first + 12) s.early = false;
+      else if (first > -42 && !s.heard) s.early = s.heard = true;
+      const base = s.early ? first - 22 : Math.min(first, -35);
       if (db > base + 12 && db > -60) {
         s.heard = true;
         s.lastVoice = now;
@@ -228,7 +234,7 @@ export default function VoiceScreen() {
     const p = await requestRecordingPermissionsAsync().catch(() => ({ granted: false }));
     if (!p.granted) return setErr(t('tools.vcMic'));
     const s = r.current;
-    Object.assign(s, { chunks: [], levels: [], sr: 0, base: [], heard: false, lastVoice: 0 });
+    Object.assign(s, { chunks: [], levels: [], sr: 0, base: [], heard: false, early: false, lastVoice: 0 });
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (streamOk) {

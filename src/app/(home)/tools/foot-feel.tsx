@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
@@ -12,7 +13,7 @@ import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 import { announce } from '@/lib/haptics';
-import { FOOT_WINDOW_MS, footFlag, footPlan, footScore, type FootAnswer, type FootScore } from '@/lib/motion-checks-math';
+import { FOOT_CATCH, FOOT_WINDOW_MS, footFlag, footPlan, footScore, type FootAnswer, type FootScore } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
 
@@ -32,24 +33,27 @@ async function buzz(level: number) {
 
 /** Foot vibration feel: the phone's edge on the big toe buzzes from strong to faint, with silent turns; the person taps when they feel it. */
 export default function FootFeel() {
+  // Someone who feels few buzzes rarely touches the screen: keep the phone from locking.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const [running, setRunning] = useState<Foot | null>(null);
   const [turn, setTurn] = useState({ i: 0, n: 0 });
   const [scores, setScores] = useState<Partial<Record<Foot, FootScore>>>({});
   const [rec, setRec] = useState<RecordState>(null);
-  const cancelRef = useRef(false);
+  // Each run has its own number, so one that was stopped can't wake up inside the next.
+  const runRef = useRef(0);
   const tapRef = useRef<number>(0);
 
   useEffect(
     () => () => {
-      cancelRef.current = true;
+      runRef.current += 1;
     },
     [],
   );
 
   const run = async (foot: Foot) => {
-    cancelRef.current = false;
+    const id = ++runRef.current;
     setRec(null);
     setRunning(foot);
     const plan = footPlan();
@@ -57,12 +61,12 @@ export default function FootFeel() {
     for (let k = 0; k < plan.length; k++) {
       setTurn({ i: k + 1, n: plan.length });
       await sleep(plan[k].waitMs);
-      if (cancelRef.current) return;
+      if (runRef.current !== id) return;
       const onset = Date.now();
       tapRef.current = 0;
       if (plan[k].level >= 0) buzz(plan[k].level);
       await sleep(FOOT_WINDOW_MS);
-      if (cancelRef.current) return;
+      if (runRef.current !== id) return;
       answers.push({ ...plan[k], felt: tapRef.current >= onset });
     }
     const s = footScore(answers);
@@ -71,22 +75,37 @@ export default function FootFeel() {
     const footName = t(foot === 'left' ? 'tools.ffLeft' : 'tools.ffRight');
     announce(t('tools.ffScore', { foot: footName, n: s.score, max: s.max }));
     if (!s.reliable) return;
-    const row = await saveReading(activeId(), {
-      name: foot === 'left' ? 'Foot vibration feel (left)' : 'Foot vibration feel (right)',
-      value: String(s.score),
-      unit: `of ${s.max}`,
-      context: `Phone buzz on the big toe, ${s.max} buzzes from strong to faint and ${answers.length - s.max} silent turns; faintest felt both times: ${s.weakestFelt >= 0 ? LEVEL_WORDS[s.weakestFelt] : 'none'}`,
-      tool: 'footfeel',
-    }).catch(() => undefined);
-    setRec(row === undefined ? 'failed' : row ? 'saved' : null);
+    // Nothing felt on this foot, and no buzz felt on the other yet: the phone may not be buzzing at all, so wait.
+    // Once one foot feels a buzz, a zero on the other is real, and both are saved.
+    const otherFoot: Foot = foot === 'left' ? 'right' : 'left';
+    const other = scores[otherFoot];
+    if (s.score === 0 && !other?.score) return;
+    const toSave: [Foot, FootScore][] = [[foot, s]];
+    if (s.score > 0 && other?.reliable && other.score === 0) toSave.push([otherFoot, other]);
+    const rows = await Promise.all(
+      toSave.map(([f, x]) =>
+        saveReading(activeId(), {
+          name: f === 'left' ? 'Foot vibration feel (left)' : 'Foot vibration feel (right)',
+          value: String(x.score),
+          unit: `of ${x.max}`,
+          context: `Phone buzz on the big toe, ${x.max} buzzes from strong to faint and ${FOOT_CATCH} silent turns; faintest felt both times: ${x.weakestFelt >= 0 ? LEVEL_WORDS[x.weakestFelt] : 'none'}`,
+          tool: 'footfeel',
+        }),
+      ),
+    ).catch(() => undefined);
+    const row = rows?.[0];
+    setRec(rows === undefined ? 'failed' : row ? 'saved' : null);
   };
 
   const cancel = () => {
-    cancelRef.current = true;
+    runRef.current += 1;
     setRunning(null);
   };
 
   const flag = footFlag(scores.left ?? null, scores.right ?? null);
+  // Low Power Mode or vibration switched off gives the same zero as a numb toe: say so instead of judging.
+  const tried = [scores.left, scores.right].filter((s) => !!s);
+  const noBuzz = tried.length > 0 && tried.every((s) => s.reliable && s.score === 0);
   const scoreLine = (foot: Foot) => {
     const s = scores[foot];
     if (!s) return null;
@@ -140,7 +159,7 @@ export default function FootFeel() {
           {scoreLine('left')}
           {scoreLine('right')}
           <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
-            {flag ? t('tools.ffFlag') : t('tools.ffOk')}
+            {noBuzz ? t('tools.ffNoneFelt') : flag ? t('tools.ffFlag') : t('tools.ffOk')}
           </Text>
           <SavedToRecord state={rec} about={['Foot vibration feel (left)', 'Foot vibration feel (right)']} testID="footfeel-saved" />
         </GlassCard>

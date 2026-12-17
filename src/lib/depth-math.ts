@@ -185,7 +185,8 @@ export function autoOutline(rgb: number[], w: number, h: number, seed: P2, img: 
   }
   if (ring.length < 8) return null;
   const skin = [0, 1, 2].map((c) => median(ring.map((v) => v[c])));
-  if (dist(spot, skin) < 18) return null; // too close in color to separate
+  // Too close in color to separate. Scaled to the skin's brightness: the same wound on dark skin makes smaller differences.
+  if (dist(spot, skin) < clamp(0.13 * Math.hypot(skin[0], skin[1], skin[2]), 8, 18)) return null;
   const seen = new Uint8Array(w * h);
   const stack = [sj * w + si];
   seen[sj * w + si] = 1;

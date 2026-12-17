@@ -77,6 +77,8 @@ export async function makeBackup(password: string, day: string, progress: Progre
       await d.runAsync('ATTACH DATABASE ? AS bk KEY ?', pathOf(out.uri), password);
       try {
         await d.getFirstAsync("SELECT sqlcipher_export('bk')");
+        // Which next-step cards were tapped stays on this phone (lib/next-steps/log.ts).
+        await d.execAsync('DELETE FROM bk.step_log').catch(() => {});
         const v = (await one<{ user_version: number }>(d, 'PRAGMA main.user_version')).user_version;
         await d.execAsync(`PRAGMA bk.user_version = ${Number(v) | 0}`);
         await d.execAsync('CREATE TABLE bk.backup_files (dir TEXT NOT NULL, name TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (dir, name)); CREATE TABLE bk.backup_info (key TEXT PRIMARY KEY, value TEXT NOT NULL);');

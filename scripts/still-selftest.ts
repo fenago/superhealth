@@ -22,6 +22,8 @@ const breathing = make(30, (t) => sum(noise(0.003), wob(0.03, 0.25, t)));
 const arm = make(30, (t) => sum(noise(0.006), wob(0.025, 6, t), wob(0.03, 0.4, t)));
 // A finger pressed on a real phone: the hand's own tremor plus a nudge with each heartbeat. This was called "moving" before.
 const realHand = make(30, (t) => sum(noise(0.012), wob(0.035, 8, t), wob(0.02, 1.2, t)));
+// The shape of a real recording: a resting hand, with short bursts while the finger finds its place.
+const settling = make(60, (t) => sum(noise(0.009), t % 13 < 1 ? noise(0.085) : [0, 0, 0]));
 const car = make(30, (t) => sum(noise(0.04), wob(0.08, 12, t), wob(0.1, 1.8, t)));
 const bump = make(30, (t) => sum(noise(0.004), t > 10 && t < 10.3 ? noise(0.5) : [0, 0, 0]));
 
@@ -29,6 +31,7 @@ ok('on a table', shakeShare(table) === 0 && !shakingNow(table));
 ok('finger resting on the camera', shakeShare(finger) === 0 && !shakingNow(finger));
 ok('a normal hand holding the phone is not moving', shakeShare(realHand) < 0.1 && !shakingNow(realHand));
 ok('a shaky hand needs a clearer signal, a car never counts', clearEnough(0.6, 'phone') && !clearEnough(0.3, 'phone') && !clearEnough(1, 'car') && clearEnough(0.1, null));
+ok('a finger finding its place is never called moving', shakeShare(settling) < 0.15 && Array.from({ length: 57 }, (_, i) => settling.filter((x) => x.t < (i + 3) * 1000)).every((x) => !shakingNow(x)));
 ok('breathing slowly is not shaking', shakeShare(breathing) === 0);
 ok('phone held out at arm’s length', shakeShare(arm, SHAKE_LIMIT_HELD) < 0.1 && !shakingNow(arm, SHAKE_LIMIT_HELD));
 ok('car, finger check', shakeShare(car) > 0.9 && shakingNow(car));
@@ -38,6 +41,6 @@ ok('one bump: no warning a second later', !shakingNow(bump.filter((x) => x.t < 1
 ok('nothing recorded', shakeShare([]) === 0 && !shakingNow([]));
 ok('red light still counts as riding', ridingAt(1000, 1000 + RIDE_HOLD_MS - 1) && !ridingAt(1000, 2000 + RIDE_HOLD_MS) && !ridingAt(null, 5));
 ok('car wins over shaking', movedDuring({ share: 1, rode: true }) === 'car' && movedDuring({ share: 0.5, rode: false }) === 'phone' && movedDuring({ share: 0.1, rode: false }) === null);
-ok('limits in order', SHAKE_LIMIT < SHAKE_LIMIT_HELD);
+ok('limits in order', SHAKE_LIMIT <= SHAKE_LIMIT_HELD);
 console.log(`still: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

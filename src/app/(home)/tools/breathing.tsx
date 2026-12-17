@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -15,6 +16,7 @@ import { saveCheck, useChecks } from '@/lib/depth-checks';
 import { breathingRate, DEPTH_VITALS, tapRate, type BreathResult, type Sample } from '@/lib/depth-math';
 import { announce, success, tick } from '@/lib/haptics';
 import { usePeople } from '@/lib/people';
+import { clearEnough } from '@/lib/still';
 
 /**
  * Breathing rate without touching (Doctor promise). The phone is propped up facing the chest for 60 seconds. With
@@ -26,6 +28,8 @@ import { usePeople } from '@/lib/people';
 const SECONDS = 60;
 
 export default function Breathing() {
+  // A minute without a touch: keep the phone from locking.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const { active } = usePeople();
@@ -108,22 +112,34 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
   const finish = () => {
     setRunning(false);
     const m = moved();
-    if (m) {
+    const r = breathingRate(samples.current);
+    // A clear breathing rhythm counts even if the phone shook; in a car nothing does.
+    if (m && !(r.ok && clearEnough(r.quality, m))) {
       setShook(m);
       announce(t(m === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
       return;
     }
-    const r = breathingRate(samples.current);
     setRes(r);
     announce(r.ok ? t('depth.brResult', { n: r.bpm }) : t('depth.brUnclear'));
   };
   const { moving, mark, moved } = useMoving();
   const [shook, setShook] = useState<'phone' | 'car' | null>(null);
   const { left, reset } = useCountdown(running, finish);
+  // While the breathing itself is coming in clearly, don't scold about movement.
+  const [clear, setClear] = useState(false);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      const r = breathingRate(samples.current);
+      setClear(r.ok && clearEnough(r.quality, 'phone'));
+    }, 3000);
+    return () => clearInterval(id);
+  }, [running]);
   const start = () => {
     reset();
     mark();
     setShook(null);
+    setClear(false);
     samples.current = [];
     setRes(null);
     setRunning(true);
@@ -132,7 +148,7 @@ function CameraCount({ depth, onSave }: { depth: boolean; onSave: (bpm: number, 
   };
   return (
     <GlassCard gap={10} testID="breathing-camera">
-      <MovingNote moving={moving} />
+      <MovingNote moving={moving === 'phone' && (clear || !running) ? 'still' : moving} />
       <Text style={{ color: c.text, fontSize: 16, lineHeight: 23 }}>{t('depth.brHow')}</Text>
       <Muted>{t(depth ? 'depth.brDepth' : 'depth.brMotion')}</Muted>
       <DepthCamera
@@ -180,11 +196,15 @@ function TapCount({ onSave }: { onSave: (bpm: number) => void }) {
   const [n, setN] = useState(0);
   const [running, setRunning] = useState(false);
   const [bpm, setBpm] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
   const { left, reset } = useCountdown(running, () => {
     setRunning(false);
-    const r = tapRate(taps.current);
+    const n60 = tapRate(taps.current);
+    // Four quick taps by accident are not 200 breaths a minute.
+    const r = n60 != null && n60 >= 4 && n60 <= 80 ? n60 : null;
     setBpm(r);
-    announce(r != null ? t('depth.brResult', { n: r }) : t('depth.brUnclear'));
+    setFailed(r == null);
+    announce(r != null ? t('depth.brResult', { n: r }) : t('vitals.breathFailed'));
   });
   return (
     <View style={{ gap: 10 }} testID="breathing-tap">
@@ -207,6 +227,7 @@ function TapCount({ onSave }: { onSave: (bpm: number) => void }) {
           <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>
             {t('depth.secondsLeft', { n: left })}
           </Text>
+          <GlassButton title={t('depth.stop')} variant="glass" onPress={() => setRunning(false)} />
         </>
       ) : (
         <GlassButton
@@ -219,10 +240,16 @@ function TapCount({ onSave }: { onSave: (bpm: number) => void }) {
             taps.current = [];
             setN(0);
             setBpm(null);
+            setFailed(false);
             setRunning(true);
           }}
         />
       )}
+      {failed && !running ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16 }}>
+          {t('vitals.breathFailed')}
+        </Text>
+      ) : null}
       {bpm != null && !running ? (
         <View style={{ gap: 6 }}>
           <Text style={{ color: c.text, fontSize: 22, fontWeight: '800' }}>{t('depth.brResult', { n: bpm })}</Text>

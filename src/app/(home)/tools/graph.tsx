@@ -24,7 +24,7 @@ import { useGtWords } from '@/components/graph-tools/words';
 import { useReviewCount } from '@/lib/graph-tools/doctor';
 import { openThing } from '@/lib/graph-ui/data';
 import { buildMap, groupOfKind, GROUPS, linkedTo, shortOf, type MapNode } from '@/lib/graph/map';
-import { recentlyAdded } from '@/lib/graph/recent';
+import { newestNamed, recentlyAdded } from '@/lib/graph/recent';
 import { localeOf } from '@/lib/format';
 import { useLang } from '@/lib/i18n';
 import { reanalyze, type ReStep } from '@/lib/graph/reanalyze';
@@ -54,10 +54,11 @@ const readable = (name: string) =>
 /**
  * card: My Care's version. The search box, a Health map card with a small picture (tap: the map full screen at
  * /health-map, where rotating with a finger doesn't fight the page scroll), then what needs you and the record.
- * Without card: the full map. ?focus=<thing id> starts focused on that thing; ?open=<ref> opens that dot.
+ * Without card: the full map. ?focus=<thing id> starts focused on that thing; ?open=<ref> opens that dot;
+ * ?show=<reading names, split by |> opens the newest of those readings (the one just taken).
  */
 export default function GraphScreen({ top, needs, glance, below, arrange, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; arrange?: (own: { map: ReactNode }) => ReactNode; card?: boolean } = {}) {
-  const params = useLocalSearchParams<{ focus?: string; open?: string }>();
+  const params = useLocalSearchParams<{ focus?: string; open?: string; show?: string }>();
   const startFocus = card ? undefined : params.focus;
   const c = useTheme();
   const g = useGraph();
@@ -67,7 +68,8 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
   const { active } = usePeople();
   const { lang } = useLang();
   const [data, setData] = useState<MapData | null>(null);
-  const [openRef, setOpen] = useState<string | null>(card ? null : (params.open ?? null));
+  const [picked, setOpen] = useState<string | null | undefined>(undefined);
+  const showNames = card || params.show == null ? null : params.show;
   // Private results are shown for one person at a time: switching people hides them again.
   const [privateFor, setPrivateFor] = useState<string | null>(null);
   const showPrivate = privateFor === active;
@@ -98,7 +100,11 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
   }, [active, reload]);
 
   const today = new Date().toLocaleDateString('en-CA');
-  const map = useMemo(() => (data && data.personId === active ? buildMap({ person: active, points: [...data.points, ...data.approved], edges: data.edges, today, showPrivate }) : null), [data, active, today, showPrivate]);
+  const showRef = useMemo(() => (showNames != null && data && data.personId === active ? newestNamed(data.points, showNames.split('|').filter(Boolean), active) : null), [showNames, data, active]);
+  // Until they tap something, the dot they came to see is the open one.
+  const openRef = picked !== undefined ? picked : card ? null : (params.open ?? showRef);
+  const first = card ? null : (params.open ?? showRef);
+  const map = useMemo(() => (data && data.personId === active ? buildMap({ person: active, points: [...data.points, ...data.approved], edges: data.edges, today, showPrivate, first }) : null), [data, active, today, showPrivate, first]);
   // Lines: to the person (on by default: every record is theirs), and shared links through things not drawn.
   const [toYou, setToYou] = useState(true);
   const [sharedOn, setSharedOn] = useState(true);
@@ -138,7 +144,7 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
   // The picture comes first: the whole map draws when it's small enough to read (and fast to draw). A very big map
   // starts focused on one thing instead; "Show everything" and "Focus on one thing" switch either way.
   const [fullChoice, setFull] = useState<boolean | null>(null);
-  const full = fullChoice ?? (startFocus ? false : count <= FULL_MAP_MAX);
+  const full = fullChoice ?? (startFocus ? false : showNames != null ? true : count <= FULL_MAP_MAX);
   const openMap = (p: { focus?: string; open?: string } = {}) => router.push({ pathname: '/health-map', params: p } as never);
   // "Fix this" on a map dot: this screen's own sheet. Fix this on a thing page opens the app-wide one (app/_layout.tsx FixHost).
   const [fixRef, setFixRef] = useState<string | null>(null);
@@ -257,6 +263,11 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
       ) : null}
       {map && count > 0 && !card ? (
         <>
+          {showNames ? (
+            <Text testID="map-shown" accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text }]}>
+              {showRef && map.nodes.some((n) => n.ref === showRef) ? tr('care.mapShown', { name: map.nodes.find((n) => n.ref === showRef)!.short }) : tr('care.mapShownSoon')}
+            </Text>
+          ) : null}
           {!full ? <FocusedMap onShowAll={() => setFull(true)} showPrivate={showPrivate} start={startFocus} /> : null}
           {full ? (
           <GlassCard gap={8}>

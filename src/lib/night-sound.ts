@@ -41,6 +41,9 @@ export class NightDetector {
   snoreSec = 0;
   pauses = 0;
   byHour: Record<number, { c: number; s: number }> = {};
+  /** Milliseconds of real sound heard (a call or another app can silence the microphone), and when it was last heard. */
+  heardMs = 0;
+  lastHeard = 0;
   private floor: number | null = null;
   private ev: Event | null = null;
   private quiet = 0;
@@ -68,7 +71,10 @@ export class NightDetector {
       }
       const db = 20 * Math.log10(Math.sqrt(sum / n) + 1e-9);
       const t = now - (frames - i) * 50;
-      this.frame(db, zc / n, t);
+      if (db < -120) continue; // digital silence: the microphone was taken away, not a quiet room
+      this.heardMs += 50;
+      this.lastHeard = t;
+      this.frame(db, (zc / n) * (sampleRate / 16000), t); // the limits below are for 16 kHz
     }
     this.carry = buf.slice(frames * n);
   }

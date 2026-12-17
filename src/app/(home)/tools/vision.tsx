@@ -1,6 +1,6 @@
 import AsyncStorage from '@/lib/store';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
@@ -151,7 +151,7 @@ function Grid({ eye, marked, onToggle, onDone, onCancel }: { eye: Eye; marked: n
 function ReadCard({ onPick }: { onPick: (size: number | null) => void }) {
   const t = useT();
   return (
-    <View style={{ flex: 1, backgroundColor: '#FFFFFF', padding: 24, paddingTop: 70, gap: 14 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#FFFFFF' }} contentContainerStyle={{ padding: 24, paddingTop: 70, gap: 14 }}>
       <Text style={{ color: '#111', fontSize: 18, fontWeight: '700' }}>{t('toolsc.visReadTitle')}</Text>
       <Text style={{ color: '#333', fontSize: 15 }}>{t('toolsc.visReadHelp')}</Text>
       {SIZES.map((s, i) => (
@@ -164,6 +164,6 @@ function ReadCard({ onPick }: { onPick: (size: number | null) => void }) {
       <Pressable onPress={() => onPick(null)} style={{ marginTop: 10 }}>
         <Text style={{ color: '#555', fontSize: 15 }}>{t('toolsc.visCantRead')}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }

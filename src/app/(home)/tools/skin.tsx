@@ -75,6 +75,7 @@ type Answer = (typeof ANSWERS)[number];
 
 const PROMPT = (days: number) => `Two photos of the same spot of skin. The FIRST photo is older. The SECOND photo is newer, taken ${days} day(s) later. A coin may be in both photos to show size.
 Compare only what you can see in the SECOND photo against the FIRST.
+Judge color against the person's own skin nearby. On brown or black skin, redness can look purple, gray or darker brown instead of red: if the irritated area got stronger that way, use "more_red"; if it faded, "less_red".
 Reply with JSON only, no other words:
 {"size":"larger|smaller|same|unclear","color":"more_red|less_red|darker|lighter|changed|same|unclear","edges":"less_clear|clearer|same|unclear","shape":"changed|same|unclear"}
 Never name a condition or disease. If the angle, light or distance is too different to compare, use "unclear".`;

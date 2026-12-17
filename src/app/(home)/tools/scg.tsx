@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -17,12 +18,14 @@ import { useLang } from '@/lib/i18n';
 import { analyzeScg, type ScgResult } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
-import { SHAKE_LIMIT_HELD } from '@/lib/still';
+import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 
 const SECONDS = 30;
 
 /** Heartbeat vibrations (seismocardiography): lying down, phone flat on the chest for 30 seconds → heart rate and how steady the beats are. */
 export default function Scg() {
+  // Nobody touches the screen during this check: without this the phone locks after 30 seconds and it stops.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -72,12 +75,13 @@ export default function Scg() {
       stopRef.current = null;
       setRunning(false);
       const shook = moved(r.samples);
-      setWhy(shook);
-      if (shook) {
+      const out = analyzeScg(r.samples);
+      // The heartbeat decides: some shaking only raises how clear it must be. In a car nothing counts.
+      if (shook && !(out.ok && clearEnough(out.clarity ?? 0, shook))) {
+        setWhy(shook);
         announce(t(shook === 'car' ? 'numbers.failCar' : 'numbers.failPhone'));
         return;
       }
-      const out = analyzeScg(r.samples);
       setRes(out);
       if (!out.ok || !out.bpm) {
         announce(t(out.problem === 'slow' ? 'tools.scgSlow' : out.problem === 'short' ? 'tools.scgShort' : 'tools.scgUnclear'));

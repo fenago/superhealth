@@ -13,6 +13,7 @@
  * None of these is a diagnosis. Every screen says so and points to 911, a doctor or a blood test.
  */
 
+import { beatFacts } from '@/lib/beat';
 export type Pt = { x: number; y: number };
 export type RGB = [number, number, number];
 
@@ -294,8 +295,11 @@ export function rppgRead(samples: RgbSample[], boxes: { x: number; y: number; w:
   if (g.length < hz * 20) return { ok: false, why: 'short' };
   const held = rppgFacts(samples, hz);
   if (held?.ok) return { ok: true, bpm: held.bpm, quality: held.quality };
+  // Second way: red against green, by its rhythm (lib/beat.ts).
+  const beat = beatFacts(samples).find((f) => f.color === 'rg' && f.ok);
+  if (beat) return { ok: true, bpm: beat.bpm, quality: beat.quality };
   const light = mean(r.map((v, i) => 0.299 * v + 0.587 * g[i] + 0.114 * b[i]));
-  if (light < 55) return { ok: false, why: 'dark' };
+  if (light < 40) return { ok: false, why: 'dark' };
   return { ok: false, why: faceMoved(boxes) ? 'moving' : 'weak' };
 }
 
@@ -308,11 +312,11 @@ export function rppgFacts(samples: RgbSample[], hz = RPPG_HZ) {
 /** Where the face sits in the camera picture (0–1): too small to read, half out of the picture, or good. */
 export type FacePlace = 'ok' | 'far' | 'center';
 /** A face this much of the picture's width gives enough skin to read. */
-export const FACE_MIN_W = 0.28;
+export const FACE_MIN_W = 0.2;
 export function facePlace(box: [number, number, number, number]): FacePlace {
   const [x, y, w, h] = box;
   const cx = x + w / 2;
-  if (x < -0.02 || x + w > 1.02 || y < -0.02 || y + h > 1.05 || cx < 0.25 || cx > 0.75) return 'center';
+  if (x < -0.05 || x + w > 1.05 || y < -0.05 || y + h > 1.1 || cx < 0.2 || cx > 0.8) return 'center';
   return w < FACE_MIN_W ? 'far' : 'ok';
 }
 
@@ -374,27 +378,41 @@ export const BLINK_OPEN = 0.12;
 /** Less than this (%), the response is too small to tell from noise. */
 export const PUPIL_MIN_PCT = 4;
 
-const median5 = (xs: number[]) => xs.map((_, i) => median(xs.slice(Math.max(0, i - 2), i + 3)));
+/** Wider than this share of the eye's width is the whole dark iris, not the pupil (a pupil is 2–8 mm of about 24). */
+export const PUPIL_MAX_D = 0.4;
+/** Nothing narrows sooner than this (s) after a light: anything earlier is a squint or noise. */
+const PUPIL_MIN_LATENCY = 0.1;
+
+const smooth = (xs: number[], half: number) => xs.map((_, i) => median(xs.slice(Math.max(0, i - half), i + half + 1)));
 
 export function pupilResponse(samples: PupilSample[], flashAt: number): PupilResult | null {
   const s = samples.filter((x) => Number.isFinite(x.d) && x.d > 0 && (x.open == null || x.open >= BLINK_OPEN)).sort((a, b) => a.t - b.t);
-  const sm = median5(s.map((x) => x.d));
+  // Squinting at the flash: the lid covers part of the pupil, so those moments aren't narrowing.
+  const lids = s.filter((x) => x.t < flashAt && x.open != null).map((x) => x.open as number);
+  const openMin = lids.length ? 0.7 * median(lids) : 0;
+  for (let i = s.length - 1; i >= 0; i--) if (s[i].t >= flashAt && s[i].open != null && s[i].open! < openMin) s.splice(i, 1);
+  const sm = smooth(s.map((x) => x.d), 2);
   const pts = s.map((x, i) => ({ t: x.t, d: sm[i] }));
   const pre = pts.filter((p) => p.t >= flashAt - 1.2 && p.t < flashAt);
   const post = pts.filter((p) => p.t >= flashAt && p.t <= flashAt + 2.5);
   if (pre.length < 5 || post.length < 10) return null;
   const baseline = median(pre.map((p) => p.d));
   const noise = median(pre.map((p) => Math.abs(p.d - baseline))) || baseline * 0.01;
-  const smallest = Math.min(...post.map((p) => p.d));
+  // The smallest size it held for about a quarter second, not one noisy frame.
+  const held = (ps: { d: number }[]) => Math.min(...smooth(ps.map((p) => p.d), 4));
+  const smallest = held(post);
   const amp = baseline - smallest;
   const constrictionPct = Math.max(0, (amp / baseline) * 100);
-  const onset = post.find((p) => p.d <= baseline - Math.max(0.1 * amp, 2 * noise));
+  const onset = post.find((p) => p.t >= flashAt + PUPIL_MIN_LATENCY && p.d <= baseline - Math.max(0.1 * amp, 2 * noise));
   let maxSpeed = 0;
   for (let i = 1; i < post.length - 1; i++) {
     const dt = post[i + 1].t - post[i - 1].t;
     if (dt > 0) maxSpeed = Math.max(maxSpeed, -(post[i + 1].d - post[i - 1].d) / dt);
   }
-  const ok = constrictionPct >= PUPIL_MIN_PCT && amp > 3 * noise && !!onset;
+  // A real response goes below anything seen before the light, and stays mostly down while the light is on.
+  const after = post.filter((p) => p.t >= flashAt + 0.9).map((p) => p.d);
+  const stays = after.length >= 5 && median(after) <= baseline - 0.5 * amp;
+  const ok = baseline <= PUPIL_MAX_D && constrictionPct >= PUPIL_MIN_PCT && amp > 3 * noise && baseline - held(pre) < 0.6 * amp && stays && !!onset;
   return {
     ok,
     baseline,
@@ -448,6 +466,16 @@ export function labVsWhite(target: RGB, white?: RGB | null): { L: number; a: num
   const fy = f(Y);
   const fz = f(Z);
   return { L: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz), referenced };
+}
+
+/**
+ * Is the tapped color the pink inside of the eyelid or a nail bed? Skin of every shade, and nail beds with
+ * their own brown color (common in darker skin), are clearly more yellow-brown than pink. Their redness
+ * says nothing about paleness, so no number is given.
+ */
+export function pinkTissue(tissue: RGB, white?: RGB | null): boolean {
+  const { a, b } = labVsWhite(tissue, white);
+  return a > 0 && b <= 1.2 * a;
 }
 
 /** 0–100, higher = more yellow whites of the eyes (3 × CIELAB b*). */

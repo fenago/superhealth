@@ -9,7 +9,7 @@ import type { RecordState } from '@/lib/readings';
 
 /**
  * Under a self-check result: says the reading is saved in the person's health record and where
- * (My Care, Readings), with a button there, and what the numbers mean (`about`: the readings' names). If the save failed, says so plainly. Nothing when state is null.
+ * (My Care, Readings), with a button that opens the health map on it, and what the numbers mean (`about`: the readings' names). If the save failed, says so plainly. Nothing when state is null.
  */
 export function SavedToRecord({ state, about, testID = 'saved-to-record' }: { state: RecordState; about?: readonly string[]; testID?: string }) {
   const c = useTheme();
@@ -27,7 +27,7 @@ export function SavedToRecord({ state, about, testID = 'saved-to-record' }: { st
       <Text accessibilityLiveRegion="polite" accessibilityLabel={t('toolsb.recSaved')} style={{ color: c.text, fontSize: 15, lineHeight: 21, fontWeight: '600' }}>
         ✓ {t('toolsb.recSaved')}
       </Text>
-      <Button title={t('toolsb.pulseSee')} variant="ghost" onPress={() => router.push('/you' as never)} testID={`${testID}-see`} />
+      <Button title={t('toolsb.pulseSee')} variant="ghost" onPress={() => router.push({ pathname: '/health-map', params: { show: (about ?? []).join('|') } } as never)} testID={`${testID}-see`} />
     </View>
   );
 }

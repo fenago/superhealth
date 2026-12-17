@@ -1,6 +1,7 @@
 import AsyncStorage from '@/lib/store';
 import { Camera } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
@@ -13,7 +14,7 @@ import { Type } from '@/constants/theme';
 import { useFingerPulse, type FingerWhy } from '@/hooks/use-finger-pulse';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { BP_ESTIMATE_VITAL, CAMERA_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
+import { BP_ESTIMATE_VITAL, FINGER_ESTIMATES, HRV_VITAL, SPO2_ESTIMATE_VITAL } from '@/lib/camera-estimates';
 import { dbAvailable } from '@/lib/db';
 import { pulseHistory } from '@/lib/graph-gap-rows';
 import { announce, success } from '@/lib/haptics';
@@ -54,7 +55,7 @@ export default function Pulse() {
   const [state, setState] = useState<'ready' | 'measuring' | 'done' | 'failed'>('ready');
   const [err, setErr] = useState('');
   const [result, setResult] = useState<{ bpm: number; quality: number } | null>(null);
-  // From the same recording: heart rate variability, and (behind CAMERA_ESTIMATES) the two camera estimates.
+  // From the same recording: heart rate variability, and (behind FINGER_ESTIMATES) the two camera estimates.
   const [extra, setExtra] = useState<ReturnType<typeof analyzePulse> | null>(null);
   const [saved, setSaved] = useState<RecordState>(null);
   const [history, setHistory] = useState<Saved[]>([]);
@@ -97,8 +98,8 @@ export default function Pulse() {
     await save('Heart rate', String(r.bpm), 'bpm', `resting, fingertip camera check, ${STEADY_NOTE} (signal quality ${Math.round(r.quality * 100)}%)`);
     if (x.hrv.ok) await save(HRV_VITAL, String(x.hrv.rmssd), 'ms', `resting, fingertip camera check, ${STEADY_NOTE} (RMSSD over ${x.hrv.used} beat pairs)`);
     // Their own names, so care rules, trends and alarms never read them as real readings (camera-estimates.ts).
-    if (CAMERA_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', `camera estimate, not reliable (color ratio ${x.spo2.ratio.toFixed(2)})`);
-    if (CAMERA_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', `camera estimate, not reliable (pulse rise ${Math.round(x.bp.rise * 1000)} ms)`);
+    if (FINGER_ESTIMATES && x.spo2.ok) await save(SPO2_ESTIMATE_VITAL, String(x.spo2.pct), '%', `camera estimate, not reliable (color ratio ${x.spo2.ratio.toFixed(2)})`);
+    if (FINGER_ESTIMATES && x.bp.ok) await save(BP_ESTIMATE_VITAL, `${x.bp.sys}/${x.bp.dia}`, 'mmHg', `camera estimate, not reliable (pulse rise ${Math.round(x.bp.rise * 1000)} ms)`);
     if (dbAvailable) {
       setSaved(failed ? 'failed' : 'saved');
       setReload((n) => n + 1);
@@ -222,11 +223,19 @@ export default function Pulse() {
               <Muted style={{ fontSize: 14 }}>{t('tools.pulseHrvWhat')}</Muted>
             </View>
           ) : null}
-          <SavedToRecord state={saved} about={CAMERA_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" />
+          <SavedToRecord state={saved} about={FINGER_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" />
         </GlassCard>
       ) : null}
 
-      {state === 'done' && extra && CAMERA_ESTIMATES ? (
+      {state === 'done' && !FINGER_ESTIMATES ? (
+        <GlassCard gap={8} testID="pulse-bp">
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>{t('tools.pulseBpTitle')}</Text>
+          <Muted>{t('tools.pulseBpHow')}</Muted>
+          <GlassButton testID="pulse-bp-cuff" title={t('tools.pulseBpGo')} icon="camera.fill" variant="glass" onPress={() => router.push('/tools/meter' as never)} />
+        </GlassCard>
+      ) : null}
+
+      {state === 'done' && extra && FINGER_ESTIMATES ? (
         <GlassCard gap={4} testID="pulse-estimates">
           <Text accessibilityRole="header" style={[Type.headline, { color: c.danger }]}>
             {t('tools.pulseEstTitle')}

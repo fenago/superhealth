@@ -64,7 +64,13 @@ export function countChairStands(xs: Sample[], seconds = 30): ChairStandResult {
   const rateHz = sampleRate(xs);
   if (xs.length < 20 || rateHz < 15) return { ok: false, stands: 0, rateHz, problem: rateHz && rateHz < 15 ? 'slow' : 'short' };
   if ((xs[xs.length - 1].t - xs[0].t) / 1000 < Math.min(10, seconds / 2)) return { ok: false, stands: 0, rateHz, problem: 'short' };
-  const acc = movingAvg(verticalAccel(xs, rateHz), 0.2 * rateHz);
+  // The size of the reading, not its direction: people lean forward to rise, and the phone on the chest leans with them.
+  const size = xs.map((s) => Math.hypot(s.x, s.y, s.z));
+  const g = size.reduce((a, b) => a + b, 0) / size.length;
+  const acc = movingAvg(
+    size.map((m) => (m - g) * G),
+    0.2 * rateHz,
+  );
   const v: number[] = [];
   let vel = 0;
   for (let i = 0; i < xs.length; i++) {
@@ -72,7 +78,7 @@ export function countChairStands(xs: Sample[], seconds = 30): ChairStandResult {
     vel += acc[i] * dt;
     v.push(vel);
   }
-  const drift = movingAvg(v, 4 * rateHz);
+  const drift = movingAvg(v, 8 * rateHz); // longer than a slow stand and sit, so it isn't taken for drift
   const hp = v.map((x, i) => x - drift[i]);
   const UP = 0.15; // m/s: rising from a chair is about 0.5 to 1 m/s
   const DOWN = -0.1;
@@ -128,38 +134,50 @@ export const TUG_RISK_S = 12;
 export type TugResult = { ok: boolean; seconds?: number; movedAt?: number; problem?: 'nomove' | 'nostop' | 'short' };
 
 /**
- * When the person sat back down: after "Go" (goT, ms), the phone moves (any shake over 0.12 g), keeps
- * moving for at least 3 seconds (stand, walk, turn, walk back), then stays still for 1.5 seconds. The time
- * is from "Go" to the start of that stillness. Works in a pocket or in a hand.
+ * When the person sat back down: after "Go" (goT, ms), the phone moves, keeps moving for at least 3 seconds in all
+ * (stand, walk, turn, walk back), then goes quiet for 1.5 seconds. The time is from "Go" to the start of that quiet.
+ * Movement is the change in the reading's size around its own 2-second average, because many phones read a little
+ * over or under 1 g at rest. A short twitch after sitting (half a second in all) doesn't undo the quiet.
+ * Works in a pocket or in a hand.
  */
 export function tugEnd(xs: Sample[], goT: number): TugResult {
   const rate = sampleRate(xs);
   if (xs.length < 20 || rate < 10) return { ok: false, problem: 'short' };
+  const size = xs.map((s) => Math.hypot(s.x, s.y, s.z));
+  const rest = movingAvg(size, 2 * rate);
   const dyn = movingAvg(
-    xs.map((s) => Math.abs(Math.hypot(s.x, s.y, s.z) - 1)),
+    size.map((m, i) => Math.abs(m - rest[i])),
     0.3 * rate,
   );
-  const MOVE = 0.12;
-  const STILL = 0.04;
-  let moved = -1;
-  for (let i = 0; i < xs.length; i++) {
-    if (xs[i].t >= goT && dyn[i] > MOVE) {
-      moved = i;
-      break;
+  // How strong this person's walk is: someone who shuffles moves the phone far less than someone who strides.
+  const busy = dyn.filter((d, i) => xs[i].t >= goT && d > 0.04).sort((a, b) => a - b);
+  const walk = busy.length ? busy[Math.floor(busy.length / 2)] : 0;
+  const STILL = Math.min(0.06, Math.max(0.025, 0.4 * walk));
+  const MOVE = Math.max(0.04, STILL);
+  let movedAt = -1;
+  let moving = 0;
+  let quietFrom = -1;
+  let twitch = 0;
+  for (let i = 1; i < xs.length; i++) {
+    if (xs[i].t < goT) continue;
+    const dt = Math.min(200, xs[i].t - xs[i - 1].t);
+    if (dyn[i] > MOVE) {
+      if (movedAt < 0) movedAt = xs[i].t;
+      moving += dt;
+    }
+    if (movedAt < 0) continue;
+    if (dyn[i] < STILL) {
+      if (quietFrom < 0) {
+        quietFrom = i;
+        twitch = 0;
+      }
+      if (xs[i].t - xs[quietFrom].t - twitch >= 1500 && moving >= 3000) return { ok: true, seconds: Math.round((xs[quietFrom].t - goT) / 100) / 10, movedAt };
+    } else if (quietFrom >= 0) {
+      twitch += dt;
+      if (twitch > 500) quietFrom = -1;
     }
   }
-  if (moved < 0) return { ok: false, problem: 'nomove' };
-  const movedAt = xs[moved].t;
-  let stillFrom = -1;
-  for (let i = moved; i < xs.length; i++) {
-    if (dyn[i] < STILL) {
-      if (stillFrom < 0) stillFrom = i;
-      if (xs[i].t - xs[stillFrom].t >= 1500 && xs[stillFrom].t - movedAt >= 3000) {
-        return { ok: true, seconds: Math.round((xs[stillFrom].t - goT) / 100) / 10, movedAt };
-      }
-    } else stillFrom = -1;
-  }
-  return { ok: false, movedAt, problem: 'nostop' };
+  return movedAt < 0 ? { ok: false, problem: 'nomove' } : { ok: false, movedAt, problem: 'nostop' };
 }
 
 export const tugRisk = (seconds: number) => seconds >= TUG_RISK_S;
@@ -197,6 +215,26 @@ export function analyzeScg(xs: Sample[]): ScgResult {
     hp.map((x) => x * x),
     0.15 * rateHz,
   );
+  // One cough, or the hand letting go of the phone, is many times stronger than a heartbeat and would hide all of
+  // them. The usual strongest bump in 1.5 seconds holds a beat; anything 5 times stronger is a slip: read the
+  // longest stretch without one, if that is still long enough.
+  const block = Math.max(1, Math.round(1.5 * rateHz));
+  const tops: number[] = [];
+  for (let i = 0; i + block <= env.length; i += block) tops.push(Math.max(...env.slice(i, i + block)));
+  const slip = 5 * [...tops].sort((a, b) => a - b)[Math.floor(tops.length / 2)];
+  if (slip > 0 && env.some((x) => x > slip)) {
+    const pad = Math.round(0.5 * rateHz);
+    let best = [0, 0];
+    let from = 0;
+    for (let i = 0; i <= env.length; i++) {
+      if (i < env.length && env[i] <= slip) continue;
+      if (i - pad - from > best[1] - best[0]) best = [from, i - pad];
+      from = i + 1 + pad;
+    }
+    const clean = xs.slice(best[0], best[1]);
+    if (clean.length < 2 || (clean[clean.length - 1].t - clean[0].t) / 1000 < 12) return { ok: false, rateHz, problem: 'unclear' };
+    return analyzeScg(clean);
+  }
   const mean = env.reduce((a, b) => a + b, 0) / env.length;
   const e = env.map((x) => x - mean);
   const minLag = Math.round((60 / 180) * rateHz);
@@ -260,12 +298,15 @@ export function analyzeScg(xs: Sample[]): ScgResult {
   };
   // How far the beats stand out from the quiet between them.
   const snr = floor > 0 ? med(peaks.map((i) => env[i])) / floor : 0;
+  // Heartbeats are about the same size, even when their timing is uneven; fidgeting and footsteps are not.
+  const tall = peaks.map((i) => env[i]).sort((a, b) => a - b);
+  const alike = tall.length > 0 && tall[Math.floor(tall.length * 0.8)] <= (clarity < 0.3 ? 2.5 : 4) * tall[Math.floor(tall.length * 0.2)];
   const gaps: number[] = [];
   for (let i = 1; i < peaks.length; i++) gaps.push((xs[peaks[i]].t - xs[peaks[i - 1]].t) / 1000);
   const mid = med(gaps);
   // A missed or doubled beat makes one gap about twice or half the rest: leave those out.
   const good = gaps.filter((g) => g >= 0.33 && g <= 2 && g >= 0.55 * mid && g <= 1.7 * mid);
-  if ((clarity < 0.2 && snr < 3) || good.length < 8) return { ok: false, rateHz, clarity: Math.round(clarity * 100) / 100, problem: 'unclear' };
+  if ((clarity < 0.2 && snr < 3) || (clarity < 0.5 && !alike) || good.length < 8) return { ok: false, rateHz, clarity: Math.round(clarity * 100) / 100, problem: 'unclear' };
   const gMean = good.reduce((a, b) => a + b, 0) / good.length;
   const sd = Math.sqrt(good.reduce((a, b) => a + (b - gMean) ** 2, 0) / good.length);
   const cv = sd / gMean;

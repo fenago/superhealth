@@ -9,6 +9,9 @@ import { Button, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { success } from '@/lib/haptics';
+import { healthTrends } from '@/lib/health';
+import { HEALTH_LINKED_KEY } from '@/lib/memory';
+import AsyncStorage from '@/lib/store';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import { loadStepGoal, saveStepGoal } from '@/lib/step-goal';
 import { useT } from '@/i18n';
@@ -42,6 +45,16 @@ export default function Steps() {
     if (!perm.granted) return setState('denied');
     const now = new Date();
     const today = startOfDay(now);
+    if (Platform.OS === 'android') {
+      // Android's step chip keeps no history. Use Health Connect when it is linked; never show a week of zeros.
+      const linked = (await AsyncStorage.getItem(HEALTH_LINKED_KEY).catch(() => null)) === '1';
+      const past = linked ? ((await healthTrends().catch(() => null))?.stepsByDay ?? []) : [];
+      const some = past.some((d) => d.steps > 0);
+      setWeek(some ? past.map((d) => ({ label: d.day, steps: d.steps })) : []);
+      setBase(some ? (past.at(-1)?.steps ?? 0) : 0);
+      setLive(0);
+      return setState('ready');
+    }
     // iOS keeps the last 7 days of step history.
     const days = await Promise.all(
       Array.from({ length: 7 }, async (_, i) => {

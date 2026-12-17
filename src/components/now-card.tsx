@@ -43,7 +43,7 @@ export const Panel = CalmCard;
  * The one thing that matters right now. By time of day: a visit coming up, morning pills, the evening
  * check-in. Otherwise the most important heads-up (a refill, a heat warning…). Nothing to do: nothing shown.
  */
-export function NowCard({ scene }: { scene?: boolean } = {}) {
+export function NowCard({ scene, skip = '' }: { scene?: boolean; /** Starts of the ids of heads-ups another card on the page already shows, joined with "|". */ skip?: string } = {}) {
   const c = useTheme();
   const k = useCalm();
   const t = useT();
@@ -52,6 +52,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
 
   const load = useCallback(async () => {
     const noticing = findNudges().catch(() => [] as Nudge[]);
+    const here = (xs: Nudge[]) => xs.filter((n) => !skip || !skip.split('|').some((id) => n.id.startsWith(id)));
     const show = (top: Nudge, all: Nudge[]) =>
       setNow({
         sf: NUDGE_SF[top.emoji] ?? 'bell',
@@ -69,8 +70,8 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
     const urgentOver = async () => {
       const all = await noticing;
       scheduleMorning(all).catch(() => {});
-      const u = all.find((x) => x.urgent);
-      if (u) show(u, all);
+      const u = here(all).find((x) => x.urgent);
+      if (u) show(u, here(all));
     };
     const h = new Date().getHours();
     const [visits, form, taken, checkins] = await Promise.all([
@@ -128,10 +129,11 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
     const nudges = await noticing;
     // Set again at each visit to Home, so the morning notice keeps coming, with what matters now.
     scheduleMorning(nudges).catch(() => {});
-    const top = nudges.find((x) => x.urgent) ?? nudges.find((x) => x.id !== 'interview');
-    if (top) return show(top, nudges);
+    const mine = here(nudges);
+    const top = mine.find((x) => x.urgent) ?? mine.find((x) => x.id !== 'interview');
+    if (top) return show(top, mine);
     setNow(null);
-  }, [t]);
+  }, [t, skip]);
 
   useFocusEffect(
     useCallback(() => {

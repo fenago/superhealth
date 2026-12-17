@@ -21,6 +21,10 @@ import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 
 type Read = { kind?: 'bp' | 'glucose' | 'unknown'; sys?: number; dia?: number; pulse?: number; mgdl?: number; unit?: string };
 
+/** Numbers a meter can really show. Anything else is a misread screen (top and bottom swapped, a clock, a dropped digit). */
+const bpPossible = (sys?: number, dia?: number) => !!sys && !!dia && sys >= 50 && sys <= 300 && dia >= 20 && dia <= 200 && dia < sys;
+const sugarPossible = (mg?: number) => !!mg && mg >= 15 && mg <= 900;
+
 /** Photo of a blood pressure cuff or glucose meter screen → numbers saved to the phone and Apple Health. */
 export default function Meter() {
   const c = useTheme();
@@ -46,6 +50,11 @@ export default function Meter() {
     setPhoto(p);
     setSaved('');
     setRec(null);
+    // The last photo's numbers must not sit next to a new photo.
+    setSys('');
+    setDia('');
+    setPulse('');
+    setMg('');
     const d = await ai.run(
       [
         { type: 'image', path: p.uri, base64: p.base64 },
@@ -57,7 +66,7 @@ Reply with ONLY JSON: {"kind":"bp"|"glucose"|"unknown","sys": systolic (top/SYS)
 If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you can't read.`,
         },
       ],
-      (x) => x.kind === 'bp' ? !!(x.sys && x.dia) : x.kind === 'glucose' ? !!x.mgdl : false,
+      (x) => x.kind === 'bp' ? bpPossible(x.sys, x.dia) : x.kind === 'glucose' ? sugarPossible(x.mgdl) : false,
       t('toolsb.mtrCantRead'),
       { photos: 'scene' },
     );
@@ -73,13 +82,15 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
   };
 
   const s = parseFloat(sys), di = parseFloat(dia), g = parseFloat(mg);
-  const band = kind === 'bp' ? (s && di ? bpBand(s, di) : null) : g ? sugarBand(g, fasting) : null;
+  const band = kind === 'bp' ? (bpPossible(s, di) ? bpBand(s, di) : null) : sugarPossible(g) ? sugarBand(g, fasting) : null;
   const bandColor = band ? [c.primary, c.accent, c.danger, c.danger][band.level] : c.line;
 
   const save = async () => {
     const now = new Date();
     setRec(null);
+    setSaved('');
     setNeed(false);
+    if (kind === 'bp' ? !bpPossible(s, di) : !sugarPossible(g)) return setNeed(true);
     const f = (await loadForm()) ?? EMPTY_FORM;
     const pid = activeId();
     let health = false;
@@ -149,7 +160,7 @@ If glucose is shown in mmol/L, multiply by 18 for mgdl. Never guess a number you
         )}
         {band ? <Text style={{ color: band.level >= 2 ? c.danger : c.text, fontWeight: '800', fontSize: 16 }}>{band.label}</Text> : null}
         <Button title={t('toolsb.mtrSave')} onPress={save} testID="meter-save" />
-        {need ? <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15 }}>{t('toolsb.mtrNeedNumbers')}</Text> : null}
+        {need ? <Text accessibilityRole="alert" style={{ color: c.danger, fontSize: 15 }}>{t(kind === 'bp' ? (sys && dia ? 'toolsb.mtrCheckBp' : 'toolsb.mtrNeedNumbers') : mg ? 'vitals.sugarCheck' : 'toolsb.mtrNeedNumbers')}</Text> : null}
         {saved ? <Muted>{saved}</Muted> : null}
         <SavedToRecord state={rec} about={kind === 'bp' ? ['Blood pressure', 'Heart rate'] : ['Blood sugar']} testID="meter-saved" />
       </Card>

@@ -36,24 +36,29 @@ export function useNightLive(): Live {
   );
 }
 
-/** Starts listening. Returns a problem to show, or ''. */
+/** Under this much sound heard, the night isn't kept: counts of nothing would read as a quiet night. */
+const MIN_HEARD_MS = 10 * 60_000;
+
+/** Starts listening. Returns 'mic' (not allowed), 'app' (needs the full app on a phone), 'start' (would not start), or ''. */
 export async function startNight(): Promise<string> {
   if (live.running) return '';
   const p = await requestRecordingPermissionsAsync();
-  if (!p.granted) return 'Microphone access is off. You can allow it in Settings.';
-  await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true, shouldPlayInBackground: true });
+  if (!p.granted) return 'mic';
   const M = requireOptionalNativeModule('ExpoAudio') as any;
-  if (!M?.AudioStream) return 'The overnight check needs the full Super Health app.';
+  if (!M?.AudioStream) return 'app';
   // A simulator has no real microphone: the live stream throws a native error JS can't catch and closes the app.
-  if (!Device.isDevice) return 'The overnight check needs a real phone with a microphone.';
+  if (!Device.isDevice) return 'app';
   det = new NightDetector();
-  stream = new M.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
-  sub = stream.addListener('audioStreamBuffer', (b: { data: ArrayBuffer; sampleRate: number }) => det?.push(new Float32Array(b.data), b.sampleRate));
   try {
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true, shouldPlayInBackground: true });
+    stream = new M.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
+    sub = stream.addListener('audioStreamBuffer', (b: { data: ArrayBuffer; sampleRate: number }) => det?.push(new Float32Array(b.data), b.sampleRate));
     await stream.start();
   } catch (e: any) {
     cleanup();
-    return e?.message ?? 'Could not start the microphone.';
+    det = null;
+    console.warn('night: microphone did not start', e?.message);
+    return 'start';
   }
   const since = Date.now();
   await activateKeepAwakeAsync('night').catch(() => {});
@@ -64,7 +69,7 @@ export async function startNight(): Promise<string> {
   timer = setInterval(() => {
     if (!det) return;
     set({ coughs: det.coughs, snoreSec: det.snoreSec, pauses: det.pauses });
-    if (++ticks % 60 === 0) saveNight(det.summary(live.since)).catch(() => {});
+    if (++ticks % 60 === 0 && det.heardMs > MIN_HEARD_MS) saveNight(det.summary(live.since, det.lastHeard)).catch(() => {});
   }, 5000);
   return '';
 }
@@ -81,7 +86,7 @@ function cleanup() {
   stream = null;
 }
 
-/** Stops and saves. Returns the saved list, or null if it ran under 10 minutes. */
+/** Stops and saves. Returns the saved list, or null if it heard under 10 minutes. */
 export async function stopNight(): Promise<Night[] | null> {
   const d = det;
   const since = live.since;
@@ -91,6 +96,7 @@ export async function stopNight(): Promise<Night[] | null> {
   await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(() => {});
   set({ running: false });
   stopSession('night');
-  if (d && Date.now() - since > 10 * 60_000) return saveNight(d.summary(since));
+  // The night ends when the microphone last heard something, so lost hours don't count as quiet ones.
+  if (d && d.heardMs > MIN_HEARD_MS) return saveNight(d.summary(since, d.lastHeard));
   return null;
 }

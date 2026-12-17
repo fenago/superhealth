@@ -92,11 +92,15 @@ export default function Steady() {
     const g = hasGyro ? Gyroscope.addListener((m) => gyr.push({ t: stamp(m.timestamp), x: m.x, y: m.y, z: m.z })) : null;
     Speech.speak(t('steady.hold'), { language: ttsLocale(lang) });
     const t0 = Date.now();
+    let told = SECONDS;
     const timer = setInterval(() => {
       const el = Math.floor((Date.now() - t0) / 1000);
       const l = Math.max(0, SECONDS - el);
       setLeft(l);
-      if (l > 0 && l % 5 === 0) announce(t('steady.secondsLeft', { n: l }));
+      if (l > 0 && l % 5 === 0 && l !== told) {
+        told = l;
+        announce(t('steady.secondsLeft', { n: l }));
+      }
       if (el >= SECONDS) finish();
     }, 250);
     let done = false;

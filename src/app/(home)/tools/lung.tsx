@@ -12,8 +12,7 @@ import { SetupSheet } from '@/components/session';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { loadBody } from '@/lib/body-basics';
-import { analyzeEffort, bestOf, peakZone, predictedLung, type Effort, type LungResult, type Predicted } from '@/lib/breath-math';
+import { analyzeEffort, bestOf, peakZone, type Effort, type LungResult } from '@/lib/breath-math';
 import { dbAvailable } from '@/lib/db';
 import { announce, press, success } from '@/lib/haptics';
 import { activeId } from '@/lib/people';
@@ -50,7 +49,6 @@ const QUALITY: Record<Effort['quality'], MessageKey> = {
 };
 
 type Past = { at: number; pef: number };
-type Who = { age?: number; sex?: string | null; heightCm?: number };
 
 async function loadPast(pid: string): Promise<Past[]> {
   if (!dbAvailable) return [];
@@ -65,26 +63,6 @@ async function loadPast(pid: string): Promise<Past[]> {
   } catch {
     return [];
   }
-}
-
-async function loadWho(pid: string): Promise<Who> {
-  const out: Who = {};
-  try {
-    const b = await loadBody(pid);
-    if (b.heightIn) out.heightCm = b.heightIn * 2.54;
-  } catch {}
-  if (!dbAvailable) return out;
-  try {
-    const repo = await import('@/lib/repo');
-    const p = await repo.people.get(pid);
-    const year = p?.birth_date ? Number(String(p.birth_date).slice(0, 4)) : p?.birth_year;
-    if (year && year > 1900) {
-      const born = p?.birth_date && /^\d{4}-\d{2}-\d{2}/.test(p.birth_date) ? new Date(p.birth_date) : null;
-      out.age = born ? Math.floor((Date.now() - born.getTime()) / (365.25 * 86_400_000)) : new Date().getFullYear() - year;
-    }
-    out.sex = p?.sex ?? null;
-  } catch {}
-  return out;
 }
 
 /** Records one blow: 1 s of quiet room, then the blow. Samples stay in memory only. */
@@ -135,14 +113,12 @@ function LungCheck() {
   const [efforts, setEfforts] = useState<Effort[]>([]);
   const [result, setResult] = useState<LungResult | null>(null);
   const [past, setPast] = useState<Past[]>([]);
-  const [who, setWho] = useState<Who>({});
   const [rec, setRec] = useState<RecordState>(null);
   const [err, setErr] = useState('');
   const [pid] = useState(activeId);
 
   useEffect(() => {
     loadPast(pid).then(setPast);
-    loadWho(pid).then(setWho);
   }, [pid]);
 
   const finish = useCallback(
@@ -150,7 +126,8 @@ function LungCheck() {
       const r = bestOf(list);
       setResult(r);
       setPhase('done');
-      if (!r) return;
+      // No blow passed the checks: no number to show, and nothing that could become their "own best".
+      if (!r || r.good === 0) return;
       success();
       const ctx = `best of ${list.length} blows, ${r.good} passed the checks${r.repeatable ? ', repeatable' : ''}; phone microphone at arm's length, uncalibrated estimate`;
       try {
@@ -171,10 +148,16 @@ function LungCheck() {
     if (!supported) return setErr(t('tools.lungNeedsApp'));
     const p = await requestRecordingPermissionsAsync();
     if (!p.granted) return setErr(t('tools.lungMicOff'));
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     try {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       const { samples, fs } = await captureBlow(setPhase, t('tools.lungBlow'));
       const e = analyzeEffort(samples, fs, { quietS: QUIET_S * 0.8 });
+      // A blow that wasn't heard doesn't use up one of the three.
+      if (e.quality === 'none') {
+        setErr(t(QUALITY.none));
+        setPhase(efforts.length ? 'between' : 'idle');
+        return;
+      }
       const list = [...efforts, e];
       setEfforts(list);
       if (list.length >= 3) await finish(list);
@@ -226,13 +209,13 @@ function LungCheck() {
           <Text accessibilityLiveRegion="polite" style={{ color: last.quality === 'good' ? c.text : c.danger, fontSize: 16 }}>
             {t(QUALITY[last.quality])}
           </Text>
-          {last.quality !== 'none' ? <Muted>{t('tools.lungEffortLine', { pef: last.pef })}</Muted> : null}
+          {last.quality === 'good' ? <Muted>{t('tools.lungEffortLine', { pef: last.pef })}</Muted> : null}
           <Button title={t('tools.lungNext', { n: efforts.length + 1 })} onPress={blow} testID="lung-next" />
-          {efforts.some((e) => e.quality !== 'none') ? <Button title={t('tools.lungDone')} variant="ghost" onPress={() => finish(efforts)} testID="lung-finish" /> : null}
+          {efforts.some((e) => e.quality === 'good') ? <Button title={t('tools.lungDone')} variant="ghost" onPress={() => finish(efforts)} testID="lung-finish" /> : null}
         </Card>
       ) : null}
 
-      {phase === 'done' ? <LungResultCard result={result} past={past} who={who} onAgain={reset} /> : null}
+      {phase === 'done' ? <LungResultCard result={result} why={last?.quality ?? 'none'} past={past} onAgain={reset} /> : null}
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
       {phase === 'done' ? <SavedToRecord state={rec} about={[V_PEF, V_FEV1, V_FVC]} testID="lung-saved" /> : null}
 
@@ -269,13 +252,13 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function LungResultCard({ result: r, past, who, onAgain }: { result: LungResult | null; past: Past[]; who: Who; onAgain: () => void }) {
+function LungResultCard({ result: r, why, past, onAgain }: { result: LungResult | null; why: Effort['quality']; past: Past[]; onAgain: () => void }) {
   const c = useTheme();
   const t = useT();
-  if (!r) {
+  if (!r || r.good === 0) {
     return (
       <Card>
-        <Muted>{t('tools.lungQ_none')}</Muted>
+        <Muted>{t(QUALITY[why])}</Muted>
         <Button title={t('tools.lungAgain')} onPress={onAgain} />
       </Card>
     );
@@ -283,7 +266,6 @@ function LungResultCard({ result: r, past, who, onAgain }: { result: LungResult 
   const before = past.length ? Math.max(...past.map((p) => p.pef)) : 0;
   const best = Math.max(before, r.pef);
   const zone = before > 0 ? peakZone(r.pef, best) : null;
-  const pred: Predicted | null = predictedLung(who);
   const zoneKey: Record<string, MessageKey> = { green: 'tools.lungZoneGreen', yellow: 'tools.lungZoneYellow', red: 'tools.lungZoneRed' };
   const zoneColor = zone === 'red' ? c.danger : c.text;
   return (
@@ -299,8 +281,8 @@ function LungResultCard({ result: r, past, who, onAgain }: { result: LungResult 
       {before > 0 ? <Muted>{t('tools.lungBest', { pct: Math.round((r.pef / best) * 100), best })}</Muted> : <Muted>{t('tools.lungFirstBest')}</Muted>}
       {zone ? <Text style={{ color: zoneColor, fontSize: 15, fontWeight: '600' }}>{t(zoneKey[zone])}</Text> : null}
       {zone ? <Muted>{t('tools.lungZoneNote')}</Muted> : null}
-      {pred ? <Muted>{t('tools.lungTypical', { pef: pred.pef, pct: Math.round((r.pef / pred.pef) * 100) })}</Muted> : <Muted>{t('tools.lungNoTypical')}</Muted>}
-      {r.good === 0 ? <Muted style={{ color: c.danger }}>{t('tools.lungLowQuality')}</Muted> : !r.repeatable ? <Muted>{t('tools.lungNotRepeat')}</Muted> : null}
+      {/* No "typical for you" percent: those equations (NHANES III) were made from white adults and read low for many others. Their own best is the fair comparison. */}
+      {!r.repeatable ? <Muted>{t('tools.lungNotRepeat')}</Muted> : null}
       <Button title={t('tools.lungAgain')} variant="ghost" onPress={onAgain} testID="lung-again" />
     </Card>
   );

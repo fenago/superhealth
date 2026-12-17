@@ -16,7 +16,7 @@ import { breathingRate, type Accel } from '@/lib/breathing';
 import { announce, success, tick } from '@/lib/haptics';
 import { pulseStatus, pulseSupported } from '@/lib/pulse';
 import { RUN_USUAL } from '@/lib/pulse-run';
-import { SHAKE_LIMIT_HELD } from '@/lib/still';
+import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 import { plainNumber } from '@/lib/vitals-kit';
 
 /** A thin progress bar with a VoiceOver value. */
@@ -170,9 +170,10 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
   const finish = () => {
     stopAll();
     const m = moved(data.current.map((d) => ({ ...d, t: d.t * 1000 })));
-    setShook(m);
     const r = breathingRate(data.current);
-    if (m || !r || r.quality < 0.5) {
+    // A clear breathing rhythm counts even if the phone shook; in a car nothing does.
+    if (!r || r.quality < 0.5 || !clearEnough(r.quality, m)) {
+      setShook(m);
       setState('failed');
       announce(t('vitals.breathFailed'));
       success();
@@ -195,6 +196,7 @@ export function BreathMeasure({ onDone }: { onDone: (rate: number | null) => voi
       return setState('type');
     }
     data.current = [];
+    setShook(null);
     setState('settle');
     setLeft(SETTLE);
     announce(t('vitals.breathPlace'));

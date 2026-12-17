@@ -65,7 +65,7 @@ export function pickWhy(because: Say[]): HomePick['why'] {
 }
 
 /** Sold without a prescription for a few dollars: a price search would not help. */
-const CHEAP = /aspirin|ibuprofen|acetaminophen|tylenol|naproxen|ferrous|vitamin|calcium|folic|melatonin|loratadine|cetirizine|antacid|senna|docusate|fish oil|multivit/i;
+export const CHEAP_MEDS = /aspirin|ibuprofen|acetaminophen|tylenol|naproxen|ferrous|vitamin|calcium|folic|melatonin|loratadine|cetirizine|antacid|senna|docusate|fish oil|multivit/i;
 
 /** "Metformin HCl 1000 mg, twice daily with meals" → "Metformin HCl": short enough for a card and a price search. */
 export const shortMed = (s: string) =>
@@ -102,7 +102,7 @@ export function pickForHome(i: HomePickInput): HomePick[] {
   }
   for (const m of i.savings ?? []) {
     const name = shortMed(m.medicine);
-    if (name && !CHEAP.test(name))
+    if (name && !CHEAP_MEDS.test(name))
       all.push({ id: `save-${name.toLowerCase()}`, promise: 'medicine', title: 'home.pickSave', vars: { name }, why: { key: 'home.pickSaveWhy', vars: {} }, action: 'home.pickSaveGo', route: `/tools/cheaper?q=${encodeURIComponent(name)}`, source: m.source });
   }
   {

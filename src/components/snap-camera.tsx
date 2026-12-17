@@ -40,6 +40,7 @@ export function SnapCamera({
   const [guide, setGuide] = useState(true);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const cam = useRef<CameraView>(null);
 
   const fromLibrary = async () => {
@@ -50,6 +51,7 @@ export function SnapCamera({
   const shoot = async () => {
     if (!cam.current || busy) return;
     press();
+    setFailed(false);
     setBusy(true);
     try {
       const pic = await cam.current.takePictureAsync({ quality: 0.5, base64: true, exif: false });
@@ -58,6 +60,7 @@ export function SnapCamera({
         onPhoto({ uri: pic.uri, base64: pic.base64 ?? undefined });
       }
     } catch {
+      setFailed(true);
       announce(t('vitals.camFailed'));
     } finally {
       setBusy(false);
@@ -100,6 +103,7 @@ export function SnapCamera({
         </View>
       )}
       {hint ? <Text style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }}>{hint}</Text> : null}
+      {failed ? <Text style={{ color: c.danger, fontSize: 15.5, lineHeight: 22 }}>{t('vitals.camFailed')}</Text> : null}
       {noCamera ? null : (
         <GlassButton testID={`${testID}-shoot`} title={t('vitals.camShoot')} icon="camera.fill" size="lg" loading={busy} disabled={!ready || busy} onPress={shoot} />
       )}

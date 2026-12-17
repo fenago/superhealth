@@ -1,9 +1,22 @@
 import { matchTest } from '@/data/lab-catalog';
 import type { StepFactsLike } from '@/lib/care-rules';
+import { translate, translateOr, type MessageKey } from '@/i18n';
 import { dbAvailable } from '@/lib/db';
 import { familyFlags } from '@/lib/family-screening';
+import type { Lang } from '@/lib/i18n';
+import type { DuePick } from '@/lib/lab-picks';
 import { loadForm } from '@/lib/profile';
 import { conditions, labResults, medications, vitals } from '@/lib/repo';
+
+// Labcorp pages that are the only seller of a part have their own plain name.
+const PART: Record<string, MessageKey> = {
+  'lipoprotein-a-test': 'labpick.k_lpa',
+  'albumin-creatinine-ratio-acr-test': 'labpick.k_uacr',
+  'hepatitis-c-test': 'labpick.k_hcv',
+  'prothrombin-time-inr-pt-inr-test': 'labpick.k_inr',
+};
+/** A due test's plain name in the person's language. */
+export const labPartName = (d: Pick<DuePick, 'part' | 'name'>, lang: Lang) => (PART[d.part] ? translate(PART[d.part], lang) : translateOr(`labs.t_${d.part}`, lang, d.name));
 
 /** The person's own record, in the shape the care rules read. `hide` leaves out what is marked sensitive. */
 export async function labFacts(personId: string, hide = false): Promise<StepFactsLike> {

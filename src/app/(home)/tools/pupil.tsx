@@ -27,6 +27,9 @@ import { track } from '@/lib/progress';
 
 const DARK_S = 3;
 const LIGHT_S = 3;
+const nowMs = () => Date.now();
+/** How long to wait for a face before giving up (the 3 dark seconds start once one is seen). */
+const FIND_S = 15;
 type Mode = 'front' | 'back';
 type Outcome = { a: PupilResult | null; b: PupilResult | null; pct: number | null; ms: number | null; trend: ReturnType<typeof pupilTrend> };
 
@@ -46,6 +49,7 @@ export default function Pupil() {
   const [saved, setSaved] = useState<boolean | null>(null);
   const [history, setHistory] = useState<SavedReading[]>([]);
   const frames = useRef<LiveFrame[]>([]);
+  const seenAt = useRef(0);
   const stopRef = useRef<(() => void) | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const brightness = useRef<number | null>(null);
@@ -79,13 +83,15 @@ export default function Pupil() {
     // When the light came on, by the picture itself (the face gets brighter); the planned time as a fallback.
     const lum = all.filter((f) => f.found).map((f) => ({ t: f.t, lum: 0.299 * f.rgb.r + 0.587 * f.rgb.g + 0.114 * f.rgb.b }));
     const planned = flashCam.current ?? (all[0]?.t ?? 0) + DARK_S;
-    const at = lightOnset(lum, planned - 0.3) ?? planned;
+    const onset = lightOnset(lum, planned - 0.3);
+    const at = onset ?? planned;
     const a = pupilResponse(pupilSeries(all, 0), at);
     const b = pupilResponse(pupilSeries(all, 1), at);
     const good = [a, b].filter((r): r is PupilResult => !!r && r.ok);
     const pct = good.length ? Math.round((good.reduce((s, r) => s + r.constrictionPct, 0) / good.length) * 10) / 10 : null;
     const lats = good.map((r) => r.latencyMs).filter((v): v is number => v != null);
-    const ms = lats.length ? Math.round(lats.reduce((s, v) => s + v, 0) / lats.length) : null;
+    // Without the light seen in the picture itself, the start time isn't known well enough to give a delay.
+    const ms = onset != null && lats.length ? Math.round(lats.reduce((s, v) => s + v, 0) / lats.length) : null;
     setOut({ a, b, pct, ms, trend: pct != null ? pupilTrend(pct, history.map((h) => h.value)) : null });
     setPhase('done');
     if (pct == null) return announce(t('tools.puNone'));
@@ -106,6 +112,7 @@ export default function Pupil() {
   };
 
   const start = async () => {
+    cleanup();
     setErr('');
     const p = await Camera.requestCameraPermissionsAsync();
     if (!p.granted) return setErr(t('tools.fcCamOff'));
@@ -114,11 +121,14 @@ export default function Pupil() {
     setOut(null);
     setSaved(null);
     setEyesSeen(false);
+    seenAt.current = 0;
     try {
       stopRef.current = startFaceFrames(mode, true, (fs) => {
         frames.current.push(...fs);
         const last = fs.at(-1)!;
-        setEyesSeen(last.found && (last.pupil[0] > 0 || last.pupil[1] > 0));
+        // Held for a second, so a blink doesn't read as "can't see the eyes".
+        if (last.found) seenAt.current = nowMs();
+        setEyesSeen(nowMs() - seenAt.current < 1000);
       });
     } catch {
       return setErr(t('tools.fcCamFail'));
@@ -126,6 +136,22 @@ export default function Pupil() {
     setPhase('dark');
     announce(t('tools.puReady'));
     if (mode === 'front') FaceSensor?.setBrightness(0.3).then((b) => (brightness.current = b)).catch(() => {});
+    const began = nowMs();
+    const wait = setInterval(() => {
+      if (seenAt.current) {
+        clearInterval(wait);
+        run();
+      } else if (nowMs() - began > FIND_S * 1000) {
+        stop();
+        setErr(t('tools.puNoFace'));
+        announce(t('tools.puNoFace'));
+      }
+    }, 200);
+    timers.current.push(wait);
+  };
+
+  /** A face is in the picture: 3 seconds dark, then the light. */
+  const run = () => {
     timers.current.push(
       setTimeout(() => {
         // The camera's clock at the switch, from the newest frame (the picture's own brightening is used first).

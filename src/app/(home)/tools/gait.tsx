@@ -80,6 +80,7 @@ export default function Gait() {
     const buckets: Partial<Record<Stage, Sample[]>> = {};
     let i = 0;
     let t0 = Date.now();
+    let told = -1;
     const stamp = (ts: number | undefined) => (ts && ts > 0 ? ts * 1000 : Date.now());
     Accelerometer.setUpdateInterval(INTERVAL_MS);
     const sub = Accelerometer.addListener((m) => {
@@ -94,7 +95,10 @@ export default function Gait() {
       const el = Math.floor((Date.now() - t0) / 1000);
       const left = Math.max(0, steps[i].seconds - el);
       setRun({ kind, i, left, steps });
-      if (left > 0 && left % 10 === 0 && steps[i].stage !== 'prep') announce(t('tools.gaitSecondsLeft', { n: left }));
+      if (left > 0 && left % 10 === 0 && left !== told && steps[i].stage !== 'prep') {
+        told = left;
+        announce(t('tools.gaitSecondsLeft', { n: left }));
+      }
       if (el < steps[i].seconds) return;
       i++;
       t0 = Date.now();
@@ -128,10 +132,16 @@ export default function Gait() {
     setWalkRec(null);
     const steps: Step[] = [
       { stage: 'prep', seconds: 5, say: 'tools.gaitReadyWalk', label: 'tools.gaitGetReady' },
-      { stage: 'walk', seconds: distM ? DIST_MAX_SECONDS : WALK_SECONDS, say: 'tools.gaitGo', label: 'tools.gaitWalking' },
+      { stage: 'walk', seconds: distM ? Math.max(DIST_MAX_SECONDS, Math.ceil(distM / 0.2)) : WALK_SECONDS, say: 'tools.gaitGo', label: 'tools.gaitWalking' },
     ];
-    start('walk', steps, async (b) => {
+    start('walk', steps, async (b, tapped) => {
       say('tools.gaitStopSay');
+      // "I'm at the end" was never tapped: the time isn't the walk's time, so there is no speed to show or save.
+      if (distM && !tapped) {
+        setProblem('tools.gaitDistHow');
+        announce(t('tools.gaitDistHow'));
+        return;
+      }
       const r = analyzeGait(b.walk ?? [], { heightCm: heightIn ? heightIn * 2.54 : undefined, distanceM: distM, trimSec: distM ? 0 : 2, minSeconds: distM ? 3 : 10 });
       if (!r.ok) {
         setProblem(PROBLEM[r.problem ?? 'short']);
@@ -172,20 +182,22 @@ export default function Gait() {
       const out: Partial<Record<'open' | 'closed' | 'tandem', SwayResult>> = {};
       for (const k of ['open', 'closed', 'tandem'] as const) if (b[k]?.length) out[k] = analyzeSway(b[k] ?? []);
       const bad = Object.values(out).find((r) => !r.ok);
-      if (!out.open?.ok || !out.closed?.ok) {
+      // A slip in one stance doesn't throw away the others: show what worked and say what didn't.
+      if (bad || !out.closed) {
         const p: MessageKey = bad?.problem === 'moving' || bad?.problem === 'slow' ? PROBLEM[bad.problem] : 'tools.gaitBalProblemShort';
         setProblem(p);
         announce(t(p));
-        return;
       }
-      setSway(out);
+      if (Object.values(out).some((r) => r.ok)) setSway(out);
+      // Eyes closed is the number that is saved.
+      if (!out.closed?.ok) return;
       success();
-      const ratio = rombergRatio(out.open.rmsMg, out.closed.rmsMg);
+      const ratio = !out.open?.ok ? null : rombergRatio(out.open.rmsMg, out.closed.rmsMg);
       const row = await saveReading(activeId(), {
         name: 'Balance sway',
         value: out.closed.rmsMg.toFixed(1),
         unit: 'score',
-        context: `feet together, eyes closed, 20 s, phone held to chest (RMS sway in milli-g; lower is steadier). Eyes open ${out.open.rmsMg.toFixed(1)}${ratio ? `, eyes-closed ratio ${ratio}` : ''}${out.tandem?.ok ? `, one foot in front ${out.tandem.rmsMg.toFixed(1)}` : ''}`,
+        context: `feet together, eyes closed, 20 s, phone held to chest (RMS sway in milli-g; lower is steadier)${out.open?.ok ? `. Eyes open ${out.open.rmsMg.toFixed(1)}` : ''}${ratio ? `, eyes-closed ratio ${ratio}` : ''}${out.tandem?.ok ? `, one foot in front ${out.tandem.rmsMg.toFixed(1)}` : ''}`,
         tool: 'gait',
       }).catch(() => undefined);
       setBalRec(row === undefined ? 'failed' : row ? 'saved' : null);

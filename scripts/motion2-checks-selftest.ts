@@ -210,5 +210,72 @@ for (const [bpm, seed] of [
   check('foot flag: unreliable answers never flag alone', !footFlag(guessy, null));
 }
 
+// ---------------------------------------------------------------- real hands: leaning, shuffling, coughing, off-center sensors
+{
+  // Slow stands (5 and 6 s each) while the chest, and the phone on it, leans up to 55 degrees.
+  const lean = (period: number, up: number, deg: number) => {
+    const r = rng(31);
+    const acc = chairCycle(period, 0.45, up, up);
+    const hold = (period - 2 * up) / 2;
+    return Array.from({ length: 3000 }, (_, i): Sample => {
+      const t = i / 100;
+      const p = t % period;
+      const q = p - up - hold;
+      const bend = p < up * 0.8 ? Math.sin((Math.PI * p) / (up * 0.8)) ** 2 : q >= 0 && q < up ? Math.sin((Math.PI * q) / up) ** 2 : 0;
+      const th = 0.26 + (deg * Math.PI * bend) / 180;
+      const f = -(1 + acc(t) / 9.81);
+      return { t: t * 1000, x: 0.02 * gauss(r), y: f * Math.cos(th) + 0.02 * gauss(r), z: f * Math.sin(th) + 0.02 * gauss(r) };
+    });
+  };
+  for (const [period, up] of [[2.5, 1], [5, 1.8], [6, 2.2]])
+    for (const deg of [0, 20, 40, 55]) {
+      const n = countChairStands(lean(period, up, deg)).stands;
+      check(`chair stands: ${period}s a stand, leaning ${deg} degrees`, Math.abs(n - Math.ceil(30 / period)) <= 1, n);
+    }
+}
+{
+  /** Read like the screen does, every half second. Walk `walk` s with steps of `amp` g; the sensor rests at `bias` g. */
+  const live = (o: { amp?: number; bias?: number; twitch?: number; pause?: boolean; sits?: boolean }) => {
+    const r = rng(17);
+    const end = 24;
+    const xs = Array.from({ length: 34 * 50 }, (_, i): Sample => {
+      const t = i / 50;
+      const busy = t > 1 && (o.sits === false || t < end) && !(o.pause && t > 11 && t < 12);
+      const m = 1 + (busy ? (o.amp ?? 0.15) * (Math.sin(2 * Math.PI * 1.8 * t) + 0.4 * Math.sin(2 * Math.PI * 3.6 * t + 1)) : 0);
+      const n = t >= end && (t - end) % 1.7 < 0.25 ? (o.twitch ?? 0.01) : 0.015;
+      return { t: t * 1000, x: n * gauss(r), y: -m * (o.bias ?? 1) + n * gauss(r), z: n * gauss(r) };
+    });
+    for (let k = 60; k <= xs.length; k += 25) {
+      const res = tugEnd(xs.slice(0, k), 0);
+      if (res.ok) return res.seconds ?? null;
+    }
+    return null;
+  };
+  const near24 = (s: number | null) => s != null && Math.abs(s - 24) <= 1;
+  for (const [name, o] of Object.entries({ 'sensor rests at 1.04 g': { bias: 1.04 }, 'sensor rests at 0.95 g': { bias: 0.95 }, 'soft shuffle': { amp: 0.05 }, 'twitches after sitting': { twitch: 0.12 }, 'one-second pause at the turn': { pause: true }, 'shuffle with a pause': { amp: 0.05, pause: true } }))
+    check(`TUG live: ${name}`, near24(live(o)), live(o));
+  check('TUG live: never sat → no time', live({ sits: false }) === null);
+}
+{
+  const jolt = (xs: Sample[], from: number, len: number, g: number) => {
+    const r = rng(5);
+    return xs.map((s) => (s.t >= 5000 + from * 1000 && s.t < 5000 + (from + len) * 1000 ? { ...s, z: s.z + g * gauss(r) } : s));
+  };
+  for (const bpm of [55, 70, 95]) {
+    const one = analyzeScg(jolt(scg(regular(bpm, 70, 0.03, bpm), bpm), 12, 0.8, 0.15));
+    check(`SCG: ${bpm} a minute with one cough`, one.ok && Math.abs((one.bpm ?? 0) - bpm) <= 3 && !one.irregular, one);
+    const start = analyzeScg(jolt(scg(regular(bpm, 70, 0.03, bpm), bpm), 0, 1.5, 0.3));
+    check(`SCG: ${bpm} a minute, hand moving at the start`, start.ok && Math.abs((start.bpm ?? 0) - bpm) <= 3, start);
+  }
+  let made = 0;
+  for (let k = 0; k < 100; k++) {
+    const r = rng(900 + k);
+    let xs = scg(regular(70, 70, 0.03, 100 + k), 100 + k, 0);
+    for (let at = r(); at < 29; at += 0.4 + 1.6 * r()) xs = jolt(xs, at, 0.05 + 0.2 * r(), 0.004 + 0.04 * r() * r());
+    if (analyzeScg(xs).ok) made++;
+  }
+  check('SCG: fidgeting with no heartbeat makes a number in at most 5 of 100', made <= 5, made);
+}
+
 console.log(`${passes} passed, ${fails} failed`);
 if (fails) process.exit(1);

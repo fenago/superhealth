@@ -265,6 +265,20 @@ for (const s of [0.05, 0.1]) {
   check('Metering path: syllables within ±3', Math.abs(m.syllables - 12) <= 3, m);
 }
 
+/* ------------------ Real people: long, quiet, or no pause at the ends ------------------ */
+{
+  const sr = 16000;
+  const aah = (sec: number, amp: number) => vowel(sr, Array(Math.round(sec * 130)).fill(1 / 130), Array(Math.round(sec * 130)).fill(amp));
+  const long = analyzeAah(pad(aah(22, 0.2), sr, 0.5, 1.2, 0.004), sr);
+  check('A 22 s aah is heard (it used to be "no voice")', near(long.mpt, 22, 0.3) && near(long.pitch, 130, 3), long);
+  const stop = analyzeAah(pad(aah(12, 0.2), sr, 0, 0, 0.004), sr);
+  check('Starting at once and tapping Stop mid-aah still counts', near(stop.mpt, 12, 0.3), stop);
+  const soft = analyzeAah(pad(aah(8, 0.02), sr, 0.5, 1.2, 0.002), sr);
+  check('A soft voice is heard', near(soft.mpt, 8, 0.3), soft);
+  check('A loud fan, no voice: nothing', analyzeAah(noise(sr * 10, 0.2), sr).mpt === 0);
+  check('A faint steady hum, no voice: nothing', analyzeAah(pad(aah(10, 0.004), sr, 0, 0, 0.001), sr).mpt === 0);
+}
+
 /* -------------------------------- Trend -------------------------------- */
 {
   check('Trend: first', trendOf(10, []).kind === 'first');

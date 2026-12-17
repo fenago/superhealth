@@ -115,17 +115,51 @@ export function autocorr(w: number[], lag: number): number {
 }
 
 /**
+ * One cough, or the hand letting go of the phone, is far bigger than any breath and used to spoil the whole check.
+ * Moments more than 4 usual spreads (median-based) from the middle, with a little around them, are bridged with a
+ * straight line. Breathing never reaches that limit; steady big movement (walking) raises the spread, so it stays and
+ * is refused. More than a quarter of the recording like that: nothing is hidden, and the check fails.
+ */
+function calm(s: Accel[], fs: number): Accel[] {
+  const mid = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  const bad = new Array<boolean>(s.length).fill(false);
+  const pad = Math.round(0.3 * fs);
+  for (const k of ['x', 'y', 'z'] as const) {
+    const m = mid(s.map((p) => p[k]));
+    const limit = 4 * 1.4826 * mid(s.map((p) => Math.abs(p[k] - m)));
+    if (!(limit > 0)) continue;
+    s.forEach((p, i) => {
+      if (Math.abs(p[k] - m) > limit) for (let j = Math.max(0, i - pad); j <= Math.min(s.length - 1, i + pad); j++) bad[j] = true;
+    });
+  }
+  const n = bad.filter(Boolean).length;
+  if (!n || n > s.length / 4) return s;
+  return s.map((p, i) => {
+    if (!bad[i]) return p;
+    let a = i;
+    let b = i;
+    while (a >= 0 && bad[a]) a--;
+    while (b < s.length && bad[b]) b++;
+    const l = s[a] ?? s[b];
+    const r = s[b] ?? s[a];
+    const f = r.t > l.t ? (p.t - l.t) / (r.t - l.t) : 0;
+    return { t: p.t, x: l.x + (r.x - l.x) * f, y: l.y + (r.y - l.y) * f, z: l.z + (r.z - l.z) * f };
+  });
+}
+
+/**
  * Breaths a minute from accelerometer samples (t in seconds, x/y/z in g). Needs at least 20 seconds.
  * null when there is no clear, steady rhythm (moving around, phone not on the body).
  * quality (0–1): how even the gaps between breaths are.
  */
 export function breathingRate(samples: Accel[]): BreathResult | null {
   if (samples.length < 40) return null;
-  const s = [...samples].sort((a, b) => a.t - b.t);
-  const span = s.at(-1)!.t - s[0].t;
+  const all = [...samples].sort((a, b) => a.t - b.t);
+  const span = all.at(-1)!.t - all[0].t;
   if (span < 20) return null;
-  const fs = (s.length - 1) / span;
+  const fs = (all.length - 1) / span;
   if (fs < 4) return null;
+  const s = calm(all, fs);
   // Big movement (walking, picking the phone up) swamps breathing: refuse instead of guessing.
   const mags = s.map((p) => Math.hypot(p.x, p.y, p.z));
   const mMean = mags.reduce((a, v) => a + v, 0) / mags.length;

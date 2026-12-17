@@ -93,7 +93,8 @@ export const LUNG = {
   K: 16,
   /** The blow must be this many times louder than the room. */
   minOverNoise: 4,
-  /** From 10% of peak flow to the peak: longer than this is a slow start. */
+  /** From 25% of peak flow to the peak: longer than this is a slow start. (The sound of breathing in just before reaches 10–20%.) */
+  startShare: 0.25,
   maxRiseS: 0.3,
   /** Shorter than this is too short (the sound fades before the lungs are empty at arm's length, so this is lenient). */
   minDurS: 1,
@@ -118,7 +119,7 @@ export type Effort = {
   fev1: number;
   /** Litres in total. */
   fvc: number;
-  /** Seconds from 10% of the peak to the peak. */
+  /** Seconds from 25% of the peak to the peak. */
   riseS: number;
   /** Seconds of blowing heard. */
   durS: number;
@@ -146,9 +147,20 @@ export function frameAmps(samples: Float32Array, fs: number): { amps: Float64Arr
   return { amps, clips };
 }
 
+/** Room loudness: the quietest 0.3 s of the whole recording (digital silence left out), never over the lead-in's own level. */
+function quietLevel(amps: Float64Array, lead: number): number {
+  let q = percentile(amps.subarray(0, lead), 0.95);
+  for (let i = 0; i + 30 <= amps.length; i += 10) {
+    const w = percentile(amps.subarray(i, i + 30), 0.95);
+    if (w > 2e-5 && w < q) q = w;
+  }
+  return q;
+}
+
 /**
  * One blow from raw microphone samples (mono, -1..1). `quietS` is how long the room was quiet at the
- * start (the noise level is measured there); if 0, the quietest 10% of the frames are used.
+ * start (the noise level is measured in the quietest 0.3 s there or after the blow, because people
+ * are breathing in during that second); if 0, the quietest 10% of the frames are used.
  */
 export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?: number; K?: number } = {}): Effort {
   const { amps, clips } = frameAmps(samples, fs);
@@ -156,7 +168,7 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
   const dt = LUNG.frameMs / 1000;
   const qf = Math.round((opts.quietS ?? 0) / dt);
   // The room's level, with a margin so ordinary room noise doesn't read as a little flow.
-  const noise = Math.max(1e-5, qf >= 10 ? 1.3 * percentile(amps.subarray(0, qf), 0.95) : 1.8 * percentile(amps, 0.1));
+  const noise = Math.max(1e-5, qf >= 10 ? 1.3 * quietLevel(amps, qf) : 1.8 * percentile(amps, 0.1));
   const K = opts.K ?? LUNG.K;
   const flow = new Float64Array(amps.length);
   let pk = 0;
@@ -167,10 +179,10 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
   }
   if (amps[pk] < noise * LUNG.minOverNoise || amps[pk] < 0.003) return NONE;
   const peak = flow[pk];
-  // Start: walk back from the peak to the last frame under 10% of it (with 3 frames' smoothing of noise).
-  let s10 = pk;
-  while (s10 > 0 && flow[s10 - 1] >= 0.1 * peak) s10--;
-  let start = s10;
+  // Start: walk back from the peak to the last frame under a quarter of it.
+  let rise = pk;
+  while (rise > 0 && flow[rise - 1] >= LUNG.startShare * peak) rise--;
+  let start = rise;
   while (start > 0 && flow[start - 1] > 0 && flow[start - 1] < flow[start]) start--;
   // End: the first 0.3 s run under 5% of the peak after it.
   const quietRun = Math.round(0.3 / dt);
@@ -182,7 +194,7 @@ export function analyzeEffort(samples: Float32Array, fs: number, opts: { quietS?
       break;
     }
   }
-  const riseS = (pk - s10) * dt;
+  const riseS = (pk - rise) * dt;
   const durS = (end - start + 1) * dt;
   // Volumes: sum of flow × time, plus the quiet tail from the decay rate near the end.
   let vol = 0;
@@ -335,6 +347,9 @@ export class SonarMixer {
   readonly q: number[] = [];
   /** Tone strength over the reference, the last few seconds (to check the speaker reaches the microphone). */
   snr = 0;
+  /** How many 3-second blocks there were, and how many had the tone clearly in them. */
+  blocks = 0;
+  goodBlocks = 0;
   private fs = 0;
   private block = 0;
   private n = 0;
@@ -358,6 +373,11 @@ export class SonarMixer {
     private readonly tone: number = SONAR.tone,
     private readonly ref: number = SONAR.ref,
   ) {}
+
+  /** The tone was heard most of the time: one covered moment doesn't spoil a night. */
+  get toneOk(): boolean {
+    return this.blocks > 0 && this.goodBlocks >= 0.5 * this.blocks;
+  }
 
   private setRate(fs: number) {
     this.fs = fs;
@@ -391,6 +411,8 @@ export class SonarMixer {
         this.refSum += Math.hypot(ri, rq) / block;
         if (++this.sumN >= SONAR.baseRate * 3) {
           this.snr = this.toneSum / Math.max(1e-9, this.refSum);
+          this.blocks++;
+          if (this.snr >= SONAR.minToneSnr) this.goodBlocks++;
           this.toneSum = this.refSum = this.sumN = 0;
         }
         ai = aq = ri = rq = 0;

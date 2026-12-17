@@ -197,6 +197,8 @@ export const SENSOR_TOOLS: SensorTool[] = [
       }
       const P = pedometer();
       if (!P || !(await P.isAvailableAsync())) return { error: 'Step counting is not available on this phone.' };
+      // Android's step chip keeps no history: an error, not a week of zeros.
+      if (Platform.OS === 'android') return { error: `This phone keeps no step history. They can connect ${healthName()} in Super Health to see steps.` };
       const days: { day: string; steps: number }[] = [];
       const midnight = new Date();
       midnight.setHours(0, 0, 0, 0);
@@ -224,6 +226,7 @@ export const SENSOR_TOOLS: SensorTool[] = [
       const sub = Accelerometer.addListener((d: { x: number; y: number; z: number }) => mags.push(Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)));
       await new Promise((r) => setTimeout(r, 2000));
       sub.remove();
+      if (mags.length < 5) return { error: 'The motion sensor gave no reading.' };
       const mean = mags.reduce((a, b) => a + b, 0) / (mags.length || 1);
       const sd = Math.sqrt(mags.reduce((a, b) => a + (b - mean) ** 2, 0) / (mags.length || 1));
       return { state: sd < 0.03 ? 'still (phone resting)' : sd < 0.25 ? 'light movement' : 'walking or moving a lot', variability: Math.round(sd * 100) / 100 };

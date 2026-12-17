@@ -13,6 +13,12 @@
  * Pure: no React Native, so bun selftests can import it.
  */
 export const CAMERA_ESTIMATES: boolean = true;
+/**
+ * Blood pressure and oxygen from the fingertip: OFF. They were never measurements. The pressure number starts at an
+ * average adult's 120/78 and moves a little with the pulse; the oxygen number uses a color ratio that no one has
+ * checked for this camera, and color methods are known to read wrong on darker skin. The pulse screen points to a cuff.
+ */
+export const FINGER_ESTIMATES: boolean = false;
 
 export const HRV_VITAL = 'Heart rate variability';
 export const SPO2_ESTIMATE_VITAL = 'Blood oxygen (camera estimate)';

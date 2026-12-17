@@ -15,6 +15,7 @@ import { HubAgent } from "@/components/hub-agent";
 import { LabsAskCard } from "@/components/blood-card";
 import { LabPicksTop } from "@/components/lab-picks";
 import { LatestLabAnalysis } from "@/components/latest-lab-analysis";
+import { NextStepCard } from "@/components/next-step";
 import { HubMedPrices, MedicinePriceTop, RanOutCard } from "@/components/medicine-prices";
 import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
 import { openLink } from "@/components/rich-text";
@@ -29,13 +30,12 @@ import { content, getSection, plain, type Block } from "@/lib/content";
 import { dbAvailable } from "@/lib/db";
 import { pickRuns, useLang, type Lang } from "@/lib/i18n";
 import { getNeed, hubTools, type HubId } from "@/lib/needs";
+import { useNextSteps } from "@/lib/next-steps/use-next-steps";
 import { usePeople } from "@/lib/people";
 import { loadForm } from "@/lib/profile";
 import { usePromise } from "@/lib/promises";
-import { careContacts, contactEvents } from "@/lib/repo";
 import { loadCareTeam, nameWithCredential, type CareMember } from "@/lib/care-team";
 import { loadYou } from "@/lib/you";
-import { localeOf } from "@/lib/format";
 
 type Card = {
   key: string;
@@ -79,27 +79,7 @@ async function forYou(
   const out: Card[] = [];
   const on = form?.on ?? [];
   const noIns = on.includes("i_none");
-  if (hub === "medicine") {
-    for (const m of you.meds.slice(0, 3))
-      out.push({
-        key: `med-${m.id}`,
-        title: t("tools.fyMedPrice", { name: m.title }),
-        sub: t("tools.fyMedPriceSub"),
-        sf: "pills",
-        route: {
-          pathname: "/tools/cheaper",
-          params: { q: m.values.raw_text || m.title },
-        },
-      });
-    if (!you.meds.length)
-      out.push({
-        key: "add-med",
-        title: t("tools.fyAddMed"),
-        sub: t("tools.fyAddMedSub"),
-        sf: "plus.circle",
-        route: "/you/meds",
-      });
-  }
+  // Medicine: prices, refills and "add a medicine" are in the next-step card and the price list below.
   if (hub === "doctor") {
     if (form && (form.age || on.some((x) => x.startsWith("c_"))))
       out.push({
@@ -109,27 +89,6 @@ async function forYou(
         sf: "stethoscope",
         route: "/tools/triage",
       });
-    if (dbAvailable) {
-      const last = (await contactEvents.list(personId, { limit: 5 })).find(
-        (e) => e.kind === "visit" || e.kind === "telehealth",
-      );
-      const who = last?.contact_id
-        ? await careContacts.get(last.contact_id)
-        : null;
-      if (last && who) {
-        const when = new Date(last.at).toLocaleDateString(
-          localeOf(lang),
-          { month: "long", day: "numeric" },
-        );
-        out.push({
-          key: "follow",
-          title: t("tools.fyFollow", { name: who.name }),
-          sub: t("tools.fyFollowSub", { when }),
-          sf: "calendar",
-          route: "/tools/visit-prep",
-        });
-      }
-    }
     if (noIns || on.includes("i_under"))
       out.push({
         key: "coverage",
@@ -203,6 +162,7 @@ export function Hub({ id }: { id: HubId }) {
   const t = useT();
   const { lang } = useLang();
   const p = usePromise(id);
+  const next = useNextSteps(id);
   const { people, active } = usePeople();
   const person = people.find((x) => x.id === active);
   const [cards, setCards] = useState<Card[]>([]);
@@ -265,6 +225,13 @@ export function Hub({ id }: { id: HubId }) {
           </View>
         </View>
       </View>
+
+      {/* What this person could do next here, and why. Labs has its own (LabPicksTop). Always in the list, so Screen's stagger stays fixed. */}
+      {id !== "labs" ? (
+        <View key="next">
+          <NextStepCard next={next} />
+        </View>
+      ) : null}
 
       {id === "doctor" ? (
         <View key="tele" style={{ gap: 12 }}>

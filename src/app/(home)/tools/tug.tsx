@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -7,6 +8,7 @@ import { GlassCard } from '@/components/glass';
 import { BigNumber, BigTap, Fixer, recordAccel, say, useAccelAvailable } from '@/components/motion-check-ui';
 import { RideNote } from '@/components/moving-note';
 import { SavedToRecord } from '@/components/saved-to-record';
+import { Field } from '@/components/tool-ui';
 import { Button, Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useT } from '@/i18n';
@@ -17,10 +19,13 @@ import { tugEnd, tugRisk } from '@/lib/motion-checks-math';
 import { activeId } from '@/lib/people';
 import { saveReading, type RecordState } from '@/lib/readings';
 
-const MAX_S = 60;
+/** Long enough for a slow walk with a walker. */
+const MAX_S = 120;
 
 /** Timed Up and Go (CDC STEADI): seconds from "Go" to sitting back down; the phone stops when you sit still, or a helper taps. */
 export default function Tug() {
+  // Nobody touches the screen during this check: without this the phone locks after 30 seconds and it stops.
+  useKeepAwake();
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -30,6 +35,8 @@ export default function Tug() {
   const [elapsed, setElapsed] = useState(0);
   const [secs, setSecs] = useState(0);
   const [noStop, setNoStop] = useState(false);
+  // The phone saw no end: the person types the time, and nothing is judged or saved until then.
+  const [typed, setTyped] = useState('');
   const [byPhone, setByPhone] = useState(false);
   const [rec, setRec] = useState<RecordState>(null);
   const stopRef = useRef<(() => void) | null>(null);
@@ -46,6 +53,7 @@ export default function Tug() {
   const start = () => {
     setRec(null);
     setNoStop(false);
+    setTyped('');
     setPhase('count');
     setLeft(3);
     say(t('tools.mcReady'), lang);
@@ -79,12 +87,12 @@ export default function Tug() {
       satRef.current = null;
       Speech.stop();
       const s = Math.max(0, Math.round(seconds * 10) / 10);
-      setSecs(s);
+      setSecs(stopped ? s : 0);
       setByPhone(phone);
       setNoStop(!stopped);
       setPhase('done');
-      announce(t('tools.tugTime', { s: s.toFixed(1) }));
-      success();
+      announce(stopped ? t('tools.tugTime', { s: s.toFixed(1) }) : t('tools.tugNoStop'));
+      if (stopped) success();
     };
     const timer = setInterval(() => {
       const el = (Date.now() - wall0) / 1000;
@@ -114,13 +122,14 @@ export default function Tug() {
       name: 'Timed up and go',
       value: secs.toFixed(1),
       unit: 's',
-      context: `Timed Up and Go, 10 feet, ${byPhone ? 'stopped by phone motion' : 'stopped by tap'}`,
+      context: `Timed Up and Go, 10 feet, ${noStop ? 'time typed' : byPhone ? 'stopped by phone motion' : 'stopped by tap'}`,
       tool: 'tug',
     }).catch(() => undefined);
     setRec(row === undefined ? 'failed' : row ? 'saved' : null);
   };
 
-  const risk = tugRisk(secs);
+  const ready = !noStop || secs >= 2;
+  const risk = ready && tugRisk(secs);
 
   return (
     <Screen noTopInset>
@@ -155,19 +164,35 @@ export default function Tug() {
         <GlassCard tint={risk ? 'danger' : 'primary'} gap={10} testID="tug-result">
           {noStop ? <Text style={{ color: c.text, fontSize: 15 }}>{t('tools.tugNoStop')}</Text> : null}
           <Muted>{t('tools.tugFix')}</Muted>
-          <Fixer
-            value={secs.toFixed(1)}
-            a11yValue={t('tools.tugTime', { s: secs.toFixed(1) })}
-            onLess={() => setSecs((s) => Math.max(0, Math.round((s - 0.5) * 10) / 10))}
-            onMore={() => setSecs((s) => Math.min(MAX_S, Math.round((s + 0.5) * 10) / 10))}
-            lessLabel={t('tools.tugLess')}
-            moreLabel={t('tools.tugMore')}
-            testID="tug-fix"
-          />
-          <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
-            {risk ? t('tools.tugRisk') : t('tools.tugOk')}
-          </Text>
-          {rec !== 'saved' ? <Button title={t('tools.mcSave')} onPress={save} testID="tug-save" /> : null}
+          {noStop ? (
+            <Field
+              value={typed}
+              onChangeText={(v) => {
+                setTyped(v);
+                const n = parseFloat(v.replace(',', '.'));
+                setSecs(Number.isFinite(n) && n >= 2 && n <= 600 ? n : 0);
+              }}
+              keyboardType="decimal-pad"
+              accessibilityLabel={t('tools.tugFix')}
+              testID="tug-typed"
+            />
+          ) : (
+            <Fixer
+              value={secs.toFixed(1)}
+              a11yValue={t('tools.tugTime', { s: secs.toFixed(1) })}
+              onLess={() => setSecs((s) => Math.max(0, Math.round((s - 0.5) * 10) / 10))}
+              onMore={() => setSecs((s) => Math.min(MAX_S, Math.round((s + 0.5) * 10) / 10))}
+              lessLabel={t('tools.tugLess')}
+              moreLabel={t('tools.tugMore')}
+              testID="tug-fix"
+            />
+          )}
+          {ready ? (
+            <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '600' }}>
+              {risk ? t('tools.tugRisk') : t('tools.tugOk')}
+            </Text>
+          ) : null}
+          {ready && rec !== 'saved' ? <Button title={t('tools.mcSave')} onPress={save} testID="tug-save" /> : null}
           <SavedToRecord state={rec} about={['Timed up and go']} testID="tug-saved" />
         </GlassCard>
       ) : null}

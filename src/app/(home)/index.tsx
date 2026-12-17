@@ -11,10 +11,10 @@ import { Breathe, Icon } from '@/components/calm';
 import { openVoiceMode, useFabSpace } from '@/lib/voice-mode';
 import { CareCheckIn } from '@/components/care-check-in';
 import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run';
-import { ForYou } from '@/components/for-you';
 import { toolName } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
-import { CheckInHomeCard, FinishProfileCard, HomeStartCards, TryThisCard } from '@/components/home-cards';
+import { CheckInHomeCard, FinishProfileCard, HomeStartCards } from '@/components/home-cards';
+import { MapHighlight, NextStepCard } from '@/components/next-step';
 import { NowCard } from '@/components/now-card';
 import { SafetyBar } from '@/components/safety-bar';
 import { StatusBarBackdrop } from '@/components/ui';
@@ -28,7 +28,8 @@ import { useT, type MessageKey } from '@/i18n';
 import { ACK, useAck } from '@/lib/consent';
 import { getFeature } from '@/lib/features';
 import { useLang, type Lang } from '@/lib/i18n';
-import { getNeed, type NeedId } from '@/lib/needs';
+import { getNeed } from '@/lib/needs';
+import { useHighlight, useNextSteps } from '@/lib/next-steps/use-next-steps';
 import { PROMISES, promiseName, promiseSubline, type PromiseId } from '@/lib/promises';
 import { displayName, useMemory } from '@/lib/memory';
 import { useStart } from '@/lib/onboarding';
@@ -39,7 +40,6 @@ import { money, startOfYear, totalSaved, useWins } from '@/lib/wins';
 /** The three big doors on Home: the main reasons people open Super Health. Everything else is one tap behind them. */
 const DOORS: PromiseId[] = ['doctor', 'medicine', 'labs'];
 /** One honest, typical self-pay price per door, so people see a real number before they tap. */
-const NO_NEEDS: NeedId[] = [];
 const HINT: Record<PromiseId, MessageKey> = { doctor: 'home.hintDoctor', medicine: 'home.hintMedicine', labs: 'home.hintLabs' };
 
 /** Tools the person pinned, shown as a small row of shortcuts. Nothing pinned: nothing shown. */
@@ -55,8 +55,9 @@ let startOpened = false;
  * get lab tests), each with an honest price. Below them, ask anything, anything due now, and the
  * way to everything else. First launch: the "Let's make Super Health yours" story (/start) opens
  * on top as a normal screen (never a modal), skippable on every step. Until the six profile basics
- * are in, "Finish your profile" sits near the top with its progress. "Try this" shows one more
- * useful tool at a time, picked for the person when it can be. The three blocks fade up in turn
+ * are in, "Finish your profile" sits near the top with its progress, and under it "Your next step": the one
+ * thing from their own record most worth doing (next-steps/). Further down, one true thing from their
+ * health map. The three blocks fade up in turn
  * (Entrance always lands visible; none with Reduce Motion).
  */
 export default function Home() {
@@ -73,6 +74,12 @@ export default function Home() {
   const firstRun = useAck(ACK.firstRun).done;
   const [opened, setOpened] = useState(startOpened);
   const fabSpace = useFabSpace();
+  const next = useNextSteps('home');
+  const highlight = useHighlight();
+  // Once the record itself says what to do next, the general "first three steps" would only repeat it.
+  const known = next.built.some((s) => s.source !== 'start' && s.source !== 'number' && s.source !== 'risk');
+  // What the next-step card already knows about: the heads-up card shows something else.
+  const skipNow = next.built.flatMap((s) => (s.source === 'refill' ? [`refill-${s.id.slice(7)}-`] : s.id.startsWith('care:followup:') ? [`fu-${s.id.slice(14)}`] : [])).join('|');
   // Fresh install: open the story once the flags are read and Home is on screen.
   useEffect(() => {
     if (startOpened || !start.loaded || start.done || firstRun !== false) return;
@@ -140,6 +147,7 @@ export default function Home() {
           <ImportingLine />
           <GraphHomeCard />
           <FinishProfileCard />
+          <NextStepCard next={next} scene />
           <CheckInHomeCard />
         </Entrance>
 
@@ -210,13 +218,12 @@ export default function Home() {
         <Entrance index={2} style={{ gap: 12, marginTop: 14 }}>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
             <WeekCard />
-            <HomeStartCards />
+            <HomeStartCards plan={!known} />
             <ProfileInvite />
-            <NowCard scene />
+            <NowCard scene skip={skipNow} />
             {/* One ask per visit, and none before the first win. */}
             {wins.length > 0 && !asking ? <SetupChecklist scene /> : null}
-            <ForYou needs={NO_NEEDS} scene noAsk />
-            <TryThisCard />
+            <MapHighlight h={highlight} />
           </View>
           {pinnedTiles(pins, lang).length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>

@@ -5,11 +5,11 @@
 // @ts-expect-error bun's own module, no types here
 import { mock } from 'bun:test';
 import { rppgRead, type RgbSample } from '../src/lib/face-math';
-import { afterLook, lookDue, newRun, RUN_FIRST, RUN_MAX, RUN_WINDOW, type Look } from '../src/lib/pulse-run';
+import { afterLook, lookDue, newRun, FACE_MAX, FINGER_MAX, FINGER_WINDOW, RUN_FIRST, RUN_WINDOW, type Look } from '../src/lib/pulse-run';
 import { clearEnough } from '../src/lib/still';
 mock.module('expo', () => ({ requireOptionalNativeModule: () => null }));
 mock.module('react-native', () => ({ Platform: { OS: 'web' } }));
-const { bestColor, pulseFacts, wave } = require('../src/lib/pulse') as typeof import('../src/lib/pulse');
+const { pulseFacts, pulseNow, wave } = require('../src/lib/pulse') as typeof import('../src/lib/pulse');
 
 let pass = 0;
 let fail = 0;
@@ -19,25 +19,25 @@ const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967
 const g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
 
 type Moved = 'phone' | 'car' | null;
-const finger = (s: RgbSample[]): Look | null => pulseFacts(s).filter((f) => f.ok).sort((a, b) => b.quality - a.quality)[0] ?? null;
+const finger = (s: RgbSample[]): Look | null => pulseFacts(s).find((f) => f.ok) ?? null;
 const face = (s: RgbSample[]): Look | null => {
   const r = rppgRead(s);
   return r.ok ? r : null;
 };
 /** The same steps the screens take (hooks/use-finger-pulse.ts, tools/face-pulse.tsx). */
-function check(all: RgbSample[], read: (s: RgbSample[]) => Look | null, moved: Moved = null): { look: Look | null; at: number } {
+function check(all: RgbSample[], read: (s: RgbSample[]) => Look | null, moved: Moved = null, max = read === finger ? FINGER_MAX : FACE_MAX, win = read === finger ? FINGER_WINDOW : RUN_WINDOW): { look: Look | null; at: number } {
   const run = newRun();
-  for (let t = RUN_FIRST; t <= RUN_MAX + 1; t += 0.33) {
+  for (let t = RUN_FIRST; t <= max + 1; t += 0.33) {
     if (!lookDue(run, t)) continue;
-    const r = read(all.filter((s) => s.t <= t && s.t >= t - RUN_WINDOW));
-    const said = afterLook(run, t, r && clearEnough(r.quality, moved) ? r : null);
+    const r = read(all.filter((s) => s.t <= t && s.t >= t - win));
+    const said = afterLook(run, t, r && clearEnough(r.quality, moved) ? r : null, max);
     if (said === 'stop') return { look: null, at: t };
     if (said !== 'more') return { look: said, at: t };
   }
-  return { look: null, at: RUN_MAX };
+  return { look: null, at: max };
 }
 
-const N = 48 * 30;
+const N = 92 * 30;
 /** Fingertip: red and green with a pulse `amp`, hand drift, camera noise; `clip` cuts red off at 255. */
 const tip = (bpm: number, amp: number, drift: number, clip = false) => {
   let m = 0, v = 0;
@@ -97,8 +97,28 @@ many('finger, a truly slow pulse', (b) => tip(b, 1, 0.2), finger, true, 140, 1, 
 many('face, a truly slow pulse', (b) => skin(b, 0.4, 0.5, 0), face, true, 120, 2, null, () => 45 + rnd() * 7);
 
 // The line on screen: with red at its ceiling it would be flat, so the other color is drawn.
-const bright = tip(72, 1, 0, true).slice(0, 150);
+const bright = tip(72, 1, 0, true).slice(0, 360);
 const spread = (x: number[]) => Math.max(...x) - Math.min(...x);
-ok(bestColor(bright) === 'g' && spread(wave(bright, 'r').slice(40)) < 0.05 && spread(wave(bright, 'g').slice(40)) > 0.2, 'the line is not flat when red is too bright');
+ok(spread(wave(bright, 'r').slice(40)) < spread(wave(bright, pulseNow(bright).mix!).slice(40)), 'the line uses a color that shows the beat');
+
+// A tan finger, not a red one (red barely above green), with the camera changing its brightness and the finger
+// slipping: what a phone whose light is far from the lens sees, and the case the old "must be red" rule refused.
+const tan = (bpm: number, amp: number) => {
+  let m = 0, v = 0, step = 0, phase = rnd() * 6;
+  return Array.from({ length: N }, (_, i) => {
+    const t = i / 30;
+    v = v * 0.97 + g() * 0.04;
+    m = m * 0.99 + v;
+    if (i % 260 === 0) step = g() * 12;
+    phase += ((2 * Math.PI * bpm) / 60 / 30) * (1 + g() * 0.03);
+    const p = Math.sin(phase) + 0.45 * Math.sin(2 * phase + 0.8);
+    const k = 1 + (m + step) / 200;
+    return { t, r: 202 * k - amp * p + g() * 0.06, g: 174 * k - amp * 0.35 * p + g() * 0.06, b: 104 * k - amp * 0.2 * p + g() * 0.06 };
+  });
+};
+many('tan finger, pulse', (b) => tan(b, 0.6), finger, true, 140, 1);
+// Very faint: some get no number and a retry. None may get a wrong one.
+many('tan finger, faint pulse', (b) => tan(b, 0.3), finger, true, 100, 1);
+many('tan surface, no pulse', () => tan(70, 0), finger, false, 0, 1);
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

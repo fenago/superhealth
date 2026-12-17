@@ -152,9 +152,10 @@ export function badgeOf(p: Point, today: string, prices: Point[] = []): Why | nu
 /**
  * Lay out one person's map. `points` and `edges` are the whole graph (store.ts loadGraph); only the
  * person's own points are drawn. A medicine's prescription folds into the medicine (its refill date
- * badges the medicine), and only each test's newest result is drawn.
+ * badges the medicine), and only each test's newest result is drawn. `first`: a thing that must be drawn, even when
+ * its group has more than fit (the reading someone just saved and asked to see).
  */
-export function buildMap(input: { person: string; points: Point[]; edges: Edge[]; today: string; showPrivate?: boolean }): HealthMap {
+export function buildMap(input: { person: string; points: Point[]; edges: Edge[]; today: string; showPrivate?: boolean; first?: string | null }): HealthMap {
   const { person, today } = input;
   const mine = input.points.filter((p) => p.person === person && (p.kind === 'person' || KIND_GROUP[p.kind]));
   const hiddenPrivate = input.showPrivate ? 0 : mine.filter((p) => p.sensitive).length;
@@ -243,7 +244,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
     const gy = center.y + 0.27 * Math.sin(ang);
     const all = badged
       .filter((x) => KIND_GROUP[x.p.kind] === g)
-      .sort((a, z) => (a.b ? RANK[a.b.badge] : 9) - (z.b ? RANK[z.b.badge] : 9) || String(z.p.date ?? '').localeCompare(String(a.p.date ?? '')) || a.p.label.localeCompare(z.p.label));
+      .sort((a, z) => Number(z.p.ref === input.first) - Number(a.p.ref === input.first) || (a.b ? RANK[a.b.badge] : 9) - (z.b ? RANK[z.b.badge] : 9) || String(z.p.date ?? '').localeCompare(String(a.p.date ?? '')) || a.p.label.localeCompare(z.p.label));
     const draw = all.slice(0, PER_GROUP);
     groups.push({ group: g, x: gx, y: gy, count: all.length, more: all.length - draw.length });
     // Things fan out on an arc beyond their group, away from the person.

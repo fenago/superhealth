@@ -73,6 +73,9 @@ const ANSWER: Record<string, Def> = {
   careteam: { reads: ['doctor', 'pharmacy', 'lab', 'clinic', 'visit'] },
   // Web search with their own Firecrawl key: only the specialty and city leave the phone. Saving one goes through Add my doctor.
   findspecialist: { reads: ['person', 'doctor'] },
+  // Your next step (next-steps/): ranked by fixed rules on the phone from the record; shows one button, writes nothing to it.
+  // What was tapped (step_log) only orders the cards: the AI never reads it.
+  nextsteps: { reads: ['person', 'condition', 'medicine', 'prescription', 'lab_result', 'vital', 'doctor', 'pharmacy', 'order', 'visit', 'price', 'approved'] },
   // Web research with their own Firecrawl key: only the words they type are sent, nothing from the record; results are shown, never saved.
   webresearch: { reads: ['person'] },
   // Fall-risk nudge (fall-risk.ts fallRiskNudge): the latest walking, chair stand, up-and-go and balance readings, changes
@@ -140,7 +143,7 @@ const CAMERA: Record<string, Def> = {
 };
 
 const MEASURE: Record<string, Def> = {
-  pulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // heart rate + HRV; camera estimates of oxygen and BP behind CAMERA_ESTIMATES
+  pulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // heart rate + HRV; camera estimates of oxygen and BP behind FINGER_ESTIMATES (off)
   // Front-camera face checks (lib/face-math.ts, modules/face-sensor). Face symmetry lives in the stroke check (fast).
   facepulse: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Heart rate', source detail face_camera
   pupil: { reads: ['series', 'vital'], writes: ['series', 'vital'] }, // 'Pupil response' % constriction + latency ms

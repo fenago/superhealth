@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useMoving } from '@/hooks/use-moving';
 import { saveCheckLog, short } from '@/lib/check-log';
-import { bestColor, lensState, pulseCamera, pulseFacts, pulseNow, pulseStatus, startPulse, wave, type PulseLens, type Sample, type Signal } from '@/lib/pulse';
-import { afterLook, lookDue, newRun, RUN_USUAL, RUN_WINDOW, type Look } from '@/lib/pulse-run';
+import { type Mix } from '@/lib/beat';
+import { lensState, pulseCamera, pulseFacts, pulseNow, pulseStatus, startPulse, wave, type PulseLens, type Sample, type Signal } from '@/lib/pulse';
+import { afterLook, lookDue, FINGER_MAX, FINGER_WINDOW, newRun, RUN_USUAL, type Look } from '@/lib/pulse-run';
 import { clearEnough } from '@/lib/still';
 
 export type FingerWhy = 'finger' | 'signal' | 'picture' | 'phone' | 'car' | 'bright';
@@ -58,8 +59,8 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
             shaking: shaking(),
             looks: looks.current,
             result: r,
-            columns: ['t', 'r', 'g', 'b', 'clip', 'set', 'held'],
-            frames: all.current.map((s) => [short(s.t - all.current[0].t), short(s.r), short(s.g), short(s.b), short(s.clip ?? -1), s.set ?? -1, s.held == null ? -1 : s.held ? 1 : 0]),
+            columns: ['t', 'r', 'g', 'b', 'clip', 'set', 'held', 'uneven'],
+            frames: all.current.map((s) => [short(s.t - all.current[0].t), short(s.r), short(s.g), short(s.b), short(s.clip ?? -1), s.set ?? -1, s.held == null ? -1 : s.held ? 1 : 0, short(s.uneven ?? -1)]),
           }),
         );
       if (r === 'stopped') return;
@@ -94,7 +95,8 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
     let run = newRun();
     let onSince: number | null = null;
     let offSince: number | null = null;
-    let setNo: number | undefined;
+    let waitFrom: number | null = null;
+    let mix: Mix = 'rg';
     let shownAt = 0;
     all.current = [];
     samples.current = [];
@@ -130,28 +132,26 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
       setRgb([last.r, last.g, last.b]);
       if (seen !== 'finger') {
         setSettling(false);
-        // A short slip (under 2 seconds) is ignored; longer, and the count starts again when the finger is back.
+        // A short slip (under 4 seconds) is ignored; longer, and the count starts again when the finger is back.
         offSince ??= last.t;
-        if (onSince != null && last.t - offSince >= 2) reset();
+        if (onSince != null && last.t - offSince >= 4) reset();
         return;
       }
       fingerSeen.current = true;
       offSince = null;
-      // The camera is setting its brightness for the finger: frames from two settings can't be mixed.
-      if (last.set !== setNo) {
-        setNo = last.set;
-        if (onSince != null) reset();
-      }
-      const waiting = last.held === false && onSince == null;
+      // The camera sets its brightness for the finger first. Never wait on it for long: the reading can do without.
+      waitFrom ??= last.t;
+      const waiting = last.held === false && onSince == null && last.t - waitFrom < 4;
       setSettling(waiting);
       if (waiting) return;
       if (onSince == null) {
         onSince = last.t;
         mark();
       }
-      samples.current.push(...batch.filter((s) => s.set === last.set));
-      const from = last.t - RUN_WINDOW;
-      if (samples.current[0].t < from - 5) samples.current = samples.current.filter((s) => s.t >= from);
+      samples.current.push(...batch);
+      const from = last.t - FINGER_WINDOW;
+      // Heart rate variability likes a longer piece than the number does.
+      if (samples.current[0].t < last.t - 35) samples.current = samples.current.filter((s) => s.t >= last.t - 30);
       const el = last.t - onSince;
       setElapsed(el);
       // Once a second is enough for the number; the line moves with every batch.
@@ -160,15 +160,16 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
         const now = pulseNow(samples.current);
         setLive(now.bpm);
         setSignal(now.signal);
+        if (now.mix) mix = now.mix;
       }
       const recent = samples.current.slice(-150);
-      setLine(wave(recent, bestColor(recent)).slice(-90));
+      setLine(wave(recent, mix).slice(-90));
       if (!lookDue(run, el)) return;
       const facts = pulseFacts(samples.current.filter((s) => s.t >= from));
       const shook = moved();
-      const good = facts.filter((f) => f.ok && clearEnough(f.quality, shook)).sort((a, b) => b.quality - a.quality)[0] ?? null;
+      const good = facts.find((f) => f.ok && clearEnough(f.quality, shook)) ?? null;
       looks.current.push({ at: short(el, 1), moved: shook, facts });
-      const said = afterLook(run, el, good);
+      const said = afterLook(run, el, good, FINGER_MAX);
       if (said === 'more') return;
       if (said !== 'stop') return finish({ look: { bpm: said.bpm, quality: said.quality } });
       const clip = samples.current.reduce((a, s) => a + (s.clip ?? 0), 0) / samples.current.length;
@@ -183,5 +184,9 @@ export function useFingerPulse(end: (r: { ok: true; look: Look; samples: Sample[
     }
   }, [finish, mark, moved]);
 
-  return { running, start, stop: () => finish('stopped'), lens, rgb, settling, since, frameAge, live: moving === 'car' ? null : live, signal, elapsed, left: Math.max(0, Math.ceil(RUN_USUAL - elapsed)), line, moving, log };
+  return { running, start, stop: () => finish('stopped'), lens, rgb, settling, since, frameAge, live: moving === 'car' ? null : live, signal, elapsed, left: Math.max(0, Math.ceil(RUN_USUAL - elapsed)), line,
+    // A hand that moves a little while the heartbeat is coming through is fine: say nothing.
+    moving: moving === 'phone' && signal === 'clear' ? ('still' as const) : moving,
+    log,
+  };
 }

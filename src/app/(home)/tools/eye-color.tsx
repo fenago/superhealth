@@ -19,7 +19,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { CAMERA_ESTIMATES } from '@/lib/camera-estimates';
 import { EYE_YELLOW_VITAL, FaceSensor, PALLOR_VITAL, faceCheckBlocker, faceHistory, saveFaceVital, type FaceRGB, type SavedReading } from '@/lib/face-checks';
-import { PALLOR_FLAG, YELLOW_FLAG, pallorIndex, whiteOk, yellownessIndex } from '@/lib/face-math';
+import { PALLOR_FLAG, YELLOW_FLAG, pallorIndex, pinkTissue, whiteOk, yellownessIndex } from '@/lib/face-math';
 import { announce, tick } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
@@ -34,7 +34,7 @@ const MODES: { id: Mode; title: MessageKey; sub: MessageKey; how: MessageKey }[]
 ];
 const WHAT: Record<Mode, string> = { yellow: 'whites of the eyes', lid: 'inner eyelid', nail: 'nail beds' };
 type Photo = { uri: string; w: number; h: number };
-type Reading = { index: number; referenced: boolean };
+type Reading = { index: number };
 
 export default function EyeColor() {
   const c = useTheme();
@@ -57,8 +57,12 @@ export default function EyeColor() {
   }, [active, saved]);
 
   const done = async (m: Mode, index: number, white: FaceRGB | undefined) => {
-    const referenced = whiteOk(white);
-    setReading({ index, referenced });
+    // No white paper: the room's light alone can make eyes look yellow or a lid look pale. No number.
+    if (!whiteOk(white)) {
+      setProblem('tools.ecNoWhite');
+      return announce(t('tools.ecNoWhite'));
+    }
+    setReading({ index });
     track('reading');
     const flag = m === 'yellow' ? index >= YELLOW_FLAG : index >= PALLOR_FLAG;
     announce(`${t(m === 'yellow' ? 'tools.ecYellowVal' : 'tools.ecPallorVal', { n: index })}. ${t('tools.ecEstimate')}. ${t(m === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}`);
@@ -68,7 +72,7 @@ export default function EyeColor() {
         value: index,
         unit: 'index',
         detail: 'camera_estimate',
-        context: `${WHAT[m]}; camera estimate, not reliable; ${referenced ? 'white paper reference' : 'no white reference'}`,
+        context: `${WHAT[m]}; camera estimate, not reliable; white paper reference`,
       }),
     );
   };
@@ -80,9 +84,14 @@ export default function EyeColor() {
     setBusy(true);
     setProblem(null);
     setReading(null);
+    setSaved(null);
     try {
       const r = await FaceSensor.photoColors(p.uri, x, y, 0.035);
       if (!r) return setProblem('tools.fcBaselineFail');
+      if (whiteOk(r.white) && !pinkTissue(r.target, r.white)) {
+        setProblem('tools.ecNotPink');
+        return announce(t('tools.ecNotPink'));
+      }
       await done(m, pallorIndex(r.target, r.white), r.white);
     } catch {
       setProblem('tools.fcCamFail');
@@ -109,7 +118,8 @@ export default function EyeColor() {
     setReading(null);
     setSaved(null);
     setProblem(null);
-    if (mode !== 'yellow') return measureSpot(p, 0.5, 0.5, mode);
+    // Pale checks wait for a tap: the middle of the photo is often cheek, not eyelid.
+    if (mode !== 'yellow') return;
     setBusy(true);
     try {
       const f = await FaceSensor.analyzePhoto(a.uri);
@@ -212,7 +222,6 @@ export default function EyeColor() {
               <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>
                 {t(mode === 'yellow' ? (flag ? 'tools.ecYellowHigh' : 'tools.ecYellowOk') : flag ? 'tools.ecPallorHigh' : 'tools.ecPallorOk')}
               </Text>
-              {!reading.referenced ? <Muted>{t('tools.ecNoWhite')}</Muted> : null}
               <Text style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>{t(mode === 'yellow' ? 'tools.ecTestYellow' : 'tools.ecTestPale')}</Text>
               <GlassButton testID="eyecolor-labs" title={t('tools.ecLabs')} icon="drop" onPress={() => router.push('/labs' as never)} />
               {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
