@@ -254,6 +254,7 @@ const TABLES: Record<string, [Kind, string]> = {
   import_pages: ['setting', 'file import progress'],
   graph_v3: ['setting', 'graph build version per person'],
   pg_link_cache: ['setting', 'graph link cache'],
+  table_changes: ['setting', 'a write count per table (triggers), so the graph reads again only the tables that changed; no health data'],
   step_log: ['setting', 'which next-step cards were shown, opened, done or put off: behaviour, no names or health values; never in a prompt, a backup or sent'],
 };
 

@@ -32,8 +32,8 @@ export type FhirMed = { raw_text: string; display: string; rxcui: string | null;
 /** `category: 'about'` is a fact about the person (smoking, a screening score), not a diagnosis (F4). */
 export type FhirCondition = { label: string; code: string | null; since: string | null; clinical_status: 'active' | 'resolved' | 'suspected' | null; category?: 'about' };
 export type FhirAllergy = { substance: string; reaction: string | null; severity: 'mild' | 'moderate' | 'severe' | null };
-export type FhirVaccine = { name: string; given_on: string | null };
-export type FhirProcedure = { name: string; done_on: string | null };
+export type FhirVaccine = { name: string; given_on: string | null; place?: string | null };
+export type FhirProcedure = { name: string; done_on: string | null; facility?: string | null; reason?: string | null };
 
 export type FhirItem =
   | { table: 'lab_results'; ref: string; sensitive: boolean; data: FhirLab }
@@ -356,10 +356,10 @@ export function readFhir(input: unknown): FhirRead {
           it = allergy(r);
           break;
         case 'Immunization':
-          it = named(r.vaccineCode) && s(r.status) !== 'entered-in-error' && s(r.status) !== 'not-done' ? { table: 'vaccines', ref: refOf(r), sensitive: false, data: { name: named(r.vaccineCode), given_on: day(r.occurrenceDateTime ?? r.date) } } : null;
+          it = named(r.vaccineCode) && s(r.status) !== 'entered-in-error' && s(r.status) !== 'not-done' ? { table: 'vaccines', ref: refOf(r), sensitive: false, data: { name: named(r.vaccineCode), given_on: day(r.occurrenceDateTime ?? r.date), place: s(r.location?.display) || s(r.performer?.[0]?.actor?.display) || null } } : null;
           break;
         case 'Procedure':
-          it = named(r.code) && s(r.status) !== 'entered-in-error' && s(r.status) !== 'not-done' ? { table: 'procedures', ref: refOf(r), sensitive: isSensitiveName(named(r.code)), data: { name: named(r.code), done_on: day(r.performedDateTime ?? r.performedPeriod?.start) } } : null;
+          it = named(r.code) && s(r.status) !== 'entered-in-error' && s(r.status) !== 'not-done' ? { table: 'procedures', ref: refOf(r), sensitive: isSensitiveName(named(r.code)), data: { name: named(r.code), done_on: day(r.performedDateTime ?? r.performedPeriod?.start), facility: s(r.performer?.[0]?.actor?.display) || s(r.location?.display) || null, reason: named(r.reasonCode?.[0]) || null } } : null;
           break;
         case 'Medication':
         case 'Patient':

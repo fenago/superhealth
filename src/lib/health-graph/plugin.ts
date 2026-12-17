@@ -172,13 +172,18 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
       if (self && p.table !== 'documents') for (const id of ts) out.push({ a: self.id, rel: 'about', b: id, origin: o, valid_from: date });
       const sugg = new Map<string, boolean>();
       for (const x of near) sugg.set(x.thing, (sugg.get(x.thing) ?? true) && x.suggested);
-      for (let i = 0; i < ts.length; i++)
-        for (let j = i + 1; j < ts.length; j++) {
-          const r = relFor(kindOf(ts[i]), kindOf(ts[j]));
+      // Things a visit note only names (a medicine in its changes, a test drawn later) are what it is about, but
+      // never joined to each other or to the visit's doctor through it: naming a medicine is not prescribing it.
+      const named = new Set(near.filter((x) => x.edge?.rule?.startsWith('rule:visit-note')).map((x) => x.thing));
+      const joined = new Set(near.filter((x) => !x.edge?.rule?.startsWith('rule:visit-note')).map((x) => x.thing));
+      const pair = ts.filter((t) => joined.has(t) || !named.has(t));
+      for (let i = 0; i < pair.length; i++)
+        for (let j = i + 1; j < pair.length; j++) {
+          const r = relFor(kindOf(pair[i]), kindOf(pair[j]));
           if (!r || NEVER_JOINED.has(r[0])) continue;
-          const [x, y] = r[1] ? [ts[j], ts[i]] : [ts[i], ts[j]];
+          const [x, y] = r[1] ? [pair[j], pair[i]] : [pair[i], pair[j]];
           const pid = pr?.pid ?? ctx.ownPassage(p.ref);
-          out.push({ a: x, rel: r[0], b: y, origin: o, suggested: !!(sugg.get(ts[i]) || sugg.get(ts[j])), valid_from: date, proof: pid ? { passage_id: pid, quote: pr?.quote ?? p.label } : undefined });
+          out.push({ a: x, rel: r[0], b: y, origin: o, suggested: !!(sugg.get(pair[i]) || sugg.get(pair[j])), valid_from: date, proof: pid ? { passage_id: pid, quote: pr?.quote ?? p.label } : undefined });
         }
     }
   }

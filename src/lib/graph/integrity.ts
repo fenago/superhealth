@@ -20,7 +20,7 @@ import { CATALOG_LOINC } from '@/lib/lab-words-core';
 import { matchTest, testById, LAB_TESTS } from '@/data/lab-catalog';
 import { staleNoDoctor } from '@/lib/stale-facts';
 import { isHrv } from '@/lib/camera-estimates';
-import { APPROVED_REF, nameWords, type Edge } from '@/lib/graph/links';
+import { APPROVED_REF, FK_LINKS, nameWords, type Edge } from '@/lib/graph/links';
 import type { Point, Row, Snapshot } from '@/lib/graph/points';
 
 // ---------- 1. link rules ----------
@@ -46,6 +46,12 @@ export const LINK_RULES: Record<string, { a: Kinds; b: Kinds }> = {
   'sent to': { a: ['order'], b: CARE },
   'from visit': { a: ['order', 'procedure', 'vital'], b: ['visit_summary', 'visit'] },
   'done by': { a: ['procedure'], b: DOCTORISH },
+  'given at': { a: ['vaccine'], b: ['pharmacy', 'clinic'] },
+  fulfils: { a: ['visit', 'lab_report'], b: ['order'] },
+  corrects: { a: ['lab_result'], b: ['lab_result'] },
+  'family member': { a: ['condition', 'family_history'], b: ['person'] },
+  'covered by': { a: ['person'], b: ['coverage'] },
+  tracks: { a: ['series', 'vital'], b: ['condition', 'symptom'] },
   'billed by': { a: ['bill'], b: CARE },
   'for visit': { a: ['bill'], b: ['visit'] },
   'under coverage': { a: ['bill'], b: ['coverage'] },
@@ -276,19 +282,24 @@ export function checkGraph(snap: Snapshot, points: Point[], edges: Edge[], today
     if (ak && bk && LINK_RULES[e.rel] && !linkFits(e.rel, ak, bk)) issues.push({ type: 'bad_link', refs: [e.a, e.b], why: `"${e.rel}" joins a ${ak} to a ${bk}` });
   }
   // Rows whose saved id points at a record that is gone (a deleted doctor still named as prescriber).
-  const FK: [string, string, string][] = [
-    ['medications', 'prescriber_id', 'care_contacts'],
-    ['medications', 'pharmacy_id', 'care_contacts'],
-    ['prescriptions', 'medication_id', 'medications'],
-    ['lab_results', 'report_id', 'lab_reports'],
-    ['visit_summaries', 'event_id', 'contact_events'],
-  ];
-  for (const [t, col, to] of FK)
+  // Every saved id the graph links by (links.ts FK_LINKS), each target table indexed once.
+  const ids = new Map<string, Map<unknown, Row>>();
+  const idsOf = (t: string) => {
+    let m = ids.get(t);
+    if (!m) ids.set(t, (m = new Map((snap[t] ?? []).map((x) => [x.id, x]))));
+    return m;
+  };
+  const FK: [string, string, string][] = [...FK_LINKS.map((l) => [l.table, l.col, l.to] as [string, string, string]), ['visit_summaries', 'event_id', 'contact_events']];
+  const seenFk = new Set<string>();
+  for (const [t, col, to] of FK) {
+    if (seenFk.has(`${t}.${col}`)) continue;
+    seenFk.add(`${t}.${col}`);
     for (const r of snap[t] ?? []) {
       if (r.deleted_at || !r[col]) continue;
-      const target = (snap[to] ?? []).find((x) => x.id === r[col]);
+      const target = idsOf(to).get(r[col]);
       if (!target || target.deleted_at) issues.push({ type: 'broken_link', refs: [`${t}:${r.id}`].filter(exists), why: `${col} points at a ${to} row that is gone` });
     }
+  }
 
   // Same thing twice.
   for (const g of sameThings(points)) issues.push({ type: 'duplicate', refs: g.map((p) => p.ref), why: `${g.length} records look like the same ${g[0].kind}` });

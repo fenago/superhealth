@@ -183,7 +183,9 @@ const before = measure(`BEFORE (schema at git HEAD, ${people.length} people, ${N
 const counts = (t: string) => c.getFirstSync(`SELECT count(*) AS n FROM ${t}`).n;
 const TABLES = ['medications', 'conditions', 'vaccines', 'vitals', 'lab_results', 'care_contacts', 'graph_links', 'pg_nodes', 'pg_edges', 'pg_passages', 'pg_fts', 'record_none', 'answered_none', 'pg_decisions', 'kv'];
 const rowsBefore = Object.fromEntries(TABLES.map((t) => [t, counts(t)]));
-const hashOf = (t: string) => Bun.hash(JSON.stringify(c.getAllSync(`SELECT * FROM ${t} ORDER BY rowid`))).toString();
+// The columns each table had before the upgrade: a column the upgrade adds is new (null), not a changed value.
+const colsBefore = Object.fromEntries(TABLES.map((t) => [t, (c.getAllSync(`PRAGMA table_info(${t})`) as { name: string }[]).map((x) => x.name)]));
+const hashOf = (t: string) => Bun.hash(JSON.stringify(c.getAllSync(`SELECT ${colsBefore[t].map((x: string) => `"${x}"`).join(', ') || '*'} FROM ${t} ORDER BY rowid`))).toString();
 const hashBefore = Object.fromEntries(TABLES.filter((t) => t !== 'kv' && t !== 'pg_fts').map((t) => [t, hashOf(t)]));
 
 /* ------------------------------------------------------------------ 2. open it the way db.ts does now */

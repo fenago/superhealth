@@ -29,12 +29,13 @@ export type ProcedureRow = RowBase &
     kind?: 'surgery' | 'procedure' | 'hospitalization' | 'er' | 'imaging' | null;
     end_on?: string | null; // discharge
     facility?: string | null;
+    doctor_id?: string | null;
     reason?: string | null;
   };
 export const procedures = withStatus(
   makeRepo<ProcedureRow>({
     table: 'procedures',
-    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_detail', 'source_ref', 'kind', 'end_on', 'facility', 'reason'],
+    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_detail', 'source_ref', 'kind', 'end_on', 'facility', 'reason', 'doctor_id'],
     hasStatus: true,
     order: "COALESCE(done_on, '') DESC, created_at, id",
   }),
@@ -46,11 +47,11 @@ export const procedures = withStatus(
 );
 
 // ---- Vaccines ------------------------------------------------------------------------------------
-export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null; dose_number?: number | null; series_doses?: number | null; next_due_on?: string | null };
+export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null; dose_number?: number | null; series_doses?: number | null; next_due_on?: string | null; place?: string | null; place_id?: string | null };
 export const vaccines = withStatus(
   makeRepo<VaccineRow>({
     table: 'vaccines',
-    cols: ['name', 'given_on', 'status', 'source', 'source_detail', 'source_ref', 'dose_number', 'series_doses', 'next_due_on'],
+    cols: ['name', 'given_on', 'status', 'source', 'source_detail', 'source_ref', 'dose_number', 'series_doses', 'next_due_on', 'place', 'place_id'],
     hasStatus: true,
     order: "COALESCE(given_on, '') DESC, created_at, id",
   }),

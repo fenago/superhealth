@@ -858,13 +858,21 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['device', 'TEXT'],
     SOURCE_DETAIL,
   ],
-  vaccines: [['dose_number', 'INTEGER'], ['series_doses', 'INTEGER'], ['next_due_on', 'TEXT'], SOURCE_DETAIL],
+  vaccines: [
+    ['dose_number', 'INTEGER'],
+    ['series_doses', 'INTEGER'],
+    ['next_due_on', 'TEXT'],
+    SOURCE_DETAIL,
+    ['place', 'TEXT'], // where it was given, as written ("CVS on Main St"): the graph's "given at"
+    ['place_id', 'TEXT'], // that pharmacy or clinic in care_contacts, once known
+  ],
   procedures: [
     ['kind', 'TEXT'], // surgery | procedure | hospitalization | er | imaging
     ['end_on', 'TEXT'], // discharge, partial ISO
     ['facility', 'TEXT'],
     ['reason', 'TEXT'],
     SOURCE_DETAIL,
+    ['doctor_id', 'TEXT'], // who did it, in care_contacts: the graph's "done by"
   ],
   // Why it was ordered, when the note says ("A1c for diabetes"): the graph's "test for" / "referral for".
   care_orders: [['reason', 'TEXT']],
@@ -1107,9 +1115,26 @@ export const RECORD_CODES_DDL = `
   CREATE INDEX IF NOT EXISTS codes_person ON record_codes (person_id, system, code);
 `;
 
+/**
+ * Tables the graph reads (graph/store.ts loadSnapshot). Each keeps a write count in table_changes, bumped by
+ * triggers on every insert, update and delete, so a reload reads again only the tables that changed.
+ */
+export const CHANGE_TABLES = [
+  'people', 'conditions', 'allergies', 'medications', 'med_prices', 'prescriptions', 'care_contacts', 'contact_events',
+  'visit_summaries', 'lab_reports', 'lab_results', 'vitals', 'vaccines', 'procedures', 'coverages', 'bills', 'care_orders',
+  'documents', 'facts', 'loose_facts', 'chat_summaries', 'record_none', 'answered_none', 'provenance', 'graph_links',
+  'med_doses', 'record_codes', 'entries', 'symptom_days',
+] as const;
+export const CHANGE_DDL = `CREATE TABLE IF NOT EXISTS table_changes (name TEXT PRIMARY KEY NOT NULL, n INTEGER NOT NULL DEFAULT 0);`;
+/** The three triggers that count one table's writes. */
+export const changeTriggers = (t: string) =>
+  (['INSERT', 'UPDATE', 'DELETE'] as const)
+    .map((op) => `CREATE TRIGGER IF NOT EXISTS tc_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE table_changes SET n = n + 1 WHERE name = '${t}'; END;`)
+    .join('\n');
+
 export const SCHEMA_STAMP_KEY = 'schema-additive';
 /** The value of the run-once stamp for this build: changes whenever the registry or any DDL changes. */
-export const SCHEMA_STAMP = stableHash(JSON.stringify([LAB_REPORTS_DDL, YOU_DDL, NEW_TABLES_DDL, INDEX_DDL, ADD_COLUMNS]));
+export const SCHEMA_STAMP = stableHash(JSON.stringify([LAB_REPORTS_DDL, YOU_DDL, NEW_TABLES_DDL, INDEX_DDL, ADD_COLUMNS, CHANGE_DDL, CHANGE_TABLES, changeTriggers('t')]));
 
 /**
  * Bring the schema up to this build: every table (CREATE IF NOT EXISTS), every registry column (one
@@ -1138,6 +1163,13 @@ export function ensureSchema(d: Conn, opts: { force?: boolean } = {}): { ran: bo
     });
   }
   d.execSync(INDEX_DDL);
+  // Write counts per table (graph/store.ts reads again only what changed).
+  d.execSync(CHANGE_DDL);
+  for (const t of CHANGE_TABLES) {
+    if (!tableExists(d, t)) continue;
+    d.runSync('INSERT OR IGNORE INTO table_changes (name, n) VALUES (?, 0)', t);
+    d.execSync(changeTriggers(t));
+  }
   d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', SCHEMA_STAMP_KEY, SCHEMA_STAMP);
   return { ran: true, added };
 }

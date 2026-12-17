@@ -180,7 +180,7 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'lab_result',
     label: (r) => join(`${r.name || r.test_key}: ${r.value ?? r.value_text ?? ''}${r.unit ? ` ${r.unit}` : ''}`, r.ref_text ? `report's range ${r.ref_text}` : '', r.flag_text || (r.flag === 'H' ? 'high' : r.flag === 'L' ? 'low' : ''), iso(r.observed_on)),
     date: (r) => iso(r.observed_on),
-    more: (r) => join('lab test result', r.panel, r.lab_note),
+    more: (r) => join('lab test result', r.panel, r.lab_note, r.supersedes_id ? 'corrected result' : '', r.loinc ? `LOINC ${r.loinc}` : ''),
   },
   vitals: {
     kind: () => 'vital',
@@ -189,7 +189,7 @@ export const POINT_SOURCES: Record<string, Source> = {
     // How it was taken, so an answer can say so ("resting, fingertip camera check", "camera estimate, not reliable").
     more: (r) => join(r.context, r.device ? `taken with ${r.device}` : ''),
   },
-  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: (r) => join(r.dose_number ? `dose ${r.dose_number}${r.series_doses ? ` of ${r.series_doses}` : ''}` : '', r.next_due_on ? `next due ${r.next_due_on}` : '', 'shot') },
+  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: (r) => join(r.dose_number ? `dose ${r.dose_number}${r.series_doses ? ` of ${r.series_doses}` : ''}` : '', r.next_due_on ? `next due ${r.next_due_on}` : '', r.place ? `given at ${r.place}` : '', 'shot') },
   procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: (r) => join(r.facility ? `done by ${r.facility}` : '', r.reason ? `for ${r.reason}` : '', r.kind && r.kind !== 'procedure' ? r.kind : '', r.end_on ? `until ${r.end_on}` : '', 'procedure screening') },
   coverages: {
     kind: () => 'coverage',

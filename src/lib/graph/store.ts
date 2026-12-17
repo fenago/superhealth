@@ -6,6 +6,7 @@
 import { SKILLS } from '@/lib/skills';
 import { query } from '@/lib/db';
 import { db, now, uuid, write } from '@/lib/repo/base';
+import { CHANGE_TABLES, changeTriggers } from '@/lib/repo/schema';
 import { APPROVED_REF, approvedPoints, buildEdges, STORED_RELS, type Edge } from '@/lib/graph/links';
 import { linkFits } from '@/lib/graph/integrity';
 import { buildPoints, POINT_SOURCES, type Point, type Row, type Snapshot } from '@/lib/graph/points';
@@ -30,32 +31,111 @@ const safeList = (s: string): unknown[] => {
   }
 };
 
-/** One person's live rows. */
-export async function loadSnapshot(personId: string): Promise<Snapshot> {
-  const snap: Snapshot = {};
-  for (const t of [...Object.keys(POINT_SOURCES), ...SIDE_TABLES]) {
+/** Write counts per table (repo/schema.ts table_changes), or null when this phone has none yet. */
+async function changeCounts(): Promise<Map<string, number> | null> {
+  try {
+    const rows = await query<{ name: string; n: number }>('SELECT name, n FROM table_changes');
+    return new Map(rows.map((r) => [r.name, Number(r.n)]));
+  } catch {
+    return null;
+  }
+}
+
+/** Tables already given their write count in this app run (or found missing). */
+const counting = new Set<string>();
+/** Give tables made after the schema ran their write count (once per table; a missing table is skipped). */
+async function countLater(ts: string[]) {
+  for (const t of ts) {
+    if (counting.has(t) || !(CHANGE_TABLES as readonly string[]).includes(t)) continue;
+    counting.add(t);
     try {
-      if (t === 'people' || KEYED[t]) snap[t] = await query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : KEYED[t], personId);
-      // Live rows only (every reader drops deleted ones anyway): the person indexes are partial on
-      // `deleted_at IS NULL`, so this lets SQLite use them instead of reading the whole table. A table
-      // without the column falls back to the plain read.
-      else snap[t] = await query<Row>(`SELECT * FROM ${t} WHERE person_id = ? AND deleted_at IS NULL`, personId).catch(() => query<Row>(`SELECT * FROM ${t} WHERE person_id = ?`, personId));
+      const there = await query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", t);
+      if (!there.length) {
+        counting.delete(t); // made later: try again on a later load
+        continue;
+      }
+      await write(async () => {
+        await db().runAsync('INSERT OR IGNORE INTO table_changes (name, n) VALUES (?, 0)', t);
+        await db().execAsync(changeTriggers(t));
+      });
     } catch {
-      snap[t] = []; // a table this phone doesn't have yet
+      // Counting is only a speed-up: without it the table is compared row by row.
     }
   }
+}
+
+/** The last snapshot read for each person, with the write count of each table it read (one database at a time). */
+type Cached = { db: unknown; counts: Map<string, number>; tables: Map<string, Row[]>; snap: Snapshot };
+const snapCache = new Map<string, Cached>();
+/** Forget what was read (tests, a wiped or restored database). */
+export const forgetSnapshots = () => snapCache.clear();
+
+/**
+ * One person's live rows. Reads again only the tables written since the last read (triggers count every
+ * insert, update and delete); a table with no count yet is always read. Nothing changed: the same object,
+ * so everything worked out from it (points, links, the knowledge base's derive) is reused as is.
+ */
+export async function loadSnapshot(personId: string): Promise<Snapshot> {
+  const handle = (() => {
+    try {
+      return db();
+    } catch {
+      return null;
+    }
+  })();
+  const counts = await changeCounts();
+  const was = snapCache.get(personId);
+  const prior = was && was.db === handle && counts ? was : null;
+  const fresh = (t: string) => !prior || !counts!.has(t) || prior.counts.get(t) !== counts!.get(t);
+  const tables = new Map<string, Row[]>();
+  let changed = !prior;
+  const read = async (t: string, f: () => Promise<Row[]>) => {
+    if (!fresh(t)) {
+      tables.set(t, prior!.tables.get(t)!);
+      return;
+    }
+    const rows = await f().catch(() => []);
+    // A table with no count (made later, or missing on this phone): changed only when its rows differ.
+    const was = prior && !counts!.has(t) ? prior.tables.get(t) : undefined;
+    if (was && was.length === rows.length && JSON.stringify(was) === JSON.stringify(rows)) {
+      tables.set(t, was);
+      return;
+    }
+    changed = true;
+    tables.set(t, rows);
+  };
+  for (const t of [...Object.keys(POINT_SOURCES), ...SIDE_TABLES])
+    await read(t, () =>
+      t === 'people' || KEYED[t]
+        ? query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : KEYED[t], personId)
+        : // Live rows only (every reader drops deleted ones anyway): the person indexes are partial on
+          // `deleted_at IS NULL`, so this lets SQLite use them instead of reading the whole table. A table
+          // without the column falls back to the plain read; a table this phone doesn't have yet is empty.
+          query<Row>(`SELECT * FROM ${t} WHERE person_id = ? AND deleted_at IS NULL`, personId).catch(() => query<Row>(`SELECT * FROM ${t} WHERE person_id = ?`, personId)),
+    );
+  await read('record_codes', () => query<Row>('SELECT entity_table, entity_id, system, code FROM record_codes WHERE person_id = ?', personId));
+  const since = 0; // every check ever logged: the graph keeps old months as averages (logged-readings.ts)
+  await read('entries', () => query<Row>('SELECT id, person, kind, at, day, value, data FROM entries WHERE person = ? AND at > ? ORDER BY at', personId, since));
+  // The daily symptom checklist (Triggers tool) lives in its own table: one series point like other check-ins.
+  await read('symptom_days', () => query<Row>('SELECT day, symptoms, updated_at FROM symptom_days WHERE person_id = ? AND updated_at > ?', personId, since));
+  // Tables made after the schema ran (record_codes, symptom_days): count their writes from now on.
+  if (counts) void countLater([...tables.keys()].filter((t) => !counts.has(t)));
+  if (!changed && prior) return prior.snap;
+
+  // A new snapshot: its own copy of each row, so standard codes are put on fresh objects (never on a cached row).
+  const snap: Snapshot = {};
+  for (const t of [...Object.keys(POINT_SOURCES), ...SIDE_TABLES]) snap[t] = tables.get(t)!.map((r) => ({ ...r }));
   // Standard codes (record_codes, repo/codes.ts) on each row as `_codes`, for the graph's things and the model.
-  const codes = await query<{ entity_table: string; entity_id: string; system: string; code: string }>('SELECT entity_table, entity_id, system, code FROM record_codes WHERE person_id = ?', personId).catch(() => []);
+  const codes = tables.get('record_codes')! as unknown as { entity_table: string; entity_id: string; system: string; code: string }[];
   if (codes.length) {
     const by = new Map<string, { system: string; code: string }[]>();
     for (const c of codes) by.set(`${c.entity_table}:${c.entity_id}`, [...(by.get(`${c.entity_table}:${c.entity_id}`) ?? []), { system: c.system, code: c.code }]);
     for (const [t, rows] of Object.entries(snap)) for (const r of rows) if (r?.id != null && by.has(`${t}:${r.id}`)) r._codes = by.get(`${t}:${r.id}`);
   }
-  const since = 0; // every check ever logged: the graph keeps old months as averages (logged-readings.ts)
-  snap.entries = await query<Row>('SELECT id, person, kind, at, day, value, data FROM entries WHERE person = ? AND at > ? ORDER BY at', personId, since).catch(() => []);
-  // The daily symptom checklist (Triggers tool) lives in its own table: one series point like other check-ins.
-  const days = await query<{ day: string; symptoms: string; updated_at: number }>('SELECT day, symptoms, updated_at FROM symptom_days WHERE person_id = ? AND updated_at > ?', personId, since).catch(() => []);
-  for (const d of days) snap.entries.push({ id: `symptoms-${d.day}`, person: personId, kind: 'symptoms', at: d.updated_at, day: d.day, value: null, data: JSON.stringify({ symptoms: safeList(d.symptoms) }) });
+  snap.entries = [...tables.get('entries')!];
+  for (const d of tables.get('symptom_days')! as unknown as { day: string; symptoms: string; updated_at: number }[])
+    snap.entries.push({ id: `symptoms-${d.day}`, person: personId, kind: 'symptoms', at: d.updated_at, day: d.day, value: null, data: JSON.stringify({ symptoms: safeList(d.symptoms) }) });
+  if (counts) snapCache.set(personId, { db: handle, counts, tables, snap });
   return snap;
 }
 

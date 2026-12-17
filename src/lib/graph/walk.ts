@@ -141,6 +141,13 @@ const REL_WEIGHT: Record<string, number> = {
   'same as': 1,
   'follow up for': 0.9,
   'can use': 0.8,
+  'done by': 0.8,
+  'given at': 0.7,
+  tracks: 0.9,
+  fulfils: 0.8,
+  corrects: 1,
+  'family member': 0.5,
+  'covered by': 0.7,
 };
 /** Each step between the person's own points loses this much. Steps through approved points lose less. */
 const STEP = 0.6;

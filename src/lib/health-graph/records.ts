@@ -13,7 +13,7 @@ import { buildPointsSteps, isDeviceVital, iso, type Point, type Row, type Snapsh
 import type { RecordIn } from '@/lib/pocket-graph/core/plugin';
 import type { Origin, Props } from '@/lib/pocket-graph/core/model';
 import { dayIn } from './dates';
-import { resolveContact } from './derive';
+import { MERGED_ROWS, resolveContact } from './derive';
 import { startStated } from './med-start';
 
 export type Prepared = { mine: Snapshot; points: Point[]; byRef: Map<string, Point>; birth: string | null };
@@ -35,7 +35,14 @@ export function* prepareSteps(snap: Snapshot, person: string): Generator<void, P
   let p = byPerson.get(person);
   if (!p) {
     const mine: Snapshot = {};
-    for (const [t, rows] of Object.entries(snap)) mine[t] = (rows ?? []).filter((r) => (t === 'people' ? r.id === person : r.person_id === person || r.person_id == null) && !r.deleted_at && r.status !== 'rejected' && !r.merged_into);
+    const folded: Snapshot = {};
+    for (const [t, rows] of Object.entries(snap)) {
+      mine[t] = (rows ?? []).filter((r) => (t === 'people' ? r.id === person : r.person_id === person || r.person_id == null) && !r.deleted_at && r.status !== 'rejected' && !r.merged_into);
+      const f = (rows ?? []).filter((r) => r.merged_into && r.person_id === person && !r.deleted_at);
+      if (f.length) folded[t] = f;
+    }
+    // Rows folded into another: not records of their own, but their links move to the kept row (derive.ts).
+    if (Object.keys(folded).length) MERGED_ROWS.set(mine, folded);
     yield;
     // Readings that come every day (watch, cuff, scale, steps, sleep) and the checks that keep their own lists
     // (hearing, vision, nights, mood, check-ins, symptoms, doses): each recent one, and one record a month before that.

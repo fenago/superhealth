@@ -243,7 +243,15 @@ const RELS: Record<string, RelDef> = {
   'allergic to': r(['allergy'], [...MEDS, 'substance', 'drug_group'], ['record', 'decision'], { card: { out: 'one' }, label: 'to' }),
   'family member has': r(['relative'], ['family_history'], ['record', 'decision'], { label: 'has' }),
   'is person': r(['relative'], ['person'], ['record', 'decision'], { card: { out: 'one' }, label: 'is' }),
-  'covered by': r(['person'], ['insurance'], ['record', 'decision'], { temporal: true, label: 'covered by' }),
+  'covered by': r(['person'], ['insurance', 'coverage'], ['record', 'decision'], { temporal: true, label: 'covered by' }),
+  // A family member's condition (a family history row) and that relative, when they are in the app too.
+  'family member': r(['family_history', 'condition'], ['person'], ['record', 'decision'], { label: 'family member is' }),
+  // What an order led to: the visit that kept a referral, the report of the test drawn.
+  fulfils: r(['visit', 'lab_report'], ['order'], ROWS, { label: 'done for order' }),
+  // A corrected lab result and the one it replaces.
+  corrects: r(['lab_result'], ['lab_result'], ['record', 'reader', 'decision'], { card: { out: 'one' }, label: 'corrects' }),
+  // Readings that keep track of a condition (blood pressure readings → high blood pressure). Never a reason.
+  tracks: r(['series', 'vital'], [...WHY], ['rule', 'decision'], { label: 'keeps track of' }),
 
   // Rule links.
   'earlier result': r(['lab_result'], ['lab_result'], ['rule'], { card: { out: 'one', in: 'one' }, label: 'after' }),

@@ -83,6 +83,17 @@ export const FK_LINKS: { table: string; col: string; rel: string; to: string }[]
   { table: 'bills', col: 'document_id', rel: 'came from', to: 'documents' },
   { table: 'coverages', col: 'card_front_doc_id', rel: 'card photo', to: 'documents' },
   { table: 'coverages', col: 'card_back_doc_id', rel: 'card photo', to: 'documents' },
+  // The explanation of benefits a bill was checked against (a saved document).
+  { table: 'bills', col: 'eob_id', rel: 'came from', to: 'documents' },
+  // A visit or a lab draw that does what an order asked (a referral kept, a test drawn).
+  { table: 'contact_events', col: 'order_id', rel: 'fulfils', to: 'care_orders' },
+  // A corrected lab result and the one it replaces (that one stays, out of trends).
+  { table: 'lab_results', col: 'supersedes_id', rel: 'corrects', to: 'lab_results' },
+  // Who did a procedure, where a shot was given.
+  { table: 'procedures', col: 'doctor_id', rel: 'done by', to: 'care_contacts' },
+  { table: 'vaccines', col: 'place_id', rel: 'given at', to: 'care_contacts' },
+  // A family member's condition, when that relative is in the app too.
+  { table: 'conditions', col: 'relative_person_id', rel: 'family member', to: 'people' },
 ];
 
 /** Names held as text, resolved to a care contact (until the builder fills the id). */
@@ -97,8 +108,31 @@ const TEXT_LINKS: { table: string; col: string; rel: string; idCol?: string; kin
   { table: 'prescriptions', col: 'prescriber_text', rel: 'written by', idCol: 'prescriber_id' },
   { table: 'bills', col: 'from_text', rel: 'billed by', idCol: 'from_contact_id' },
   // Who did the work (a dentist's filling, an eye doctor's laser): a doctor or clinic only.
-  { table: 'procedures', col: 'facility', rel: 'done by', kinds: ['doctor', 'clinic'] },
+  { table: 'procedures', col: 'facility', rel: 'done by', idCol: 'doctor_id', kinds: ['doctor', 'clinic'] },
+  // Where a shot was given, as written ("CVS on Main St"): a pharmacy or clinic only.
+  { table: 'vaccines', col: 'place', rel: 'given at', idCol: 'place_id', kinds: ['pharmacy', 'clinic'] },
 ];
+
+/**
+ * Readings that keep track of a condition: a reading's name (or a check-in list's kind) and the words of the
+ * person's own condition or symptom it watches. A "tracks" link, never a reason or a diagnosis.
+ */
+const TRACKS: { reading: RegExp; condition: RegExp }[] = [
+  { reading: /blood pressure|systolic|diastolic|\bbp\b|^reading$/i, condition: /hypertension|high blood pressure|\bhtn\b|blood pressure/i },
+  { reading: /glucose|blood sugar|\bsugar\b|^reading$/i, condition: /diabet|prediabet|blood sugar|hyperglyc|insulin resistance/i },
+  { reading: /\bweight\b|\bbmi\b|body mass/i, condition: /obes|overweight|weight gain|weight loss/i },
+  { reading: /heart rate|\bpulse\b|heart rhythm|\bhrv\b/i, condition: /atrial fib|\bafib\b|a-fib|arrhythm|tachycard|bradycard|palpitation/i },
+  { reading: /oxygen|spo2|o2 sat|respiratory rate|breathing rate|peak flow|^night$/i, condition: /\bcopd\b|asthma|sleep apnea|emphysema|shortness of breath/i },
+  { reading: /^night$/i, condition: /\bcough|snor/i },
+  { reading: /eye pressure|\biop\b/i, condition: /glaucoma|ocular hypertension/i },
+  { reading: /^vision$|visual acuity/i, condition: /macular|cataract|retinopathy|vision loss|low vision/i },
+  { reading: /^hearing$/i, condition: /hearing loss|tinnitus|hard of hearing/i },
+  { reading: /^(mood|checkin)$/i, condition: /depress|anxiety|bipolar|low mood/i },
+  { reading: /temperature/i, condition: /\bfever/i },
+  { reading: /\bsleep\b/i, condition: /insomnia|sleep apnea|trouble sleeping/i },
+];
+/** What a symptom check-in names, in the words a symptom row uses. */
+const SYMPTOM_WORDS: Record<string, string> = { joint: 'joint pain', mood: 'low mood' };
 
 const NAME_NOISE = new Set(['dr', 'doctor', 'md', 'do', 'np', 'pa', 'the', 'of', 'and', 'inc', 'llc', 'pharmacy', 'clinic', 'center', 'lab', 'labs', 'medical']);
 export const nameWords = (s: string) =>
@@ -132,6 +166,12 @@ function bestContact(name: string, contacts: NamedContact[]): Row | null {
   }
   return best;
 }
+
+/** A day plus n days, as YYYY-MM-DD. */
+const addDaysIso = (day: string, n: number) => {
+  const t = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(t) ? new Date(t + n * 86_400_000).toISOString().slice(0, 10) : day;
+};
 
 const words = (s: string) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ')} `;
 
@@ -229,6 +269,12 @@ export const REASON_LINKS: { table: string; col: string; rel: string; when?: (r:
   { table: 'care_orders', col: 'what', rel: 'referral for', when: (r) => r.kind === 'referral' && !r.reason },
 ];
 
+/**
+ * Rows folded into another (merged_into), kept beside a snapshot that leaves them out (records.ts prepare): their
+ * links move to the row they were folded into, so a prescription for a merged medicine still reaches it.
+ */
+export const MERGED_ROWS = new WeakMap<Snapshot, Snapshot>();
+
 /** Every edge in a snapshot: database links, text links, rule links, stored links, approved links. */
 export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
   const it = buildEdgesSteps(snap, points);
@@ -240,17 +286,48 @@ export function buildEdges(snap: Snapshot, points: Point[]): Edge[] {
 
 /** buildEdges in steps: yields between its parts, so a caller can give the thread back (a 30x export). */
 export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<void, Edge[]> {
-  const look = makeLookup(snap);
+  const lookIn = makeLookup(snap);
   const have = new Set(points.map((p) => p.ref));
   const out: Edge[] = [];
-  const add = (e: Edge) => {
-    if (e.a !== e.b && (have.has(e.a) || APPROVED_REF.test(e.a)) && (have.has(e.b) || APPROVED_REF.test(e.b))) out.push(e);
+  // Merged rows: a folded row's ref is its kept row's ref (followed a few steps, for a row merged twice).
+  const folded = MERGED_ROWS.get(snap) ?? {};
+  const into = new Map<string, string>();
+  for (const src of [snap, folded]) for (const [t, rows] of Object.entries(src)) for (const r of rows ?? []) if (r?.merged_into && !r.deleted_at) into.set(`${t}:${r.id}`, `${t}:${r.merged_into}`);
+  const kept = (ref: string) => {
+    let x = ref;
+    for (let i = 0; i < 4 && into.has(x); i++) x = into.get(x)!;
+    return x;
   };
-  // Each table's live rows, filtered once (callers never change the array).
+  // A row looked up by id: the row it was folded into, when it was merged.
+  const look = (table: string, id: unknown) => {
+    if (id == null) return undefined;
+    const ref = into.size ? kept(`${table}:${id}`) : `${table}:${id}`;
+    return lookIn(table, ref.slice(table.length + 1));
+  };
+  const keyed = new Set<string>();
+  const add = (e: Edge) => {
+    let moved = false;
+    if (into.size) {
+      const a = kept(e.a);
+      const b = kept(e.b);
+      if (a !== e.a || b !== e.b) {
+        e = { ...e, a, b };
+        moved = true;
+      }
+    }
+    if (e.a === e.b || !(have.has(e.a) || APPROVED_REF.test(e.a)) || !(have.has(e.b) || APPROVED_REF.test(e.b))) return;
+    // A merged row's link lands on its kept row, which may have it already: added once.
+    const k = `${e.a}|${e.rel}|${e.b}`;
+    if (moved && keyed.has(k)) return;
+    keyed.add(k);
+    out.push(e);
+  };
+  // Each table's live rows, filtered once (callers never change the array). Rows folded into another come
+  // along (their links move to the kept row through add).
   const liveRows = new Map<string, Row[]>();
   const live = (t: string) => {
     let rs = liveRows.get(t);
-    if (!rs) liveRows.set(t, (rs = (snap[t] ?? []).filter((r) => !r.deleted_at && r.status !== 'rejected')));
+    if (!rs) liveRows.set(t, (rs = [...(snap[t] ?? []), ...(folded[t] ?? [])].filter((r) => !r.deleted_at && r.status !== 'rejected')));
     return rs;
   };
   // Rows by person, in table order (a text name only matches that person's contacts; a reason their conditions).
@@ -363,6 +440,86 @@ export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<voi
       const v = deVisit.get(`${r.person_id}|${area}|${String(r[col] ?? '')}`);
       if (v) add({ a: `${t}:${r.id}`, rel: 'from visit', b: v, by: 'rule' });
     }
+  yield;
+  // What an order led to (care_orders.done_ref 'report:<id>' or 'event:<id>'): that report or visit fulfils it.
+  for (const o of live('care_orders')) {
+    const m = /^(report|event):(.+)$/.exec(String(o.done_ref ?? ''));
+    if (!m) continue;
+    const t = m[1] === 'report' ? 'lab_reports' : 'contact_events';
+    if (look(t, m[2])) add({ a: `${t}:${m[2]}`, rel: 'fulfils', b: `care_orders:${o.id}`, by: 'db' });
+  }
+  // The person's insurance: covered by each plan (until the day it ended).
+  for (const c of live('coverages')) if (c.person_id) add({ a: `people:${c.person_id}`, rel: 'covered by', b: `coverages:${c.id}`, by: 'db', until: c.end_on ? String(c.end_on) : undefined });
+  yield;
+  // A visit note's medicine changes and tests ("started lisinopril", "A1c and lipids") name the person's own
+  // records: the medicine, and the result of that test drawn after the visit (within four months).
+  const medsOf = byPerson(live('medications'), (row) => ({ row, ws: nameWords(`${row.display ?? ''} ${row.raw_text ?? ''}`).filter((w) => w.length >= 4 && !/^\d/.test(w)) }));
+  const resultsOf = byPerson(live('lab_results'), (row) => ({ row, ref: labRefFor(row) }));
+  for (const v of live('visit_summaries')) {
+    const changes = String(v.med_changes ?? '');
+    if (changes.trim()) {
+      const cw = new Set(nameWords(changes));
+      for (const { row, ws } of medsOf.get(v.person_id) ?? []) {
+        const hit = ws.find((w) => cw.has(w));
+        if (!hit) continue;
+        // "Stop" or "hold" in the words around the name: the note named it, it did not start it (a suggestion).
+        const near = changes.toLowerCase().split(/[.;\n]/).find((x) => x.includes(hit)) ?? '';
+        add({ a: `visit_summaries:${v.id}`, rel: 'mentions', b: `medications:${row.id}`, by: 'rule', rule: 'rule:visit-note-meds', note: near.trim().slice(0, 120) || undefined, suggested: /\b(stop|stopped|discontinu|hold|held|quit)\w*/.test(near) });
+      }
+    }
+    const tests = String(v.tests ?? '');
+    const day = String(v.visited_on ?? '').slice(0, 10);
+    if (tests.trim() && day) {
+      const want = new Set(
+        tests
+          .split(/[,;\n]|\band\b/i)
+          .map((x) => matchTest(x.replace(/\b(recheck|repeat|test|check|order(ed)?|draw)\b/gi, '').trim()))
+          .filter((t): t is NonNullable<typeof t> => !!t)
+          .map((t) => `lab:${t.id}`),
+      );
+      const until = addDaysIso(day, 120);
+      const got = new Set<string>();
+      const rs = (resultsOf.get(v.person_id) ?? []).filter((x) => x.ref && want.has(x.ref) && String(x.row.observed_on ?? '') >= day && String(x.row.observed_on ?? '') <= until);
+      rs.sort((x, y) => String(x.row.observed_on).localeCompare(String(y.row.observed_on)));
+      for (const { row, ref } of rs) {
+        if (got.has(ref!)) continue; // the first draw of each test after the visit
+        got.add(ref!);
+        add({ a: `visit_summaries:${v.id}`, rel: 'mentions', b: `lab_results:${row.id}`, by: 'rule', rule: 'rule:visit-note-tests' });
+      }
+    }
+  }
+  yield;
+  // Readings that keep track of the person's own condition or symptom (blood pressure → high blood pressure).
+  const trackOf = (name: string) => TRACKS.filter((x) => x.reading.test(name));
+  const ownOf = byPerson(conditions.filter(ownCondition), (row) => row);
+  const tracks = (ref: string, person: unknown, name: string, extra: string[] = []) => {
+    const rules = trackOf(name);
+    if (!rules.length && !extra.length) return;
+    for (const c of ownOf.get(person) ?? []) {
+      const label = String(c.label ?? '');
+      if (rules.some((x) => x.condition.test(label)) || (c.category === 'symptom' && extra.some((w) => norm(label).includes(w))))
+        add({ a: ref, rel: 'tracks', b: `conditions:${c.id}`, by: 'rule', rule: 'rule:reading-tracks' });
+    }
+  };
+  for (const r of live('vitals')) if (have.has(`vitals:${r.id}`)) tracks(`vitals:${r.id}`, r.person_id, String(r.name ?? ''));
+  for (const p of points) {
+    if (p.kind !== 'series' || !p.person) continue;
+    const kind = String(p.row?.kind ?? '');
+    if (kind.startsWith('dose')) continue;
+    const rows = (p.row?.rows ?? []) as Row[];
+    const name = kind.startsWith('vital.') ? String(rows[rows.length - 1]?.name ?? kind.slice(6)) : kind;
+    // A symptom check-in list tracks each symptom row it has logged.
+    const said = new Set<string>();
+    if (kind === 'symptoms')
+      for (const r of rows) {
+        let d: any = {};
+        try {
+          d = typeof r.data === 'string' ? JSON.parse(r.data) : (r.data ?? {});
+        } catch {}
+        for (const x of Array.isArray(d.symptoms) ? d.symptoms : []) said.add(norm(SYMPTOM_WORDS[x] ?? String(x)));
+      }
+    tracks(p.ref, p.person, name, [...said].filter(Boolean));
+  }
   yield;
   // Where a lab result was tested (§11 B3): its own lab; else its report's lab (the name on the report, found
   // above as a text link); else the clinic that issued the document it came from (a VA export).
