@@ -301,7 +301,7 @@ for (const [rel, kinds] of Object.entries(LINK_RULES))
 ok(oldForQuarantined.every((x) => !/→(condition|symptom)$/.test(x) || /^(vaccine|bill)→/.test(x)), `old "for" pairs that no longer fit are non-reasons, vaccines or bills (bill → 'for visit') (${oldForQuarantined.length}: ${oldForQuarantined.filter((x) => /→(condition|symptom)$/.test(x))})`);
 for (const rel of [...STORED_RELS, ...APPROVED_RELS]) ok(!!hc.rel(rel), `stored / approved rel "${rel}" is in the schema`);
 ok(
-  (APPROVED_RELS as readonly string[]).every((x) => HEALTH_MEANING_RELS.includes(x)) && JSON.stringify([...HEALTH_MEANING_RELS].sort()) === JSON.stringify(['can affect test', 'contraindicated with', 'cross reacts with', 'interacts with', 'monitors']),
+  (APPROVED_RELS as readonly string[]).every((x) => HEALTH_MEANING_RELS.includes(x)) && JSON.stringify([...HEALTH_MEANING_RELS].sort()) === JSON.stringify(['can affect test', 'contraindicated with', 'cross reacts with', 'interacts with', 'matters for', 'monitors']),
   `the approved-only rels are APPROVED_RELS plus the review's (${HEALTH_MEANING_RELS})`,
 );
 ok(HEALTH_MEANING_RELS.every((x) => hc.rel(x)?.proof === 'required'), 'every health-meaning rel needs its source');

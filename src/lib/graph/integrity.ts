@@ -44,7 +44,8 @@ export const LINK_RULES: Record<string, { a: Kinds; b: Kinds }> = {
   'in report': { a: ['lab_result'], b: ['lab_report'] },
   'ordered by': { a: ['order', 'lab_report'], b: DOCTORISH },
   'sent to': { a: ['order'], b: CARE },
-  'from visit': { a: ['order'], b: ['visit_summary', 'visit'] },
+  'from visit': { a: ['order', 'procedure', 'vital'], b: ['visit_summary', 'visit'] },
+  'done by': { a: ['procedure'], b: DOCTORISH },
   'billed by': { a: ['bill'], b: CARE },
   'for visit': { a: ['bill'], b: ['visit'] },
   'under coverage': { a: ['bill'], b: ['coverage'] },
@@ -60,6 +61,10 @@ export const LINK_RULES: Record<string, { a: Kinds; b: Kinds }> = {
   for: { a: ['medicine', 'supplement', 'prescription', 'order', 'procedure', 'bill', 'vaccine', 'lab_result', 'visit', 'visit_summary', 'vital'], b: ['condition', 'symptom', 'visit', 'visit_summary', 'order'] },
   mentions: { a: NOTE_LIKE, b: '*' },
   'same as': { a: '*', b: '*' }, // and both ends the same kind (checked below)
+  // Reasons (REASON_LINKS): a visit, a test or a referral for a condition or symptom, in the person's words.
+  'visit for': { a: ['visit', 'visit_summary', 'procedure'], b: ['condition', 'symptom'] },
+  'test for': { a: ['lab_result', 'lab_report', 'order'], b: ['condition', 'symptom'] },
+  'referral for': { a: ['order'], b: ['condition', 'symptom'] },
   'follow up for': { a: ['visit', 'order', 'lab_result', 'procedure', 'visit_summary'], b: ['visit', 'visit_summary', 'condition', 'symptom', 'lab_result', 'order', 'procedure'] },
 };
 const MEDS: readonly string[] = ['medicine', 'supplement'];

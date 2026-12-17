@@ -5,6 +5,10 @@
 import { areaOf, cadence, careNoteForMed, cdtDone, dentalEyeFrom, dentalEyeLine, doneFromWords, lensNum, rxFromText, rxText, visitPlan, type Context } from '../src/lib/dental-eye';
 import { buildSteps } from '../src/lib/next-steps/build';
 import { NO_FACTS } from '../src/lib/next-steps/links';
+import { buildPoints } from '../src/lib/graph/points';
+import { approvedPoints, buildEdges } from '../src/lib/graph/links';
+import { checkGraph } from '../src/lib/graph/integrity';
+import { APPROVED_LINKS, DRUG_GROUPS, TOPICS } from '../src/data/approved-links';
 
 let pass = 0;
 let fail = 0;
@@ -116,6 +120,45 @@ ok(steps.some((s) => s.id === 'care:eye' && s.impact === 3), 'eye step, higher w
 ok(steps.some((s) => s.id === 'care:tell:tellBlood' && s.vars.med === 'Eliquis'), 'tell the dentist about a blood thinner');
 ok(!buildSteps({ ...base, dentalEye: { dentalDue: false, eyeDue: false, eyeBecause: '', tell: [] } }).some((s) => /dental|eye/.test(s.id)), 'nothing when not due');
 ok(!buildSteps({ ...base, age: 10, dentalEye: { dentalDue: true, eyeDue: true, eyeBecause: '', tell: [] } }).some((s) => /dental|eye/.test(s.id)), 'children: not from here');
+
+// ---- graph: teeth and eyes are linked, not loose points ----
+{
+  const P = 'p1';
+  const row = (o: Record<string, unknown>) => ({ person_id: P, created_at: 1, updated_at: 1, deleted_at: null, status: 'confirmed', ...o });
+  const snap = {
+    people: [{ id: P, name: 'Test', created_at: 1, updated_at: 1 }],
+    care_contacts: [row({ id: 'c1', name: 'Dr. Smile Dental', kind: 'doctor', role: 'dentist', specialty: 'General dentistry' }), row({ id: 'c2', name: 'Bright Eye Care', kind: 'clinic', role: 'eye' })],
+    visit_summaries: [
+      row({ id: 'v1', summary: 'Dental visit: cleaning, filling', doctor: 'Dr. Smile Dental', visited_on: '2026-11-02' }),
+      row({ id: 'v2', summary: 'Eye exam: glasses prescription', doctor: 'Bright Eye Care', visited_on: '2026-10-05' }),
+    ],
+    procedures: [row({ id: 'pr1', name: 'Dental filling', done_on: '2026-11-02', facility: 'Dr. Smile Dental', kind: 'procedure' })],
+    vitals: [row({ id: 'vt1', name: 'Glasses prescription, right eye', value_text: '-2.25 -0.50 x 180', measured_on: '2026-10-05' }), row({ id: 'vt2', name: 'Eye pressure, right eye', value_text: '15', unit: 'mmHg', measured_on: '2026-10-05' })],
+    contact_events: [row({ id: 'e1', kind: 'visit', at: '2026-12-01', reason: 'knee pain', location: 'Main St clinic', state: 'scheduled' })],
+  } as any;
+  const pts = buildPoints(snap);
+  const edges = buildEdges(snap, [...pts, ...approvedPoints()]);
+  const has = (a: string, rel: string, b: string) => edges.some((e) => e.a === a && e.rel === rel && e.b === b);
+  ok(has('visit_summaries:v1', 'about', 'topic:teeth'), 'dental visit is about teeth and gums');
+  ok(has('visit_summaries:v2', 'about', 'topic:eyes'), 'eye exam is about eyes and vision');
+  ok(has('procedures:pr1', 'from visit', 'visit_summaries:v1'), 'the filling links to its dental visit');
+  ok(has('procedures:pr1', 'done by', 'care_contacts:c1'), 'the filling links to the dentist who did it');
+  ok(has('vitals:vt1', 'from visit', 'visit_summaries:v2'), 'the glasses prescription links to its eye exam');
+  ok(has('vitals:vt2', 'from visit', 'visit_summaries:v2') && has('vitals:vt2', 'about', 'topic:eyes'), 'eye pressure links to its exam and to eyes');
+  ok(!has('vitals:vt1', 'from visit', 'visit_summaries:v1'), 'a reading never links to the other area\'s visit');
+  ok(has('visit_summaries:v1', 'with', 'care_contacts:c1'), 'the visit links to the dentist by name');
+  const bad = checkGraph(snap, pts, edges, '2026-12-17').issues.filter((i: any) => i.type === 'bad_link');
+  ok(bad.length === 0, `no link breaks the link rules (${bad.map((i: any) => i.why).join('; ')})`);
+  const text = (ref: string) => { const p = pts.find((x) => x.ref === ref); return `${p?.label ?? ''} ${p?.text ?? ''}`; };
+  ok(/done by Dr\. Smile Dental/.test(text('procedures:pr1')), 'who did the filling is in its text');
+  ok(/General dentistry/.test(text('care_contacts:c1')) && /dentist/.test(text('care_contacts:c1')), "the dentist's specialty is in its text");
+  ok(/for knee pain/.test(text('contact_events:e1')) && /scheduled/.test(text('contact_events:e1')), "a visit's reason and state are in its text");
+  // Approved teeth and eyes facts: each names a source and points at things that exist.
+  const ids = new Set([...TOPICS.map((t) => `topic:${t.id}`), ...DRUG_GROUPS.map((d) => `drug:${d.id}`)]);
+  const mf = APPROVED_LINKS.filter((l) => l.rel === 'matters for');
+  ok(mf.length >= 6 && mf.every((l) => ids.has(l.a) && ids.has(l.b) && l.source.trim().length > 3), 'every "matters for" fact has real ends and a source');
+  ok(!mf.some((l) => /\b(stop|switch|quit)\b/i.test(l.note)), 'no "matters for" note says to stop or switch a medicine');
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

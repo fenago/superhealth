@@ -136,6 +136,7 @@ const REL_WEIGHT: Record<string, number> = {
   monitors: 0.8,
   'can affect test': 1,
   'interacts with': 1,
+  'matters for': 1,
   mentions: 0.6,
   'same as': 1,
   'follow up for': 0.9,

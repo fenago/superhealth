@@ -104,6 +104,9 @@ export const POINT_SOURCES: Record<string, Source> = {
       join(
         String(r.clinical_status ?? '').toLowerCase() === 'suspected' ? 'possible, not confirmed' : '',
         r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category,
+        /^(resolved|remission|managed)$/i.test(String(r.clinical_status ?? '')) ? String(r.clinical_status).toLowerCase() : '',
+        r.resolved_on ? `resolved ${r.resolved_on}` : '',
+        r.onset_age != null && r.onset_age !== '' ? `started at age ${r.onset_age}` : '',
         r.note,
       ),
   },
@@ -111,7 +114,7 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'allergy',
     // A side effect or an intolerance is not an allergy, and never reads as one (graph-ontology-review §0).
     label: (r) => `${allergyWord(r.type)}: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
-    more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : ''),
+    more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : '', r.category && r.category !== 'other' ? `${r.category} allergy` : '', r.verified === 'doctor' || r.verified === 'tested' ? `confirmed (${r.verified})` : '', r.note),
   },
   medications: {
     kind: (r) => (r.kind === 'supplement' || r.kind === 'herbal' ? 'supplement' : 'medicine'),
@@ -123,7 +126,9 @@ export const POINT_SOURCES: Record<string, Source> = {
         r.reason ? `for ${r.reason}` : '',
         r.prescriber_id ? `prescribed by ${nameOf(look, r.prescriber_id)}` : '',
         r.pharmacy_id ? `filled at ${nameOf(look, r.pharmacy_id)}` : '',
+        r.taking === 'no' || r.taking === 'never_started' ? 'not taking it now' : r.taking === 'sometimes' || r.taking === 'as_needed' ? 'takes it as needed' : '',
         r.stopped_on ? `stopped ${r.stopped_on}` : '',
+        r.stop_reason ? `stopped because: ${String(r.stop_reason).replace(/_/g, ' ')}` : '',
         // When it is taken (med_doses, keyed by the medicine's id in the snapshot).
         doseWords(look('med_doses', r.id)),
       ),
@@ -132,7 +137,7 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'price',
     label: (r, look) => join(`${look('medications', r.medication_id)?.display ?? 'Medicine'} at ${r.seller}`, money(r.price_cents), r.quantity_text),
     date: (r) => iso(r.checked_at),
-    more: () => 'price cost cash',
+    more: (r) => join(r.kind && r.kind !== 'other' ? String(r.kind).replace(/_/g, ' ') : '', 'price cost cash'),
   },
   prescriptions: {
     kind: () => 'prescription',
@@ -144,17 +149,19 @@ export const POINT_SOURCES: Record<string, Source> = {
         r.next_fill_on ? `next fill ${r.next_fill_on}` : '',
       ),
     date: (r) => iso(r.written_on ?? r.last_filled_on),
-    more: (r, look) => join(r.prescriber_id ? `written by ${nameOf(look, r.prescriber_id)}` : r.prescriber_text, r.pharmacy_id ? `at ${nameOf(look, r.pharmacy_id)}` : '', 'refill'),
+    more: (r, look) => join(r.prescriber_id ? `written by ${nameOf(look, r.prescriber_id)}` : r.prescriber_text, r.pharmacy_id ? `at ${nameOf(look, r.pharmacy_id)}` : '', r.quantity ? `quantity ${r.quantity}` : '', r.days_supply ? `${r.days_supply}-day supply` : '', r.expires_on ? `expires ${r.expires_on}` : '', 'refill'),
   },
   care_contacts: {
     kind: (r) => CONTACT_KIND[r.kind] ?? 'clinic',
     label: (r) => join(r.name, r.notes, r.kind_detail),
-    more: (r) => join(r.kind === 'chc' ? 'community health center, low cost' : r.kind, r.sliding_fee ? 'sliding fee by income' : '', r.is_primary ? 'main doctor' : ''),
+    more: (r) => join(r.kind === 'chc' ? 'community health center, low cost' : r.kind, r.specialty, r.role && r.role !== 'other' ? String(r.role).replace(/_/g, ' ') : '', r.credential, r.practice, r.sliding_fee ? 'sliding fee by income' : '', r.is_primary ? 'main doctor' : '', r.active === 0 ? `former${r.ended_on ? ` since ${r.ended_on}` : ''}${r.end_reason ? ` (${r.end_reason})` : ''}` : ''),
   },
   contact_events: {
     kind: () => 'visit',
     label: (r, look) => join(`${r.kind === 'lab_draw' ? 'Lab draw' : r.kind === 'fill' ? 'Pharmacy fill' : r.kind === 'er' ? 'ER visit' : r.kind === 'call' ? 'Call' : 'Visit'}${r.contact_id ? ` with ${nameOf(look, r.contact_id)}` : ''}`, iso(r.at), r.cost_cents ? `cost ${money(r.cost_cents)}` : ''),
     date: (r) => iso(r.at),
+    // Why, where and whether it happened: "for knee pain", "at Main St clinic", "cancelled".
+    more: (r) => join(r.reason ? `for ${r.reason}` : '', r.location ? `at ${r.location}` : '', r.state && r.state !== 'done' ? String(r.state).replace(/_/g, ' ') : '', r.kind_detail, r.notes),
   },
   visit_summaries: {
     kind: () => 'visit_summary',
@@ -167,7 +174,7 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'lab_report',
     label: (r) => join(`${r.lab_name ?? 'Lab'} report`, iso(r.collected_on)),
     date: (r) => iso(r.collected_on),
-    more: (r) => join(r.ordering_doctor ? `ordered by ${r.ordering_doctor}` : '', 'lab tests blood work'),
+    more: (r) => join(r.ordering_doctor || r.ordering_provider_name ? `ordered by ${r.ordering_doctor || r.ordering_provider_name}` : '', r.lab_company && r.lab_company !== r.lab_name ? `tested by ${r.lab_company}` : '', r.fasting === 'yes' ? 'fasting' : '', r.comments, 'lab tests blood work'),
   },
   lab_results: {
     kind: () => 'lab_result',
@@ -182,8 +189,8 @@ export const POINT_SOURCES: Record<string, Source> = {
     // How it was taken, so an answer can say so ("resting, fingertip camera check", "camera estimate, not reliable").
     more: (r) => join(r.context, r.device ? `taken with ${r.device}` : ''),
   },
-  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: () => 'shot' },
-  procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: () => 'procedure screening' },
+  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: (r) => join(r.dose_number ? `dose ${r.dose_number}${r.series_doses ? ` of ${r.series_doses}` : ''}` : '', r.next_due_on ? `next due ${r.next_due_on}` : '', 'shot') },
+  procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: (r) => join(r.facility ? `done by ${r.facility}` : '', r.reason ? `for ${r.reason}` : '', r.kind && r.kind !== 'procedure' ? r.kind : '', r.end_on ? `until ${r.end_on}` : '', 'procedure screening') },
   coverages: {
     kind: () => 'coverage',
     label: (r) => join(`Coverage: ${r.payer ?? r.kind}`, r.plan_name, r.end_on ? `ends ${r.end_on}` : ''),
@@ -194,14 +201,14 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'bill',
     label: (r, look) => join(`Bill from ${nameOf(look, r.from_contact_id) || r.from_text || 'a provider'}`, r.you_owe_cents != null ? `you owe ${money(r.you_owe_cents)}` : '', r.due_on ? `due ${r.due_on}` : '', r.state),
     date: (r) => iso(r.statement_on ?? r.service_on),
-    more: (r) => join('medical bill money', r.service_on ? `service on ${r.service_on}` : ''),
+    more: (r) => join('medical bill money', r.service_on ? `service on ${r.service_on}` : '', r.billed_cents != null ? `billed ${money(r.billed_cents)}` : '', r.insurance_paid_cents != null ? `insurance paid ${money(r.insurance_paid_cents)}` : '', r.paid_cents ? `paid ${money(r.paid_cents)}` : ''),
   },
   care_orders: {
     kind: () => 'order',
     label: (r, look) =>
       join(`${r.kind === 'referral' ? 'Referral' : r.kind === 'lab' ? 'Lab order' : 'Order'}: ${r.what}`, r.to_contact_id ? `to ${nameOf(look, r.to_contact_id)}` : r.to_text, r.due_by ? `due by ${r.due_by}` : '', r.state),
     date: (r) => iso(r.ordered_on),
-    more: (r, look) => join(r.from_contact_id ? `ordered by ${nameOf(look, r.from_contact_id)}` : '', 'to do next step'),
+    more: (r, look) => join(r.reason ? `for ${r.reason}` : '', r.from_contact_id ? `ordered by ${nameOf(look, r.from_contact_id)}` : '', 'to do next step'),
   },
   documents: {
     kind: () => 'document',

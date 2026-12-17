@@ -16,6 +16,10 @@ import { makeLookup, type Point, type Row, type Snapshot } from '@/lib/graph/poi
 import { kindOf, linkFits, linkUntil, sameAsEdges } from '@/lib/graph/integrity';
 import { canon, norm, sameAs, toks } from '@/lib/kb/vocab';
 import { facilityOf } from './facility';
+import { areaOf } from '@/lib/dental-eye';
+
+/** The approved topic a dental visit or eye exam is about. */
+const CARE_TOPIC = { dental: 'topic:teeth', eye: 'topic:eyes' } as const;
 
 /** Refs of the approved layer (graph-core.md §5). */
 export const APPROVED_REF = /^(lab|panel|topic|supp|drug|price|place):/;
@@ -54,7 +58,7 @@ const REASON_RELS = new Set(['for', 'test for', 'referral for', 'visit for']);
 /** The closed list of links people and the builder may store (graph_links.rel). */
 export const STORED_RELS = ['for', 'mentions', 'same as', 'follow up for'] as const;
 /** Health-meaning links: approved content only, never the AI. */
-export const APPROVED_RELS = ['monitors', 'can affect test', 'interacts with'] as const;
+export const APPROVED_RELS = ['monitors', 'can affect test', 'interacts with', 'matters for'] as const;
 
 export const FK_LINKS: { table: string; col: string; rel: string; to: string }[] = [
   { table: 'medications', col: 'prescriber_id', rel: 'prescribed by', to: 'care_contacts' },
@@ -82,12 +86,18 @@ export const FK_LINKS: { table: string; col: string; rel: string; to: string }[]
 ];
 
 /** Names held as text, resolved to a care contact (until the builder fills the id). */
-const TEXT_LINKS: { table: string; col: string; rel: string; idCol?: string }[] = [
+const TEXT_LINKS: { table: string; col: string; rel: string; idCol?: string; kinds?: string[] }[] = [
   { table: 'visit_summaries', col: 'doctor', rel: 'with' },
   { table: 'lab_reports', col: 'ordering_doctor', rel: 'ordered by' },
   { table: 'lab_reports', col: 'lab_name', rel: 'tested at' },
+  // The doctor's name as the report's own header prints it (when ordering_doctor is empty).
+  { table: 'lab_reports', col: 'ordering_provider_name', rel: 'ordered by', idCol: 'ordering_doctor' },
+  // A referral sent to someone named only in words ("Dr. Patel, cardiology").
+  { table: 'care_orders', col: 'to_text', rel: 'sent to', idCol: 'to_contact_id' },
   { table: 'prescriptions', col: 'prescriber_text', rel: 'written by', idCol: 'prescriber_id' },
   { table: 'bills', col: 'from_text', rel: 'billed by', idCol: 'from_contact_id' },
+  // Who did the work (a dentist's filling, an eye doctor's laser): a doctor or clinic only.
+  { table: 'procedures', col: 'facility', rel: 'done by', kinds: ['doctor', 'clinic'] },
 ];
 
 const NAME_NOISE = new Set(['dr', 'doctor', 'md', 'do', 'np', 'pa', 'the', 'of', 'and', 'inc', 'llc', 'pharmacy', 'clinic', 'center', 'lab', 'labs', 'medical']);
@@ -277,6 +287,14 @@ export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<voi
   // Provenance: the document a row came from.
   for (const r of snap.provenance ?? [])
     if (r.document_id && r.decision !== 'rejected' && look(r.entity_table, r.entity_id)) add({ a: `${r.entity_table}:${r.entity_id}`, rel: 'came from', b: `documents:${r.document_id}`, by: 'db', note: r.quote ?? undefined });
+  // A lab report's own list of the papers it was read from (a JSON list of document ids).
+  for (const r of live('lab_reports')) {
+    let ids: unknown = [];
+    try {
+      ids = JSON.parse(String(r.document_ids ?? '[]'));
+    } catch {}
+    if (Array.isArray(ids)) for (const d of ids) if (typeof d === 'string' && look('documents', d)) add({ a: `lab_reports:${r.id}`, rel: 'came from', b: `documents:${d}`, by: 'db' });
+  }
 
   yield;
   // 2. Names as text.
@@ -290,7 +308,7 @@ export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<voi
       const text = String(r[l.col]);
       let c = memo.get(text);
       if (c === undefined) memo.set(text, (c = bestContact(r[l.col], contactsOf.get(r.person_id) ?? [])));
-      if (c) add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `care_contacts:${c.id}`, by: 'rule' });
+      if (c && (!l.kinds || l.kinds.includes(String(c.kind)))) add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `care_contacts:${c.id}`, by: 'rule' });
     }
 
   yield;
@@ -325,6 +343,25 @@ export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<voi
       if (!cs) continue;
       const rx = reasonOf(String(reason));
       for (const c of cs) if (reasonMatch(rx, c) === 'exact') add({ a: `${l.table}:${r.id}`, rel: l.rel, b: `conditions:${c.row.id}`, by: 'db', note: String(reason) });
+    }
+  yield;
+  // Teeth and eyes (dental-eye.ts): a dental visit or eye exam is about its topic; the work done and the
+  // readings taken that day (a filling, a glasses prescription, eye pressure) link to that visit.
+  const deVisit = new Map<string, string>();
+  for (const v of live('visit_summaries')) {
+    const area = areaOf(`${v.summary ?? ''} ${v.doctor ?? ''}`);
+    if (!area) continue;
+    add({ a: `visit_summaries:${v.id}`, rel: 'about', b: CARE_TOPIC[area], by: 'rule' });
+    const day = String(v.visited_on ?? '');
+    if (day && !deVisit.has(`${v.person_id}|${area}|${day}`)) deVisit.set(`${v.person_id}|${area}|${day}`, `visit_summaries:${v.id}`);
+  }
+  for (const [t, col] of [['procedures', 'done_on'], ['vitals', 'measured_on']] as const)
+    for (const r of live(t)) {
+      const area = areaOf(String(r.name ?? ''));
+      if (!area) continue;
+      add({ a: `${t}:${r.id}`, rel: 'about', b: CARE_TOPIC[area], by: 'rule' });
+      const v = deVisit.get(`${r.person_id}|${area}|${String(r[col] ?? '')}`);
+      if (v) add({ a: `${t}:${r.id}`, rel: 'from visit', b: v, by: 'rule' });
     }
   yield;
   // Where a lab result was tested (§11 B3): its own lab; else its report's lab (the name on the report, found

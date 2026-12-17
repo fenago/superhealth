@@ -223,7 +223,8 @@ const RELS: Record<string, RelDef> = {
   'in report': r(['lab_result'], ['lab_report'], ROWS, { card: { out: 'one' }, label: 'in report' }),
   'ordered by': r(['order', 'lab_report', 'lab_test'], DOCTORISH, ROWS, { temporal: true, label: 'ordered by' }),
   'sent to': r(['order'], CARE, ROWS, { label: 'sent to' }),
-  'from visit': r(['order'], ['visit_summary', 'visit'], ROWS, { card: { out: 'one' }, label: 'from visit' }),
+  // A filling or a glasses prescription from the dental visit or eye exam it was done at (dental-eye.ts).
+  'from visit': r(['order', 'procedure', 'vital'], ['visit_summary', 'visit'], ROWS, { card: { out: 'one' }, label: 'from visit' }),
   'billed by': r(['bill'], CARE, ROWS, { label: 'billed by' }),
   'for visit': r(['bill'], ['visit'], ROWS, { label: 'for visit' }),
   'under coverage': r(['bill'], ['coverage'], ROWS, { label: 'under' }),
@@ -275,6 +276,8 @@ const RELS: Record<string, RelDef> = {
   'interacts with': r(DRUGLIKE, DRUGLIKE, ['approved'], { symmetric: true, proof: 'required', label: 'can interact with' }),
   'contraindicated with': r(DRUGLIKE, ['topic'], ['approved'], { proof: 'required', label: 'may not be right with' }),
   'cross reacts with': r(['drug_group'], ['drug_group'], ['approved'], { symmetric: true, proof: 'required', label: 'may also cause a reaction like' }),
+  // Teeth and eyes: a blood thinner matters for dental work, diabetes for the eyes (approved-links.ts).
+  'matters for': r([...DRUGLIKE, 'topic'], ['topic'], ['approved'], { proof: 'required', label: 'matters for' }),
 };
 
 /** Rels only approved content may make (health meaning): the AI and people never do. */

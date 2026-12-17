@@ -38,7 +38,11 @@ export const procedures = withStatus(
     hasStatus: true,
     order: "COALESCE(done_on, '') DESC, created_at, id",
   }),
-  (_p, i) => sameText('name', i.name ?? ''),
+  // The same procedure on another day is a new one (a second filling), as with vaccines.
+  (_p, i) => {
+    const t = sameText('name', i.name ?? '');
+    return { where: `${t.where} AND COALESCE(done_on, '') = ?`, params: [...t.params, i.done_on ?? ''] };
+  },
 );
 
 // ---- Vaccines ------------------------------------------------------------------------------------

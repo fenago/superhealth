@@ -27,8 +27,8 @@ export type Done = DentalDone | EyeDone;
 
 /** Stable English names in the records (the graph, the AI and other screens read these words). */
 export const DONE_NAME: Record<Area, Partial<Record<Done, string>>> = {
-  dental: { cleaning: 'cleaning', exam: 'exam', xrays: 'X-rays', deep_cleaning: 'deep cleaning (scaling and root planing)', filling: 'filling', crown: 'crown', root_canal: 'root canal', extraction: 'tooth pulled', implant: 'implant', braces: 'braces', night_guard: 'night guard', whitening: 'whitening' },
-  eye: { exam: 'eye exam', dilated: 'dilated eye exam', glasses_rx: 'glasses prescription', contacts_rx: 'contact lens fitting', pressure: 'eye pressure check', retina_photo: 'retina photos', laser: 'laser treatment', cataract: 'cataract surgery', injection: 'eye injection' },
+  dental: { cleaning: 'cleaning', exam: 'exam', xrays: 'X-rays', deep_cleaning: 'deep cleaning (scaling and root planing)', filling: 'filling', crown: 'crown', root_canal: 'root canal', extraction: 'extraction (tooth pulled)', implant: 'implant', braces: 'braces', night_guard: 'night guard', whitening: 'whitening' },
+  eye: { exam: 'eye exam', dilated: 'dilated eye exam', glasses_rx: 'glasses prescription', contacts_rx: 'contact lens fitting', pressure: 'eye pressure check', retina_photo: 'retina photos', laser: 'eye laser treatment', cataract: 'cataract surgery', injection: 'eye injection' },
 };
 /** Work that is also a procedure row (its own date in the graph). */
 const WORK: Record<Area, Done[]> = {

@@ -35,7 +35,11 @@ export async function loadSnapshot(personId: string): Promise<Snapshot> {
   const snap: Snapshot = {};
   for (const t of [...Object.keys(POINT_SOURCES), ...SIDE_TABLES]) {
     try {
-      snap[t] = await query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : (KEYED[t] ?? `SELECT * FROM ${t} WHERE person_id = ?`), personId);
+      if (t === 'people' || KEYED[t]) snap[t] = await query<Row>(t === 'people' ? 'SELECT * FROM people WHERE id = ?' : KEYED[t], personId);
+      // Live rows only (every reader drops deleted ones anyway): the person indexes are partial on
+      // `deleted_at IS NULL`, so this lets SQLite use them instead of reading the whole table. A table
+      // without the column falls back to the plain read.
+      else snap[t] = await query<Row>(`SELECT * FROM ${t} WHERE person_id = ? AND deleted_at IS NULL`, personId).catch(() => query<Row>(`SELECT * FROM ${t} WHERE person_id = ?`, personId));
     } catch {
       snap[t] = []; // a table this phone doesn't have yet
     }

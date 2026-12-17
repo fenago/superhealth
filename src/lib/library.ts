@@ -142,7 +142,7 @@ export function itemProblem(x: any): string {
 }
 export const validLibrary = (f: any): f is LibraryFile => !!f && f.version === 1 && typeof f.updated === 'string' && DATE.test(f.updated) && Array.isArray(f.items) && f.items.length >= 3 && f.items.every((x: any) => !itemProblem(x));
 
-const RELS = new Set(['monitors', 'can affect test', 'interacts with']);
+const RELS = new Set(['monitors', 'can affect test', 'interacts with', 'matters for']);
 export function linkProblem(l: any): string {
   if (!l || !REF.test(l.a) || !REF.test(l.b)) return `bad refs ${l?.a} ${l?.b}`;
   if (!RELS.has(l.rel)) return `${l.a} ${l.rel}: not an approved kind of link`;

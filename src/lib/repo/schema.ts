@@ -1056,6 +1056,18 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
   CREATE INDEX IF NOT EXISTS prov_run ON provenance (run_id) WHERE run_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS step_log_person ON step_log (person_id, step_id, at);
+  -- The graph loads each table by person (graph/store.ts): these had no person index it could use.
+  CREATE INDEX IF NOT EXISTS prices_person ON med_prices (person_id) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS rx_person ON prescriptions (person_id) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS doses_person ON med_doses (person_id);
+  -- Links by id: walking a doctor's or a visit's records, and ON DELETE SET NULL when one is removed.
+  CREATE INDEX IF NOT EXISTS meds_prescriber ON medications (prescriber_id) WHERE prescriber_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS meds_pharmacy ON medications (pharmacy_id) WHERE pharmacy_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS events_contact ON contact_events (contact_id) WHERE contact_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS labs_report ON lab_results (report_id) WHERE report_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS visits_event ON visit_summaries (event_id) WHERE event_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS orders_visit ON care_orders (visit_summary_id) WHERE visit_summary_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS bills_event ON bills (event_id) WHERE event_id IS NOT NULL;
 `;
 
 /** The new soft-deletable tables (purged like HEALTH_TABLES). */
