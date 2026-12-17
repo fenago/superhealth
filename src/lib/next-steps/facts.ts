@@ -74,11 +74,12 @@ export async function loadStepFacts(person: string, lang: Lang): Promise<LoadedF
       const jason = test?.offers.find((o) => o.lab === 'jason');
       return { part: d.part, name: labPartName(d, lang), because: d.because, seller: jason ? LAB_NAMES.jason : d.seller, price: jason?.price ?? d.price, route: test ? `/tools/lab-tests?test=${test.id}` : '/need/labs', overdue: d.overdue, lastDone: d.lastDone };
     }),
-    refills: refills.map((r) => ({ id: r.id, name: r.name, daysLeft: refillDaysLeft(r), filled: String(r.filled) })),
+    refills: refills.map((r) => ({ id: r.id, medId: r.medicationId, name: r.name, daysLeft: refillDaysLeft(r), filled: String(r.filled) })),
     prices,
     lastBp: bp ? new Date(bp.t).toISOString().slice(0, 10) : null,
     bpCondition: you.conditions.some((c) => !c.unconfirmed && !isSensitiveName(c.title) && /high blood pressure|hypertens|presi[oó]n alta|hipertensi|tansyon wo/i.test(c.title)),
     hasWeight: !!latestWeight(body),
+    hasHeight: !!body.heightIn,
     age: lf.person.age,
     urgentNow: !!bp && Date.now() - bp.t < 7 * 86_400_000 && ((bp.sys ?? 0) >= 180 || (bp.dia ?? 0) >= 120),
   };

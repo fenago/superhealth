@@ -8,7 +8,7 @@ import type { HomePick } from '@/lib/home-picks';
  */
 export type StepPromise = 'doctor' | 'medicine' | 'labs';
 /** Where a step comes from. Also its "type": opening or finishing one raises the others like it. */
-export type StepSource = 'urgent' | 'care' | 'result' | 'refill' | 'price' | 'rule' | 'number' | 'start' | 'risk';
+export type StepSource = 'urgent' | 'care' | 'result' | 'refill' | 'price' | 'rule' | 'number' | 'start' | 'risk' | 'link';
 
 export type NextStep = {
   /** Stable: `${source}:${key}`, made of row ids and test keys, never a name. */
@@ -41,7 +41,8 @@ export type NextStep = {
 
 export type StepEventName = 'shown' | 'opened' | 'done' | 'auto_done' | 'dismissed' | 'not_for_me';
 export const STEP_EVENTS: readonly StepEventName[] = ['shown', 'opened', 'done', 'auto_done', 'dismissed', 'not_for_me'];
-export type Surface = 'home' | StepPromise;
+/** 'row': a quiet link on one medicine, result or reading (links.ts). */
+export type Surface = 'home' | 'row' | StepPromise;
 export type LogEntry = { id: string; stepId: string; promise: string; source: string; event: StepEventName; surface: string; sig: string; at: number };
 
 export type StepFacts = {
@@ -62,12 +63,13 @@ export type StepFacts = {
   labsOut: { key: string; name: string; date: string; sensitive?: boolean; urgent?: boolean }[];
   /** lab-picks.ts: due by the care rules, with the price and the reason already in their language. */
   labsDue: { part: string; name: string; because: string; seller: string; price: number; route: string; overdue: boolean; lastDone?: string }[];
-  refills: { id: string; name: string; daysLeft: number; filled: string; sensitive?: boolean }[];
+  refills: { id: string; medId?: string | null; name: string; daysLeft: number; filled: string; sensitive?: boolean }[];
   /** One row per medicine they take. `mine` is what they pay now; `low` the lowest saved price elsewhere. */
   prices: { id: string; name: string; mine?: number; low?: { seller: string; cents: number; on: string }; sensitive?: boolean }[];
   /** Newest blood pressure day. */
   lastBp: string | null;
   bpCondition: boolean;
   hasWeight: boolean;
+  hasHeight?: boolean;
   age?: number;
 };

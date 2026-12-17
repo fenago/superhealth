@@ -23,6 +23,9 @@ const RULES: Rule[] = [
   { id: 'hearing', route: '/tools/hearing', names: ['Hearing check (right ear)', 'Hearing check (left ear)'], every: 365 },
 ];
 
+/** The check that gives this reading again, and how long one stays fresh (days). */
+export const checkFor = (name: string) => RULES.find((r) => r.names.some((n) => n.toLowerCase() === name.trim().toLowerCase()));
+
 export const DUE_MAX = 3;
 
 /** At most three, weight and pulse first, then whatever has waited longest. Nothing for a brand-new person. */

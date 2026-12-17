@@ -18,13 +18,18 @@ const SF: Record<string, string> = { weight: 'scalemass', pulse: 'heart.fill', b
 export const checkTitle = (t: (k: MessageKey, v?: Record<string, string | number>) => string, id: string) =>
   ['weight', 'pulse', 'bp'].includes(id) ? t(`home.due_${id}` as MessageKey) : t('home.dueAgain', { name: t(`tools.n_${id}` as MessageKey) });
 
-/** Home: "Time for a quick check". Up to three checks that are due, each one tap away, with when it was last done. */
-export function DueChecksCard() {
+/**
+ * Home: "Time for a quick check". The check most worth doing, with when it was last done; up to two more open under it.
+ * `skip`: the check "Your next step" is already asking for.
+ */
+export function DueChecksCard({ skip }: { skip?: string }) {
   const t = useT();
   const { lang } = useLang();
   const start = useStart();
   const { active } = usePeople();
-  const [list, setList] = useState<DueCheck[]>([]);
+  const [due, setList] = useState<DueCheck[]>([]);
+  const [all, setAll] = useState(false);
+  const list = due.filter((x) => x.id !== skip);
   // Read again each time Home comes back into view, so a check just done is gone.
   useFocusEffect(
     useCallback(() => {
@@ -46,7 +51,7 @@ export function DueChecksCard() {
           {t('home.dueTitle')}
         </Text>
         <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('home.dueSub')}</Text>
-        {list.map((x) => {
+        {(all ? list : list.slice(0, 1)).map((x) => {
           const title = checkTitle(t, x.id);
           const when = x.last ? t('home.dueLast', { date: day(x.last) }) : t('home.dueNever');
           return (
@@ -60,6 +65,12 @@ export function DueChecksCard() {
             </PressableScale>
           );
         })}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
+        {list.length > 1 ? (
+          <PressableScale testID="due-more" accessibilityRole="button" accessibilityState={{ expanded: all }} haptic="selection" onPress={() => setAll((x) => !x)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{all ? t('nextstep.less') : t('home.dueMore', { count: list.length - 1 })}</Text>
+          </PressableScale>
+        ) : null}
         <PressableScale
           testID="due-later"
           accessibilityRole="button"
@@ -72,6 +83,7 @@ export function DueChecksCard() {
           style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
           <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('home.dueLater')}</Text>
         </PressableScale>
+        </View>
       </View>
     </Frost>
   );

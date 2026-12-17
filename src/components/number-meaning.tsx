@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { GlassCard } from '@/components/glass';
+import { QuietLinks } from '@/components/quiet-links';
 import { useAgeSex } from '@/components/motion-check-ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -9,6 +10,8 @@ import { useT, type MessageKey } from '@/i18n';
 import { dbAvailable } from '@/lib/db';
 import { listChecks } from '@/lib/list-checks';
 import { barFor, meaningKey, normFor, placeOf, sideOf, timeOf, urgentFor, usualFor, type Norm, type ReadingRow } from '@/lib/number-meaning';
+import type { Subject } from '@/lib/next-steps/links';
+import { useRowLinks, type RowLinks } from '@/lib/next-steps/use-row-links';
 import { usePeople } from '@/lib/people';
 import { vitalNumbers } from '@/lib/vital-numbers';
 
@@ -33,8 +36,10 @@ export function numberInWords(r: { name: string; value_text: string; unit?: stri
   return key ? t(tk(`v_${key}`), { n: of ? `${r.value_text}/${of}` : r.value_text }) : `${r.value_text}${r.unit ? ` ${r.unit}` : ''}`;
 }
 
+const linkId = (r: ReadingRow) => r.id ?? r.name;
+
 /** One reading explained: the number in words, what it measures, the usual adult range, and the person's own usual. */
-function OneMeaning({ row, rows, first }: { row: ReadingRow; rows: ReadingRow[]; first: boolean }) {
+function OneMeaning({ row, rows, first, links }: { row: ReadingRow; rows: ReadingRow[]; first: boolean; links: RowLinks }) {
   const c = useTheme();
   const t = useT();
   const who = useAgeSex();
@@ -105,6 +110,7 @@ function OneMeaning({ row, rows, first }: { row: ReadingRow; rows: ReadingRow[];
       {key === 'heart' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t(tk('test'))}</Text> : null}
       {key === 'breath' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t(tk('testBreath'))}</Text> : null}
       {norm ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{`${t(tk('goal'))} ${t(tk('source'), { s: norm.source })}`}</Text> : null}
+      <QuietLinks id={linkId(row)} about={t(tk(`n_${key}`))} use={links} />
     </View>
   );
 }
@@ -131,9 +137,15 @@ export function NumberMeaning({ names, refresh, card, older, detail }: { names: 
       live = false;
     };
   }, [active, refresh]);
-  const latest = names.flatMap((n) => rows.filter((r) => r.name === n && (!detail || (r as { source_detail?: string | null }).source_detail === detail)).sort((a, b) => timeOf(b) - timeOf(a))[0] ?? []);
-  const newest = Math.max(0, ...latest.map(timeOf));
-  const shown = older ? latest : latest.filter((r) => newest - timeOf(r) < SAME_CHECK_MS);
+  const list = names.join('|');
+  const { shown, subjects } = useMemo(() => {
+    const latest = list.split('|').flatMap((n) => rows.filter((r) => r.name === n && (!detail || (r as { source_detail?: string | null }).source_detail === detail)).sort((a, b) => timeOf(b) - timeOf(a))[0] ?? []);
+    const newest = Math.max(0, ...latest.map(timeOf));
+    const shown = older ? latest : latest.filter((r) => newest - timeOf(r) < SAME_CHECK_MS);
+    const day = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+    return { shown, subjects: shown.map((r): Subject => ({ kind: 'reading', id: linkId(r), name: r.name, value: r.value_text, context: r.context, date: timeOf(r) ? day(timeOf(r)) : null, newest: true, fresh: true })) };
+  }, [rows, list, detail, older]);
+  const links = useRowLinks(subjects);
   if (!shown.length) return null;
   const body = (
     <View testID="number-meaning" style={{ gap: 12, paddingTop: card ? 0 : 10, borderTopWidth: card ? 0 : 0.5, borderTopColor: c.line }}>
@@ -141,7 +153,7 @@ export function NumberMeaning({ names, refresh, card, older, detail }: { names: 
         {t(tk('title'))}
       </Text>
       {shown.map((r, i) => (
-        <OneMeaning key={r.id ?? r.name} row={r} rows={rows} first={i === 0} />
+        <OneMeaning key={r.id ?? r.name} row={r} rows={rows} first={i === 0} links={links} />
       ))}
     </View>
   );

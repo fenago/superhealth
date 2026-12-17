@@ -18,6 +18,9 @@ export function Field(props: React.ComponentProps<typeof TextInput>) {
   return (
     <TextInput
       placeholderTextColor={c.textSecondary}
+      // Short boxes hold names, doses and numbers: autocorrect turned "Losartan" into "Lisa Ryan".
+      autoCorrect={!!props.multiline}
+      spellCheck={!!props.multiline}
       {...props}
       style={[
         { backgroundColor: c.glassFill, borderColor: c.glassStroke, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 16, paddingVertical: 13, fontSize: 15.5, color: c.text },

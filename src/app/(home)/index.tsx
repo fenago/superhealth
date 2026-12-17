@@ -60,11 +60,12 @@ let startOpened = false;
  * on top as a normal screen (never a modal), skippable on every step. Until the six profile basics
  * are in, "Finish your profile" sits near the top with its progress, and under it "Your next step": the one
  * thing from their own record most worth doing (next-steps/). Further down, one true thing from their
- * health map, then "For you" and "Try this". The three blocks fade up in turn
+ * health map, then "For you" and "Try this" under "More ideas for you". The three blocks fade up in turn
  * (Entrance always lands visible; none with Reduce Motion).
  */
 export default function Home() {
   const [addOpen, setAddOpen] = useState(false);
+  const [ideas, setIdeas] = useState(false);
   const mem = useMemory();
   const insets = useSafeAreaInsets();
   const simple = useSimple();
@@ -141,7 +142,7 @@ export default function Home() {
           <GraphHomeCard />
           <FinishProfileCard />
           <NextStepCard next={next} scene />
-          <DueChecksCard />
+          <DueChecksCard skip={next.steps[0]?.source === 'number' ? next.steps[0].id.slice(7) : undefined} />
           <CheckInHomeCard />
         </Entrance>
 
@@ -218,8 +219,16 @@ export default function Home() {
             {/* One ask per visit, and none before the first win. */}
             {wins.length > 0 && !asking ? <SetupChecklist scene /> : null}
             <MapHighlight h={highlight} />
-            <ForYou needs={NO_NEEDS} scene noAsk shown={shown} />
-            <TryThisCard />
+            {/* One tap away, so Home stays short: the links on each medicine, result and reading do most of this now. */}
+            <PressableScale testID="home-ideas" accessibilityRole="button" accessibilityState={{ expanded: ideas }} haptic="selection" onPress={() => setIdeas((x) => !x)}>
+              <Frost radius={22} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 12 }}>
+                <Icon sf="lightbulb.fill" size={18} color={OnScene.text} />
+                <Text style={{ flex: 1, color: OnScene.text, fontSize: 16, fontWeight: '600', ...sceneShadow }}>{t(ideas ? 'home.moreIdeasHide' : 'home.moreIdeas')}</Text>
+                <Icon sf={ideas ? 'chevron.up' : 'chevron.down'} size={14} color={OnScene.soft} />
+              </Frost>
+            </PressableScale>
+            {ideas ? <ForYou needs={NO_NEEDS} scene noAsk shown={shown} /> : null}
+            {ideas ? <TryThisCard /> : null}
           </View>
           {pinnedTiles(pins, lang).length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>

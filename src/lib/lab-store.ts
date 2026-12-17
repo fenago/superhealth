@@ -15,6 +15,7 @@ import { RANGES, type RangeKey } from '@/data/ranges';
 import { dbAvailable } from '@/lib/db';
 import { bloodTypeOf, cleanRow, previousRow, type ReportProvider, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { careContacts, careOrders, documents, facts, labReports, labResults, people, transaction, writeProvenance, type CareContactRow, type DocumentRow, type LabReportRow, type LabResultRow } from '@/lib/repo';
+import { labKeyOrSlug } from '@/lib/lab-name';
 import { resultMeta } from '@/lib/lab-interpret';
 import { isSensitiveName } from '@/lib/sensitive';
 import { db, uuid } from '@/lib/repo/base';
@@ -403,7 +404,9 @@ export async function loadLabSeries(personId: string): Promise<LabSeries[]> {
   const gone = new Set(all.map((r) => r.supersedes_id).filter(Boolean));
   const rows = all.filter((r) => !gone.has(r.id));
   const by = new Map<string, LabResultRow[]>();
-  for (const r of rows) by.set(r.test_key, [...(by.get(r.test_key) ?? []), r]);
+  // Earlier builds filed a typed result under the words typed ("LDL"): read it with the rest of that test.
+  const keyOf = (r: LabResultRow) => (/[A-Z]/.test(r.test_key) ? labKeyOrSlug(r.test_key) : r.test_key);
+  for (const r of rows) by.set(keyOf(r), [...(by.get(keyOf(r)) ?? []), r]);
   const out: LabSeries[] = [];
   for (const [key, rs] of by) {
     const sorted = [...rs].sort((a, b) => (a.observed_on ?? '').localeCompare(b.observed_on ?? '') || a.created_at - b.created_at);

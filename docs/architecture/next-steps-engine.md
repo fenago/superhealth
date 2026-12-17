@@ -422,3 +422,14 @@ keep `insights.ts` for its own screen.
 - Ranking is rules now; the GNN may only reorder within gates.
 - Rejected: an AI-written step list (unreliable, slow, and math must be in code); a server-side engine (on the phone
   only); showing the PREVENT number on Home (too easy to read as a diagnosis, and it reaches lock screens).
+
+## Quiet links: features attached to the thing they help
+
+A medicine, lab result, reading, visit, contact or missing-detail row can carry **one** small link with words ("Add when you take it", "Talk to your doctor about this"). The rest wait under "More".
+
+- **Choosing** is pure: `src/lib/next-steps/links.ts` (`linksFor`, `pickLinks`). A link shows only with a reason from the record. `use-row-links.ts` reads the facts; `src/components/quiet-links.tsx` draws it.
+- **One memory.** A link carries its matching Home step, so acting on either counts for both (`step_log`, phone only). Ignored or declined links leave the row but stay under "More".
+- **Adding data** is the same mechanism: dose, dose times, start date, lab date, height, visit details, phone, allergy reaction and so on open one box on the row and save to the graph.
+- **Safety is never quiet.** Urgent alerts keep their own cards; while one applies, only missing-detail links may lead.
+- **New features attach here**, to the thing they help, rather than as another button on Home.
+- Check: `bun scripts/row-links-selftest.ts`.

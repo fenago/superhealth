@@ -31,6 +31,8 @@ export const MATERIAL: Record<string, string> = {
   'video.fill': 'videocam',
   'antenna.radiowaves.left.and.right': 'sensors',
   'arrow.clockwise.circle': 'autorenew',
+  clock: 'schedule',
+  'plus.circle': 'add_circle',
   'arrow.triangle.merge': 'merge',
   'barcode.viewfinder': 'barcode_scanner',
   bell: 'notifications',

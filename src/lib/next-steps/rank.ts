@@ -38,7 +38,7 @@ function ignored(mine: LogEntry[]): { days: number; last: number } {
   return { days, last };
 }
 
-export function isHidden(s: NextStep, log: LogEntry[], now: number): boolean {
+export function isHidden(s: Pick<NextStep, 'id' | 'sig' | 'source' | 'cooldownDays' | 'urgent'>, log: LogEntry[], now: number): boolean {
   if (s.urgent) return false;
   const mine = log.filter((e) => e.stepId === s.id).sort((a, b) => a.at - b.at);
   const d = [...mine].reverse().find((e) => DECIDED.has(e.event));

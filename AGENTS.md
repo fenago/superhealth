@@ -46,6 +46,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - **All personal data goes into the graph.** Every input anywhere in the app (forms, check-ins, readings, refills, plans, preferences, steps acted on) is saved as a record the graph is built from (vitals, loose_facts, conditions, …), and changing it updates the graph. Personal health data never lives only in kv/AsyncStorage; those are for settings and screen state. `scripts/graph-coverage-selftest.ts` fails on a new personal-data blob.
 - Measurements take plain numbers with unit switches (height in feet + inches or cm, weight in lb or kg); never make people type units.
 - Every feature the AI can use is a skill in `src/lib/skills.ts`. A new feature ships with its skill entry (kind, reads, writes, confirm). Run `bun scripts/skills-selftest.ts` and regenerate the map with `bun scripts/skills-map.ts`.
+- New features attach as a quiet link to the thing they help (a medicine, result, reading, visit) in `src/lib/next-steps/links.ts`, not as another button on Home.
 
 ## Agent team
 

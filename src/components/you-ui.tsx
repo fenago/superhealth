@@ -9,7 +9,9 @@ import { CodeSuggest } from "@/components/lab-words-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { useAgeSex } from "@/components/motion-check-ui";
 import { numberInWords, rangeText } from "@/components/number-meaning";
+import { QuietLinks } from "@/components/quiet-links";
 import { Chip } from "@/components/ui";
+import type { RowLinks } from "@/lib/next-steps/use-row-links";
 import { meaningKey, normFor } from "@/lib/number-meaning";
 import { Radius, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -37,8 +39,13 @@ import {
 } from "@/lib/you";
 import { localeOf } from "@/lib/format";
 import { editText, readStart, showPartial } from "@/lib/med-start-input";
+import { labKeyOrSlug, matchLabName } from "@/lib/lab-name";
+import { partialDate } from "@/lib/partial-date";
 import { CopyTap } from "@/components/copy-tap";
 import type { Suggestion, SuggestKind } from "@/lib/lab-words-core";
+
+/** Days typed by hand ("March 2025"): saved so charts and the health map can read them. A medicine's start has its own rules. */
+const DATE_FIELDS = new Set(["observed_on", "visited_on", "done_on", "given_on", "measured_on", "happened_on"]);
 
 /** A fact's display name: document kinds and contact types are translated, everything else is the person's own words. */
 export function useRowTitle() {
@@ -102,8 +109,10 @@ export function RowForm({
   const t = useT();
   const { lang } = useLang();
   const fields = only ? FIELDS[kind].filter((f) => f.key === only) : FIELDS[kind];
+  /** What the box starts with: a lab result shows its name ("LDL Cholesterol"), not the key it is filed under. */
+  const was = (k: string) => (kind === "labs" && k === "test_key" && row ? row.title : (row?.values[k] ?? ""));
   const [vals, setVals] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((f) => [f.key, f.key === "started_on" && row?.values[f.key] ? editText(row.values[f.key], localeOf(lang)) : (row?.values[f.key] ?? "")])),
+    Object.fromEntries(fields.map((f) => [f.key, f.key === "started_on" && row?.values[f.key] ? editText(row.values[f.key], localeOf(lang)) : was(f.key)])),
   );
   const [startWas] = useState(vals.started_on);
   const [ck, setCk] = useState<ContactKind>(row?.contactKind ?? "doctor");
@@ -123,7 +132,7 @@ export function RowForm({
     if (!suggestKind) return {};
     const name = (vals[nameKey] ?? "").trim();
     const isPicked = !!picked && picked.label.toLowerCase() === name.toLowerCase();
-    const changed = name !== (row?.values[nameKey] ?? "").trim();
+    const changed = name !== was(nameKey).trim();
     if (kind === "conditions") {
       if (isPicked && picked!.icd10) return { code: picked!.icd10 };
       // A ticked health-form box keeps its own code.
@@ -150,9 +159,23 @@ export function RowForm({
       }
       out = { ...vals, started_on: start.date ?? "" };
     }
+    for (const f of fields) {
+      const typed = (vals[f.key] ?? "").trim();
+      if (!DATE_FIELDS.has(f.key) || !typed || typed === (row?.values[f.key] ?? "").trim()) continue;
+      const day = partialDate(typed);
+      if (!day) {
+        setErr(t("rowlink.dateUnread"));
+        return;
+      }
+      out = { ...out, [f.key]: day };
+    }
+    const lab = kind === "labs" ? (vals.test_key ?? "").trim() : "";
+    const renamed = !!lab && lab !== was("test_key").trim();
+    // Filed under the test it is ("LDL" → ldl), so a typed result joins the same test from a report.
+    if (kind === "labs" && "test_key" in out) out = { ...out, test_key: renamed ? labKeyOrSlug(lab) : (row?.values.test_key ?? "") };
     setBusy(true);
     try {
-      const extra = kind === "contacts" ? { kind: ck } : codeColumns();
+      const extra = kind === "contacts" ? { kind: ck } : { ...codeColumns(), ...(renamed ? { name: lab } : {}) };
       // Only what changed is saved: editing a date must not clear the medicine's drug code.
       if (row) await editRow(kind, row.id, Object.fromEntries(Object.entries(out).filter(([k, v]) => v.trim() !== (row.values[k] ?? "").trim())), extra);
       else {
@@ -185,6 +208,9 @@ export function RowForm({
             testID={`you-field-${f.key}`}
             accessibilityLabel={only === "started_on" && row ? t("you.startAskLabel", { name: medTitle }) : label(f.key)}
             autoFocus={!!only}
+            // iOS turned "Losartan" into "Lisa Ryan": names, doses and dates are kept as typed.
+            autoCorrect={!!f.multiline}
+            spellCheck={!!f.multiline}
             returnKeyType={only ? "done" : undefined}
             onSubmitEditing={only ? save : undefined}
             accessibilityLabelledBy={`lbl-${kind}-${f.key}`}
@@ -192,7 +218,7 @@ export function RowForm({
             onChangeText={(v) => setVals((x) => ({ ...x, [f.key]: v }))}
             multiline={f.multiline}
             keyboardType={f.numeric ? "decimal-pad" : "default"}
-            placeholder={f.key === "started_on" ? t("you.startPlaceholder") : undefined}
+            placeholder={f.key === "started_on" ? t("you.startPlaceholder") : DATE_FIELDS.has(f.key) ? t("rowlink.datePlaceholder") : f.key === "dose_text" ? t("rowlink.dosePlaceholder") : undefined}
             placeholderTextColor={c.textSecondary}
             style={[
               inputStyle(c),
@@ -208,7 +234,7 @@ export function RowForm({
               {startRead ? t("you.startRead", { date: showPartial(startRead, localeOf(lang)) }) : t("you.startHint")}
             </Text>
           ) : null}
-          {suggestKind && f.key === nameKey && (!row || vals[f.key] !== row.values[f.key]) ? (
+          {suggestKind && f.key === nameKey && (!row || vals[f.key] !== was(f.key)) && !(kind === "labs" && matchLabName(vals[f.key] ?? "")) ? (
             <CodeSuggest
               kind={suggestKind}
               text={vals[f.key] ?? ""}
@@ -319,10 +345,13 @@ export function FactRow({
   personId,
   first,
   dose,
+  links,
 }: {
   row: YouRow;
   personId: string;
   first?: boolean;
+  /** The page's quiet links (one per row). */
+  links: RowLinks;
   /** Medicines: when it's taken (null = not asked yet). */
   dose?: (DoseSchedule & { medId?: string }) | null;
 }) {
@@ -333,7 +362,8 @@ export function FactRow({
   const sourceLine = useSourceLine()(row);
   const doseText = useDoseText();
   const [editing, setEditing] = useState(false);
-  const [startOpen, setStartOpen] = useState(false);
+  // The one missing thing being filled in right on the row ("Add when it started").
+  const [askField, setAskField] = useState<string | null>(null);
   const [doseOpen, setDoseOpen] = useState(false);
   const [big, setBig] = useState(false);
   const canEdit = FIELDS[row.kind].length > 0;
@@ -435,18 +465,6 @@ export function FactRow({
         <Text testID={`med-start-${row.id}`} style={[Type.subheadline, { color: c.textSecondary }]}>
           {t("you.startedOn", { date: showPartial(row.values.started_on, localeOf(lang)) })}
         </Text>
-      ) : isMed && startOpen ? (
-        <RowForm kind="meds" personId={personId} row={row} only="started_on" onDone={() => setStartOpen(false)} />
-      ) : isMed ? (
-        <Text
-          testID={`med-start-ask-${row.id}`}
-          accessibilityRole="button"
-          accessibilityLabel={t("you.startAskLabel", { name: title })}
-          onPress={() => setStartOpen(true)}
-          style={[Type.subheadline, { color: c.link, fontWeight: "600", paddingVertical: 8 }]}
-        >
-          {t("you.startAsk")}
-        </Text>
       ) : null}
       {row.stoppedOn ? (
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>
@@ -469,16 +487,7 @@ export function FactRow({
             {`⏰ ${doseText(dose)}  `}
             <Text style={{ color: c.link, fontWeight: "600" }}>{t("you.doseChange")}</Text>
           </Text>
-        ) : (
-          <Text
-            testID={`dose-ask-${row.id}`}
-            accessibilityRole="button"
-            onPress={() => setDoseOpen(true)}
-            style={[Type.subheadline, { color: c.link, fontWeight: "700", paddingVertical: 8 }]}
-          >
-            {t("you.doseAskShort")}
-          </Text>
-        )
+        ) : null
       ) : null}
       {isMed && doseOpen ? (
         <DoseEditor
@@ -491,6 +500,11 @@ export function FactRow({
         />
       ) : null}
       {device ? <TechniqueLink device={device} compact /> : null}
+      {askField ? (
+        <RowForm kind={row.kind} personId={personId} row={row} only={askField} onDone={() => setAskField(null)} />
+      ) : doseOpen ? null : (
+        <QuietLinks id={row.id} about={title} use={links} onAsk={(go) => ("times" in go ? setDoseOpen(true) : setAskField(go.ask))} />
+      )}
       <Text style={[Type.footnote, { color: c.textSecondary }]}>
         {sourceLine}
       </Text>

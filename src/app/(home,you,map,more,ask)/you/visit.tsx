@@ -396,7 +396,7 @@ export default function VisitSummaryScreen() {
             {day === "other" ? (
               <TextInput
                 accessibilityLabel={t("you.f_visited_on")}
-                placeholder={t("you.f_visited_on")}
+                placeholder={t("rowlink.datePlaceholder")}
                 placeholderTextColor={c.textSecondary}
                 value={otherDate}
                 onChangeText={setOtherDate}

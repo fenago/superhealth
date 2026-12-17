@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { NextSteps } from '@/components/feature-ui';
-import { PrivateResult, QualBadge, ReportAnalysisCard, RowExtras, TestAbout } from '@/components/lab-report-ui';
+import { QuietLinks } from '@/components/quiet-links';
+import { outside, PrivateResult, QualBadge, ReportAnalysisCard, RowExtras, TestAbout } from '@/components/lab-report-ui';
 import { categoryOf, dateText, MiniRange, seriesName, TrendBadge, TrendChart, trendWords, valueText } from '@/components/lab-ui';
 import { ShareButton } from '@/components/share-button';
 import { UrgentLabCard } from '@/components/urgent-lab-card';
@@ -14,6 +15,8 @@ import { useT } from '@/i18n';
 import { useLang } from '@/lib/i18n';
 import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
 import { loadLabSeries, type LabSeries } from '@/lib/lab-store';
+import type { Subject } from '@/lib/next-steps/links';
+import { useRowLinks } from '@/lib/next-steps/use-row-links';
 import { usePeople } from '@/lib/people';
 import { labReports, type LabReportRow } from '@/lib/repo';
 import { fwd } from '@/lib/rtl';
@@ -62,6 +65,13 @@ export default function LabResults() {
     }
     return [...m.entries()].sort((a, b) => a[1].order - b[1].order).map(([label, g]) => [label, g.list] as const);
   }, [series, t, lang]);
+
+  // One quiet link per result, in the order they are shown.
+  const subjects = useMemo(
+    () => groups.flatMap(([, list]) => list.map((s): Subject => ({ kind: 'lab', id: s.key, test: s.key, date: s.latest.date, sensitive: s.sensitive, off: outside(s), askDate: { route: `/tools/lab-history?key=${encodeURIComponent(s.key)}` } }))),
+    [groups],
+  );
+  const links = useRowLinks(subjects);
 
   // "24 tests from 3 dates, Mar 2024 to Dec 2026": every saved date counts, earlier values printed on reports too.
   const spanLine = useMemo(() => {
@@ -139,6 +149,7 @@ export default function LabResults() {
                 <QualBadge test={s.test} value={p.text} />
                 <RowExtras calculated={p.calculated} note={p.note} />
                 <TestAbout test={s.test} />
+                <QuietLinks id={s.key} about={name} use={links} />
               </View>
               </PrivateResult>
             );

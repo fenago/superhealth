@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -26,7 +26,9 @@ export default function Refills() {
   const t = useT();
   const { active } = usePeople();
   const [list, setList] = useState<Refill[]>([]);
-  const [name, setName] = useState('');
+  // Opened from a medicine: its name is already filled in.
+  const params = useLocalSearchParams<{ name?: string }>();
+  const [name, setName] = useState(String(params.name ?? ''));
   const [count, setCount] = useState('30');
   const [perDay, setPerDay] = useState(1);
   const [ago, setAgo] = useState(0);
