@@ -41,7 +41,7 @@ export async function loadProbe(source: 'shipped' | 'step5' = 'shipped'): Promis
   (globalThis as any).__last = { step5: __step5, planned: __planned, input: __in };
   if (__mode === 'plan' && __planned.length) pins.splice(0, pins.length, ...__planned);
   if (__mode === 'off') pins.splice(0, pins.length);`;
-  const patched = (src.slice(0, at) + probe + src.slice(end)).replace(/from '\.\/(\w[\w-]*)'/g, (_, m) => `from '${ROOT}src/lib/kb/${m}'`);
+  const patched = (src.slice(0, at) + probe + src.slice(end)).replace(/from '\.\/(\w[\w-]*)'/g, (_, m) => `from '${ROOT}src/lib/kb/${m}'`).replace(/from '@\/([\w/-]+)'/g, (_, m) => `from '${ROOT}src/${m}'`);
   const os = require('node:os');
   const fs = require('node:fs');
   const dir = fs.mkdtempSync(`${os.tmpdir()}/kb-plan-`);

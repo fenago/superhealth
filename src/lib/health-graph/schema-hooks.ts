@@ -20,7 +20,7 @@ import type { EdgeIn, RecordIn, TextThing, ThingKeyOut } from '@/lib/pocket-grap
 import { nodeId, type Origin, type Props } from '@/lib/pocket-graph/core/model';
 import type { ThingIn, ThingView } from '@/lib/pocket-graph/derive/types';
 import { condKey } from './derive';
-import { allergyProps, conditionKind, pointOf, sellerIsContact } from './records';
+import { allergyProps, conditionKind, letterheadOf, pointOf, sellerIsContact } from './records';
 
 const CONTACT_KIND: Record<string, string> = { doctor: 'doctor', pharmacy: 'pharmacy', lab: 'lab' };
 const NAME_NOISE = new Set(['dr', 'doctor', 'md', 'do', 'np', 'pa', 'pac', 'aprn', 'fnp', 'dnp', 'rn', 'od', 'mph', 'facp', 'faafp', 'the', 'of', 'and', 'inc', 'llc']);
@@ -43,7 +43,8 @@ const GENERICS = new Set(Object.values(BRANDS));
  */
 export function ingredientsOf(raw: string): string[] {
   const parts = raw
-    .split(/\s+\/\s+|\s*\+\s*|\s*\/\s*(?=[a-z])/i)
+    // "A / B", "A + B", "A/B", and "sacubitril-valsartan" (a hyphen between two drug-length words).
+    .split(raw.includes('-') ? /\s+\/\s+|\s*\+\s*|\s*\/\s*(?=[a-z])|(?<=[a-z]{5})-(?=[a-z]{5})/i : /\s+\/\s+|\s*\+\s*|\s*\/\s*(?=[a-z])/i)
     .map((x) => x.trim())
     .filter((x) => /[a-z]{3}/i.test(x));
   if (parts.length < 2) return [];
@@ -224,6 +225,23 @@ export function sellerOf(r: Row): ThingKeyOut | null {
   return n ? { key: `seller:${n}`, kind: 'seller', name: String(r.seller).trim(), code: null, names: [] } : null;
 }
 
+/**
+ * The practice a doctor works at, from the doctor's own row ("cardiology, Bayview Heart Clinic"): a proper name
+ * (two or more capitalized words) that sounds like a place. Keyed as a clinic row of that name is, so a practice
+ * saved as its own contact is the same thing. Current while the doctor is.
+ */
+const PLACE_WORD = /\b(clinic|care|center|centre|associates|medicine|health|practice|pediatrics|group|hospital|medical|partners|physicians|family|women'?s|specialists|institute|eye|heart|kidney)\b/i;
+export function practiceOf(r: Row): ThingKeyOut | null {
+  if (CONTACT_KIND[String(r.kind)] !== 'doctor') return null;
+  const parts = [...String(r.practice ?? r.notes ?? '').split(/[,;\n]/), letterheadOf.get(r) ?? ''].map((x) => x.replace(/\([^)]*\)/g, '').trim());
+  const place = parts.find((x) => PLACE_WORD.test(x) && (x.match(/\b[A-Z][\w'’&.-]*/g) ?? []).length >= 2 && x.length <= 60);
+  if (!place) return null;
+  const pn = personName(place);
+  if (!pn) return null;
+  const ended = r.active === 0 || !!r.ended_on;
+  return { key: `clinic:${pn}`, kind: 'clinic', name: place, code: null, names: [place], state: ended ? 'past' : 'current' };
+}
+
 /** Things a record names besides itself (made as 'mentioned' when no record is them). */
 export function alsoThings(r: RecordIn): ThingKeyOut[] {
   const p = pointOf.get(r);
@@ -233,6 +251,7 @@ export function alsoThings(r: RecordIn): ThingKeyOut[] {
   if (p.table === 'allergies') out.push(allergenOf(row));
   else if (p.table === 'lab_results') out.push(panelOf(row));
   else if (p.table === 'med_prices' && !sellerIsContact.get(row)) out.push(sellerOf(row));
+  else if (p.table === 'care_contacts') out.push(practiceOf(row));
   return out.filter((x): x is ThingKeyOut => !!x);
 }
 

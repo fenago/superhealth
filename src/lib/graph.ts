@@ -13,6 +13,8 @@
  * Documents, notes and chat summaries (and the passages that prove a link) go to a cloud model only with the
  * "notes" consent. A question about someone else is never answered from the asker's rows.
  */
+import { benchSwitches } from '@/lib/bench-switches';
+import { reasonsSaid, thingCards } from '@/lib/health-graph/cards';
 import AsyncStorage from '@/lib/store';
 import { useSyncExternalStore } from 'react';
 
@@ -27,7 +29,7 @@ import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
 import { allergyClash, clashRule, type AllergyRow, type Clash } from '@/lib/allergy-check';
-import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, day, listsShown, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
+import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, countAsked, overdueAsked, day, listsShown, isNarrowedList, latestAsked, correctedAsked, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -107,6 +109,18 @@ const refOfId = (id: string) => (id.startsWith('r:') ? id.slice(2) : id);
  * applied by the rebuild, so a link the person removed stays gone). Links reach records, documents and the
  * reviewed library; links between things are drawn through their records.
  */
+/** What an empty saved list says, for the lists a person asks about by name. */
+const EMPTY_SAYS: Partial<Record<string, { text: string; say: string }>> = {
+  allergies: { text: 'Their saved allergy list is empty: no allergies (and no medicine side effects) are saved in their records.', say: 'No allergies are saved in your records.' },
+  medications: { text: 'Their saved medicine list is empty.', say: 'No medicines are saved in your records.' },
+  conditions: { text: 'Their saved list of health conditions is empty.', say: 'No health conditions are saved in your records.' },
+  vaccines: { text: 'No vaccines are saved in their records.', say: 'No vaccines are saved in your records.' },
+  procedures: { text: 'No surgeries or procedures are saved in their records.', say: 'No surgeries or procedures are saved in your records.' },
+};
+
+/** A question about how much of a medicine they take. */
+const ASKS_DOSE = /\b(dose|dosage|how much|how many (units|mg|pills|tablets)|strength|mg)\b|\bdosis\b|\bcu[aá]nto\b|\bdoz\b/i;
+
 export async function mapData(person = activeId()): Promise<MapData> {
   const snap = await loadSnapshot(person);
   const points = buildPoints(snap).filter((p) => p.person === person || p.table === 'people');
@@ -374,7 +388,7 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const tables = isWholeHealth(about) && !whole ? tablesAsked(about) : tablesAsked(search);
   const lists = rt && tables.length ? await recordsIn(rt, tables, ask).catch(() => []) : [];
   const order = bigPicture || tables[0] === 'care_orders' ? [...lists, ...recRefs] : [...recRefs.slice(0, 6), ...lists, ...recRefs.slice(6)];
-  const facts = rt ? await codeFacts(rt, order, ask, { today, n0: 1, max: bigPicture ? 40 : lists.length ? 24 : 10 }) : [];
+  const facts = rt && benchSwitches.recordFacts ? await codeFacts(rt, order, ask, { today, n0: 1, max: bigPicture ? 40 : lists.length ? 24 : 10 }) : [];
   const named = (kb?.things ?? []).map((t) => t.id);
   const group = rt ? await groupSummary(rt, search, ask, named).catch(() => null) : null;
   const gN = facts.length + 1;
@@ -383,45 +397,71 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const cites: Cite[] = facts.map((f) => ({ n: f.n, ref: f.ref, label: f.label, source: f.source, card: f.card, route: routeOf(f.ref) }));
   if (group) cites.push({ n: gN, ref: group.group_id, label: group.title, source: group.kind === 'ai' ? 'summary written on your phone' : 'summary from your records' });
   for (const b of bg) cites.push({ n: b.n, ref: b.ref, label: b.label, source: b.source });
-  let prompt = covered ? pack(facts, bg, { missing: hiddenAsk || bigPicture || about || lists.length ? [] : kb?.missing, hidden: hiddenAsk, group: group ? { n: gN, title: group.title, text: group.text } : null }) : hiddenAsk ? PRIVATE_HIDDEN : whole ? EMPTY_RECORD : NOT_COVERED;
+  // A list they asked for that is empty ("what allergies do I have?" with none saved) is an answer, not a miss: the
+  // model said it had "no access to their records".
+  const emptyList = !covered && !hiddenAsk && rt && tables.length === 1 && !lists.length && EMPTY_SAYS[tables[0]] ? EMPTY_SAYS[tables[0]] : '';
+  let prompt = emptyList ? `${emptyList.text}\nYour answer's FIRST sentence must be this, word for word:\n"${emptyList.say}"\n(Their records were searched; this list is simply empty. Do not say you cannot see their records.)` : covered ? pack(facts, bg, { missing: hiddenAsk || bigPicture || about || lists.length ? [] : kb?.missing, hidden: hiddenAsk, group: group ? { n: gN, title: group.title, text: group.text } : null }) : hiddenAsk ? PRIVATE_HIDDEN : whole ? EMPTY_RECORD : NOT_COVERED;
+  let soon = '';
 
+  // Fact cards for the things the question names: which is current, what came before, what is still open.
+  if (rt && covered && !bigPicture && benchSwitches.cards) {
+    const cards = await thingCards(rt, [...(kb?.answers ?? []), ...(kb?.things ?? [])].map((t) => t.id), ask, query, today).catch(() => '');
+    if (cards) prompt = `${prompt}\n\n${cards}`;
+  }
   if (whole && facts.length) prompt = `${wholeRule(!!opts.lists)}\n\n${prompt}`;
   else if (about && facts.length) prompt = `${FOLLOW_UP_RULE}\n\n${prompt}`;
-  else if (opts.lists && facts.length && listsShown(query).length) prompt = `${LIST_RULE}\n\n${prompt}`;
-  // A medicine they ask about that shares a family with one they reacted to: said first, in code.
-  const allergyRows = rt ? await rt.sql.all<AllergyRow>('SELECT substance, reaction, type FROM allergies WHERE person_id = ? AND deleted_at IS NULL', id).catch(() => [] as AllergyRow[]) : [];
-  const clash = allergyClash(about ? `${about} ${query}` : query, allergyRows);
-  if (clash.length) prompt = `${clashRule(clash)}\n\n${prompt}`;
-  // Booked visits after today, and their own goals checked against the latest number.
-  if (rt && covered && ASKS_UPCOMING.test(about ? `${about} ${query}` : query)) prompt = `${prompt}\n\n${await upcoming(rt, id, today)}`;
-  if (rt && ASKS_OWED.test(query)) {
-    const money = await owed(rt, id, today).catch(() => '');
-    if (money) prompt = `${money}\n\n${prompt}`;
+  else if (opts.lists && facts.length && listsShown(query).length && !isNarrowedList(query)) prompt = `${LIST_RULE}\n\n${prompt}`;
+  let clash: Clash[] = [];
+  if (benchSwitches.helpers) {
+    // A medicine they ask about that shares a family with one they reacted to: said first, in code.
+    const allergyRows = rt ? await rt.sql.all<AllergyRow>('SELECT substance, reaction, type FROM allergies WHERE person_id = ? AND deleted_at IS NULL', id).catch(() => [] as AllergyRow[]) : [];
+    clash = allergyClash(about ? `${about} ${query}` : query, allergyRows);
+    if (clash.length) prompt = `${clashRule(clash)}\n\n${prompt}`;
+    // Booked visits after today, and their own goals checked against the latest number.
+    // The worked-out answer goes first: below 14 records, the model took a later booking named in one of them.
+    // (Put on top at the end, above the trends and other blocks.)
+    if (rt && covered && ASKS_UPCOMING.test(about ? `${about} ${query}` : query)) soon = await upcoming(rt, id, today, about ? `${about} ${query}` : query);
+    if (rt && covered && !soon) soon = await countAsked(rt, id, about ? `${about} ${query}` : query, today).catch(() => '');
+    if (rt && covered && !soon) soon = await overdueAsked(rt, id, query, today).catch(() => '');
+    if (covered && !soon) soon = latestAsked(query, facts);
+    if (covered && !soon) soon = correctedAsked(query, facts);
+    if (rt && ASKS_OWED.test(query)) {
+      const money = await owed(rt, id, today).catch(() => '');
+      if (money) prompt = `${money}\n\n${prompt}`;
+    }
+    const cover = rt && covered ? await coverageLine(rt, id, today).catch(() => '') : '';
+    if (cover) prompt = `${cover}\n${prompt}`;
+    const condSaid = rt ? await conditionsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
+    if (condSaid) prompt = `${condSaid}\n\n${prompt}`;
+    if (rt && ASKS_FILL_COST.test(query)) {
+      const fills = await fillCosts(rt, id).catch(() => '');
+      if (fills) prompt = `${fills}\n\n${prompt}`;
+    }
+    const vaxSaid = rt ? await vaccinesNamed(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+    if (vaxSaid) prompt = `${vaxSaid}\n\n${prompt}`;
+    if (rt && ASKS_COLON.test(plainQ(query))) {
+      const colon = await colonScreening(rt, id, today).catch(() => '');
+      if (colon) prompt = `${colon}\n\n${prompt}`;
+    }
+    // A medicine asked about by what it does ("my water pill"): the medicine the graph found first is the one named.
+    const firstMed = ASKS_DOSE.test(query) ? facts.find((f) => f.ref.startsWith('medications:')) : undefined;
+    const medQ = `${about ? `${about} ` : ''}${query}${firstMed ? ` ${firstMed.text.split(/[,.]/)[0]}` : ''}`;
+    const medsSaid = rt ? await medsNamed(rt, id, medQ).catch(() => '') : '';
+    if (medsSaid) prompt = `${medsSaid}\n\n${prompt}`;
+    const docs = rt ? await doctorsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
+    if (docs) prompt = `${prompt}\n\n${docs}`;
+    const goals = rt ? await goalChecks(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+    if (goals) prompt = `${goals}\n\n${prompt}`;
   }
-  const cover = rt && covered ? await coverageLine(rt, id, today).catch(() => '') : '';
-  if (cover) prompt = `${cover}\n${prompt}`;
-  const condSaid = rt ? await conditionsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
-  if (condSaid) prompt = `${condSaid}\n\n${prompt}`;
-  if (rt && ASKS_FILL_COST.test(query)) {
-    const fills = await fillCosts(rt, id).catch(() => '');
-    if (fills) prompt = `${fills}\n\n${prompt}`;
-  }
-  const vaxSaid = rt ? await vaccinesNamed(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
-  if (vaxSaid) prompt = `${vaxSaid}\n\n${prompt}`;
-  if (rt && ASKS_COLON.test(plainQ(query))) {
-    const colon = await colonScreening(rt, id, today).catch(() => '');
-    if (colon) prompt = `${colon}\n\n${prompt}`;
-  }
-  const medsSaid = rt ? await medsNamed(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
-  if (medsSaid) prompt = `${medsSaid}\n\n${prompt}`;
-  const docs = rt ? await doctorsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
-  if (docs) prompt = `${prompt}\n\n${docs}`;
-  const goals = rt ? await goalChecks(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
-  if (goals) prompt = `${goals}\n\n${prompt}`;
   // Today's date, said: the AI gave a visit in October as the "next appointment" in December.
   if (covered) prompt = `Today is ${day(today)}. Dates before today are past; dates after today are still to come.\n\n${prompt}`;
-  const moved = rt && facts.length ? await trends(rt, facts, ask).catch(() => '') : '';
-  if (moved) prompt = `${prompt}\n\n${moved}`;
+  const moved = rt && facts.length && benchSwitches.helpers ? await trends(rt, facts, ask, query).catch(() => '') : '';
+  // "START your answer with this" reads best where it is first seen.
+  if (moved) prompt = `${moved}\n\n${prompt}`;
+  // "Why": the reason in their own notes, above everything (the model listed numbers and left the note's reason out).
+  const why = covered && benchSwitches.helpers && kb ? reasonsSaid(query, kb.hits, [...(kb.things ?? []), ...(kb.answers ?? [])].map((t) => t.name)) : '';
+  if (why) prompt = `${why}\n\n${prompt.replace(/; if they ask whether a number is better, worse or changing, START your answer with this\)/, ')')}`;
+  if (soon) prompt = `${soon}\n\n${prompt}`;
 
   // Passages from their documents and records, each cited with its page and exact words. (Their whole health: the lists above are the answer.)
   if (kb?.hits.length && !bigPicture) {

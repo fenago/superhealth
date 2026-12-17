@@ -107,8 +107,8 @@ const TEXT_LINKS: { table: string; col: string; rel: string; idCol?: string; kin
   { table: 'care_orders', col: 'to_text', rel: 'sent to', idCol: 'to_contact_id' },
   { table: 'prescriptions', col: 'prescriber_text', rel: 'written by', idCol: 'prescriber_id' },
   { table: 'bills', col: 'from_text', rel: 'billed by', idCol: 'from_contact_id' },
-  // Who did the work (a dentist's filling, an eye doctor's laser): a doctor or clinic only.
-  { table: 'procedures', col: 'facility', rel: 'done by', idCol: 'doctor_id', kinds: ['doctor', 'clinic'] },
+  // Who did the work (a dentist's filling, an eye doctor's laser, the ER's care): a doctor, clinic or hospital.
+  { table: 'procedures', col: 'facility', rel: 'done by', idCol: 'doctor_id', kinds: ['doctor', 'clinic', 'hospital'] },
   // Where a shot was given, as written ("CVS on Main St"): a pharmacy or clinic only.
   { table: 'vaccines', col: 'place', rel: 'given at', idCol: 'place_id', kinds: ['pharmacy', 'clinic'] },
 ];
@@ -220,16 +220,27 @@ const distinctive = (key: string) => key.split(' ').filter((w) => w.length >= 3 
 /** Rows whose label is the person's own condition or symptom: never a family member's, a diet or a note. */
 export const ownCondition = (r: Row) => r.category == null || r.category === 'condition' || r.category === 'symptom';
 
-type CondInfo = { row: Row; key: string; dw: string[]; names: Set<string>; code: RegExp | null; topics: boolean[] };
+type CondInfo = { row: Row; key: string; dw: string[]; names: Set<string>; code: RegExp | null; topics: boolean[]; heads: Set<string> };
 /** A reason's words, read once however many conditions it is compared with. */
-export type Reason = { low: string; r: string; rk: string; c: string; rw: Set<string> };
+/** A reason as written, worked out once: lowercased, normalized, its condition key, canonical form, words, and the
+ * phrases its first part can begin a condition's name with ("heart failure (fluid)" → "heart failure"). */
+export type Reason = { low: string; r: string; rk: string; c: string; rw: Set<string>; lead: string[]; symptomOf: boolean };
+/** "Nausea of pregnancy", "pain from gout", "cough with a cold": a symptom that comes with a condition. A medicine
+ * for it treats the symptom, so the condition it names is only a likely link, never a sure one. */
+const SYMPTOM_OF = /^(nausea|vomiting|morning sickness|pain|aches?|cough(ing)?|itch\w*|swelling|heartburn|reflux|constipation|diarrh\w+|cramps?|headaches?|fever|insomnia|trouble sleeping|n[aá]useas?|v[oó]mitos?|dolor|tos)\b.*\b(of|in|during|from|with|due to|del?|en|durante|por)\b/;
 const reasonMemo = new Map<string, Reason>();
 export function reasonOf(reason: string): Reason {
   let x = reasonMemo.get(reason);
   if (x) return x;
   const rw = new Set(toks(reason).map((w) => (w === 'ii' ? '2' : w === 'i' ? '1' : w)));
   for (const w of [...rw]) rw.add(canon(w));
-  x = { low: reason.toLowerCase(), r: norm(reason), rk: condKey(reason), c: canon(reason), rw };
+  // Phrases too: "high blood pressure" → hypertension, "in pregnancy" → gestational.
+  const ws = toks(reason);
+  for (let n = 2; n <= 3; n++) for (let i = 0; i + n <= ws.length; i++) for (const c of toks(canon(ws.slice(i, i + n).join(' ')))) rw.add(c);
+  const low = reason.toLowerCase();
+  const r = norm(reason);
+  const lead = [...new Set([r, norm(low.split(/\(|\band\b|\by\b|,|;/)[0])])].filter((p) => p.split(' ').length >= 2);
+  x = { low, r, rk: condKey(reason), c: canon(reason), rw, lead, symptomOf: SYMPTOM_OF.test(low.trim()) };
   if (reasonMemo.size > 5000) reasonMemo.clear();
   reasonMemo.set(reason, x);
   return x;
@@ -246,7 +257,11 @@ export function reasonMatch(reason: string | Reason, c: CondInfo, o: { topics?: 
   if (!x.r) return null;
   if (c.code && c.code.test(x.low)) return 'exact';
   if (x.rk === c.key || c.names.has(x.r) || c.names.has(x.c)) return 'exact';
-  if (c.dw.length && c.dw.every((w) => x.rw.has(w))) return 'exact';
+  if (c.dw.length && c.dw.every((w) => x.rw.has(w))) return x.symptomOf && !c.dw.some((w) => toks(x.low.split(/\b(of|in|during|from|with|due to|del?|en|durante|por)\b/)[0]).includes(w)) ? 'loose' : 'exact';
+  // The reason is how the condition's name begins ("heart failure" for "Heart failure with reduced ejection
+  // fraction"): the same condition, more briefly. Two words at least ("diabetes" alone names several).
+  // Its first part counts too: "heart failure (fluid)", "heart failure and heart rate".
+  if (x.lead.some((r) => c.heads.has(r))) return 'exact';
   if (c.dw.some((w) => x.rw.has(w))) return 'loose';
   if (o.inGroup && o.topics && o.topics.some((hit, i) => hit && c.topics[i])) return 'loose';
   return null;
@@ -256,7 +271,14 @@ export const condInfo = (row: Row, topics: boolean[]): CondInfo => {
   const key = condKey(label);
   const names = new Set<string>([norm(label), canon(label), ...sameAs(label).map(norm)]);
   const code = row.code ? new RegExp(`(^|[^a-z0-9.])${String(row.code).toLowerCase().replace(/[.]/g, '\\.')}($|[^a-z0-9])`) : null;
-  return { row, key, dw: distinctive(key), names, code, topics };
+  // How each name begins, two words or more ("heart failure" of "heart failure with reduced ejection fraction"):
+  // a reason that is one of these names the condition briefly (reasonMatch).
+  const heads = new Set<string>(names);
+  for (const n of names) {
+    const ws = n.split(' ');
+    for (let i = 2; i < ws.length; i++) heads.add(ws.slice(0, i).join(' '));
+  }
+  return { row, key, dw: distinctive(key), names, code, topics, heads };
 };
 
 /** What each reason field links: the rel, the table, the field (graph-ontology-review §4). */
@@ -393,15 +415,33 @@ export function* buildEdgesSteps(snap: Snapshot, points: Point[]): Generator<voi
   const conditions = live('conditions');
   // A reason links only the person's own conditions and symptoms (never a family history, a diet or a note).
   const conditionsOf = byPerson(conditions.filter(ownCondition), (row) => condInfo(row, hitsOf(TOPICS, row.label)));
+  // A doctor's specialty that is about a condition's topic (a kidney doctor, chronic kidney disease): they may be the
+  // one who looks after it. Only a suggestion: a specialty is not a record of care.
+  for (const d of live('care_contacts')) {
+    if (d.kind !== 'doctor' || d.active === 0) continue;
+    const said = `${d.specialty ?? ''} ${d.relation ?? ''} ${String(d.notes ?? '').split(',')[0]}`;
+    const hits = hitsOf(TOPICS, said);
+    if (!hits.some(Boolean)) continue;
+    for (const c of conditionsOf.get(d.person_id) ?? []) if (c.topics.some((h, i) => h && hits[i])) add({ a: `care_contacts:${d.id}`, rel: 'treats', b: `conditions:${c.row.id}`, by: 'rule', suggested: true, note: said.trim(), rule: 'rule:treats-specialty' });
+  }
   for (const m of live('medications')) {
     if (m.reason) {
       const reason = String(m.reason);
       const name = `${m.display ?? ''} ${m.raw_text ?? ''}`;
       const o = { topics: hitsOf(TOPICS, reason), inGroup: hitsOf(DRUG_GROUPS, name).some(Boolean) };
-      for (const c of conditionsOf.get(m.person_id) ?? []) {
+      // The best match only: "diabetes" names Type 2 diabetes, not also diabetic retinopathy (a loose word match);
+      // "high blood pressure in pregnancy" names gestational hypertension (both words) more than pregnancy (one).
+      const x = reasonOf(reason);
+      const cands = (conditionsOf.get(m.person_id) ?? []).flatMap((c) => {
         const how = reasonMatch(reason, c, o);
+        return how ? [{ c, how, n: c.dw.filter((w) => x.rw.has(w)).length }] : [];
+      });
+      const exact = cands.filter((k) => k.how === 'exact');
+      const top = Math.max(0, ...exact.map((k) => k.n));
+      const keep = exact.length ? exact.filter((k) => k.n === top || k.n === 0) : cands;
+      for (const { c, how } of keep) {
         // An exact match is what the row says; anything weaker is only a suggestion the person confirms.
-        if (how) add({ a: `medications:${m.id}`, rel: 'for', b: `conditions:${c.row.id}`, by: how === 'exact' ? 'db' : 'rule', suggested: how === 'loose', note: reason, rule: how === 'exact' ? undefined : 'rule:for-words' });
+        add({ a: `medications:${m.id}`, rel: 'for', b: `conditions:${c.row.id}`, by: how === 'exact' ? 'db' : 'rule', suggested: how === 'loose', note: reason, rule: how === 'exact' ? undefined : 'rule:for-words' });
       }
     }
     const name = `${m.display ?? ''} ${m.raw_text ?? ''}`;

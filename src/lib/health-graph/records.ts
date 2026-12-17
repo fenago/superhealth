@@ -8,7 +8,7 @@
  */
 import { isCameraEstimate } from '@/lib/camera-estimates';
 import { vitalNumbers } from '@/lib/vital-numbers';
-import { loggedReadings } from '@/lib/graph/logged-readings';
+import { docReadings, loggedReadings } from '@/lib/graph/logged-readings';
 import { buildPointsSteps, isDeviceVital, iso, type Point, type Row, type Snapshot } from '@/lib/graph/points';
 import type { RecordIn } from '@/lib/pocket-graph/core/plugin';
 import type { Origin, Props } from '@/lib/pocket-graph/core/model';
@@ -46,7 +46,10 @@ export function* prepareSteps(snap: Snapshot, person: string): Generator<void, P
     yield;
     // Readings that come every day (watch, cuff, scale, steps, sleep) and the checks that keep their own lists
     // (hearing, vision, nights, mood, check-ins, symptoms, doses): each recent one, and one record a month before that.
-    const logged = loggedReadings((mine.vitals ?? []).filter(isDeviceVital), (mine.entries ?? []).filter((r) => r.person === person));
+    // Readings in a pasted or photographed log (a home blood pressure diary, a meter export) go the same way: each
+    // recent one its own reading, older months one record a month.
+    const fromDocs = docReadings(mine.documents ?? [], mine.vitals ?? []);
+    const logged = loggedReadings([...(mine.vitals ?? []).filter(isDeviceVital), ...fromDocs], (mine.entries ?? []).filter((r) => r.person === person));
     if (logged.length) mine.vitals = [...(mine.vitals ?? []).filter((r) => !isDeviceVital(r)), ...logged];
     yield;
     const points = (yield* buildPointsSteps(mine)).filter((x) => x.person === person && !x.ref.startsWith('series:'));
@@ -59,6 +62,19 @@ export function* prepareSteps(snap: Snapshot, person: string): Generator<void, P
 
 /** A price's seller that is one of the person's own pharmacies or clinics: that contact's id. */
 export const sellerIsContact = new WeakMap<Row, string>();
+/** A doctor's practice read from the letterhead of their own visit notes ("RUIZ FAMILY MEDICINE"), when their row
+ * names none: the practice was only ever in the notes, so it was missing from the graph. */
+export const letterheadOf = new WeakMap<Row, string>();
+const LETTERHEAD_PLACE = /\b(CLINIC|CARE|CENTER|CENTRE|ASSOCIATES|MEDICINE|HEALTH|PRACTICE|PEDIATRICS|GROUP|MEDICAL|PARTNERS|PHYSICIANS|SPECIALISTS|INSTITUTE)\b/;
+/** The first lines of a note in capitals that name a place: "RUIZ FAMILY MEDICINE", not "ASSESSMENT" or "PLAN". */
+function letterhead(text: string): string | null {
+  for (const line of text.split(/\n| \/ /).slice(0, 3)) {
+    const l = line.trim();
+    const ws = l.split(/\s+/);
+    if (l.length <= 60 && ws.length >= 2 && ws.length <= 6 && /^[A-Z][A-Z &'.-]+$/.test(l) && LETTERHEAD_PLACE.test(l)) return l.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  }
+  return null;
+}
 
 /** The kind of record a conditions row is (graph-ontology-review §0): a family member's, a fact, or the person's own. */
 export const conditionKind = (r: Row) => (r.category === 'family_history' ? 'family_history' : r.category === 'diet' || r.category === 'about' ? 'fact' : r.category === 'symptom' ? 'symptom' : 'condition');
@@ -89,8 +105,11 @@ export function endedOf(p: Point): string | null {
   const d = (v: unknown) => (v ? String(v).slice(0, 10) : '');
   if (p.table === 'medications' && r.stopped_on) return d(r.stopped_on);
   if (p.table === 'care_contacts' && (r.active === 0 || r.ended_on)) return d(r.ended_on);
-  if (p.table === 'conditions' && r.state === 'resolved') return d(r.resolved_on);
-  if (p.table === 'coverages' && r.end_on && String(r.end_on) < (p.date ?? '9')) return d(r.end_on);
+  // The status is saved as clinical_status ('resolved', 'inactive', 'remission'); 'state' was never set, so a
+  // resolved condition stayed current in the graph.
+  if (p.table === 'conditions' && /^(resolved|inactive|remission)$/i.test(String(r.clinical_status ?? r.state ?? ''))) return d(r.resolved_on ?? r.abated_on);
+  // A plan that has ended by today (it was compared with the row's own start date, so an ended plan stayed current).
+  if (p.table === 'coverages' && r.end_on && String(r.end_on).slice(0, 10) < new Date().toISOString().slice(0, 10)) return d(r.end_on);
   return null;
 }
 
@@ -212,6 +231,25 @@ export function* healthRecordSteps(snap: Snapshot, person: string): Generator<vo
     out.push(r);
   }
   const contacts = (mine.care_contacts ?? []).filter((c) => c.kind === 'pharmacy' || c.kind === 'clinic' || c.kind === 'chc');
+  // Letterheads: the same one on two or more of a doctor's own visit notes, and on no other doctor's.
+  {
+    const docText = new Map((mine.documents ?? []).map((d) => [String(d.id), String(d.extracted_text ?? d.text ?? '')]));
+    const heads = new Map<string, Map<string, number>>();
+    for (const ev of mine.contact_events ?? []) {
+      if (!ev.contact_id || !ev.document_id || ev.deleted_at || !['visit', 'telehealth'].includes(String(ev.kind))) continue;
+      const h = letterhead(docText.get(String(ev.document_id)) ?? '');
+      if (!h) continue;
+      const m = heads.get(String(ev.contact_id)) ?? new Map<string, number>();
+      m.set(h, (m.get(h) ?? 0) + 1);
+      heads.set(String(ev.contact_id), m);
+    }
+    const owners = new Map<string, number>();
+    for (const m of heads.values()) for (const h of m.keys()) owners.set(h, (owners.get(h) ?? 0) + 1);
+    for (const c of mine.care_contacts ?? []) {
+      const best = [...(heads.get(String(c.id)) ?? [])].sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] >= 2 && owners.get(best[0]) === 1) letterheadOf.set(c, best[0]);
+    }
+  }
   const doses = new Map((mine.med_doses ?? []).map((d) => [String(d.medication_id ?? d.id), d]));
   // What each medicine's source said, to tell a stated start from a fill, written or added date (med-start.ts).
   const medSaid = new Map<string, Row[]>();

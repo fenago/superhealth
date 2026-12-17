@@ -226,13 +226,14 @@ ok(!ap.nodes.some((n) => n.kind.startsWith('approved')), 'approved kinds are the
   const k = (kind: string, i = 0) => th.filter((n) => n.kind === kind)[i]!.key;
   const keyOf = (id: string) => base.nodes.find((n) => n.id === id)!.key;
   const recOf = (key: string) => keyOf(base.edges.find((e) => e.rel === 'is' && e.b === th.find((n) => n.key === key)!.id)!.a);
-  const sug = base.edges.find((e) => e.rel === 'for' && e.suggested)!;
+  // A suggested link (a loose word match, or a doctor who may look after a condition by their specialty).
+  const sug = (base.edges.find((e) => e.rel === 'for' && e.suggested) ?? base.edges.find((e) => e.suggested && e.origin.startsWith('rule:')))!;
   let seq = 0;
   const D = (b: object) => ({ ...b, id: `d${++seq}`, scope: 'rosa', seq, made_by: 'person', made_at: 1, undone_at: null, undoes: null }) as unknown as Decision;
   const ds = [
     D({ kind: 'rename', thing: k('condition'), name: 'Sugar diabetes' }),
     D({ kind: 'merge', into: k('medicine', 0), from: k('medicine', 1) }),
-    D({ kind: 'confirm', target: { edge: { a: keyOf(sug.a), rel: 'for', b: keyOf(sug.b) } } }),
+    D({ kind: 'confirm', target: { edge: { a: keyOf(sug.a), rel: sug.rel, b: keyOf(sug.b) } } }),
     D({ kind: 'not_mine', target: { record: recOf(k('vaccine')) } }),
     D({ kind: 'split', thing: k('lab_test'), records: [recOf(k('lab_test'))], name: 'Odd test' }),
     D({ kind: 'reject', target: { thing: k('doctor') } }),

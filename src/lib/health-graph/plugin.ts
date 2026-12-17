@@ -21,7 +21,7 @@ import { buildEdgesSteps, type Edge } from './derive';
 import { dayIn } from './dates';
 import { birthOf, healthRecords, healthRecordSteps, prepare, prepareSteps, sellerIsContact } from './records';
 import { HEALTH_SCHEMA } from './schema';
-import { allergenOf, alsoThings, coMentionSkip, fixWord, isSensitiveText, nameRules, panelOf, sellerOf, TEXT_THINGS, thingKey, thingProps, weakName } from './schema-hooks';
+import { allergenOf, alsoThings, practiceOf, coMentionSkip, fixWord, isSensitiveText, nameRules, panelOf, sellerOf, TEXT_THINGS, thingKey, thingProps, weakName } from './schema-hooks';
 
 /** Thing → thing rel for two things a record joins (a prescription joins a medicine and a doctor). */
 const REL_BY_KINDS: Record<string, string> = {
@@ -116,6 +116,28 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
     out.push({ a: a.id, rel: e.rel, b: b.id, origin: origin(e), suggested: !!e.suggested, valid_from: a.first_on, valid_until: e.until ?? null, proof: pr ? { passage_id: pr.pid, quote: pr.quote } : undefined });
   }
 
+  // The first fill at each pharmacy (its fill events): a medicine moved to a new pharmacy was "filled at" it
+  // from the medicine's start date, years before the first fill there.
+  const firstFill = new Map<string, string>();
+  for (const ev of P.mine.contact_events ?? []) {
+    if (ev.kind !== 'fill' || !ev.contact_id || ev.deleted_at) continue;
+    const at = typeof ev.at === 'number' ? new Date(ev.at).toISOString().slice(0, 10) : String(ev.at ?? '').slice(0, 10);
+    const k = `care_contacts:${ev.contact_id}`;
+    if (at && (!firstFill.has(k) || at < firstFill.get(k)!)) firstFill.set(k, at);
+  }
+  // A "filled at" link starts at the first fill there, but only when they filled somewhere else before this
+  // pharmacy began (they moved), not when fill records simply start later than the medicine.
+  const refOfThing = new Map<string, string>();
+  for (const k of firstFill.keys()) {
+    const t = thingOfRef(k);
+    if (t) refOfThing.set(t, k);
+  }
+  const fillFrom = (pharmRef: string, date: IsoDay | null, until: string | null): IsoDay | null => {
+    const fill = firstFill.get(pharmRef);
+    const moved = !!fill && [...firstFill].some(([k, d]) => k !== pharmRef && d < fill);
+    return moved && fill && date && fill > date && (!until || fill <= until) ? (fill as IsoDay) : date;
+  };
+
   // 2. Things a record reaches: its own thing, or for an event record the things it points at (two steps
   // through other records: a lab result → its report → the doctor who ordered it).
   const outOf = new Map<string, Edge[]>();
@@ -159,11 +181,13 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
         const rel = r ? r[0] : (edge?.rel ?? 'with');
         // "For" comes only from the row's own reason ("for" edge), never from a kind pair alone.
         if (NEVER_JOINED.has(rel) && edge?.rel !== rel) continue;
-        const until = edge ? (linkUntil(edge, byRef) ?? stopped) : stopped;
+        // The record link's own end (a plan's end_on) first: it was lost here, so ended insurance stayed current.
+        const until = edge ? (edge.until ?? linkUntil(edge, byRef) ?? stopped) : stopped;
         const eo = edge?.rule ? (edge.rule as Origin) : o;
         const proof = edge && STATED_RELS.has(edge.rel) ? { passage_id: ctx.ownPassage(p.ref) ?? pr?.pid ?? '', quote: edge.note ?? pr?.quote ?? '' } : pr ? { passage_id: pr.pid, quote: pr.quote } : undefined;
         const [x, y] = r?.[1] ? [thing, own] : [own, thing];
-        out.push({ a: x, rel, b: y, origin: eo, suggested, valid_from: date, valid_until: until, proof: proof?.passage_id ? proof : undefined });
+        const from = rel === 'filled at' && edge ? fillFrom(edge.b, date, until) : date;
+        out.push({ a: x, rel, b: y, origin: eo, suggested, valid_from: from, valid_until: until, proof: proof?.passage_id ? proof : undefined });
       }
     } else {
       // An event record (prescription, visit, report, bill) is about the things it points at.
@@ -183,7 +207,10 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
           if (!r || NEVER_JOINED.has(r[0])) continue;
           const [x, y] = r[1] ? [pair[j], pair[i]] : [pair[i], pair[j]];
           const pid = pr?.pid ?? ctx.ownPassage(p.ref);
-          out.push({ a: x, rel: r[0], b: y, origin: o, suggested: !!(sugg.get(pair[i]) || sugg.get(pair[j])), valid_from: date, proof: pid ? { passage_id: pid, quote: pr?.quote ?? p.label } : undefined });
+          // A prescription sent to a new pharmacy is written before its first fill there: the link starts then.
+          const pharm = r[0] === 'filled at' ? refOfThing.get(y) : undefined;
+          const from = pharm ? fillFrom(pharm, date, null) : date;
+          out.push({ a: x, rel: r[0], b: y, origin: o, suggested: !!(sugg.get(pair[i]) || sugg.get(pair[j])), valid_from: from, proof: pid ? { passage_id: pid, quote: pr?.quote ?? p.label } : undefined });
         }
     }
   }
@@ -209,11 +236,47 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
         return t ? ctx.byKey('thing', t.key)?.id : undefined;
       })();
       if (self && b) out.push({ a: self.id, rel: 'price at', b, origin: o, valid_from: p.date, proof });
+    } else if (p.table === 'care_contacts') {
+      // A doctor works at the practice named on their own row (ended when they are no longer seen).
+      const a = thingOfRef(p.ref);
+      const t = practiceOf(row);
+      const b = t ? ctx.byKey('thing', t.key) : undefined;
+      const until = row.active === 0 || row.ended_on ? String(row.ended_on ?? 'ended') : null;
+      if (a && b && a !== b.id) out.push({ a, rel: 'works at', b: b.id, origin: o, valid_from: p.date, valid_until: until, proof });
     } else if (p.table === 'lab_results') {
       const a = thingOfRef(p.ref);
       const t = panelOf(row);
       const b = t ? ctx.byKey('thing', t.key) : undefined;
       if (a && b && b.kind === 'lab_panel') out.push({ a, rel: 'part of', b: b.id, origin: o, valid_from: p.date, proof });
+    }
+  }
+  // 4. Who treats what (a rule, from the rows): a doctor prescribed a medicine saved "for" a condition, or a visit
+  // with them was for it. "Which doctor handles my diabetes?" had no link to walk.
+  // A "for" the person has not confirmed (a loose word match) makes a "treats" that is only suggested too.
+  const docsOf = new Map<string, string[]>();
+  const condsOf = new Map<string, { ref: string; suggested: boolean }[]>();
+  const rxFor = new Map<string, string>(); // prescription → the medicine it is for
+  const push = <T,>(m: Map<string, T[]>, k: string, v: T) => m.set(k, [...(m.get(k) ?? []), v]);
+  for (const e of edges) {
+    if ((e.rel === 'prescribed by' || e.rel === 'with' || e.rel === 'written by') && e.b.startsWith('care_contacts:')) push(docsOf, e.a, e.b);
+    else if ((e.rel === 'for' || e.rel === 'visit for') && e.b.startsWith('conditions:')) push(condsOf, e.a, { ref: e.b, suggested: !!e.suggested });
+    else if (e.rel === 'prescription for' && e.b.startsWith('medications:')) rxFor.set(e.a, e.b);
+  }
+  // A prescription's writer treats what its medicine is for (Dr. Patel's atorvastatin was a prescription row).
+  for (const [rx, med] of rxFor) for (const c of condsOf.get(med) ?? []) push(condsOf, rx, c);
+  for (const [ref, conds] of condsOf) {
+    if (++n % 4000 === 0) yield;
+    const p = byRef.get(ref);
+    const stopped = p?.table === 'medications' && p.row?.stopped_on ? String(p.row.stopped_on) : null;
+    for (const doc of docsOf.get(ref) ?? []) {
+      const d = thingOfRef(doc);
+      if (!d || kindOf(d) !== 'doctor') continue;
+      for (const c of conds) {
+        const t = thingOfRef(c.ref);
+        // A prescription for it says they treat it; a visit for it (an eye exam "for" diabetes) only suggests it.
+        const byRx = p?.table === 'medications' || p?.table === 'prescriptions';
+        if (t && (kindOf(t) === 'condition' || kindOf(t) === 'symptom')) out.push({ a: d, rel: 'treats', b: t, origin: 'rule:treats' as Origin, suggested: c.suggested || !byRx, valid_from: (p?.date as IsoDay | null) ?? null, valid_until: stopped });
+      }
     }
   }
   return out;

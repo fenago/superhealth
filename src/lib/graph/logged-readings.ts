@@ -130,10 +130,59 @@ export function loggedReadings(deviceVitals: Row[], entries: Row[], today: strin
     }
   }
   for (const [k, rs] of months) {
+    // A month read out of pasted logs says so (search ranks the log's own passage for it).
+    const copied = rs.every((r) => r.source_detail === 'pasted log');
     rs.sort((x, y) => (x.measured_on < y.measured_on ? -1 : x.measured_on > y.measured_on ? 1 : Number(x.measured_at ?? 0) - Number(y.measured_at ?? 0)));
     const ym = k.slice(-7);
     const slug = `${rs[0].name} ${rs[0].unit ?? ''}`.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-    out.push(rollUp(rs, `month-${ym}-${slug}`, monthName(ym)));
+    const row = rollUp(rs, `${copied ? 'doclog-' : ''}month-${ym}-${slug}`, monthName(ym));
+    out.push(copied ? ({ ...row, context: `${row.context}; from pasted logs` } as Reading) : row);
   }
   return out.map((r) => ({ ...r, _one: true }));
+}
+
+/**
+ * Readings in a log the person pasted or photographed ("Home blood pressure log": one dated line per reading), as
+ * vitals rows, so "has my home blood pressure improved?" walks readings, not one long note. Only a document that
+ * says it is a blood pressure or sugar log; each line needs its own date. A reading already saved (same kind, day and
+ * value) is not made twice.
+ */
+const LOG_KIND = /\b(blood pressure|bp|presi[oó]n|tansyon)\b[^\n]{0,30}\b(log|diary|record|readings?|registro|lectura)/i;
+const SUGAR_LOG = /\b(blood sugar|glucose|sugar|az[uú]car|glucosa|sik)\b[^\n]{0,30}\b(log|diary|record|readings?|registro)/i;
+const LINE_DAY = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b|^\s*(\d{4})-(\d{2})-(\d{2})\b/;
+export function docReadings(docs: Row[], saved: Row[] = []): Row[] {
+  const have = new Set(saved.map((r) => `${String(r.name).toLowerCase()}|${String(r.measured_on ?? '').slice(0, 10)}|${r.value_text}`));
+  const out: Row[] = [];
+  for (const d of docs) {
+    const text = String(d.extracted_text ?? d.text ?? '');
+    const head = `${d.title ?? ''}\n${text.slice(0, 200)}`;
+    const bp = LOG_KIND.test(head);
+    const sugar = !bp && SUGAR_LOG.test(head);
+    if (!bp && !sugar) continue;
+    const home = /\bhome\b/i.test(head) ? 'home' : null;
+    text.split('\n').forEach((line, i) => {
+      const m = LINE_DAY.exec(line);
+      if (!m) return;
+      const day = m[4] ? `${m[4]}-${m[5]}-${m[6]}` : `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+      if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)) return;
+      // A time column ("07:42", "9:15 PM") is not a reading.
+      const rest = line.slice(m[0].length).replace(/\b\d{1,2}:\d{2}(:\d{2})?\s*([AP]M)?\b/gi, ' ');
+      const when = /\b(AM|PM|morning|evening|night|bedtime|before|after|fasting)\b[A-Za-z ]{0,20}/i.exec(line.slice(m[0].length))?.[0].trim() ?? null;
+      const context = [home && 'home reading', when, `from the pasted log "${d.title ?? 'log'}"`].filter(Boolean).join('; ');
+      const add = (part: string, name: string, value_text: string, value_num: number, value2_num: number | null, unit: string) => {
+        if (have.has(`${name.toLowerCase()}|${day}|${value_text}`)) return;
+        out.push({ id: `doclog-${d.id}-${i}-${part}`, person_id: d.person_id, name, value_text, value_num, value2_num, unit, measured_on: day, context, source_detail: 'pasted log', external_source: 'document', document_id: d.id, status: 'confirmed' });
+      };
+      if (bp) {
+        const p = /\b(\d{2,3})\s*\/\s*(\d{2,3})\b/.exec(rest);
+        if (p && +p[1] >= 60 && +p[1] <= 260 && +p[2] >= 30 && +p[2] <= 160) add('bp', 'Blood pressure', `${p[1]}/${p[2]}`, +p[1], +p[2], 'mmHg');
+        const hr = /\b(pulse|hr|heart rate|pulso)\D{0,3}(\d{2,3})\b/i.exec(rest);
+        if (hr && +hr[2] >= 30 && +hr[2] <= 220) add('hr', 'Heart rate', hr[2], +hr[2], null, 'bpm');
+      } else {
+        const g = /(?:^|[\s,;])(\d{2,3})\s*(mg\/?dl)?(?=$|[\s,;])/i.exec(rest);
+        if (g && +g[1] >= 30 && +g[1] <= 600) add('glucose', 'Blood glucose', g[1], +g[1], null, 'mg/dL');
+      }
+    });
+  }
+  return out;
 }

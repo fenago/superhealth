@@ -52,15 +52,15 @@ const list = (g: RecordsAnswer['groups'][number], t: T) => `**${t(TITLE[g.table]
 export function recordsUnder(a: RecordsAnswer | null, tables: readonly string[], t: T): string {
   const groups = a?.groups.filter((g) => tables.includes(g.table)) ?? [];
   if (!groups.length) return '';
-  return [...groups.map((g) => list(g, t)), a?.hidden ? t('voice.cxPrivateItems', { n: a.hidden }) : ''].filter(Boolean).join('\n\n');
+  return [...groups.map((g) => list(g, t)), a?.hidden ? t('voice.cxPrivateItems', { count: a.hidden }) : ''].filter(Boolean).join('\n\n');
 }
 
 export function recordsSay(a: RecordsAnswer | null, why: string, t: T): string {
   if (a?.other) return `${why}\n\n${t('voice.cxOther', { who: a.other })}`;
-  if (!a?.groups.length) return `${why}\n\n${a?.hidden ? t('voice.cxPrivateItems', { n: a.hidden }) : t(a?.whole ? 'voice.cxEmptyRecord' : 'voice.cxNotFound')}`;
+  if (!a?.groups.length) return `${why}\n\n${a?.hidden ? t('voice.cxPrivateItems', { count: a.hidden }) : t(a?.whole ? 'voice.cxEmptyRecord' : 'voice.cxNotFound')}`;
   const out = [why, t(a.whole ? 'voice.cxYourRecord' : 'voice.cxFromRecords')];
   for (const g of a.groups) out.push(list(g, t));
-  if (a.hidden) out.push(t('voice.cxPrivateItems', { n: a.hidden }));
+  if (a.hidden) out.push(t('voice.cxPrivateItems', { count: a.hidden }));
   out.push(t('voice.cxRecordsEnd'));
   return out.filter(Boolean).join('\n\n');
 }

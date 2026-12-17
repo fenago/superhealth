@@ -146,7 +146,12 @@ function firstMatch(rules: Rule[], s: string): RedFlagReason | null {
  */
 export function detectRedFlags(text: string): RedFlag {
   // Phrases that contain an alarm word but aren't one.
-  const s = normalize(text).replace(/\b(brush ?strokes?|back ?strokes?|breast ?strokes?|strokes? of (luck|genius)|key ?strokes?)\b/g, ' ');
+  // A question about family history or risk ("does stroke run in my family", "my risk of a heart attack") is
+  // not an emergency; only that phrase is taken out, so any alarm words around it still count.
+  const s = normalize(text)
+    .replace(/\b(brush ?strokes?|back ?strokes?|breast ?strokes?|strokes? of (luck|genius)|key ?strokes?)\b/g, ' ')
+    .replace(/\b(strokes?|heart attacks?) (runs?|ran) in (my|the|our|his|her) famil(y|ies)\b/g, ' ')
+    .replace(/\b(family history|risk|chances?|odds) of (a |having a )?(strokes?|heart attacks?)\b/g, ' ');
   if (s.length < 3) return NO_FLAG;
   const medical = firstMatch(MEDICAL, s);
   const crisis = firstMatch(CRISIS, s);

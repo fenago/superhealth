@@ -363,6 +363,12 @@ export async function planPins(q: HealthGraph, p: PlanInput, a: Ask, trace?: Pla
       }
     }
     every.sort((x, y) => (x.on_date! < y.on_date! ? -1 : x.on_date! > y.on_date! ? 1 : 0));
+    // Readings read out of a pasted log stand for the log, which is pinned below as a document: the series is the
+    // original readings when there are any ("home" readings only in logs: the logs themselves, tr13).
+    const copied = (r: Row) => /\bfrom (the )?pasted logs?\b/.test(r.text);
+    const orig = every.filter((r) => !copied(r));
+    const onlyCopies = !orig.length && every.length > 0;
+    if (orig.length) every = orig;
     const rs = every.filter((r) => inTimeRow(r.kind, r.on_date, r.ended));
     const val = (r: Row) => Number(/:\s*(-?\d+(?:\.\d+)?)/.exec(r.text)?.[1] ?? NaN);
     const byVal = rs.filter((r) => Number.isFinite(val(r))).sort((x, y) => val(x) - val(y));
@@ -375,25 +381,32 @@ export async function planPins(q: HealthGraph, p: PlanInput, a: Ask, trace?: Pla
       const hi = /highest|peak|max|alto/.test(extreme[1]);
       if (byVal.length) pins.push([(hi ? byVal[byVal.length - 1] : byVal[0]).pid]);
     } else if (rs.length >= 2) {
-      pins.push([rs[rs.length - 1].pid]);
-      const before = anchor ? every.filter((r) => r.on_date! < anchor) : [];
-      if (before.length) pins.push([before[before.length - 1].pid]);
-      pins.push([rs[0].pid]);
-      let ds = ment.filter((m) => m.on_date && within(m.on_date));
+      if (!onlyCopies) {
+        pins.push([rs[rs.length - 1].pid]);
+        const before = anchor ? every.filter((r) => r.on_date! < anchor) : [];
+        if (before.length) pins.push([before[before.length - 1].pid]);
+        pins.push([rs[0].pid]);
+      }
+      // A table of contents is never a reading: dropped first, so it cannot stand in for the passages with the words.
+      let ds = ment.filter((m) => m.on_date && within(m.on_date) && !isToc(m.text));
       if (p.extraWords.length && ds.some((m) => hasExtra(m.text))) ds = ds.filter((m) => hasExtra(m.text));
       else if (p.extraWords.length) {
         // "Home blood pressure readings": passages with the other words and a name of the series, even when
         // the name in them was too short to be found as a mention.
         const alt = (ws: string[]) => [...new Set(ws.flatMap((w) => [w, ...sameAs(w)]).map(norm).filter((w) => w.length >= 2))].map((w) => `"${w}"`).join(' OR ');
         const nm = series.flatMap((t) => [t.name, t.matched]);
-        const ids = await q.textSearch(`(${alt(p.extraWords)}) AND (${alt(nm)})`, a, 200);
+        // Not the readings read out of those logs ("from the pasted log"): they would fill the 200 first.
+        const ids = await q.textSearch(`(${alt(p.extraWords)}) AND (${alt(nm)}) NOT "pasted"`, a, 200);
         if (ids.length) ds = (await passagesById(q, ids, a)).filter((m) => m.on_date && within(m.on_date));
       }
       ds = ds.filter((m) => !isToc(m.text)); // a table of contents is never a reading
       ds = [...ds].sort((x, y) => (x.on_date! < y.on_date! ? -1 : 1));
       if (ds.length) pins.push([ds[ds.length - 1].pid], [ds[0].pid]);
-      if (byVal.length) pins.push([byVal[byVal.length - 1].pid], [byVal[0].pid]);
-      for (const f of [1 / 3, 2 / 3]) pins.push([rs[Math.round(f * (rs.length - 1))].pid]);
+      if (onlyCopies) pins.push([rs[rs.length - 1].pid], [rs[0].pid]);
+      else {
+        if (byVal.length) pins.push([byVal[byVal.length - 1].pid], [byVal[0].pid]);
+        for (const f of [1 / 3, 2 / 3]) pins.push([rs[Math.round(f * (rs.length - 1))].pid]);
+      }
     }
     if (startMed) pins.push(recs.filter((r) => r.thing_id === startMed.id && r.role === 'own').map((r) => r.pid));
   }

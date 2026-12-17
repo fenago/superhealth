@@ -4,7 +4,8 @@
  * chat-real-answers.ts sends it to Gemma on this Mac; graph-answers-selftest.ts keeps the prompt and grades it.
  */
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { KB, KB_TODAY, LEO, ROSA } from './kb-testset/generate';
+import { KB, LEO, ROSA } from './kb-testset/generate';
+import { JOAN, NINA, WALT } from './kb-testset/people2';
 import { bunSql } from './kb/bun-sql';
 import { healthIndexedProps } from '@/lib/health-graph/indexed';
 import { buildKb } from '@/lib/kb/build';
@@ -12,10 +13,29 @@ import { searchKb } from '@/lib/kb/search';
 import { writeKb } from '@/lib/kb/write';
 import { createGraphQuery } from '@/lib/pocket-graph/query';
 
-const { mock } = require('bun:test') as { mock: { module: (id: string, f: () => unknown) => void } };
+const { mock, setSystemTime } = require('bun:test') as { mock: { module: (id: string, f: () => unknown) => void }; setSystemTime: (d: Date) => void };
+// One fixed "today", so answers and grades never drift as real days pass ("next appointment", "in 26 days").
+export const TODAY = '2026-12-17';
+setSystemTime(new Date(`${TODAY}T15:00:00Z`));
+
+/** Who is asking, with the people on their phone. Switch with setMe(); Walter (with his wife Joan) and Nina are in people2.ts. */
+const HOUSEHOLDS: Record<string, { id: string; name: string; relation: string }[]> = {
+  [ROSA]: [{ id: ROSA, name: 'Rosa Delgado', relation: 'me' }, { id: LEO, name: 'Leo Delgado', relation: 'child' }],
+  [WALT]: [{ id: WALT, name: 'Walter Brandt', relation: 'me' }, { id: JOAN, name: 'Joan Brandt', relation: 'partner' }],
+  [NINA]: [{ id: NINA, name: 'Nina Ferraro', relation: 'me' }],
+};
+let me = ROSA;
+let people = HOUSEHOLDS[ROSA];
+const medsOf = (id: string) => (KB.medications ?? []).filter((m) => m.person_id === id && m.taking === 'yes' && !m.stopped_on).map((m) => String(m.display));
+export function setMe(id: string) {
+  me = id;
+  people = HOUSEHOLDS[id];
+  meds = medsOf(id);
+}
 
 export const sql = bunSql();
-for (const p of [ROSA, LEO]) await writeKb(sql, buildKb(KB, p));
+// Every made-up person in one database, as one phone holding several profiles would.
+for (const p of [ROSA, LEO, WALT, JOAN, NINA]) await writeKb(sql, buildKb(KB, p));
 // The saved records themselves too (medicines, doctors, bills, allergies…): on the phone they sit in the same
 // database as the graph, and the facts read them (a stop date, a phone number, what is owed).
 for (const [table, rows] of Object.entries(KB as unknown as Record<string, unknown>)) {
@@ -31,17 +51,43 @@ for (const [table, rows] of Object.entries(KB as unknown as Record<string, unkno
   }
 }
 const query = createGraphQuery(sql, { indexedProps: healthIndexedProps() });
-const people = [
-  { id: ROSA, name: 'Rosa Delgado', relation: 'me' },
-  { id: LEO, name: 'Leo Delgado', relation: 'child' },
-];
+
+/**
+ * After a test changes KB rows for one person (a goal deleted, an allergy added, a medicine stopped): rebuild their
+ * graph and their saved rows, as the phone does after an edit. Used by graph-bench/person.ts ("know the person").
+ */
+export async function reload(person: string) {
+  // A fresh copy: the build remembers its work by the records object (the phone always passes a new one).
+  const fresh = Object.fromEntries(Object.entries(KB as unknown as Record<string, unknown>).map(([t, v]) => [t, Array.isArray(v) ? [...v] : v]));
+  await writeKb(sql, buildKb(fresh as typeof KB, person));
+  for (const [table, rows] of Object.entries(KB as unknown as Record<string, unknown>)) {
+    if (!Array.isArray(rows) || !rows.length || typeof rows[0] !== 'object') continue;
+    const have = new Set((await sql.all<{ name: string }>(`PRAGMA table_info("${table}")`)).map((c) => c.name));
+    if (!have.has('person_id')) continue;
+    await sql.run(`DELETE FROM "${table}" WHERE person_id = ?`, person);
+    for (const r of (rows as Record<string, unknown>[]).filter((x) => x.person_id === person)) {
+      for (const c of Object.keys(r))
+        if (!have.has(c)) {
+          await sql.exec(`ALTER TABLE "${table}" ADD COLUMN "${c}"`);
+          have.add(c);
+        }
+      const cols = Object.keys(r);
+      const vals = cols.map((c) => {
+        const v = r[c];
+        return v == null ? null : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : (v as string | number);
+      });
+      await sql.run(`INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...vals);
+    }
+  }
+  if (person === me) meds = medsOf(person);
+}
 
 // ---------- stand-ins ----------
 let aiOn = true;
 let status = 'ready';
 let aiFails = '';
 export let opened: string[] = [];
-let meds = ['Metformin 1000 mg', 'Losartan 50 mg', 'Atorvastatin 40 mg'];
+let meds = medsOf(ROSA);
 class Stopped extends Error {
   code = 'stopped';
 }
@@ -69,9 +115,9 @@ mock.module('@/lib/ai', () => ({
   },
 }));
 mock.module('@/lib/consent', () => ({ cloudAllows: () => true }));
-mock.module('@/lib/people', () => ({ activePerson: () => null, formKey: () => null, peopleReady: Promise.resolve(), activeId: () => ROSA, peopleNow: () => people, usePeople: () => ({ active: ROSA, people }) }));
+mock.module('@/lib/people', () => ({ activePerson: () => null, formKey: () => null, peopleReady: Promise.resolve(), activeId: () => me, peopleNow: () => people, usePeople: () => ({ active: me, people }) }));
 mock.module('@/lib/repo/base', () => ({ realSource: async () => null,uuid: async () => null,transaction: async () => null,writeProvenance: async () => null,writeHistory: async () => null,makeRepo: async () => null,withStatus: async () => null,sameText: async () => null, onDataChanged: () => () => {}, db: () => null, now: () => Date.now(), write: async (f: () => Promise<void>) => f() }));
-mock.module('@/lib/kb/phone', () => ({ ensurePersonKb: async () => true, kbSearch: (person: string, question: string, o: { cloud?: boolean; k?: number } = {}) => searchKb(sql, { person, question, today: KB_TODAY, cloud: o.cloud, k: o.k }) }));
+mock.module('@/lib/kb/phone', () => ({ ensurePersonKb: async () => true, kbSearch: (person: string, question: string, o: { cloud?: boolean; k?: number } = {}) => searchKb(sql, { person, question, today: TODAY, cloud: o.cloud, k: o.k }) }));
 mock.module('@/lib/health-graph/runtime', () => ({ graphSql: () => sql, graphRuntime: async () => ({ sql, query, decisions: {}, history: {}, schema: null, sync: async () => false }) }));
 mock.module('@/lib/graph/device-embedder', () => ({ deviceEmbedder: async () => null, embedderDownloaded: async () => false, embedderSupported: () => false, onEmbedProgress: () => {} }));
 mock.module('@/lib/graph/builder', () => ({ ingestNote: async () => {} }));
@@ -83,7 +129,8 @@ mock.module('@/lib/tell', () => ({ isLongAnswer: () => false }));
 mock.module('@/lib/doses', () => ({ myMeds: async () => meds }));
 mock.module('@/lib/voice-mode', () => ({ closeVoiceMode: () => {}, sayOut: () => {}, setVoicePrefs: async () => {}, stopSaying: () => {}, voicePrefs: () => ({ muted: true }) }));
 mock.module('@/lib/voice-actions', () => ({
-  bloodWords: async () => 'BLOOD',
+  // What the app says to someone with no blood type on file (none of the synthetic people has one).
+  bloodWords: async () => "I don't know your blood type yet. You can ask for a blood type test with your next blood work.",
   doctorToCall: async () => ({ name: 'Dr. Anita Patel', phone: '561-555-0100', tel: '5615550100' }),
   priceWords: async (m: string) => `PRICE ${m}`,
   resultsWords: async () => 'RESULTS',

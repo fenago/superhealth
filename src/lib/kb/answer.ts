@@ -23,7 +23,10 @@ export function kbSources(r: KbResult, n0: number, skip: Set<string> = new Set()
     seenSource.set(h.source, c + 1);
     const n = n0 + cites.length;
     cites.push({ n, ref: h.source, passage: h.id, title: h.title, date: h.date, page: h.page, quote: h.quote });
-    lines.push(`[${n}] ${where(h)}: "${trim(h)}"`);
+    // A medicine list in an old note ("CURRENT MEDICATIONS: Glucophage 500 …") was current THEN: the model read it as
+    // now and listed a medicine stopped years ago.
+    const then = h.date && MED_LIST.test(h.text) ? ` (a medicine list from ${h.date}: what they took THEN; the saved medicine list says what they take now)` : '';
+    lines.push(`[${n}] ${where(h)}${then}: "${trim(h)}"`);
   }
   if (!lines.length) return { text: '', cites };
   const links = r.links
@@ -38,6 +41,8 @@ export function kbSources(r: KbResult, n0: number, skip: Set<string> = new Set()
     cites,
   };
 }
+
+const MED_LIST = /\b(current|active|home)\s+(medications|medicines|meds)\b|\bmedication list\b|\bmedicamentos actuales\b|\bmedikaman\b/i;
 
 const where = (h: KbHit) => [h.source.startsWith('documents:') ? h.title : h.kind.replace(/_/g, ' '), h.page ? `page ${h.page}` : '', h.date ?? '', h.unconfirmed ? 'NOT CONFIRMED (possible only)' : ''].filter(Boolean).join(', ');
 

@@ -13,6 +13,7 @@
  * person's rows are read. With `cloud`, private passages (HIV, STD, pregnancy, drug screens) never
  * leave, and are not called missing either.
  */
+import { benchSwitches } from '@/lib/bench-switches';
 import { canon, fixSpelling, isKnownPhrase, isSensitiveName, isToc, norm, sameAs, toks, BRANDS, CLASS_WORDS, KNOWN_WORDS } from './vocab';
 import { kbVectorGen, type Sql } from './store';
 import { nearWordPassages } from './trigram';
@@ -21,6 +22,11 @@ import { graphOf, planPins } from './plan';
 export { isToc };
 
 /** A link's first three proof passages, in the order derive gave them. */
+/** A reading read out of a pasted log (graph/logged-readings.ts docReadings): the log itself is the source. */
+/** Links made by rule between a person's care team and what they look after (health-graph plugin). */
+const RULE_PEOPLE_RELS = new Set(['treats', 'works at']);
+const WHO_ASK = /\b(who|whom|which|what (doctor|clinic|specialist)|quien|qui[eé]n|cu[aá]l|qu[eé] (m[eé]dico|doctor)|ki moun|ki dokt[eè])\b/;
+const COPIED = /\bfrom (the )?pasted logs?\b/;
 const PROOF_SQL = 'SELECT passage_id FROM pg_proof WHERE edge_id = ? ORDER BY rowid LIMIT 3';
 /** A record's or source's kind as the search reads it: a document's subkind, else its kind. */
 const SRC_KIND = "COALESCE(json_extract(s.props, '$.subkind'), s.kind)";
@@ -60,10 +66,17 @@ const STOP = new Set(
   (
     'a an and are as at be been being by can could did do does doing for from had has have how i if in into is it its me my mine of on or our should so than that the their them then there these they this those to too up was we were what when where which who whom why will with would you your ' +
     'about any anything all ever get got give tell show find know need want please list much many some file record records on there here also still just now current currently today' +
+    // Contractions, read without the apostrophe: "what's" was searched as a word and nothing matched it.
+    ' whats whos wheres whens hows im ive id dont doesnt didnt isnt arent wasnt cant wont shouldnt' +
     ' cual cuales que como cuando donde quien mi mis el la los las un una de del en es fue y o por para con se lo le me tengo tiene' +
     ' ki kisa kote kile mwen m nan pou yo li se te ak sou'
   ).split(' '),
 );
+/**
+ * Words that ask how something is ("is my thyroid level better?"), never a topic of their own: "Nothing found about:
+ * level, better" made the model answer "not better" while the result had come back inside its range.
+ */
+const NOT_A_TOPIC = /^(better|worse|level|levels|number|numbers|value|values|result|results|reading|readings|high|higher|low|lower|normal|good|bad|okay|ok|fine|change|changed|changing|improving|improved|going|mejor|peor|nivel|niveles|resultado|resultados|pi bon|pi mal|nivo|january|february|march|april|may|june|july|august|september|october|november|december|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)$/;
 /** Words that only say "when", handled by the time rules, not searched. */
 const TIME = /^(last|latest|recent|most|newest|first|earliest|since|before|after|ago|now|current|currently|today|ultimo|ultima|denye|year|years|month|months)$/;
 const RRF_K = 60;
@@ -82,7 +95,8 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
   const t0 = Date.now();
   const timing: Record<string, number> = {};
   const k = q.k ?? 12;
-  const raw = toks(q.question);
+  // "My OB's phone": the possessive comes off before the apostrophe does ("obs" matched nothing). "What's" stays a stop word.
+  const raw = toks(q.question.replace(/([A-Za-z]{2,})['’]s\b/g, (m, w: string) => (/^(what|who|where|when|how|that|there|here|it|let)$/i.test(w) ? m : w)));
   const nq = norm(q.question);
   const years = raw.filter((w) => /^(19|20)\d\d$/.test(w));
   const wantNewest = raw.some((w) => /^(last|latest|recent|newest|ultimo|ultima|denye)$/.test(w)) || /most recent/.test(norm(q.question));
@@ -263,6 +277,8 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
     }
     // Rows that also hold the question's other words ("A1c at the VA") first.
     if (extraWords.length) own = [...own.filter((r) => hasExtra(r.text)), ...own.filter((r) => !hasExtra(r.text))];
+    // Readings read out of a pasted log after the rest: the log's own passage stands for them (lk21, tr07, tr13).
+    if (own.some((r) => COPIED.test(r.text))) own = [...own.filter((r) => !COPIED.test(r.text)), ...own.filter((r) => COPIED.test(r.text))];
     // A trend needs both ends: newest, oldest, next newest, next oldest…
     if (wantTrend && own.length > 2) own = own.map((_, i) => own[i % 2 ? own.length - 1 - (i >> 1) : i >> 1]);
     // Stopped rows (metformin 500 before 1000) after the ones still true, unless the question looks back.
@@ -359,7 +375,7 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
       if (!has[0]?.n) missing.push(ph);
     }
     for (const w of content) {
-      if (w.length < 3 || [...matched.values(), ...phrases].some((m) => m.split(' ').includes(w))) continue;
+      if (w.length < 3 || NOT_A_TOPIC.test(w) || [...matched.values(), ...phrases].some((m) => m.split(' ').includes(w))) continue;
       const alts = [w, ...sameAs(w), BRANDS[w] ?? ''].filter(Boolean).map((t) => `"${norm(t)}"`).join(' OR ');
       const has = await sql.all<{ n: number }>(`SELECT count(*) AS n FROM (SELECT 1 FROM pg_fts WHERE pg_fts MATCH ? AND scope = ? LIMIT 1)`, alts, q.person);
       if (!has[0]?.n) missing.push(w);
@@ -434,7 +450,9 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
       if (!((wantCurrent || (wantKind && !years.length)) && ended) && (r.depth === 0 || extra)) proofIds.push(...proof);
       // The kind of thing asked for ("which pharmacy", "who prescribed"): things of that kind on these links.
       for (const end of [r.a, r.b])
-        if (wantKind && wantKind.includes(kindOf.get(end) ?? '') && !ids.includes(end) && r.rel !== 'mentioned with')
+        // "Treats" and "works at" (made by rule) answer "which doctor" / "who", not a place word ("my blood pressure at
+        // the doctor", dc48-57).
+        if (wantKind && wantKind.includes(kindOf.get(end) ?? '') && !ids.includes(end) && r.rel !== 'mentioned with' && (!RULE_PEOPLE_RELS.has(r.rel) || WHO_ASK.test(nq)))
           asked.push({ id: end, score: r.confidence * (ended && !years.length ? 0.4 : 1) * (r.depth === 0 ? 1 : 0.8), proof: ids.includes(r.a) || ids.includes(r.b) || r.depth === 1 ? proof : [] });
     }
     lists.push({ name: 'link', ids: [...new Set(proofIds)] });
@@ -482,7 +500,34 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
     const pairs = content.slice(0, -1).map((w, i) => `${w} ${content[i + 1]}`).filter(isKnownPhrase);
     const qualAll = [...new Set([...qual, ...pairs].flatMap((w) => [w, ...sameAs(w)]).map(norm))].filter((w) => w.length >= 2);
     const textOf = (id: string) => ` ${norm((byThing.get(id) ?? []).map((r) => r.text).join(' '))} ${norm(ts.find((t) => t.id === id)?.name ?? '')} `;
-    const says = (id: string) => qualAll.some((w) => textOf(id).includes(` ${w} `));
+    // One link away: "the medicines my endocrinologist started". The specialty is the doctor's, not the
+    // medicine's: the doctors whose own records say it, and the things of the asked kind linked to them.
+    const viaDoc = new Set<string>();
+    const docsSaying: { id: string; kind: string; name: string }[] = [];
+    const specQ = qual.filter((w) => SPECIALTY.test(w));
+    if (specQ.length && !wantKind?.includes('doctor') && !ts.some((t) => qualAll.some((w) => textOf(t.id).includes(` ${w} `)))) {
+      const specAll = [...new Set(specQ.flatMap((w) => [w, ...sameAs(w)]).map(norm))].filter((w) => w.length >= 3);
+      const docs = await sql.all<{ id: string; kind: string; name: string; text: string }>(
+        `SELECT n.id, n.kind, n.name, group_concat(p.text, ' ') AS text FROM pg_nodes n
+           JOIN ${RECS} r ON r.thing_id = n.id AND r.person_id = n.scope AND r.role = 'own' JOIN pg_passages p ON p.id = r.sid || '#0'
+          WHERE n.scope = ? AND n.layer = 'thing' AND n.kind IN ('doctor', 'clinic') GROUP BY n.id`,
+        q.person,
+      );
+      // A specialty word stem ("endocrinolog") matches "endocrinology" and "endocrinologist".
+      const stems = specAll.map((w) => w.replace(/(ist|ists|y|ies|o|a)$/, ''));
+      for (const d of docs) if (stems.some((st) => st.length >= 4 && norm(d.text).includes(st))) docsSaying.push({ id: d.id, kind: d.kind, name: d.name });
+      if (docsSaying.length) {
+        const ids = docsSaying.map((d) => d.id);
+        const es = await sql.all<{ a: string; b: string }>(
+          `SELECT a, b FROM pg_edges WHERE scope = ? AND rel != 'mentioned with' AND (a IN (${ids.map(() => '?').join(',')}) OR b IN (${ids.map(() => '?').join(',')}))`,
+          q.person,
+          ...ids,
+          ...ids,
+        );
+        for (const e of es) viaDoc.add(ids.includes(e.a) ? e.b : e.a);
+      }
+    }
+    const says = (id: string) => viaDoc.has(id) || qualAll.some((w) => textOf(id).includes(` ${w} `));
     const anySays = ts.some((t) => says(t.id));
     // A known kind of doctor nobody is ("who is my dentist"): not in the records.
     if (qual.length && !anySays) for (const w of qual) if (SPECIALTY.test(w)) missing.push(w);
@@ -509,24 +554,26 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
       if (fit.length) lists.push({ name: 'thing', ids: [...new Set(fit.map((r) => r.pid))], weight: 2 });
     }
     else if (period) inTimeFound = false;
-    answers.push(...order.map((t) => ({ id: t.id, kind: t.kind, name: t.name })));
+    answers.push(...(anySays ? docsSaying : []), ...order.map((t) => ({ id: t.id, kind: t.kind, name: t.name })));
   }
   // 5. Multi-step questions and trends: each part the question asks (who, where, why, when, what it costs,
   // which medicine) and each named thing keeps a place in the first few hits, and a trend keeps its oldest,
   // newest, highest, lowest and middle values. The planner (kb/plan.ts) builds these pin groups over the
   // graph query layer (graph-db-v3.md §6a); search.ts only ranks.
   const pins: string[][] = [];
-  const planned = await planPins(graphOf(sql), { question: q.question, today: q.today, raw, content, extraWords, things: real, period, startMed, nearAnchor, beforeAnchor, wantKind }, { scope: q.person, audience: q.cloud ? 'cloud' : 'device' }); if (planned.length) pins.splice(0, pins.length, ...planned);
+  const planned = await planPins(graphOf(sql), { question: q.question, today: q.today, raw, content, extraWords, things: real, period, startMed, nearAnchor, beforeAnchor, wantKind }, { scope: q.person, audience: q.cloud ? 'cloud' : 'device' }); if (planned.length && benchSwitches.graphSearch) pins.splice(0, pins.length, ...planned);
   timing.graph = Date.now() - t0;
 
   // Fuse: reciprocal rank fusion over every list.
   const score = new Map<string, number>();
   const why = new Map<string, Set<KbHit['why'][number]>>();
-  for (const l of lists)
+  for (const l of lists) {
+    if (!benchSwitches.graphSearch && (l.name === 'thing' || l.name === 'link')) continue;
     l.ids.forEach((id, rank) => {
       score.set(id, (score.get(id) ?? 0) + (l.weight ?? 1) / (RRF_K + rank + 1));
       why.set(id, new Set([...(why.get(id) ?? []), l.name]));
     });
+  }
   const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, Math.max(k * 4, 40));
   if (!ranked.length) timing.total = Date.now() - t0;
   if (!ranked.length) return { hits: [], things, links, answers, covered: false, missing: content.length ? content : raw, fixed, timing };
@@ -565,6 +612,10 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
       sc *= 0.2;
       toc.add(id);
     }
+    // A reading read out of a pasted log is the log's own content: the log's passage stands for it in a ranked list
+    // (the latest and change-over-time helpers walk every reading in the graph anyway), so it never crowds out a
+    // clinic reading or the log itself (lk21, tr07, tr13).
+    if (r.ref.includes(':doclog-') || COPIED.test(r.text)) sc *= 0.4;
     // The question's own words beyond the named things ("home" blood pressure readings, "at the VA").
     if (extraAll.length && real.length && r.ref.startsWith('documents:') && extraAll.some((w) => ` ${norm(r.text)} `.includes(` ${w} `))) sc *= wantTrend ? 2.5 : 1;
     if (r.on_date && !period) sc *= wantFirst ? 1 + 0.15 * (1 - recency(r.on_date, q.today)) : 1 + (wantNewest ? 0.15 : 0.04) * recency(r.on_date, q.today);
@@ -593,9 +644,11 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
   // Not when a visit summary or a note is already near the top, or the question has several parts.
   if (noteAsk && pins.length < 2 && !hits.slice(0, 3).some((h) => h.source.startsWith('documents:') || h.kind === 'visit_summary' || h.kind === 'visit')) {
     const qv = content.filter((w) => !NOTE_GENERIC.test(w) && w.length >= 3).map((w) => [w, ...sameAs(w), ...(BRANDS[w] ? [BRANDS[w]] : [])].map(norm));
+    // "Why": a note that gives a reason ("ran out … because of the cost") beats one that only repeats the number.
+    const askWhy = /\b(why|por que|poukisa|reason|cause|caused)\b/.test(nq);
     const overlap = (t: string) => {
       const x = ` ${norm(t)} `;
-      return qv.filter((vs) => vs.some((v) => v && x.includes(` ${v} `))).length;
+      return qv.filter((vs) => vs.some((v) => v && x.includes(` ${v} `))).length + (askWhy && REASON.test(x) ? 2 : 0);
     };
     let best: KbHit | null = null;
     let bestN = 0;
@@ -619,6 +672,22 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
     const j = hits.findIndex((h) => doseNote!.notes.has(h.id));
     if (i >= 0 && j > i + 1) hits.splice(i + 1, 0, ...hits.splice(j, 1));
   }
+  // Repeats: the same result said as a record, a portal email and a lab report, many times over, took every
+  // place and left out the note that said why. At most REPEAT_MAX documents of one title (dates and numbers taken
+  // out: "New test results: HbA1c and other labs") before the others; the rest wait at the end.
+  {
+    const max = wantTrend || /\b(all|every|list|history|todos|todas)\b/.test(nq) ? REPEAT_MAX + 2 : REPEAT_MAX;
+    const seen = new Map<string, number>();
+    const keep: KbHit[] = [];
+    const later: KbHit[] = [];
+    for (const h of hits) {
+      const g = repeatKey(h);
+      const n = (seen.get(g) ?? 0) + 1;
+      seen.set(g, n);
+      (n > max && keep.length < k * 2 ? later : keep).push(h);
+    }
+    hits = [...keep, ...later];
+  }
   hits = hits.slice(0, k);
   // Covered: a named thing, or passages found by words or meaning for every content word.
   // An asked time with nothing in it ("my A1c in 2019") is not covered.
@@ -628,8 +697,10 @@ async function searchKb0(sql: Sql, q: KbQuery): Promise<KbResult> {
   const capNames = new Set([...q.question.matchAll(/(?:^|[^A-Za-z])([A-Z][a-z]{2,})\b/g)].filter((m) => (m.index ?? 0) > 0).map((m) => norm(m[1])));
   const fixedTo = new Set(Object.values(fixed));
   const distinctive = (w: string) => KNOWN_WORDS.has(w) || !!BRANDS[w] || w in CLASS_WORDS || isKnownPhrase(w) || SPECIALTY.test(w) || HEALTH_WORD.test(w) || fixedTo.has(w) || capNames.has(w);
+  // "Phone number", "address", "fax": a detail of the thing found (a doctor reached by their role), not a word to find.
+  if (things.length || answers.length) for (const w of [...missing]) if (/^(phone|number|numbers|address|fax|email|hours|call|contact|telefono|numero|direccion|nimewo|adres)$/.test(w)) missing.splice(missing.indexOf(w), 1);
   const unknownAsked = missing.filter(distinctive);
-  const covered = hits.length > 0 && !unknownAsked.length && (real.length > 0 || missing.length < Math.max(1, content.length)) && !(period && missing.includes(inMonth ?? inYear ?? since ?? ''));
+  const covered = hits.length > 0 && !unknownAsked.length && (real.length > 0 || answers.length > 0 || missing.length < Math.max(1, content.length)) && !(period && missing.includes(inMonth ?? inYear ?? since ?? ''));
   timing.total = Date.now() - t0;
   return { hits, things, links, answers, covered, missing: q.cloud ? [] : missing, fixed, timing };
 }
@@ -788,6 +859,16 @@ const ABOUT_KINDS: [RegExp, string[]][] = [
   [/^(order|ordered|request|requested|referral|referred|refer|authorization|denied|approved)$/, ['order']],
 ];
 /** Questions whose answer is often only in a note: what the doctor said, advice, limits, rechecks, why. */
+/** Words that give a reason, for "why" questions. */
+const REASON = / (because|due to|ran out|run out|missed|gap|cost|afford|expensive|side effects?|stopped|could not|couldnt|porque|debido|se acabo|kout|paske) /;
+/** The most passages of one kind before the others (see the repeats step in searchKb). */
+const REPEAT_MAX = 2;
+/** What makes two passages repeats of each other: a record's first words, or a document title without its dates and numbers. */
+function repeatKey(h: KbHit): string {
+  // Records are the facts themselves and are never held back; only documents that repeat one template are.
+  if (!h.source.startsWith('documents:')) return `r|${h.id}`;
+  return `d|${norm(h.title ?? '').replace(/\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim()}`;
+}
 const NOTE_ASK = /\b(say|said|says|tell(?! me about)|told|advice|advise|instructions?|recheck|repeat|why|limit|limits|allowed|avoid|should|how (?:much|many) \w+ (?:can|should|may) i|diet|foods?|dijo|dijeron|dice|evitar|debo|repetir|por que|poukisa|di|refe|evite)\b/;
 const NOTE_GENERIC = /^(doctor|doctors|dr|say|said|says|tell|told|should|visit|visits|time|need|did|day|dia|dijo|di|dokte|they|them)$/;
 /** "What replaced…", "switched to", "instead of". */
@@ -799,7 +880,7 @@ const reasonOf = (text: string) => / for ([^,.]+)/.exec(text)?.[1]?.trim().toLow
 /** Health words that name a test, procedure or illness ("colonoscopy", "mammogram", "biopsy", "apnea"). */
 const HEALTH_WORD = /(oscopy|ogram|ography|ectomy|plasty|otomy|biops|surger|mri|ultrasound|xray|scan|vaccin|syndrome|itis$|osis$|emia$|cancer|tumor|disease|disorder|infection|fracture|apnea|transplant|dialysis|chemo|radiation|pacemaker|stent|implant|psa|pap)/;
 /** Kinds of doctor: asking for one nobody in the records is → "not in your records". */
-const SPECIALTY = /(dentist|dental|dentista|logist|logo|iatrist|podiatr|chiropract|therapist|surgeon|optometr|dermat|cardio|neuro|ortho|pediatr|gyn|urolog|obstetr|midwife|audiolog)/;
+const SPECIALTY = /(^ob$|^obgyn$|dentist|dental|dentista|logist|logo|iatrist|podiatr|chiropract|therapist|surgeon|optometr|dermat|cardio|neuro|ortho|pediatr|gyn|urolog|obstetr|midwife|audiolog)/;
 
 /**
  * One person's meaning-numbers in one block of memory, read from pg_vectors once and kept until they
@@ -914,6 +995,8 @@ async function otherPerson(sql: Sql, q: KbQuery, nameRows: { name: string }[]): 
     for (const m of caps) {
       const x = norm(m[2]);
       const before = q.question.slice(Math.max(0, (m.index ?? 0) - 5), m.index ?? 0);
+      // "What's my kidney number" is not about a person called What.
+      if (/^(what|who|where|when|how|that|there|here|it|he|she|let|today|everything|nothing)$/.test(x)) continue;
       if (mine.has(x) || /\bdr\.?\s*$/i.test(before) || KNOWN_WORDS.has(x) || BRANDS[x] || isKnownPhrase(x) || MONTH_WORDS.has(x) || x.length < 3) continue;
       if (m[3]) {
         named = x;

@@ -57,7 +57,7 @@ const CASES: Case[] = [
   C('who are my doctors', [/Patel/i, /Okafor/i, /Brennan/i]),
   C("what is Dr. Patel's phone number", [/555-0188/]),
   C("what's my eye doctor's number", [/Kim/i, /555-0123/]),
-  C('when is my next appointment', [/START with the first one, Jan 12, 2027/, /Jun(e)? 16, 2027|2027-06-16/i, /Brennan/i]),
+  C('when is my next appointment', [/FIRST sentence[^\n]*\n"Your next appointment is a lab test[^\n]*January 12, 2027/, /Jun(e)? 16, 2027|2027-06-16/i, /Brennan/i]),
   C('what happened at the ER', [/Aug 23, 2025|2025-08-23/i, /(low blood sugar|hypoglycemia|48)/i]),
   C('when did I last see Dr. Okafor', [/Okafor/i, /2026/]),
   C('is Dr. Ruiz still my doctor', [/Ruiz/i]),

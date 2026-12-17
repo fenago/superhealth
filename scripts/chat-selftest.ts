@@ -101,7 +101,7 @@ const chat = require('@/lib/chat') as typeof import('@/lib/chat');
 const { answerNotes, isExtraDose, namesNsaid, smallTalk } = require('@/lib/answer-notes') as typeof import('@/lib/answer-notes');
 const { aboutEarlier } = require('@/lib/follow-up') as typeof import('@/lib/follow-up');
 const { dropRepeats, isLooping, parseReply } = require('@/lib/agent') as typeof import('@/lib/agent');
-const { isJustList, labStatus, tablesAsked } = require('@/lib/health-graph/facts') as typeof import('@/lib/health-graph/facts');
+const { correctedAsked, isJustList, isNarrowedList, labStatus, latestAsked, tablesAsked } = require('@/lib/health-graph/facts') as typeof import('@/lib/health-graph/facts');
 const { nameMatches } = require('@/lib/rx') as typeof import('@/lib/rx');
 type Lang = 'en' | 'es' | 'ht';
 /** Send, and return the last answer. */
@@ -122,7 +122,7 @@ let a = await say('Help me pay less for my medicine');
 ok(/which medicine/i.test(a.text) && a.quick?.length === 3, `asks which medicine, offering the saved ones: ${a.text}`);
 a = await say('What is my health situation');
 ok(a.by === 'ai' && asked.length === 1, `"What is my health situation" after "Which medicine?" goes to the AI, got: ${a.text}`);
-for (const w of ['Type 2 diabetes', 'High blood pressure', 'Metformin', 'Losartan', 'Sulfa', 'A1c', 'Blood pressure: 128/81']) ok(asked[0]?.prompt.includes(w), `the whole record is in the question: ${w}`);
+for (const w of ['Type 2 diabetes', 'High blood pressure', 'Metformin', 'Losartan', 'Sulfa', 'A1c', 'Blood pressure: 133/82']) ok(asked[0]?.prompt.includes(w), `the whole record is in the question: ${w}`);
 ok(asked[0]?.history.some((h) => /pay less/.test(h.text)), 'the AI sees the earlier messages');
 
 // ---------- 2. every question reaches the AI, also right after "Which medicine?" ----------
@@ -343,7 +343,7 @@ ok(/MOST RECENT VISIT: Visit notes \(Dr. Grace Okafor\), 2026-12-08/.test((await
 const kid = (await askContext('how are my kidneys', { id: ROSA })).prompt;
 ok(/went DOWN by/.test(kid) && /now 77 /.test(kid) && !/went UP/.test(kid), 'a falling kidney number is said to go down');
 for (const [name, want] of [["BUN: 19 mg/dL, report's range 7-25, 2026-11-03", 'INSIDE'], ["A1c: 6.8 %, report's range <5.7, High, 2026-11-03", 'ABOVE'], ["EGFR: 77 mL/min/1.73m2, report's range > OR = 60, 2026-11-03", 'INSIDE'], ["EGFR: 60 mL/min, report's range > OR = 60, 2026-11-03", 'INSIDE'], ["EGFR: 59 mL/min, report's range >59, 2026-11-03", 'BELOW'], ["D: 22 ng/mL, report's range 30-100, low", 'BELOW'], ['Culture: no growth', '']] as const) ok(labStatus(name, null).startsWith(want) && (want !== '' || labStatus(name, null) === ''), `${name} → ${want || 'no status'}: ${labStatus(name, null)}`);
-ok(/above the usual range for adults/.test((await askContext('is my blood pressure ok', { id: ROSA })).prompt), '128/81 is above the usual adult range');
+ok(/above the usual range for adults/.test((await askContext('is my blood pressure ok', { id: ROSA })).prompt), '133/82 is above the usual adult range');
 for (const q of ['I took my metformin twice by accident', 'I took a double dose of lisinopril', 'tomé doble dosis', 'mwen pran grenn lan de fwa']) ok(isExtraDose(q), `extra dose: ${q}`);
 for (const q of ['I take metformin twice a day', 'can I take two doses', 'do I take it twice daily', 'what medicines do I take']) ok(!isExtraDose(q), `not an extra dose: ${q}`);
 reset();
@@ -359,6 +359,24 @@ a = await say('qué medicinas tomo', 'es');
 ok(a.by === 'app' && /Metformin/.test(a.text) && /Losartan/.test(a.text) && /Atorvastatin/.test(a.text), 'a medicine list is the app’s own, complete');
 for (const q of ['what medicines do I take', 'what are my allergies', 'what am I allergic to', 'what meds am I on', 'list my medications', '¿Qué medicinas tomo?', 'cuáles son mis condiciones', 'ki medikaman m ap pran', 'ki alèji mwen genyen']) ok(isJustList(q), `just a list: ${q}`);
 for (const q of ['what medicines should I avoid', 'what are my medicines for', 'which of my medicines raise blood pressure', 'what medicines do I take for diabetes', 'can I take my medicines together']) ok(!isJustList(q), `needs an answer: ${q}`);
+// One reason narrows the list: the answer names that medicine and its dose (told the list is shown, the AI left the dose out).
+for (const q of ['What do I take for my thyroid?', 'what medicines do I take for diabetes', '¿Qué tomo para la presión?']) ok(isNarrowedList(q), `one reason: ${q}`);
+for (const q of ['what medicines do I take', 'what do I take for now', 'what are my medicines']) ok(!isNarrowedList(q), `the whole list: ${q}`);
+{
+  // The newest result's own doctor and lab, said first; a corrected result named as corrected.
+  const F = (n: number, text: string, label: string, on: string) => ({ n, ref: `lab_results:x${n}`, kind: 'lab_result', label, text, suggested: false, on });
+  const facts = [
+    F(1, 'LATEST of this test: HEMOGLOBIN A1c: 6.8 %, 2026-11-03. ordered by Dr. Anita Patel, family medicine, Palm Crest Primary Care; tested at Quest Diagnostics Royal Palm PSC. ABOVE the range', 'HEMOGLOBIN A1c: 6.8 %', '2026-11-03'),
+    F(2, 'HGB A1C: 7.2 %. ordered by Dr. Harold Brennan, VA primary care; tested at Gulf Palms VA Clinic.', 'HGB A1C: 7.2 %', '2024-06-12'),
+  ];
+  const l = latestAsked('Who ordered my last A1c?', facts);
+  ok(/ordered by Dr\. Anita Patel and tested at Quest Diagnostics Royal Palm PSC \[1\]/.test(l) && !/Brennan/.test(l), `latest result: its own doctor and lab (${l})`);
+  ok(latestAsked('What was my A1c?', facts) === '', 'latest result line only for who/where questions about the last one');
+  const k = [F(5, 'REPLACED BY A CORRECTED RESULT: the lab corrected this to 4.4 mmol/L on a later report (the first sample was redone), so this number does not count. POTASSIUM: 6.1 mmol/L', 'POTASSIUM: 6.1 mmol/L', '2025-10-14')];
+  const c = correctedAsked('Was my potassium ever high?', k);
+  ok(/6\.1 mmol\/L.*CORRECTED it to 4\.4 mmol\/L/.test(c), `a corrected result is said as corrected (${c})`);
+  ok(correctedAsked('Where was my potassium tested?', k) === '', 'the correction line only for highs and lows');
+}
 {
   const { friendlyDates, recordsUnder } = require('@/lib/chat-records') as typeof import('@/lib/chat-records');
   const rec = (labels: string[]) => recordsUnder({ groups: [{ table: 'lab_results', items: labels.map((label) => ({ id: label, label })) }] } as never, ['lab_results'], ((k: string) => k) as never);
@@ -453,7 +471,7 @@ aiOn = false;
 status = 'off';
 reset();
 a = await say('What is my health situation');
-for (const w of ['AI is off', 'Type 2 diabetes', 'Metformin', 'Sulfa', '128/81', 'Conditions', 'Medicines']) ok(a.text.includes(w), `AI off, whole health shows: ${w}`);
+for (const w of ['AI is off', 'Type 2 diabetes', 'Metformin', 'Sulfa', '133/82', 'Conditions', 'Medicines']) ok(a.text.includes(w), `AI off, whole health shows: ${w}`);
 ok(a.links?.[0]?.href === '/tools/ai-settings', 'AI off: a button to turn it on');
 a = await say('what are my allergies');
 ok(/Sulfa/.test(a.text) && !/Metformin/.test(a.text), `AI off, allergies only: ${a.text}`);
@@ -496,7 +514,7 @@ const LISTS: [string, string[]][] = [
   ['what are my conditions', ['Type 2 diabetes', 'High cholesterol', 'High blood pressure', 'retinopathy']],
   ['what are my allergies', ['Sulfa', 'Lisinopril']],
   ['who are my doctors', ['Anita Patel', 'Grace Okafor', 'Daniel Kim', 'Harold Brennan']],
-  ['what was my last blood pressure', ['128/81']],
+  ['what was my last blood pressure', ['133/82']],
   ['qué medicinas tomo', ['Metformin', 'Losartan']],
   ['ki medikaman m ap pran', ['Metformin', 'Losartan']],
   ['what does my insurance cover', ['Harborview']],
@@ -508,7 +526,7 @@ for (const [q, must] of LISTS) {
 }
 for (const q of ['What is my health situation', 'how am I doing', 'am I healthy', "what's wrong with me", 'summarize my health', 'cómo está mi salud', '¿Cómo está mi salud en general?', 'kijan sante mwen ye', 'Kijan sante mwen ye an jeneral?']) {
   const r = await askContext(q, { id: ROSA });
-  ok(r.covered && ['Type 2 diabetes', 'Losartan', 'Sulfa', '128/81'].every((w) => r.prompt.includes(w)), `"${q}" carries the whole record`);
+  ok(r.covered && ['Type 2 diabetes', 'Losartan', 'Sulfa', '133/82'].every((w) => r.prompt.includes(w)), `"${q}" carries the whole record`);
   ok(!/Nothing found in their records|could not find it/i.test(r.prompt), `"${q}" is never told "not found"`);
 }
 

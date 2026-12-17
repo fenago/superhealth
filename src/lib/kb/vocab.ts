@@ -60,6 +60,8 @@ const SAME_WORDS: string[][] = [
   ['glucose', 'blood sugar', 'sugar', 'azucar', 'glucosa', 'sik', 'sik nan san'],
   ['diabetes', 'diabetic', 'diabetica', 'diabetico', 'dyabet'],
   ['hypertension', 'high blood pressure', 'blood pressure', 'bp', 'presion alta', 'presion', 'tansyon', 'tansyon wo'],
+  // "High blood pressure in pregnancy" is gestational hypertension (a reason on a medicine row).
+  ['gestational', 'in pregnancy', 'during pregnancy', 'pregnancy induced', 'del embarazo', 'en el embarazo'],
   ['cholesterol', 'colesterol', 'lipid', 'lipids', 'kolestewol'],
   ['ldl', 'ldl cholesterol', 'ldl c', 'bad cholesterol', 'colesterol malo'],
   ['hdl', 'hdl cholesterol', 'good cholesterol', 'colesterol bueno'],
@@ -114,6 +116,7 @@ const SAME_WORDS: string[][] = [
   ['gout', 'gouty arthritis', 'gota', 'lagout'],
   ['heart failure', 'chf', 'congestive heart failure', 'hfref', 'weak heart', 'insuficiencia cardiaca', 'fayit kadyak'],
   ['ejection fraction', 'lvef', 'heart pumping', 'pumping', 'pump', 'fraccion de eyeccion', 'echo', 'echocardiogram', 'ecocardiograma'],
+  ['obstetrician', 'obstetrics', 'ob', 'obgyn', 'ob gyn', 'gynecologist', 'gynecology', 'pregnancy doctor', 'obstetra', 'ginecologo', 'ginecologa', 'doctora del embarazo', 'doctor del embarazo'],
   ['nephrologist', 'nephrology', 'kidney doctor', 'kidney specialist', 'nefrologo', 'nefrologia', 'doktè ren'],
   ['cardiologist', 'cardiology', 'heart doctor', 'heart specialist', 'cardiologo', 'cardiologia', 'kadyolog'],
   ['sodium', 'salt', 'sal', 'sel', 'sodio'],
@@ -144,6 +147,12 @@ export const CLASS_WORDS: Record<string, string[]> = {
   'sugar pills': ['metformin', 'sitagliptin', 'glipizide'],
   'long acting insulin': ['insulin glargine', 'insulin detemir', 'insulin degludec'],
   'basal insulin': ['insulin glargine', 'insulin detemir', 'insulin degludec'],
+  // The shot people take every night is insulin, not a vaccine ("how many units is my bedtime shot").
+  'bedtime shot': ['insulin glargine', 'insulin detemir', 'insulin degludec'],
+  'night shot': ['insulin glargine', 'insulin detemir', 'insulin degludec'],
+  'nighttime shot': ['insulin glargine', 'insulin detemir', 'insulin degludec'],
+  'insulin shot': ['insulin glargine', 'insulin lispro', 'insulin aspart', 'insulin detemir', 'insulin degludec'],
+  'mealtime shot': ['insulin lispro', 'insulin aspart'],
   insulin: ['insulin glargine', 'insulin lispro', 'insulin aspart', 'insulin detemir', 'insulin degludec'],
   insulina: ['insulin glargine', 'insulin lispro', 'insulin aspart', 'insulin detemir', 'insulin degludec'],
   'diabetes medicine': ['metformin', 'sitagliptin', 'insulin glargine', 'glipizide', 'semaglutide', 'empagliflozin'],
@@ -217,16 +226,21 @@ export const isKnownPhrase = (w: string): boolean => SAME.has(norm(w)) || norm(w
 
 /** The generic name of a medicine name ("Glucophage XR 500 mg" → "metformin"), or the cleaned name. */
 export function genericName(name: string): string {
-  const ws = toks(name).filter((w) => !/^\d/.test(w) && !FORM_WORDS.has(w));
+  // A salt after the drug is part of its form ("losartan potassium"); first, it is the drug ("potassium chloride",
+  // "calcium carbonate", which was read as "chloride").
+  const all = toks(name).filter((w) => !/^\d/.test(w));
+  const salt = SALTS.has(all[0]) && !!all[1] && !FORM_WORDS.has(all[1]);
+  const ws = all.filter((w, i) => !FORM_WORDS.has(w) || (salt && i === 0));
   for (let n = Math.min(3, ws.length); n >= 1; n--)
     for (let i = 0; i + n <= ws.length; i++) {
       const phrase = ws.slice(i, i + n).join(' ');
       if (BRANDS[phrase]) return BRANDS[phrase];
     }
   // Two-word names: "insulin glargine", "vitamin d3", "fish oil", "folic acid".
-  return ws.slice(0, TWO_WORD.has(ws[0]) && ws[1] ? 2 : 1).join(' ');
+  return ws.slice(0, (TWO_WORD.has(ws[0]) || SALTS.has(ws[0])) && ws[1] ? 2 : 1).join(' ');
 }
 const TWO_WORD = new Set(['insulin', 'vitamin', 'vitamina', 'fish', 'omega', 'folic', 'coenzyme', 'co', 'cod', 'krill', 'flax', 'evening', 'milk', 'saw', 'green', 'apple', 'aloe', 'black', 'st']);
+const SALTS = new Set(['sodium', 'potassium', 'calcium', 'magnesium']);
 const FORM_WORDS = new Set('mg mcg ml g iu units unit tab tabs tablet tablets cap caps capsule capsules er xr sr dr xl la hcl hydrochloride sodium potassium calcium oral solution pen inj injection inhaler aerosol spray cream daily once twice take by mouth extended release delayed'.split(' '));
 
 // ---------- misspellings ----------

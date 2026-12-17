@@ -219,9 +219,9 @@ const RELS: Record<string, RelDef> = {
   with: r(['visit', 'visit_summary'], CARE, ROWS, { temporal: true, label: 'with' }),
   'summary of': r(['visit_summary'], ['visit'], ROWS, { card: { out: 'one' }, label: 'summary of' }),
   // Not 'one': a lab test (thing) is tested at many labs over the years. One per lab result is WP3's check (B3).
-  'tested at': r(['lab_result', 'lab_report', 'lab_test'], ['lab', 'clinic', 'doctor'], ROWS, { temporal: true, label: 'tested at' }),
+  'tested at': r(['lab_result', 'lab_report', 'lab_test'], ['lab', 'clinic', 'doctor'], ROWS, { temporal: true, supersedes: true, label: 'tested at' }),
   'in report': r(['lab_result'], ['lab_report'], ROWS, { card: { out: 'one' }, label: 'in report' }),
-  'ordered by': r(['order', 'lab_report', 'lab_test'], DOCTORISH, ROWS, { temporal: true, label: 'ordered by' }),
+  'ordered by': r(['order', 'lab_report', 'lab_test'], DOCTORISH, ROWS, { temporal: true, supersedes: true, label: 'ordered by' }),
   'sent to': r(['order'], CARE, ROWS, { label: 'sent to' }),
   // A filling or a glasses prescription from the dental visit or eye exam it was done at (dental-eye.ts).
   'from visit': r(['order', 'procedure', 'vital'], ['visit_summary', 'visit'], ROWS, { card: { out: 'one' }, label: 'from visit' }),
@@ -232,6 +232,10 @@ const RELS: Record<string, RelDef> = {
   // Between things only (REL_BY_KINDS; 'checks' is dropped: use 'test for' and the approved 'monitors').
   'billed to': r(['doctor', 'clinic', 'lab', 'pharmacy'], ['insurance'], ROWS, { temporal: true, label: 'billed to' }),
   'done by': r(['procedure'], DOCTORISH, ROWS, { label: 'done by' }),
+  // Who looks after a condition: made by rule from medicines prescribed for it and visits for it (plugin.ts).
+  treats: r(['doctor'], WHY, ['rule', 'decision'], { temporal: true, label: 'treats' }),
+  // A doctor's practice, from the doctor's own row (schema-hooks practiceOf).
+  'works at': r(['doctor'], ['clinic', 'lab'], ROWS, { temporal: true, label: 'works at' }),
   'given at': r(['vaccine'], ['pharmacy', 'clinic'], ROWS, { label: 'given at' }),
 
   // Prices (ontology review §4): what a price is of, and where. "Cheaper at" stays computed, never stored.

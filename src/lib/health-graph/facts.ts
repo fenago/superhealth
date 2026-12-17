@@ -28,7 +28,8 @@ import { healthGroupRecipes } from './groups';
 export type Card =
   | { type: 'range'; title: string; value: number; unit?: string; usual: [number, number]; date?: string }
   | { type: 'prices'; title: string; items: { label: string; dollars: number; date?: string }[] };
-export type Fact = { n: number; ref: string; kind: string; label: string; text: string; source?: string; suggested: boolean; card?: Card; on?: string };
+/** `thing`: the thing a result is of (one test across its names at different labs), to mark the newest of each. */
+export type Fact = { n: number; ref: string; kind: string; label: string; text: string; source?: string; suggested: boolean; card?: Card; on?: string; thing?: string; /** A lab result that is its test's newest (of all saved, not only those shown). */ newest?: boolean };
 
 type Row = Record<string, any>;
 
@@ -276,6 +277,15 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
       // Said in code: a small AI read "Metformin 500 mg, twice a day" with no word of the stop and said "yes, still taking it".
       if (r.taking === 'no' || r.stopped_on) out.push(`STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}: they do NOT take this now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}`);
       else if (r.taking === 'yes' || r.started_on) out.push(`taking it now${r.started_on ? `, since ${day(String(r.started_on))}` : ''}`);
+      // A visit note after it changed the dose: said on the medicine itself, so any answer that names it has the new
+      // dose ("when did I start my water pill?" said "20 mg, taken now" after a note raised it to 40).
+      if (!(r.taking === 'no' || r.stopped_on) && r.id) {
+        const [nw] = await newerDoseNotes(rt, scope, [r]);
+        if (nw) out.push(`DOSE CHANGED by a newer visit note (${nw.on}): "${nw.said}"; the saved dose above is older`);
+      }
+      // What it is for, as they saved it, when no condition link says it ("low potassium from the water pill" is
+      // not a condition, so the graph had no link for it and the reason never reached the AI).
+      if (r.reason && !out.some((x) => new RegExp(`\\bfor [^;]*${String(r.reason).split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(x))) out.push(`taken for: ${r.reason} (as saved)`);
       const all = await rt.sql.all<Row>('SELECT * FROM med_prices WHERE medication_id = ? AND person_id = ? AND deleted_at IS NULL ORDER BY price_cents', String(r.id ?? ''), scope).catch(() => [] as Row[]);
       // Prices from the last year: a copay from two years and another plan ago is not what it costs now.
       const yearAgo = new Date(Date.parse(`${today}T12:00:00Z`) - 365 * 86_400_000).getTime();
@@ -305,6 +315,15 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
         ? labStatus(r.ref_text ? node.name.replace(/report's range [^,]+/i, `report's range ${r.ref_text}`) : node.name, has ? v : null)
         : labStatus(node.name, has ? v : null, r.ref_low, r.ref_high);
       if (said) out.push(said);
+      // Corrected by the lab: the replaced result says so first, and the correction says what it replaced. Asked
+      // "was my potassium ever high?", the AI said 6.1 with no word that the sample was damaged and redone.
+      const fix = await rt.query.neighbors(node.id, { rel: 'corrects', dir: 'both', limit: 4 }, ask).catch(() => []);
+      for (const x of fix) {
+        const val = /:\s*([^,]+)/.exec(x.node.name)?.[1]?.trim() ?? '';
+        if (x.edge.b === node.id) out.unshift(`REPLACED BY A CORRECTED RESULT: the lab corrected this to ${val} on a later report (the first sample was redone), so this number does not count`);
+        else out.push(`a CORRECTED result: it replaces ${val} on the first report`);
+      }
+      if (r.lab_note) out.push(String(r.lab_note).slice(0, 160));
       // The result before this one, from the thing's series (numbers worked out in code).
       if (has && things[0]) {
         const s = await rt.query.series(things[0].id, {}, ask);
@@ -377,6 +396,34 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
       if (r.active === 0 || r.ended_on) out.push(`NO LONGER their ${r.kind ?? 'contact'}${r.ended_on ? ` since ${day(String(r.ended_on))}` : ''}${r.end_reason ? `: ${r.end_reason}` : ''}`);
       break;
     }
+    case 'contact_events': {
+      // A visit with its note: what the note opens with ("Prenatal visit, 20 weeks pregnant"). Without it the model
+      // worked out 22 weeks from the pregnancy's start month while the note said 20.
+      // Not for a cloud AI: a note can hold private words its own passage would have kept back.
+      if (r.document_id && ask.audience !== 'cloud') {
+        const [d] = await rt.sql.all<Row>('SELECT extracted_text FROM documents WHERE id = ? AND person_id = ? AND deleted_at IS NULL', String(r.document_id), scope).catch(() => [] as Row[]);
+        const lines = String(d?.extracted_text ?? '')
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(
+            (x) =>
+              x &&
+              !/^[^a-z]*$/.test(x) &&
+              !/^(patient|paciente|name|nombre|dob|date of birth|visit|fecha)\b[^.]*$/i.test(x) &&
+              !/,\s*(MD|DO|NP|PA)\b/.test(x) &&
+              !/\b(phone|tel|fax|suite|ste|blvd|avenue|ave|street|road|\w{2} \d{5})\b/i.test(x) &&
+              !/\b(note|notes|report|summary|nota)\s*$/i.test(x),
+          );
+        // The visit's own words first (assessment, plan), not the history every note repeats.
+        const own = lines.filter((x) => !/^(pcp|hpi|history|meds|medications|allergies|ros|exam)\b/i.test(x) && !/^[-•*]\s/.test(x));
+        const k = own.findIndex((x) => /^(assessment|impression|a\/p|evaluaci[oó]n)\b/i.test(x));
+        // A bare heading ("Assessment/Plan:") takes the line under it.
+        const key = k < 0 ? '' : /:\s*$/.test(own[k]) ? `${own[k]} ${own[k + 1] ?? ''}` : own[k];
+        const said = [...new Set([own[0], key].filter(Boolean))].join(' ').slice(0, 260);
+        if (said) out.push(`its note says: "${said}"`);
+      }
+      break;
+    }
     case 'visit_summaries': {
       const more = [r.summary, r.found, r.med_changes, r.tests, r.follow_up].filter(Boolean).join(' ');
       if (more) out.push(String(more).slice(0, 400));
@@ -384,7 +431,14 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
     }
   }
   const source = await sourceOf(rt, ref, row, ask);
-  return { ref, kind: node.kind, label: node.name, text: out.join('. ').replace(/\.\./g, '.'), source, suggested: node.suggested, card, on: iso10(node.last_on ?? node.first_on ?? '') || undefined };
+  // The test's newest saved result: "LATEST" went on the newest result shown, a year older than one not shown.
+  let newest: boolean | undefined;
+  if (table === 'lab_results' && things[0]) {
+    const all = await rt.query.neighbors(things[0].id, { rel: 'is', dir: 'in', layer: 'record', kind: 'lab_result', limit: 200 }, ask).catch(() => []);
+    const mine = iso10(node.first_on ?? '');
+    newest = !!mine && !all.some((x) => x.node.id !== node.id && iso10(x.node.first_on ?? '') > mine && !/REPLACED/.test(x.node.name));
+  }
+  return { ref, kind: node.kind, label: node.name, text: out.join('. ').replace(/\.\./g, '.'), source, suggested: node.suggested, card, on: iso10(node.last_on ?? node.first_on ?? '') || undefined, thing: table === 'lab_results' ? things[0]?.id : undefined, newest };
 }
 
 /** Facts for the records an answer reached, numbered from `n0`, at most `max`. */
@@ -421,6 +475,19 @@ function newestFirst(facts: Fact[], n0: number): Fact[] {
         out[i] = { ...out[i], text: `LATEST ${what.toUpperCase()}: ${out[i].text}` };
       }
     }
+    // The same for results: asked who ordered the last A1c, the AI took an older one's doctor from further down.
+    if (table === 'lab_results' && at.length > 1) {
+      const n = new Map<string, number>();
+      for (const i of at) n.set(out[i].thing ?? out[i].label.split(':')[0].trim().toLowerCase(), (n.get(out[i].thing ?? out[i].label.split(':')[0].trim().toLowerCase()) ?? 0) + 1);
+      const named = new Set<string>();
+      for (const i of at) {
+        const k = out[i].thing ?? out[i].label.split(':')[0].trim().toLowerCase();
+        if (named.has(k) || !out[i].on || (n.get(k) ?? 0) < 2) continue;
+        named.add(k);
+        if (out[i].newest === false) continue;
+        out[i] = { ...out[i], text: `LATEST of this test: ${out[i].text}` };
+      }
+    }
   }
   return out.map((f, i) => ({ ...f, n: n0 + i }));
 }
@@ -452,7 +519,16 @@ async function vitalTrend(rt: GraphRuntime, thing: { id: string; name: string },
  * How each test among the facts moved over time, worked out in code: a small AI reading a list of results
  * called a falling number "a steady increase".
  */
-export async function trends(rt: GraphRuntime, facts: readonly Fact[], ask: Ask): Promise<string> {
+/** Results a later corrected result replaced ("corrects" links point at them). */
+async function correctedIds(rt: GraphRuntime, ask: Ask): Promise<Set<string>> {
+  const rows = await rt.sql.all<{ b: string }>("SELECT b FROM pg_edges WHERE scope = ? AND rel = 'corrects'", ask.scope).catch(() => [] as { b: string }[]);
+  return new Set(rows.map((r) => r.b));
+}
+
+export async function trends(rt: GraphRuntime, facts: readonly Fact[], ask: Ask, question = ''): Promise<string> {
+  // A year the question names ("why did my A1c go up in 2025?"): the change in that year comes first. The whole
+  // history said "went DOWN" while 2025 went up and then down.
+  const years = [...new Set(question.match(/\b(19|20)\d\d\b/g) ?? [])].sort();
   const lines: string[] = [];
   const seen = new Set<string>();
   for (const f of facts) {
@@ -468,7 +544,10 @@ export async function trends(rt: GraphRuntime, facts: readonly Fact[], ask: Ask)
     }
     // From the results themselves, in the newest one's unit ("mL/min/1.73m2" and "mL/min/1.73" are one unit).
     const all = (await rt.query.neighbors(thing.id, { rel: 'is', dir: 'in', layer: 'record', kind: 'lab_result', limit: 200 }, ask).catch(() => [])).map((x) => x.node);
+    // A result the lab corrected is not a result: a damaged sample's 6.1 was "the highest" after it was redone as 4.4.
+    const replaced = await correctedIds(rt, ask);
     const pts = all
+      .filter((n) => !replaced.has(n.id))
       .flatMap((n) => {
         const m = /:\s*(-?\d+(?:\.\d+)?)\s*([^,]*)/.exec(n.name);
         const on = iso10(n.first_on ?? '');
@@ -479,15 +558,48 @@ export async function trends(rt: GraphRuntime, facts: readonly Fact[], ask: Ask)
     if (!last) continue;
     const same = pts.filter((p) => p.k === last.k);
     const first = same[0];
-    if (same.length < 3 || first.on === last.on) continue;
+    // Two results are a change too ("is my thyroid better?": TSH 5.6, then 3.1, back inside the range).
+    if (same.length < 2 || first.on === last.on) continue;
     const d = Math.round((last.v - first.v) * 100) / 100;
     const u = last.u ? ` ${last.u}` : '';
     const peak = same.reduce((a, b) => (b.v > a.v ? b : a));
+    // A dip between (TSH 5.6, then 3.1, now 7.2): "UP by 1.6" alone hides that it came down and went back up.
+    const dip = same.reduce((a, b) => (b.v < a.v ? b : a));
+    const prev = same.length >= 3 ? same[same.length - 2] : null;
     // "What was it a year before?": the AI picked a result two years back.
     const yearAgo = [...same].reverse().find((p) => daysBetween(p.on, last.on) >= 330);
-    lines.push(`${thing.name}: ${first.v}${u} on ${day(first.on)}, now ${last.v}${u} on ${day(last.on)}. ${d > 0 ? `It went UP by ${d}` : d < 0 ? `It went DOWN by ${-d}` : 'No change'} over ${same.length} results.${peak.v > Math.max(first.v, last.v) ? ` The highest in between was ${peak.v}${u} on ${day(peak.on)}.` : ''}${yearAgo ? ` About a year before the latest: ${yearAgo.v}${u} on ${day(yearAgo.on)}.` : ''}`);
+    if (years.length) {
+      const [y0, y1] = [years[0], years[years.length - 1]];
+      const inY = same.filter((p) => p.on.slice(0, 4) >= y0 && p.on.slice(0, 4) <= y1);
+      const before = [...same].reverse().find((p) => p.on.slice(0, 4) < y0);
+      if (inY.length) {
+        const top = inY.reduce((a, b) => (b.v > a.v ? b : a));
+        const low = inY.reduce((a, b) => (b.v < a.v ? b : a));
+        const from = before ?? inY[0];
+        const end = inY[inY.length - 1];
+        const steps = [`${from.v}${u} on ${day(from.on)}${before ? ' (the last result before)' : ''}`];
+        for (const p of [top, low].sort((a, b) => a.on.localeCompare(b.on))) if (p !== from && p !== end && !steps.some((x) => x.startsWith(`${p.v}${u} on ${day(p.on)}`))) steps.push(`${p.v}${u} on ${day(p.on)} (the ${p === top ? 'highest' : 'lowest'} in ${y0 === y1 ? y0 : `${y0}-${y1}`})`);
+        if (end !== from) steps.push(`${end.v}${u} on ${day(end.on)}`);
+        const word = (a: number, b: number) => (b > a ? 'UP' : b < a ? 'DOWN' : 'the same');
+        lines.push(`${thing.name} in ${y0 === y1 ? y0 : `${y0}-${y1}`}: ${steps.join(', then ')}. From ${from.v} it went ${word(from.v, top.v)} to ${top.v}${top !== end ? `, and by ${day(end.on)} was ${end.v}` : ''}.`);
+      }
+    }
+    lines.push(`${thing.name}: ${first.v}${u} on ${day(first.on)}, now ${last.v}${u} on ${day(last.on)}. ${d > 0 ? `It went UP by ${d}` : d < 0 ? `It went DOWN by ${-d}` : 'No change'} over ${same.length} results.${peak.v > Math.max(first.v, last.v) ? ` The highest in between was ${peak.v}${u} on ${day(peak.on)}.` : ''}${dip.v < Math.min(first.v, last.v) ? ` The lowest in between was ${dip.v}${u} on ${day(dip.on)}.` : ''}${prev && prev !== first ? ` Just before the latest: ${prev.v}${u} on ${day(prev.on)} (${last.v > prev.v ? 'UP' : last.v < prev.v ? 'DOWN' : 'no change'} since then).` : ''}${yearAgo ? ` About a year before the latest: ${yearAgo.v}${u} on ${day(yearAgo.on)}.` : ''}${backInRange(facts, thing.id)}`);
   }
   return lines.length ? `Change over time, worked out by the app (say it this way, never the opposite; if they ask whether a number is better, worse or changing, START your answer with this):\n${lines.join('\n')}` : '';
+}
+
+/** "It was outside the report's range and is inside it now" (or the other way), from the facts' own range words. */
+function backInRange(facts: readonly Fact[], thing: string): string {
+  const mine = facts.filter((f) => f.thing === thing);
+  const latest = mine.find((f) => f.text.startsWith('LATEST of this test:'));
+  if (!latest) return '';
+  const outside = (f: Fact) => /\b(ABOVE|BELOW) the range\b/.test(f.text);
+  const inside = (f: Fact) => /\bINSIDE the range\b/.test(f.text);
+  const older = mine.filter((f) => f !== latest);
+  if (inside(latest) && older.some(outside)) return " Earlier it was outside the report's range; the latest is INSIDE the range.";
+  if (outside(latest) && older.some(inside)) return " Earlier it was inside the report's range; the latest is OUTSIDE it.";
+  return '';
 }
 
 /** Reviewed library pages linked to the facts' things (at most 3), and library resources (at most 3). */
@@ -564,11 +676,57 @@ export const listsShown = (q: string): RecordTable[] => {
 /** "What medicines do I take?", "show my allergies": only the list is wanted, so the app answers with it, no AI. */
 const JUST_LIST =
   /^((please |por favor )?(what|which|list|show|tell|give|que|cuales|cual|ki|kisa|muestr\w+|montre)( me| m)?( all)?( (is|are|son|es|ki|of))?( (my|the|mis|mi|las|los|all))?( current)? ?(medicines?|medications?|meds|pills|prescriptions|allerg\w+|alergias?|conditions?|health problems|vaccines?|shots|medicinas?|medicamentos?|pastillas|condiciones|enfermedades|vacunas|medikaman|aleji|kondisyon|maladi|vaksen)( (do|am|are|have|did) i( (take|taking|on|have|had|got|gotten|using|use))?( now| right now)?| tomo| tengo| estoy tomando| m (ap )?(pran|genyen)| mwen (ap )?(pran|genyen|yo))?|what (do|am) i (take|taking|on)|que tomo|(my|mis) (medicines?|medications?|meds|allergies|conditions|vaccines|medicinas|alergias|condiciones|vacunas)|what am i allergic to|a que soy alergic[oa])$/;
+/** "Who ordered my last A1c?", "where was my latest potassium tested?": the newest result's own doctor and lab. */
+const ASKS_LATEST_WHO = /\b(last|latest|most recent|recent|newest|ultim[oa]|reciente|denye)\b/;
+const ASKS_WHO_WHERE = /\b(who|where|which (lab|doctor|clinic|place)|qui[eé]n|d[oó]nde|kiyes|ki moun|ki kote|kote)\b/;
+/**
+ * The worked-out answer for who ordered or where they tested the newest result of a test, from the facts already
+ * found (the one marked LATEST). Said first: with the newest result at the top, the model still named an older
+ * result's doctor, or left the lab out.
+ */
+export function latestAsked(q: string, facts: readonly Fact[]): string {
+  const t = plainQ(q);
+  if (!ASKS_LATEST_WHO.test(t) || !ASKS_WHO_WHERE.test(t)) return '';
+  const f = facts.find((x) => x.ref.startsWith('lab_results:') && x.text.startsWith('LATEST of this test:'));
+  if (!f) return '';
+  // A name up to its first comma, keeping the periods of "Dr." and "St.": "Dr. Anita Patel, family medicine, …".
+  const name = (rel: string) => new RegExp(`\\b${rel} ((?:\\b(?:Dr|Mr|Mrs|Ms|St|Mt)\\.|[^;.,])+)`).exec(f.text)?.[1]?.trim();
+  const by = name('ordered by');
+  const at = name('tested at');
+  if (!by && !at) return '';
+  const what = f.label.split(':')[0].trim();
+  const parts = [by ? `ordered by ${by}` : '', at ? `tested at ${at}` : ''].filter(Boolean).join(' and ');
+  return `The answer, worked out by the app from their newest result (START your answer with it, in these words): their latest ${what} was on ${f.on ? day(f.on) : 'the newest date on file'}, ${parts} [${f.n}].`;
+}
+
+const ASKS_HIGH_LOW = /\b(ever|high|low|highest|lowest|abnormal|out of range|worst|best|peak|spike|alto|bajo|anormal|wo|ba)\b/;
+/**
+ * A result the lab corrected, when the question is about highs and lows: said first, in code. Asked "was my
+ * potassium ever high?", the AI said "yes, once: 6.1" with the correction (a damaged sample, redone as 4.4) left out.
+ */
+export function correctedAsked(q: string, facts: readonly Fact[]): string {
+  if (!ASKS_HIGH_LOW.test(plainQ(q))) return '';
+  const f = facts.find((x) => x.ref.startsWith('lab_results:') && x.text.startsWith('REPLACED BY A CORRECTED RESULT'));
+  if (!f) return '';
+  const to = /corrected this to ([^ ]+(?: [^ ,]+)?) on a later report/.exec(f.text)?.[1];
+  const was = /:\s*([^,]+)/.exec(f.label)?.[1]?.trim();
+  if (!to || !was) return '';
+  const what = f.label.split(':')[0].trim();
+  return `The answer, worked out by the app (START with it): their ${what} of ${was}${f.on ? ` on ${day(f.on)}` : ''} was first reported, but the lab CORRECTED it to ${to} after the sample was redone, so that ${was} does not count [${f.n}]. Judge highs and lows without it.`;
+}
+
+/** "What do I take for my thyroid?": one reason, not the whole list. The answer names the medicine and its dose
+ * itself; told the app shows the list below, the AI left the dose out. */
+export const NARROWED = /\b(for|para|pou)\s+(my |mi |mis |the |la |el |los |las |m |mwen )?(?!now\b|today\b|ahora\b|kounye)[a-z\u00e0-\u00ff]{3,}/;
+export const isNarrowedList = (q: string): boolean => NARROWED.test(plainQ(q)) && !isWholeHealth(q);
 export const isJustList = (q: string): boolean => JUST_LIST.test(plainQ(q)) && tablesAsked(q).length > 0;
 export const isWholeHealth = (q: string) => WHOLE.test(plainQ(q));
 export function tablesAsked(q: string): RecordTable[] {
   const t = plainQ(q);
   if (WHOLE.test(t)) return EVERYTHING;
+  // A shot counted in units or taken at a set time of day is insulin: a medicine, not a vaccine.
+  const insulinShot = /\bshots?\b/.test(t) && /\b(units?|bedtime|night|nightly|nighttime|mealtime|morning|insulin|unidades|noche)\b/.test(t);
+  if (insulinShot) return [...new Set(TOPIC.filter(([x, re]) => !x.includes('vaccines') && re.test(t)).flatMap(([x]) => x))];
   return [...new Set(TOPIC.filter(([, re]) => re.test(t)).flatMap(([x]) => x))];
 }
 
@@ -695,21 +853,141 @@ export function pack(facts: readonly Fact[], bg: readonly Fact[], o: { missing?:
 
 /** "When is my next appointment?": booked visits and lab draws after today, worked out in code. */
 export const ASKS_UPCOMING = /\b(next|upcoming|coming up|scheduled|booked|appointments?|when do i see|when will i see|proxim\w*|cita|citas|randevou|pwochen)\b/i;
-export async function upcoming(rt: GraphRuntime, scope: string, today: string): Promise<string> {
+const SOON_STOP = new Set('when is are my next the a an due should do does i have get for to of it its what time day date cuando es mi proxima proximo le kile pwochen'.split(' '));
+const SOON_GENERIC = new Set('appointment appointments visit visits exam exams test tests check checkup shot shots cita citas randevou'.split(' '));
+const longDay = (d: string) => day(d).replace(/^([A-Z][a-z]{2})\b/, (m) => FULL_MON[m] ?? m);
+const FULL_MON: Record<string, string> = { Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', May: 'May', Jun: 'June', Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December' };
+
+/**
+ * What is booked after today, the soonest first, with what each booking is for. Asked about one thing ("when is my
+ * next A1c due?"), the open orders for it come with it (due date, who ordered it), and the answer's first sentence
+ * is written here. Asked "when is my next appointment", the AI named the June visit and skipped the January lab
+ * test; asked when the A1c was due, it never saw Dr. Patel's order due Feb 10.
+ */
+export async function upcoming(rt: GraphRuntime, scope: string, today: string, question = ''): Promise<string> {
   const now = Date.parse(`${today}T23:59:59Z`);
+  type Ev = { at: number; kind: string; name: string | null; reason: string | null };
   const rows = await rt.sql
-    .all<{ at: number; kind: string; name: string | null }>(
-      "SELECT e.at, e.kind, c.name FROM contact_events e LEFT JOIN care_contacts c ON c.id = e.contact_id WHERE e.person_id = ? AND e.at > ? AND e.kind IN ('visit','telehealth','lab_draw','procedure','imaging') AND coalesce(e.status, '') NOT IN ('cancelled','canceled','no_show') ORDER BY e.at LIMIT 5",
+    .all<Ev>(
+      "SELECT e.at, e.kind, c.name, e.reason FROM contact_events e LEFT JOIN care_contacts c ON c.id = e.contact_id WHERE e.person_id = ? AND e.at > ? AND e.kind IN ('visit','telehealth','lab_draw','procedure','imaging') AND coalesce(e.status, '') NOT IN ('cancelled','canceled','no_show') AND e.deleted_at IS NULL ORDER BY e.at LIMIT 5",
       scope,
       now,
     )
-    .catch(() => [] as { at: number; kind: string; name: string | null }[]);
-  const said = rows.map((e) => `${day(iso10(e.at))} (${inDays(today, iso10(e.at))}): ${e.kind === 'lab_draw' ? 'lab test' : e.kind.replace('_', ' ')}${e.name ? ` with ${e.name}` : ''}`);
-  // Said first and plainly: asked "when is my next appointment", the AI named the doctor visit in June and skipped
-  // the lab test booked in January.
-  return said.length
-    ? `Booked after today, from their records (the soonest first):\n${said.join('\n')}\nAsked when their next appointment is: START with the first one, ${said[0].replace(/ \(in [^)]*\)/, '')}, even if it is a lab test, then name the others.`
-    : 'Nothing is booked after today in their records. Say so, and name the follow-ups their doctors asked for, if the facts list any.';
+    .catch(() => rt.sql.all<Ev>("SELECT e.at, e.kind, c.name, NULL AS reason FROM contact_events e LEFT JOIN care_contacts c ON c.id = e.contact_id WHERE e.person_id = ? AND e.at > ? AND e.kind IN ('visit','telehealth','lab_draw','procedure','imaging') ORDER BY e.at LIMIT 5", scope, now).catch(() => [] as Ev[]));
+  const what = (e: Ev) => `${e.kind === 'lab_draw' ? 'lab test' : e.kind.replace('_', ' ')}${e.reason ? ` (${e.reason})` : ''}${e.name ? ` with ${e.name}` : ''}`;
+  const said = rows.map((e) => `${day(iso10(e.at))} (${inDays(today, iso10(e.at))}): ${what(e)}`);
+
+  // Asked about one thing: the words that name it ("a1c", "eye"), never the generic ones ("appointment", "exam").
+  const words = plainQ(question).split(' ').filter((w) => w.length >= 2 && !SOON_STOP.has(w));
+  const named = words.filter((w) => !SOON_GENERIC.has(w) && (w.length >= 3 || /\d/.test(w)));
+  if (named.length) {
+    const fits = (t: string) => named.every((w) => plainQ(t).includes(w.replace(/s$/, '')));
+    type Ord = { what: string; kind: string | null; state: string | null; due_by: string | null; ordered_on: string | null; by: string | null };
+    const orders = (
+      await rt.sql
+        .all<Ord>("SELECT o.what, o.kind, o.state, o.due_by, o.ordered_on, c.name AS by FROM care_orders o LEFT JOIN care_contacts c ON c.id = o.from_contact_id WHERE o.person_id = ? AND o.deleted_at IS NULL", scope)
+        .catch(() => [] as Ord[])
+    ).filter((o) => fits(o.what) && !/^(done|complete|completed|denied|cancel+ed|closed)$/i.test(o.state ?? ''));
+    const booked = rows.filter((e) => fits(`${e.kind} ${e.reason ?? ''}`));
+    if (orders.length || booked.length) {
+      orders.sort((a, b) => (a.due_by ?? '9').localeCompare(b.due_by ?? '9'));
+      const o = orders[0];
+      const b = booked[0];
+      const first = o
+        ? `Your ${/^[A-Z][a-z]+$/.test(o.what.split(' ')[0]) ? o.what.charAt(0).toLowerCase() + o.what.slice(1) : o.what} is due ${o.due_by ? `by ${longDay(o.due_by)}` : 'with no date set'}${o.by ? ` (ordered by ${o.by})` : ''}${b ? `, and you have a ${what(b).replace(/ with /, ' at ')} booked for ${longDay(iso10(b.at))}` : ', and nothing is booked for it yet'}.`
+        : `Your next one is booked on ${longDay(iso10(b!.at))}: ${what(b!)}.`;
+      return [
+        `Asked when their next "${named.join(' ')}" is. Worked out by the app from their orders and bookings.`,
+        ...orders.map((x) => `- Order: ${x.what}${x.kind ? ` (${x.kind})` : ''}${x.by ? `, ordered by ${x.by}` : ''}${x.ordered_on ? ` on ${day(x.ordered_on)}` : ''}, ${x.due_by ? `due by ${day(x.due_by)} (${inDays(today, x.due_by)})` : 'no due date'}, ${(x.state ?? 'open').toUpperCase()}`),
+        ...booked.map((e) => `- Booked: ${day(iso10(e.at))} (${inDays(today, iso10(e.at))}): ${what(e)}`),
+        `Your answer's FIRST sentence must be this, nearly word for word:\n"${first}"`,
+      ].join('\n');
+    }
+  }
+  if (!said.length) return 'Nothing is booked after today in their records. Say so, and name the follow-ups their doctors asked for, if the facts list any.';
+  const e0 = rows[0];
+  return `Booked after today, from their records (the soonest first):\n${said.join('\n')}\nAsked when their next appointment is, your answer's FIRST sentence must be this, nearly word for word (a lab test is an appointment too):\n"Your next appointment is ${e0.kind === 'lab_draw' ? 'a lab test' : `a ${e0.kind.replace('_', ' ')}`}${e0.reason ? ` (${e0.reason})` : ''}${e0.name ? ` at ${e0.name}` : ''} on ${longDay(iso10(e0.at))}."\nThen name the others.`;
+}
+
+const OUT_ASKED = /\b(out of (the )?(normal )?range|outside (the )?(normal )?range|abnormal|out of normal|fuera de(l)? rango|anormal)/i;
+const OUT_WORDS = new Set('out outside range normal abnormal results result fuera rango anormal resultados were was'.split(' '));
+export const ASKS_COUNT = /\b(how many|how often|number of|cu[aá]nt[oa]s|cu[aá]ntas veces|konbyen)\b/i;
+const COUNT_STOP = new Set('how many often number of times time have has had been gone went go i my me to the a an did do get got ever in total so far since cuantas cuantos veces he ido tenido konbyen fwa mwen te'.split(' '));
+const COUNT_SYN: Record<string, RegExp> = {
+  er: /\b(er|emergency|urgent care|emergencia|ijans)\b/,
+  emergency: /\b(er|emergency)\b/,
+  emergencia: /\b(er|emergency)\b/,
+};
+
+/**
+ * "How many diabetic eye exams have I had?": counted in code from their visits, vaccines and results (the AI
+ * counted the 3 visits it was shown, not the 6 in their records), with the dates and the first sentence.
+ */
+export async function countAsked(rt: GraphRuntime, scope: string, question: string, today: string): Promise<string> {
+  if (!ASKS_COUNT.test(question)) return '';
+  // "How many of my INR results were out of range?": the range words are what to count, not part of the test's name.
+  const outAsked = OUT_ASKED.test(question);
+  const named = plainQ(question)
+    .split(' ')
+    .filter((w) => w && !COUNT_STOP.has(w) && !SOON_GENERIC.has(w) && !(outAsked && OUT_WORDS.has(w)) && (w.length >= 3 || COUNT_SYN[w] || /\d/.test(w)));
+  if (!named.length) return '';
+  const fits = (t: string) => {
+    const p = plainQ(t);
+    return named.every((w) => (COUNT_SYN[w] ? COUNT_SYN[w].test(p) : p.includes(w.replace(/(es|s)$/, ''))));
+  };
+  const now = Date.parse(`${today}T23:59:59Z`);
+  type Ev = { at: number; kind: string; reason: string | null; name: string | null; state: string | null };
+  const evs = (
+    await rt.sql
+      .all<Ev>("SELECT e.at, e.kind, e.reason, c.name, e.state FROM contact_events e LEFT JOIN care_contacts c ON c.id = e.contact_id WHERE e.person_id = ? AND e.at <= ? AND e.kind <> 'fill' AND e.deleted_at IS NULL", scope, now)
+      .catch(() => [] as Ev[])
+  ).filter((e) => !/^(cancel+ed|no_show|missed)$/i.test(e.state ?? '') && fits(`${e.kind === 'er' ? 'er emergency' : e.kind} ${e.reason ?? ''}`));
+  type Vx = { name: string; given_on: string | null };
+  const vx = evs.length ? [] : (await rt.sql.all<Vx>('SELECT name, given_on FROM vaccines WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Vx[])).filter((v) => fits(v.name));
+  type Lr = { id: string; name: string; observed_on: string | null; flag: string | null; value_text: string | null; value: number | null; unit: string | null; supersedes_id: string | null };
+  const labs = evs.length || vx.length ? [] : (await rt.sql.all<Lr>('SELECT * FROM lab_results WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Lr[])).filter((l) => fits(l.name));
+  if (outAsked && labs.length && !evs.length && !vx.length) {
+    // A result the lab corrected does not count; the correction does.
+    const replaced = new Set(labs.map((l) => l.supersedes_id).filter(Boolean));
+    const real = labs.filter((l) => !replaced.has(l.id)).sort((a, b) => String(a.observed_on).localeCompare(String(b.observed_on)));
+    const out = real.filter((l) => /^(h|l|hh|ll|high|low|a|abnormal|critical)/i.test(String(l.flag ?? '')));
+    const said = (l: Lr) => `${l.value_text ?? l.value}${l.unit ? ` ${l.unit}` : ''} on ${day(iso10(l.observed_on ?? ''))} (${/^l/i.test(String(l.flag)) ? 'low' : /^h/i.test(String(l.flag)) ? 'high' : 'outside the range'})`;
+    const name = real[0]?.name ?? labs[0].name;
+    return [
+      `Asked how many were out of range: counted by the app from every saved ${name} result: ${out.length} of ${real.length} were outside the report's range${out.length ? `: ${out.map(said).join('; ')}` : ''}.`,
+      `Your answer's FIRST sentence must be this, nearly word for word:\n"${out.length} of your ${real.length} ${name} results ${out.length === 1 ? 'was' : 'were'} outside the report's range."`,
+    ].join('\n');
+  }
+  const days = [...new Set([...evs.map((e) => iso10(e.at)), ...vx.map((v) => iso10(v.given_on ?? '')), ...labs.map((l) => iso10(l.observed_on ?? ''))].filter(Boolean))].sort();
+  if (!days.length) return '';
+  const label = evs.length ? (evs[0].kind === 'er' ? 'emergency room visit' : (evs[0].reason ?? evs[0].kind)) : vx.length ? `${vx[0].name} dose` : `${labs[0].name} result`;
+  const plural = days.length === 1 ? label : /s$/.test(label) ? label : `${label}s`;
+  const who = [...new Set(evs.map((e) => e.name).filter(Boolean))];
+  return [
+    `Asked how many: counted by the app from their records (every one, not only the records shown below): ${days.length} ${plural}${who.length ? ` (with ${who.join(', ')})` : ''}, on ${days.map(day).join('; ')}.`,
+    `Your answer's FIRST sentence must be this, nearly word for word:\n"You have had ${days.length} ${plural}, the latest on ${longDay(days[days.length - 1])}."`,
+  ].join('\n');
+}
+
+/** "Is anything overdue?": every open order past its due date, worked out in code. */
+export const ASKS_OVERDUE = /\b(overdue|past due|behind on|late for|vencid[oa]s?|atrasad[oa]s?|an reta)\b/i;
+export async function overdueAsked(rt: GraphRuntime, scope: string, question: string, today: string): Promise<string> {
+  if (!ASKS_OVERDUE.test(question)) return '';
+  const labsOnly = /\b(labs?|tests?|blood ?work|analisis|examenes|tes)\b/i.test(question);
+  const rows = (await rt.sql.all<Row>("SELECT o.*, c.name AS by_name FROM care_orders o LEFT JOIN care_contacts c ON c.id = o.from_contact_id WHERE o.person_id = ? AND o.deleted_at IS NULL", scope).catch(() => [] as Row[])).filter(
+    (o) => !['done', 'denied', 'cancelled', 'canceled'].includes(String(o.state ?? '')) && (!labsOnly || o.kind === 'lab'),
+  );
+  const late = rows.filter((o) => o.due_by && daysBetween(today, String(o.due_by)) < 0);
+  const what = labsOnly ? 'lab orders' : 'orders and referrals';
+  if (!late.length)
+    return rows.length ? `Overdue, worked out by the app from their saved ${what}: none is past its due date (${rows.length} still open). START your answer with this.` : '';
+  const lines: string[] = [];
+  for (const o of late) {
+    // A result saved after the order (under another order) may have covered it: say so, and that the office knows.
+    const [after] = o.kind === 'lab' ? await rt.sql.all<Row>('SELECT name, observed_on FROM lab_results WHERE person_id = ? AND deleted_at IS NULL AND observed_on > ? ORDER BY observed_on DESC LIMIT 1', scope, String(o.ordered_on ?? o.due_by)).catch(() => [] as Row[]) : [];
+    lines.push(`- ${o.what}${o.by_name ? `, ordered by ${o.by_name}` : ''}${o.ordered_on ? ` on ${day(String(o.ordered_on))}` : ''}: due by ${day(String(o.due_by))} (${inDays(today, String(o.due_by))}), still open: OVERDUE.${after ? ` (A ${after.name} result was saved on ${day(iso10(after.observed_on))}, under another order; the office can say whether it covers this.)` : ''}`);
+  }
+  return `Overdue, worked out by the app from their saved ${what} (START your answer with this: yes, ${late.length === 1 ? 'one is' : `${late.length} are`} overdue):\n${lines.join('\n')}`;
 }
 
 /** Their own goals for a number ("A1c under 7"), checked against the latest result in code. */
@@ -806,6 +1084,40 @@ export async function owed(rt: GraphRuntime, scope: string, today: string): Prom
 }
 
 /**
+ * Dose changes written in visit notes AFTER a medicine was saved: "Increase torsemide to 40 mg once daily (was
+ * 20 mg)". The saved list said 20 mg and the AI repeated it; the newer note is the one to start with.
+ */
+async function newerDoseNotes(rt: GraphRuntime, scope: string, meds: Row[]): Promise<{ line: string; on: string; said: string; saved: string }[]> {
+  if (!meds.length) return [];
+  const notes = await rt.sql
+    .all<Row>("SELECT extracted_text, created_at FROM documents WHERE person_id = ? AND deleted_at IS NULL AND kind = 'visit_notes' AND extracted_text IS NOT NULL ORDER BY created_at DESC LIMIT 40", scope)
+    .catch(() => [] as Row[]);
+  const out: { line: string; on: string; said: string; saved: string }[] = [];
+  for (const m of meds) {
+    const name = plainQ(String(m.display ?? m.raw_text ?? '')).split(' ')[0];
+    if (!name || name.length < 4) continue;
+    const saved = String(m.started_on ?? '') || iso10(m.updated_at);
+    for (const n of notes) {
+      const on = iso10(n.created_at);
+      if (!on || on <= saved) continue;
+      // One sentence or line that names the medicine, a change and a new amount.
+      const said = String(n.extracted_text)
+        .split(/\n|(?<=\.)\s+/)
+        .find((x) => new RegExp(`\\b${name}\\b`, 'i').test(x) && /\b(increase|increased|decrease|decreased|raise|raised|lower|lowered|reduce|reduced|change|changed|up to|down to|aumentar|bajar|cambiar)\b/i.test(x) && /\d+(\.\d+)?\s?(mg|mcg|units?|meq|ml)\b/i.test(x));
+      // A note whose new dose the saved list already has ("lower to 12 units", saved as 12 units) is not newer.
+      const to = said ? /\bto\s+(\d+(?:\.\d+)?)\s?(mg|mcg|units?|meq|ml)\b/i.exec(said) : null;
+      if (to && new RegExp(`\\b${to[1].replace('.', '\\.')}\\s?${to[2].replace(/s$/, '')}`, 'i').test(`${m.display ?? ''} ${m.dose_text ?? ''} ${m.raw_text ?? ''} ${m.sig ?? ''}`)) break;
+      if (said) {
+        const words = said.replace(/^\s*plan:\s*/i, '').trim().slice(0, 180).replace(/\.$/, '');
+        out.push({ line: `- ${String(m.display ?? m.raw_text)} (saved ${day(saved)}): visit note of ${day(on)} says "${words}"`, on: day(on), said: words, saved: String(m.display ?? m.raw_text) });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * The medicines a question names, by brand or generic ("Am I still taking Glucophage 500?"), each saved one
  * said plainly: taking now or STOPPED, in code. Old visit notes listing the old dose made the AI say "yes".
  */
@@ -828,7 +1140,7 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     const price = prices.filter((x) => x.medication_id === r.id).sort((a, b) => Number(b.checked_at ?? 0) - Number(a.checked_at ?? 0));
     const cheapest = [...price].sort((a, b) => Number(a.price_cents) - Number(b.price_cents))[0];
     const priced = !stopped && price.length ? `; newest saved price ${usd(Number(price[0].price_cents))} at ${price[0].seller}${price[0].quantity_text ? ` for ${price[0].quantity_text}` : ''} (${day(iso10(price[0].checked_at))})${cheapest && cheapest !== price[0] ? `; cheapest saved ${usd(Number(cheapest.price_cents))} at ${cheapest.seller}${cheapest.quantity_text ? ` for ${cheapest.quantity_text}` : ''} (${day(iso10(cheapest.checked_at))})` : ''}` : '';
-    return `- ${name}: ${stopped ? `STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}, NOT taken now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}` : `TAKING NOW${r.dose_text ? `, ${r.dose_text}` : ''}${r.started_on ? `, since ${day(String(r.started_on))}` : ''}${r.note ? `; note: ${String(r.note).slice(0, 160)}` : ''}`}${priced}`;
+    return `- ${name}: ${stopped ? `STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}, NOT taken now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}` : `TAKING NOW${r.dose_text ? `, ${r.dose_text}` : ''}${r.reason ? `, for ${r.reason}` : ''}${r.started_on ? `, since ${day(String(r.started_on))}` : ''}${r.note ? `; note: ${String(r.note).slice(0, 160)}` : ''}`}${priced}`;
   });
   // Dose changes and why, from the visit notes that made them ("Has the dose changed?" "Why?").
   const names = [...new Set(all.flatMap(words))].slice(0, 6);
@@ -838,7 +1150,19 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
         .catch(() => [] as Row[])
     : [];
   const changes = visits.map((v) => `- ${day(String(v.visited_on))}${v.doctor ? `, ${v.doctor}` : ''}: ${v.med_changes}${v.found ? ` (why: ${v.found})` : ''}`);
-  return `The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
+  const newerOf = await newerDoseNotes(rt, scope, all.filter((r) => !(r.taking === 'no' || r.stopped_on)));
+  const newer = newerOf.map((x) => x.line);
+  // Every medicine taken now, by name: asked "am I on lisinopril?", the AI listed a medicine list from a 2022 note
+  // as what they take now.
+  const now = rows.filter((r) => !(r.taking === 'no' || r.stopped_on)).map((r) => String(r.display ?? r.raw_text));
+  const nowLine = now.length ? `\nEvery medicine they take now (their saved list): ${now.join('; ')}. Medicine lists in older notes are what they took THEN; never list those as current.` : '';
+  if (newer.length) {
+    const first = newerOf[0];
+    // The sentence to say first, first: below a list and older changes ("stopped furosemide"), the model said the
+    // water pill was stopped.
+    return `Asked about a dose: your answer's FIRST sentence must be this, nearly word for word:\n"${first.saved.replace(/\s+\d.*$/, '')}: your newest visit note (${first.on}) says ${first.said}. Your saved list still shows ${first.saved}, so you may want to update it."\nNever lead with the older dose. It is taken now, not stopped.\nWhy: the saved list says ${lines.join(' ').replace(/^- /, '')}, and a visit note written after it changed the dose:\n${newer.join('\n')}${nowLine}${changes.length ? `\nEarlier changes made at visits, newest first (asked why a dose changed, give the newest change and its "why"):\n${changes.join('\n')}` : ''}`;
+  }
+  return `The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${nowLine}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
 }
 
 /** Everyday words in Spanish and Haitian Creole for the body parts a condition names. */

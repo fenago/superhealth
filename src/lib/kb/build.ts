@@ -7,6 +7,7 @@
 import type { Snapshot } from '@/lib/graph/points';
 import { thingOfPoint } from '@/lib/health-graph/schema-hooks';
 import { healthPlugin } from '@/lib/health-graph/plugin';
+import { healthSchema } from '@/lib/health-graph/schema';
 import { hash as coreHash, type DerivedGraph } from '@/lib/pocket-graph/core/model';
 import { derive, deriveAsync, IS_REL } from '@/lib/pocket-graph/derive/derive';
 import type { DeriveCache, DeriveOut, SourceCut } from '@/lib/pocket-graph/derive/types';
@@ -117,12 +118,14 @@ export function kbOf(out: DeriveOut, person: string): Kb {
 
 /** Build one person's knowledge base (pure). */
 export function buildKb(snap: Snapshot, person: string, opts: KbBuildOpts = {}): Kb {
-  return kbOf(derive(healthPlugin, snap, person, opts), person);
+  // With the schema, as the phone builds it (write.ts syncKb): its time rules (one current pharmacy, a lab
+  // replaced by a newer one) were missing from every build made here, so tests graded a different graph.
+  return kbOf(derive(healthPlugin, snap, person, { schema: healthSchema(), ...opts }), person);
 }
 
 /** The same build, giving the JS thread back between batches of sources. */
 export async function buildKbAsync(snap: Snapshot, person: string, opts: KbBuildOpts & { tick?: () => Promise<void>; sliceMs?: number; onProgress?: (s: KbBuildStep) => void } = {}): Promise<Kb> {
-  return kbOf(await deriveAsync(healthPlugin, snap, person, opts), person);
+  return kbOf(await deriveAsync(healthPlugin, snap, person, { schema: healthSchema(), ...opts }), person);
 }
 
 export type { SourceCut };
