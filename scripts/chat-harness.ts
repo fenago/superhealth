@@ -14,7 +14,7 @@ import { createGraphQuery } from '@/lib/pocket-graph/query';
 
 const { mock } = require('bun:test') as { mock: { module: (id: string, f: () => unknown) => void } };
 
-const sql = bunSql();
+export const sql = bunSql();
 for (const p of [ROSA, LEO]) await writeKb(sql, buildKb(KB, p));
 // The saved records themselves too (medicines, doctors, bills, allergies…): on the phone they sit in the same
 // database as the graph, and the facts read them (a stop date, a phone number, what is owed).

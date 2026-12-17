@@ -705,8 +705,10 @@ export async function upcoming(rt: GraphRuntime, scope: string, today: string): 
     )
     .catch(() => [] as { at: number; kind: string; name: string | null }[]);
   const said = rows.map((e) => `${day(iso10(e.at))} (${inDays(today, iso10(e.at))}): ${e.kind === 'lab_draw' ? 'lab test' : e.kind.replace('_', ' ')}${e.name ? ` with ${e.name}` : ''}`);
+  // Said first and plainly: asked "when is my next appointment", the AI named the doctor visit in June and skipped
+  // the lab test booked in January.
   return said.length
-    ? `Booked after today, from their records (the soonest first; this is the answer to "when is my next appointment"):\n${said.join('\n')}`
+    ? `Booked after today, from their records (the soonest first):\n${said.join('\n')}\nAsked when their next appointment is: START with the first one, ${said[0].replace(/ \(in [^)]*\)/, '')}, even if it is a lab test, then name the others.`
     : 'Nothing is booked after today in their records. Say so, and name the follow-ups their doctors asked for, if the facts list any.';
 }
 
