@@ -240,7 +240,7 @@ export async function readHealth(): Promise<HealthSummary> {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const out: HealthSummary = {};
   const steps = await stepsBetween(midnight, now);
-  if (steps != null) out.stepsToday = steps;
+  if (steps) out.stepsToday = steps;
   const [hr, rhr, w, g, ox, bp] = await Promise.all([latest('heartRate'), latest('restingHeartRate'), latest('weight'), latest('glucose'), latest('oxygen'), latest('bloodPressure')]);
   out.heartRate = asReading(hr);
   out.restingHeartRate = asReading(rhr);

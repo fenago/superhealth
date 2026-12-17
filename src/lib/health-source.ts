@@ -32,6 +32,7 @@ type Adapter = {
   saveBloodPressure: (sys: number, dia: number, when?: Date) => Promise<boolean>;
   saveGlucose: (mgdl: number, when?: Date) => Promise<boolean>;
   openHealthSettings: () => void;
+  takeProblems?: () => string[];
 };
 
 export type DayHeart = { day: string; avg: number; min: number; max: number; end: Date };
@@ -81,23 +82,39 @@ export const healthStatus = (): Promise<HealthStatus> => adapter().healthStatus(
 export async function requestAccess(): Promise<AccessResult> {
   const r = await adapter()
     .requestAccess()
-    .catch((): AccessResult => ({ ok: false, reason: 'error' }));
-  if (r.ok) AsyncStorage.setItem(LINKED_KEY, '1').catch(() => {});
+    .catch((e): AccessResult => noteFail('asking for access', { ok: false, reason: 'error' } as const)(e));
+  if (r.ok) {
+    await AsyncStorage.setItem(LINKED_KEY, '1').catch(() => {});
+    // Connecting brings the numbers in right away, from every screen that can connect; nobody has to wait for a restart.
+    import('@/lib/health-import').then((m) => m.importHealth(true)).catch((e) => console.warn('health import', e));
+  }
   return r;
 }
 
+/** Reads that failed since the last call, with the health store's own words (nothing personal in them). */
+let failed: string[] = [];
+const noteFail = <T,>(what: string, instead: T) => (e: unknown): T => {
+  failed.push(`${what}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+  return instead;
+};
+export function takeHealthProblems(): string[] {
+  const out = [...new Set([...failed, ...(adapter().takeProblems?.() ?? [])])];
+  failed = [];
+  return out;
+}
+
 /** Raw samples of one type between two dates, newest first. Empty when not allowed or not available. */
-export const readRange = (type: HealthType, from: Date, to: Date): Promise<HealthSample[]> => adapter().readRange(type, from, to).catch(() => []);
+export const readRange = (type: HealthType, from: Date, to: Date): Promise<HealthSample[]> => adapter().readRange(type, from, to).catch(noteFail(type, []));
 
 /** Each day's average, lowest and highest heart rate between two dates (worked out by the store itself). */
-export const readDailyHeart = (from: Date, to: Date): Promise<DayHeart[]> => (adapter().readDailyHeart?.(from, to) ?? Promise.resolve([])).catch(() => []);
+export const readDailyHeart = (from: Date, to: Date): Promise<DayHeart[]> => (adapter().readDailyHeart?.(from, to) ?? Promise.resolve([])).catch(noteFail('daily heart rate', []));
 
 /**
  * Extra kinds (flights, daylight, wrist temperature, breathing, sleep apnea and hypertension
  * notifications, ECG, hearing tests, headphone heart rate) between two dates, newest first. Empty
  * when the platform doesn't have that kind (Health Connect has no ECG, for one), or it isn't allowed.
  */
-export const readExtra = (type: ExtraType, from: Date, to: Date): Promise<ExtraSample[]> => (adapter().readExtra?.(type, from, to) ?? Promise.resolve([])).catch(() => []);
+export const readExtra = (type: ExtraType, from: Date, to: Date): Promise<ExtraSample[]> => (adapter().readExtra?.(type, from, to) ?? Promise.resolve([])).catch(noteFail(type, []));
 
 /** Flights climbed today from the health store, or null when it has none (no permission, or none counted). */
 export async function flightsToday(): Promise<number | null> {

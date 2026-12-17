@@ -89,7 +89,8 @@ const ACTION: Record<string, Def> = {
   reminders: { reads: ['medicine', 'supplement', 'order'], writes: ['medicine'], tools: ['get_reminders'] },
   refills: { reads: ['prescription', 'medicine', 'pharmacy'], writes: ['prescription'], tools: ['get_medicines'] },
   cheaper: { reads: ['medicine', 'price', 'pharmacy', 'coverage', 'approved'], writes: ['price'], autoSaves: ['price'], tools: ['price_lookup', 'fair_price', 'cheaper_in_family'] },
-  labtests: { reads: ['lab_result', 'condition', 'order', 'approved'], writes: ['order'] },
+  // + lab_tests_for_me (lab-picks.ts): what the person is due for and the three big panels, from fixed rules on their record.
+  labtests: { reads: ['person', 'lab_result', 'condition', 'medicine', 'family_history', 'vital', 'price', 'order', 'approved'], writes: ['order'], tools: ['lab_tests_for_me'] },
   labday: { reads: ['order', 'lab', 'price'], writes: ['order'] },
   telehealth: { reads: ['coverage', 'condition', 'symptom', 'price'], writes: ['visit'] },
   nearby: { reads: ['person', 'coverage'], writes: ['clinic', 'pharmacy', 'doctor'], tools: ['get_location', 'find_care_nearby', 'find_care'] },

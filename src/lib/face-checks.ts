@@ -30,7 +30,7 @@ export function faceCheckBlocker(): 'web' | 'simulator' | 'build' | null {
   return null;
 }
 
-export type LiveFrame = { t: number; found: boolean; rgb: RgbSample; box: [number, number, number, number]; pupil: [number, number]; open: [number, number] };
+export type LiveFrame = { t: number; found: boolean; rgb: RgbSample; box: [number, number, number, number]; pupil: [number, number]; open: [number, number]; /** The camera's brightness is now kept still (missing in older builds). */ held?: boolean; raw: number[] };
 
 /** The live camera. Returns a stop function, or throws when the camera won't start. */
 export function startFaceFrames(camera: 'front' | 'back', landmarks: boolean, onFrames: (f: LiveFrame[]) => void): () => void {
@@ -44,6 +44,8 @@ export function startFaceFrames(camera: 'front' | 'back', landmarks: boolean, on
         box: [r[5], r[6], r[7], r[8]],
         pupil: [r[9], r[10]],
         open: [r[11], r[12]],
+        held: r.length > 16 ? r[16] === 1 : undefined,
+        raw: r,
       })),
     ),
   );

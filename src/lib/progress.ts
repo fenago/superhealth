@@ -100,7 +100,8 @@ async function writeSteps(repo: Repo, log: Record<string, number>, source: 'devi
 }
 
 let stepsAt = 0;
-export async function refreshSteps(): Promise<Record<string, number>> {
+/** `now`: read them even if they were read a moment ago (the person tapped Refresh or just connected). */
+export async function refreshSteps(now = false): Promise<Record<string, number>> {
   const repo: Repo | null = Platform.OS === 'web' ? null : require('@/lib/repo');
   let log = await json<Record<string, number>>(STEPLOG_KEY, {});
   if (repo) {
@@ -115,7 +116,7 @@ export async function refreshSteps(): Promise<Record<string, number>> {
       console.warn('steps ← vitals', e);
     }
   }
-  if (!repo || Date.now() - stepsAt < 30 * 60_000) return log;
+  if (!repo || (!now && Date.now() - stepsAt < 30 * 60_000)) return log;
   stepsAt = Date.now();
   try {
     const linked = (await AsyncStorage.getItem(HEALTH_LINKED_KEY)) === '1';

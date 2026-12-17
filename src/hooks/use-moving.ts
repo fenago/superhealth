@@ -4,7 +4,7 @@ import { Accelerometer } from 'expo-sensors';
 import { useCallback, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { movedDuring, RIDE_SPEED, ridingAt, SHAKE_LIMIT, shakeShare, shakingNow, type Moving, type Shake } from '@/lib/still';
+import { movedDuring, RIDE_SPEED, ridingAt, SHAKE_LIMIT, shakes, shakeShare, shakingNow, type Moving, type Shake } from '@/lib/still';
 
 /**
  * Watches whether the phone is shaking or riding in a car while a check is on screen. Speed is read only when the
@@ -71,5 +71,7 @@ export function useMoving({ shake = true, limit = SHAKE_LIMIT }: { shake?: boole
     },
     [limit],
   );
-  return { moving, mark, moved };
+  /** Shaking in each half second since the start (g), for the check log. */
+  const shaking = useCallback(() => shakes(xs.current.filter((x) => x.t >= (from.current ?? 0))).map((v) => Math.round(v * 1000) / 1000), []);
+  return { moving, mark, moved, shaking };
 }

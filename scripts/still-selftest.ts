@@ -1,5 +1,5 @@
 /** Moving car or shaking phone: caught, without false alarms when someone sits still. Made-up signals. bun scripts/still-selftest.ts */
-import { movedDuring, RIDE_HOLD_MS, ridingAt, SHAKE_LIMIT, SHAKE_LIMIT_HELD, shakeShare, shakingNow, type Shake } from '../src/lib/still';
+import { clearEnough, movedDuring, RIDE_HOLD_MS, ridingAt, SHAKE_LIMIT, SHAKE_LIMIT_HELD, shakeShare, shakingNow, type Shake } from '../src/lib/still';
 
 let pass = 0;
 let fail = 0;
@@ -20,11 +20,15 @@ const table = make(30, () => noise(0.002));
 const finger = make(30, (t) => sum(noise(0.004), wob(0.008, 9, t)));
 const breathing = make(30, (t) => sum(noise(0.003), wob(0.03, 0.25, t)));
 const arm = make(30, (t) => sum(noise(0.006), wob(0.025, 6, t), wob(0.03, 0.4, t)));
-const car = make(30, (t) => sum(noise(0.02), wob(0.04, 12, t), wob(0.06, 1.8, t)));
+// A finger pressed on a real phone: the hand's own tremor plus a nudge with each heartbeat. This was called "moving" before.
+const realHand = make(30, (t) => sum(noise(0.012), wob(0.035, 8, t), wob(0.02, 1.2, t)));
+const car = make(30, (t) => sum(noise(0.04), wob(0.08, 12, t), wob(0.1, 1.8, t)));
 const bump = make(30, (t) => sum(noise(0.004), t > 10 && t < 10.3 ? noise(0.5) : [0, 0, 0]));
 
 ok('on a table', shakeShare(table) === 0 && !shakingNow(table));
 ok('finger resting on the camera', shakeShare(finger) === 0 && !shakingNow(finger));
+ok('a normal hand holding the phone is not moving', shakeShare(realHand) < 0.1 && !shakingNow(realHand));
+ok('a shaky hand needs a clearer signal, a car never counts', clearEnough(0.6, 'phone') && !clearEnough(0.3, 'phone') && !clearEnough(1, 'car') && clearEnough(0.1, null));
 ok('breathing slowly is not shaking', shakeShare(breathing) === 0);
 ok('phone held out at arm’s length', shakeShare(arm, SHAKE_LIMIT_HELD) < 0.1 && !shakingNow(arm, SHAKE_LIMIT_HELD));
 ok('car, finger check', shakeShare(car) > 0.9 && shakingNow(car));

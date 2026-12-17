@@ -20,6 +20,17 @@ final class PulseSensor: Module {
       self.stopSession()
     }
 
+    /// Camera facts for the check log (lib/check-log.ts): settings only, never a picture.
+    Function("describe") { () -> [String: Any] in
+      guard let c = self.camera else { return [:] }
+      let d = CMVideoFormatDescriptionGetDimensions(c.activeFormat.formatDescription)
+      return [
+        "camera": c.localizedName, "width": Int(d.width), "height": Int(d.height),
+        "iso": Double(c.iso), "shutter": CMTimeGetSeconds(c.exposureDuration),
+        "light": c.isTorchActive, "lens": Double(c.lensPosition),
+      ]
+    }
+
     OnDestroy {
       self.stopSession()
     }
@@ -31,7 +42,7 @@ final class PulseSensor: Module {
           let input = try? AVCaptureDeviceInput(device: cam) else { return false }
     let s = AVCaptureSession()
     s.beginConfiguration()
-    s.sessionPreset = .low
+    s.sessionPreset = s.canSetSessionPreset(.vga640x480) ? .vga640x480 : .low
     guard s.canAddInput(input) else { return false }
     s.addInput(input)
     let out = AVCaptureVideoDataOutput()
@@ -40,6 +51,7 @@ final class PulseSensor: Module {
     let f = PulseFrames { [weak self] batch in
       self?.sendEvent("onSamples", ["samples": batch])
     }
+    f.camera = cam
     out.setSampleBufferDelegate(f, queue: queue)
     guard s.canAddOutput(out) else { return false }
     s.addOutput(out)
@@ -60,6 +72,14 @@ final class PulseSensor: Module {
           g.greenGain = min(max(g.greenGain, 1), top)
           g.blueGain = min(max(g.blueGain, 1), top)
           cam.setWhiteBalanceModeLocked(with: g, completionHandler: nil)
+        }
+        // A finger on the lens is never in focus: hunting for focus only makes the picture flicker.
+        if cam.isFocusModeSupported(.locked) { cam.focusMode = .locked }
+        // Even frames, 30 a second.
+        let thirty = CMTime(value: 1, timescale: 30)
+        if cam.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }) {
+          cam.activeVideoMinFrameDuration = thirty
+          cam.activeVideoMaxFrameDuration = thirty
         }
         cam.unlockForConfiguration()
       }
@@ -85,6 +105,9 @@ final class PulseSensor: Module {
     queue.async {
       if let cam = cam, cam.hasTorch, (try? cam.lockForConfiguration()) != nil {
         cam.torchMode = .off
+        if cam.isExposureModeSupported(.continuousAutoExposure) { cam.exposureMode = .continuousAutoExposure }
+        if cam.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { cam.whiteBalanceMode = .continuousAutoWhiteBalance }
+        if cam.isFocusModeSupported(.continuousAutoFocus) { cam.focusMode = .continuousAutoFocus }
         cam.unlockForConfiguration()
       }
       s.stopRunning()
@@ -92,12 +115,93 @@ final class PulseSensor: Module {
   }
 }
 
+/// Reads each frame's average color, and sets the brightness for a lit fingertip.
+///
+/// Left on automatic, the camera aims for a middling gray and the red of a lit finger hits its ceiling (255):
+/// then every heartbeat looks the same and the line is flat. It also keeps correcting the brightness, which
+/// cancels the pulse. So once a finger is on, red is brought into the middle of its range and held there.
+///
+/// Each row: [time, red, green, blue, share of pixels at the red ceiling, setting number, 1 when brightness is held].
+/// The setting number goes up each time the brightness changes, so the math never mixes two settings.
 final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private let onBatch: ([[Double]]) -> Void
   private var batch: [[Double]] = []
+  weak var camera: AVCaptureDevice?
+  private var manual = false
+  private var held = false
+  private var setting = 0
+  private var wait = 15
+  private var good = 0
+  private var bad = 0
+  private var off = 0
+  private var tries = 0
 
   init(onBatch: @escaping ([[Double]]) -> Void) {
     self.onBatch = onBatch
+  }
+
+  private func change(_ body: (AVCaptureDevice) -> Void) {
+    guard let cam = camera, (try? cam.lockForConfiguration()) != nil else { return }
+    body(cam)
+    cam.unlockForConfiguration()
+    setting += 1
+    held = false
+    good = 0
+    bad = 0
+    wait = 6
+  }
+
+  private func tune(_ r: Double, _ g: Double, _ b: Double, _ clip: Double) {
+    if wait > 0 { wait -= 1; return }
+    let finger = r > 40 && r > g * 1.3 && r > b * 1.3
+    guard finger else {
+      off += 1
+      // No finger for a second: back to automatic, or the room looks black and the finger is never seen again.
+      if manual, off > 30 {
+        change { if $0.isExposureModeSupported(.continuousAutoExposure) { $0.exposureMode = .continuousAutoExposure } }
+        manual = false
+        tries = 0
+        wait = 15
+      }
+      return
+    }
+    off = 0
+    if held {
+      // Pressed much harder or lighter: set it again, but not for a moment's slip.
+      bad = (clip > 0.15 || r < 55) ? bad + 1 : 0
+      if bad > 45 { held = false; tries = 0 } else { return }
+    }
+    if clip < 0.02, r >= 95, r <= 215 {
+      good += 1
+      if good >= 5 { held = true; manual = true; lock() }
+      return
+    }
+    guard tries < 12, let cam = camera, cam.isExposureModeSupported(.custom) else {
+      // Can't do better: hold what there is.
+      if !held { held = true; manual = true; lock() }
+      return
+    }
+    tries += 1
+    // The picture's brightness grows slower than the light (a curve of about 2.2).
+    let ask = clip > 0.02 ? (clip > 0.5 ? 0.35 : 0.6) : pow(160 / max(r, 20), 2.2)
+    let factor = min(4, max(0.25, ask))
+    let f = cam.activeFormat
+    let want = CMTimeGetSeconds(cam.exposureDuration) * Double(cam.iso) * factor
+    // Longest light first (less grain), up to one frame's time; then sensitivity.
+    let lo = CMTimeGetSeconds(f.minExposureDuration), hi = min(1.0 / 32, CMTimeGetSeconds(f.maxExposureDuration))
+    let dur = min(hi, max(lo, want / Double(f.minISO)))
+    let iso = min(Double(f.maxISO), max(Double(f.minISO), want / dur))
+    manual = true
+    // Kept inside the camera's own limits: a rounding step outside them would crash the app.
+    let time = CMTimeMaximum(f.minExposureDuration, CMTimeMinimum(CMTime(seconds: dur, preferredTimescale: 1_000_000_000), f.maxExposureDuration))
+    change { $0.setExposureModeCustom(duration: time, iso: min(f.maxISO, max(f.minISO, Float(iso))), completionHandler: nil) }
+  }
+
+  /// Already custom: nothing moves by itself. Still automatic (it was right from the start): freeze it.
+  private func lock() {
+    guard let cam = camera, cam.exposureMode != .custom, cam.isExposureModeSupported(.locked), (try? cam.lockForConfiguration()) != nil else { return }
+    cam.exposureMode = .locked
+    cam.unlockForConfiguration()
   }
 
   func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -109,7 +213,7 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     let h = CVPixelBufferGetHeight(px)
     let rowBytes = CVPixelBufferGetBytesPerRow(px)
     let p = base.assumingMemoryBound(to: UInt8.self)
-    var r = 0, g = 0, b = 0, n = 0
+    var r = 0, g = 0, b = 0, n = 0, top = 0
     var y = h / 4
     while y < h * 3 / 4 {
       var x = w / 4
@@ -118,14 +222,18 @@ final class PulseFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         b += Int(p[i])
         g += Int(p[i + 1])
         r += Int(p[i + 2])
+        if p[i + 2] >= 250 { top += 1 }
         n += 1
-        x += 4
+        x += 3
       }
-      y += 4
+      y += 3
     }
     guard n > 0 else { return }
     let t = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
-    batch.append([t, Double(r) / Double(n), Double(g) / Double(n), Double(b) / Double(n)])
+    let k = Double(n)
+    let row = [Double(r) / k, Double(g) / k, Double(b) / k, Double(top) / k]
+    batch.append([t] + row + [Double(setting), held ? 1 : 0])
+    tune(row[0], row[1], row[2], row[3])
     if batch.count >= 10 {
       onBatch(batch)
       batch.removeAll()

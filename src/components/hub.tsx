@@ -13,6 +13,7 @@ import {
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
 import { HubAgent } from "@/components/hub-agent";
 import { LabsAskCard } from "@/components/blood-card";
+import { LabPicksTop } from "@/components/lab-picks";
 import { LatestLabAnalysis } from "@/components/latest-lab-analysis";
 import { HubMedPrices, MedicinePriceTop, RanOutCard } from "@/components/medicine-prices";
 import { DoctorSnapLinks, MedicineSnapLinks } from "@/components/snap-links";
@@ -26,11 +27,10 @@ import { translateOr, useT, type TFn } from "@/i18n";
 import { costText, isNight, teleVars } from "@/lib/care-costs";
 import { content, getSection, plain, type Block } from "@/lib/content";
 import { dbAvailable } from "@/lib/db";
-import Engine from "@/lib/engine";
 import { pickRuns, useLang, type Lang } from "@/lib/i18n";
 import { getNeed, hubTools, type HubId } from "@/lib/needs";
 import { usePeople } from "@/lib/people";
-import { loadForm, toProfile } from "@/lib/profile";
+import { loadForm } from "@/lib/profile";
 import { usePromise } from "@/lib/promises";
 import { careContacts, contactEvents } from "@/lib/repo";
 import { loadCareTeam, nameWithCredential, type CareMember } from "@/lib/care-team";
@@ -59,16 +59,6 @@ const LAB_KEY: Record<string, string> = {
   vitd: "vitd",
   b12: "b12",
 };
-const PLAN_TEST: [RegExp, string][] = [
-  [/a1c|glucose|diabetes/i, "a1c"],
-  [/cholesterol|lipid/i, "lipid"],
-  [/kidney|metabolic|creatinine|uacr|liver/i, "cmp"],
-  [/thyroid|tsh/i, "tsh"],
-  [/vitamin d/i, "vitd"],
-  [/b12/i, "b12"],
-  [/blood count|cbc|anemia/i, "cbc"],
-  [/hiv|hepatitis|sti|syphilis|chlamydia/i, "sti"],
-];
 const testName = (id: string, lang: Lang) =>
   translateOr(`labs.t_${id}`, lang, id.toUpperCase());
 
@@ -178,32 +168,7 @@ async function forYou(
         },
       });
     }
-    if (form && form.age) {
-      const seen = new Set(
-        out.map((c) =>
-          typeof c.route === "object" ? c.route.params.test : "",
-        ),
-      );
-      for (const it of Engine.plan(toProfile(form)).tests) {
-        const id = PLAN_TEST.find(([re]) => re.test(it.r[1]))?.[1];
-        if (!id || seen.has(id)) continue;
-        seen.add(id);
-        out.push({
-          key: `due-${id}`,
-          title: t("tools.fyLabDue", { name: testName(id, lang) }),
-          sub: t("tools.fyLabDueSub"),
-          sf: "testtube.2",
-          route: { pathname: "/tools/lab-tests", params: { test: id } },
-        });
-      }
-    } else
-      out.push({
-        key: "add-age",
-        title: t("tools.fyAddAge"),
-        sub: t("tools.fyAddAgeSub"),
-        sf: "person.crop.circle.badge.plus",
-        route: "/build",
-      });
+    // What they are due for, with prices, is in LabPicksTop.
   }
   return out.slice(0, 3);
 }
@@ -377,46 +342,38 @@ export function Hub({ id }: { id: HubId }) {
         </View>
       ) : null}
 
-      {/* With saved lab results, their reading comes first. */}
+      {/* Labs leads with buttons, not typing: the three big tests, and what this person is due for. */}
+      {id === "labs" ? (
+        <View key="labsPicks">
+          <LabPicksTop />
+        </View>
+      ) : null}
+
       {id === "labs" ? (
         <View key="labsAnalysis">
           <LatestLabAnalysis testID="hub-labs-analysis" />
         </View>
       ) : null}
 
-      {/* Labs leads with ordering your own test online: the easiest, cheapest way in, no doctor visit. */}
       {id === "labs" ? (
-        <View key="labsTop">
-          <GlassCard tint={need.tint} gap={10} testID="hub-labs-top">
-            <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>
-              {t("tools.labsTop")}
-            </Text>
-            <Text style={[Type.subheadline, { color: c.textSecondary }]}>
-              {t("tools.labsTopSub")}
-            </Text>
-            {(need.links ?? []).map((l, i) => (
-              <GlassButton
-                key={l.url}
-                testID={`hub-lab-site-${i}`}
-                title={t(l.url.includes("jasonhealth") ? "tools.labsTopJason" : l.url.includes("labcorp") ? "tools.labsTopLabcorp" : "tools.labsTopQuest")}
-                size="lg"
-                variant={i === 0 ? "primary" : "glass"}
-                onPress={() => openLink(l.url)}
-              />
-            ))}
-            {start ? (
-              <GlassButton
-                testID="hub-start"
-                title={t("tools.labsTopCompare")}
-                icon="list.bullet.clipboard"
-                variant="glass"
-                onPress={() => router.push(start.route as never)}
-              />
-            ) : null}
-            <Text style={[Type.footnote, { color: c.textSecondary }]}>
-              {t("tools.labsTopNote")}
-            </Text>
-          </GlassCard>
+        <View key="labsTop" style={{ gap: 12 }}>
+          {start ? (
+            <GlassButton testID="hub-start" title={t("labpick.one")} icon="list.bullet.clipboard" variant="glass" onPress={() => router.push(start.route as never)} />
+          ) : null}
+          <Disclosure title={t("labpick.otherWays")} testID="hub-labs-top">
+            <View style={{ gap: 10 }}>
+              {(need.links ?? []).map((l, i) => (
+                <GlassButton
+                  key={l.url}
+                  testID={`hub-lab-site-${i}`}
+                  title={t(l.url.includes("jasonhealth") ? "tools.labsTopJason" : l.url.includes("labcorp") ? "tools.labsTopLabcorp" : "tools.labsTopQuest")}
+                  variant="glass"
+                  onPress={() => openLink(l.url)}
+                />
+              ))}
+              <Text style={[Type.footnote, { color: c.textSecondary }]}>{t("tools.labsTopNote")}</Text>
+            </View>
+          </Disclosure>
         </View>
       ) : null}
 
@@ -431,8 +388,8 @@ export function Hub({ id }: { id: HubId }) {
         <HubAgent hub={id} />
       </View>
 
-      {/* Medicine's intro is its top card now, so it isn't repeated here. */}
-      {id !== "medicine" ? (
+      {/* Medicine and Labs say it in their top cards, so it isn't repeated here. */}
+      {id === "doctor" ? (
         <View key="intro">
           <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
         </View>

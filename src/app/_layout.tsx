@@ -61,11 +61,17 @@ export default function RootLayout() {
   }, []);
   // New readings from Apple Health or Health Connect, when the person linked it, so they are in the record without a tap.
   useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
     const id = setTimeout(() => {
       import('@/lib/backup').then((m) => m.afterRestore()).catch((e) => console.warn('after restore', e));
-      import('@/lib/health-import').then((m) => m.healthAtStartup()).catch((e) => console.warn('health at startup', e));
+      import('@/lib/health-import').then((m) => { if (!gone) stop = m.watchHealth(); }).catch((e) => console.warn('health at startup', e));
     }, 15000);
-    return () => clearTimeout(id);
+    return () => {
+      gone = true;
+      clearTimeout(id);
+      stop?.();
+    };
   }, []);
   // Medicine price and shortage lists: load the newest saved copy, then refresh whole lists on Wi-Fi when due.
   useEffect(() => {

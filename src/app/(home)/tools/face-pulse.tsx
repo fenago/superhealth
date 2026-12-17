@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
+import { CheckLogButton } from '@/components/check-log-button';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
 import { NumberMeaning } from '@/components/number-meaning';
@@ -18,18 +19,19 @@ import { useMoving } from '@/hooks/use-moving';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { faceCheckBlocker, faceHistory, removeFaceVital, saveFaceVital, startFaceFrames, type SavedReading } from '@/lib/face-checks';
-import { facePlace, rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
-import { announce, success, tick } from '@/lib/haptics';
+import { facePlace, rppgFacts, rppgLive, rppgRead, type FaceWhy, type RgbSample } from '@/lib/face-math';
+import { saveCheckLog, short } from '@/lib/check-log';
+import { announce, success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { intlLocale } from '@/lib/languages';
 import { STEADY_NOTE } from '@/lib/number-meaning';
 import { usePeople } from '@/lib/people';
 import { track } from '@/lib/progress';
-import { SHAKE_LIMIT_HELD } from '@/lib/still';
+import { afterLook, lookDue, newRun, RUN_USUAL, RUN_WINDOW } from '@/lib/pulse-run';
+import { clearEnough, SHAKE_LIMIT_HELD } from '@/lib/still';
 
-import { FacePreview } from '../../../../modules/face-sensor';
+import { FacePreview, FaceSensor } from '../../../../modules/face-sensor';
 
-const SECONDS = 30;
 const DETAIL = 'face_camera';
 /** Seconds skipped once the face is found: the camera is still setting its brightness (then it holds it). */
 const SETTLE = 1.5;
@@ -53,9 +55,14 @@ export default function FacePulse() {
   const [saved, setSaved] = useState<boolean | null>(null);
   const [history, setHistory] = useState<SavedReading[]>([]);
   const [why, setWhy] = useState<FaceWhy | 'phone' | 'car'>('weak');
-  const { moving, mark, moved } = useMoving({ limit: SHAKE_LIMIT_HELD });
+  const { moving, mark, moved, shaking } = useMoving({ limit: SHAKE_LIMIT_HELD });
   const [removed, setRemoved] = useState(0);
   const samples = useRef<RgbSample[]>([]);
+  /** Every frame of this check and every look at them, for the log. */
+  const raw = useRef<number[][]>([]);
+  const looks = useRef<Record<string, unknown>[]>([]);
+  const run = useRef(newRun());
+  const [log, setLog] = useState<string | null>(null);
   const boxes = useRef<{ x: number; y: number; w: number }[]>([]);
   const faceAt = useRef<number | null>(null);
   const since = useRef<number | null>(null);
@@ -68,16 +75,30 @@ export default function FacePulse() {
   }, [active, saved, removed]);
   useEffect(() => () => stopRef.current?.(), []);
 
-  const finish = async (ok: boolean) => {
+  const finish = async (r: { bpm: number; quality: number } | FaceWhy | 'phone' | 'car' | 'stopped') => {
     if (done.current) return;
     done.current = true;
+    let camera: Record<string, unknown> = {};
+    try {
+      camera = FaceSensor?.describe?.() ?? {};
+    } catch {}
     stopRef.current?.();
     stopRef.current = null;
-    if (!ok) return setState('ready');
-    const shook = moved();
-    const r = rppgRead(samples.current, boxes.current);
-    if (shook || !r.ok) {
-      setWhy(shook ?? (r.ok ? 'weak' : r.why));
+    if (r !== 'stopped' || raw.current.length > 150)
+      setLog(
+        saveCheckLog('face', {
+          camera,
+          moved: moved(),
+          shaking: shaking(),
+          looks: looks.current,
+          result: r,
+          columns: ['t', 'found', 'r', 'g', 'b', 'x', 'y', 'w', 'h', 'width', 'height', 'tilt', 'held'],
+          frames: raw.current.map((f) => [short(f[0] - raw.current[0][0]), ...[...f.slice(1, 9), ...f.slice(13)].map((v) => short(v))]),
+        }),
+      );
+    if (r === 'stopped') return setState('ready');
+    if (typeof r === 'string') {
+      setWhy(r);
       setState('failed');
       announce(t('tools.fpFailTitle'));
       return;
@@ -96,6 +117,10 @@ export default function FacePulse() {
     if (!p.granted) return setErr(t('tools.fcCamOff'));
     samples.current = [];
     boxes.current = [];
+    raw.current = [];
+    looks.current = [];
+    run.current = newRun();
+    setLog(null);
     faceAt.current = null;
     since.current = null;
     lost.current = null;
@@ -111,6 +136,7 @@ export default function FacePulse() {
       stopRef.current = startFaceFrames('front', false, (frames) => {
         if (done.current) return;
         const last = frames.at(-1)!;
+        raw.current.push(...frames.map((f) => f.raw));
         setFound(last.found);
         setBox(last.found ? last.box : null);
         if (!last.found) {
@@ -119,6 +145,7 @@ export default function FacePulse() {
           if (last.t - lost.current > 2) {
             samples.current = [];
             boxes.current = [];
+            run.current = newRun();
             faceAt.current = null;
             since.current = null;
             setElapsed(0);
@@ -134,7 +161,8 @@ export default function FacePulse() {
         }
         if (faceAt.current == null) faceAt.current = last.t;
         setSeen(true);
-        if (last.t - faceAt.current < SETTLE) return;
+        // Wait until the camera holds its brightness still (older builds can't say: a moment after the face is found).
+        if (since.current == null && (last.held == null ? last.t - faceAt.current < SETTLE : !last.held && last.t - faceAt.current < 4)) return;
         boxes.current.push({ x: last.box[0], y: last.box[1], w: last.box[2] });
         samples.current.push(...frames.filter((f) => f.found).map((f) => f.rgb));
         if (since.current == null) {
@@ -146,8 +174,15 @@ export default function FacePulse() {
         if (el > 10 && Math.floor(el) % 3 === 0) {
           setLive(rppgLive(samples.current.filter((s) => s.t >= last.t - 12)));
         }
-        if (Math.floor(el) % 10 === 0 && el > 1) tick();
-        if (el >= SECONDS) finish(true);
+        if (!lookDue(run.current, el)) return;
+        // Look again every 2 seconds and stop as soon as two looks agree; a faint signal gets more time.
+        const win = samples.current.filter((s) => s.t >= last.t - RUN_WINDOW);
+        const r = rppgRead(win, boxes.current);
+        const shook = moved();
+        looks.current.push({ at: short(el, 1), moved: shook, ok: r.ok, why: r.ok ? null : r.why, facts: rppgFacts(win) });
+        const said = afterLook(run.current, el, r.ok && clearEnough(r.quality, shook) ? { bpm: r.bpm, quality: r.quality } : null);
+        if (said === 'more') return;
+        finish(said !== 'stop' ? said : (shook ?? (r.ok ? 'weak' : r.why)));
       });
     } catch {
       setErr(t('tools.fcCamFail'));
@@ -177,8 +212,8 @@ export default function FacePulse() {
   const place = box ? facePlace(box) : null;
   const placed = found && place === 'ok';
 
-  // No number while moving: it wouldn't mean anything.
-  const shown = moving === 'still' ? live : null;
+  // No number in a moving car: the road has a rhythm of its own.
+  const shown = moving === 'car' ? null : live;
 
   return (
     <Screen noTopInset>
@@ -201,7 +236,7 @@ export default function FacePulse() {
       {state === 'measuring' ? (
         <GlassCard tint="accent" gap={12}>
           <Text style={[Type.title3, { color: placed ? c.text : c.danger, textAlign: 'center' }]} accessibilityLiveRegion="polite" testID="facepulse-status">
-            {!found ? t(seen ? 'tools.fpNoFace' : 'tools.fpLooking') : place === 'far' ? t('tools.fpCloser') : place === 'center' ? t('tools.fpCenter') : t('tools.fpHold', { n: String(Math.max(0, Math.ceil(SECONDS - elapsed))) })}
+            {!found ? t(seen ? 'tools.fpNoFace' : 'tools.fpLooking') : place === 'far' ? t('tools.fpCloser') : place === 'center' ? t('tools.fpCenter') : !seen || elapsed === 0 ? t('numbers.setting') : elapsed >= RUN_USUAL ? t('numbers.moreTime') : t('tools.fpHold', { n: String(Math.ceil(RUN_USUAL - elapsed)) })}
           </Text>
           {/* The live picture, like a mirror, with a ring where the face goes. The camera's own 3:4 shape, so the ring lines up. */}
           <View
@@ -228,13 +263,13 @@ export default function FacePulse() {
           </View>
           <Muted style={{ textAlign: 'center', fontSize: 13 }}>{t('tools.fpNotSaved')}</Muted>
           <View accessible style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: shown == null ? 20 : 48, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? (placed ? t('numbers.liveYet') : ' ')}</Text>
+            <Text style={{ fontSize: shown == null ? 20 : 48, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? (placed ? t(elapsed > 10 ? 'numbers.sigFaint' : 'numbers.sigNone') : ' ')}</Text>
             {shown != null ? <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('numbers.beats')}</Text> : null}
           </View>
           <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.min(100, (elapsed / SECONDS) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
+            <View style={{ width: `${Math.min(100, (elapsed / RUN_USUAL) * 100)}%`, height: '100%', backgroundColor: c.primary }} />
           </View>
-          <GlassButton testID="facepulse-stop" title={t('tools.fcStop')} variant="glass" onPress={() => finish(false)} />
+          <GlassButton testID="facepulse-stop" title={t('tools.fcStop')} variant="glass" onPress={() => finish('stopped')} />
         </GlassCard>
       ) : null}
 
@@ -259,6 +294,7 @@ export default function FacePulse() {
         </GlassCard>
       ) : null}
 
+      {state !== 'measuring' ? <CheckLogButton uri={log} /> : null}
       {state !== 'measuring' ? (
         <GlassButton testID="facepulse-start" title={state === 'ready' ? t('tools.fpStart') : t('tools.fpAgain')} icon="face.smiling" size="lg" onPress={start} disabled={!!blocker} />
       ) : null}

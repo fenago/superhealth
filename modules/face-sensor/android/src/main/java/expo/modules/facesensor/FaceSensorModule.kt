@@ -30,7 +30,7 @@ import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import expo.modules.kotlin.AppContext
-import expo.modules.kotlin.Queues
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -61,6 +61,8 @@ class FaceSensorModule : Module() {
   private var landmarks = false
   private var rotation = 0
   private var box: RectF? = null // upright pixels
+  private var skin: RectF? = null // the box, steadied, for reading color
+  private var roll = 0.0
   private var n = 0
   private var miss = 0
   private var seen = 0
@@ -149,6 +151,7 @@ class FaceSensorModule : Module() {
     // The picture's surface can arrive after the camera has started, or go away: join it, or leave it out.
     FacePreviewView.onChange = { handler?.post { camera?.let { openSession(it) } } }
     box = null
+    skin = null
     n = 0
     miss = 0
     seen = 0
@@ -316,10 +319,19 @@ class FaceSensorModule : Module() {
       val faces = Tasks.await((if (landmarks) contourDetector else fastDetector).process(InputImage.fromMediaImage(img, rotation)))
       face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
       if (face != null) {
-        box = RectF(face.boundingBox)
+        val now = RectF(face.boundingBox)
+        box = now
         miss = 0
+        roll = face.headEulerAngleZ.toDouble()
+        // The box jitters from frame to frame; reading slightly different skin each time hides the pulse.
+        val k = skin
+        skin = if (k != null && Math.abs(k.centerX() - now.centerX()) < k.width() * 0.25f && Math.abs(k.width() - now.width()) < k.width() * 0.3f) {
+          val m = { a: Float, b: Float -> a + (b - a) * 0.15f }
+          RectF(m(k.left, now.left), m(k.top, now.top), m(k.right, now.right), m(k.bottom, now.bottom))
+        } else now
       } else if (++miss > 3) {
         box = null
+        skin = null
       }
     }
     // Pulse: hold the brightness once the face has been in view for about a second; start over if it's gone for 2.
@@ -331,7 +343,8 @@ class FaceSensorModule : Module() {
     val row = arrayListOf(t, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0, -1.0, -1.0)
     val b = box
     if (b != null) {
-      val rr = { x0: Float, y0: Float, x1: Float, y1: Float -> RectF(b.left + x0 * b.width(), b.top + y0 * b.height(), b.left + x1 * b.width(), b.top + y1 * b.height()) }
+      val k = skin ?: b
+      val rr = { x0: Float, y0: Float, x1: Float, y1: Float -> RectF(k.left + x0 * k.width(), k.top + y0 * k.height(), k.left + x1 * k.width(), k.top + y1 * k.height()) }
       // Forehead and both cheeks: skin with the most blood flow and the least movement.
       val c = yuv.mean(listOf(rr(0.3f, 0.05f, 0.7f, 0.18f), rr(0.15f, 0.5f, 0.38f, 0.68f), rr(0.62f, 0.5f, 0.85f, 0.68f)))
       if (c != null) {
@@ -350,6 +363,8 @@ class FaceSensorModule : Module() {
         }
       }
     }
+    // Then: picture width and height, head tilt (degrees), and 1 when the brightness is held.
+    row.addAll(listOf(yuv.upW.toDouble(), yuv.upH.toDouble(), roll, if (held) 1.0 else 0.0))
     batch.add(row)
     if (batch.size >= 6) {
       sendEvent("onFrames", mapOf("frames" to ArrayList(batch)))

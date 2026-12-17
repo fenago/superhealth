@@ -214,7 +214,10 @@ export function chrom(r: number[], g: number[], b: number[]): number[] {
   const B = norm(b);
   const X = R.map((v, i) => 3 * v - 2 * G[i]);
   const Y = R.map((v, i) => 1.5 * v + G[i] - 1.5 * B[i]);
-  const sd = (xs: number[]) => Math.sqrt(mean(xs.map((v) => (v - mean(xs)) ** 2)));
+  const sd = (xs: number[]) => {
+    const m = mean(xs); // once: working it out for every value made the phone do a million steps
+    return Math.sqrt(mean(xs.map((v) => (v - m) ** 2)));
+  };
   const alpha = sd(Y) > 0 ? sd(X) / sd(Y) : 0;
   return X.map((v, i) => v - alpha * Y[i]);
 }
@@ -257,6 +260,12 @@ export type FaceRead = { ok: true; bpm: number; quality: number } | { ok: false;
  * light) are let in too. Shared by the face check and the fingertip check (lib/pulse.ts).
  */
 export function steadyRate(part: (i: number, n: number) => number[], len: number, hz = RPPG_HZ): { bpm: number; quality: number } | null {
+  const s = steadyFacts(part, len, hz);
+  return s?.ok ? { bpm: s.bpm, quality: s.quality } : null;
+}
+
+/** The same, with every number behind the decision: the check log (lib/check-log.ts) needs to say why one failed. */
+export function steadyFacts(part: (i: number, n: number) => number[], len: number, hz = RPPG_HZ): { ok: boolean; bpm: number; quality: number; snr: number; agree: number; wide: number } | null {
   const w = READ_WIN * hz;
   const all = spectralPeak(detrend(part(0, len), hz * 1.5), hz);
   const wide = spectralPeak(detrend(part(0, len), hz * 2), hz, 0.4);
@@ -271,8 +280,9 @@ export function steadyRate(part: (i: number, n: number) => number[], len: number
   }
   const low = bpm < READ_LOW;
   const steady = n >= 4 && agree / n >= (low ? 0.8 : READ_SHARE);
-  if (!steady || all.snr < (low ? 2 : READ_SNR) || Math.abs(wide.hz * 60 - bpm) > 5) return null;
-  return { bpm: Math.round(bpm), quality: clamp((all.snr + 2) / 8, 0, 1) };
+  const ok = steady && all.snr >= (low ? 2 : READ_SNR) && Math.abs(wide.hz * 60 - bpm) <= 5;
+  const d2 = (v: number) => Math.round(v * 100) / 100;
+  return { ok, bpm: Math.round(bpm), quality: clamp((all.snr + 2) / 8, 0, 1), snr: d2(all.snr), agree: n ? d2(agree / n) : 0, wide: Math.round(wide.hz * 60) };
 }
 
 /**
@@ -282,11 +292,17 @@ export function steadyRate(part: (i: number, n: number) => number[], len: number
 export function rppgRead(samples: RgbSample[], boxes: { x: number; y: number; w: number }[] = [], hz = RPPG_HZ): FaceRead {
   const { r, g, b } = resample(samples, hz);
   if (g.length < hz * 20) return { ok: false, why: 'short' };
-  const held = steadyRate((i, n) => chrom(r.slice(i, i + n), g.slice(i, i + n), b.slice(i, i + n)), g.length, hz);
-  if (held) return { ok: true, ...held };
+  const held = rppgFacts(samples, hz);
+  if (held?.ok) return { ok: true, bpm: held.bpm, quality: held.quality };
   const light = mean(r.map((v, i) => 0.299 * v + 0.587 * g[i] + 0.114 * b[i]));
   if (light < 55) return { ok: false, why: 'dark' };
   return { ok: false, why: faceMoved(boxes) ? 'moving' : 'weak' };
+}
+
+/** The numbers behind that decision (for the check log). */
+export function rppgFacts(samples: RgbSample[], hz = RPPG_HZ) {
+  const { r, g, b } = resample(samples, hz);
+  return steadyFacts((i, n) => chrom(r.slice(i, i + n), g.slice(i, i + n), b.slice(i, i + n)), g.length, hz);
 }
 
 /** Where the face sits in the camera picture (0–1): too small to read, half out of the picture, or good. */
@@ -304,7 +320,10 @@ export function facePlace(box: [number, number, number, number]): FacePlace {
 export function faceMoved(boxes: { x: number; y: number; w: number }[]): boolean {
   if (boxes.length < 10) return false;
   const size = median(boxes.map((b) => b.w)) || 1;
-  const sd = (xs: number[]) => Math.sqrt(mean(xs.map((v) => (v - mean(xs)) ** 2)));
+  const sd = (xs: number[]) => {
+    const m = mean(xs); // once: working it out for every value made the phone do a million steps
+    return Math.sqrt(mean(xs.map((v) => (v - m) ** 2)));
+  };
   return Math.max(sd(boxes.map((b) => b.x + b.w / 2)), sd(boxes.map((b) => b.y))) / size > 0.1;
 }
 

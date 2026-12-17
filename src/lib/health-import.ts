@@ -35,6 +35,9 @@ const KINDS: { type: HealthType; name: string; text: (s: HealthSample) => string
 const ymd = (d: Date) => d.toLocaleDateString('en-CA');
 export const refFor = (id: string) => `${externalSource}:${id}`;
 
+/** How many of each kind the last import found in the store (counts only). */
+let counts: Record<string, number> = {};
+
 /** Everything of one kind between two dates, newest first. A store gives at most 500 at a time, so a full answer is read again day by day. */
 async function readAll(type: HealthType, from: Date, to: Date): Promise<HealthSample[]> {
   const out: HealthSample[] = [];
@@ -49,7 +52,10 @@ async function readAll(type: HealthType, from: Date, to: Date): Promise<HealthSa
   return out.filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true)));
 }
 
-const IMPORTED_KEY = 'hsl-health-imported-at';
+// A new name on purpose: the old one was also set when nothing could be read, so a year of numbers was never asked
+// for again. Everyone reads the year once more; what is already saved is skipped.
+const IMPORTED_KEY = 'hsl-health-read-at';
+const TRIED_KEY = 'hsl-health-tried-at';
 const lastImport = async (): Promise<number | null> => Number(await AsyncStorage.getItem(IMPORTED_KEY).catch(() => null)) || null;
 
 /**
@@ -69,6 +75,7 @@ export async function importHealthReadings(personId: string, days?: number): Pro
   ]);
   const rows: Known = new Map(have.filter((r) => r.external_id).map((r) => [`${r.external_source ?? ''}:${r.external_id}`, r]));
   let added = 0;
+  counts = {};
   // One value for a whole day or night, kept up to date as the day goes on.
   const putDay = async (id: string, name: string, value: number, unit: string, end: Date, day: string, context: string) => {
     const external_id = `${id}:${day}`;
@@ -76,7 +83,9 @@ export async function importHealthReadings(personId: string, days?: number): Pro
     if (r === 'added') added++;
   };
   for (const k of KINDS) {
-    const { keep, days: many } = keepPerDay((await readAll(k.type, from, to)).filter((s) => k.type !== 'bloodPressure' || s.value2 != null));
+    const found = (await readAll(k.type, from, to)).filter((s) => k.type !== 'bloodPressure' || s.value2 != null);
+    counts[k.name] = found.length;
+    const { keep, days: many } = keepPerDay(found);
     for (const s of keep) {
       const ref = refFor(s.id);
       if (known.has(ref)) continue;
@@ -98,32 +107,74 @@ export async function importHealthReadings(personId: string, days?: number): Pro
     // A sensor that reads all day: the day's average, so nothing it saw is lost.
     if (k.type !== 'bloodPressure') for (const d of many) await putDay(`avg-${k.type}`, `${k.name} (day average)`, Math.round(d.avg * 10) / 10, k.unit, d.end, d.day, `average of ${d.n} readings; lowest ${Math.round(d.min)}, highest ${Math.round(d.max)}`);
   }
-  for (const n of sleepNights(await readAll('sleep', new Date(from.getTime() - 86_400_000), to))) if (n.hours > 0) await putDay('sleep', 'Sleep', n.hours, 'hours', n.end, n.day, 'hours asleep that night');
-  for (const d of await readDailyHeart(from, to)) await putDay('avg-heart', 'Heart rate (day average)', Math.round(d.avg), 'bpm', d.end, d.day, `all day; lowest ${Math.round(d.min)}, highest ${Math.round(d.max)}`);
+  const nights = sleepNights(await readAll('sleep', new Date(from.getTime() - 86_400_000), to));
+  counts.Sleep = nights.length;
+  for (const n of nights) if (n.hours > 0) await putDay('sleep', 'Sleep', n.hours, 'hours', n.end, n.day, 'hours asleep that night');
+  const hearts = await readDailyHeart(from, to);
+  counts['Heart rate'] = hearts.length;
+  for (const d of hearts) await putDay('avg-heart', 'Heart rate (day average)', Math.round(d.avg), 'bpm', d.end, d.day, `all day; lowest ${Math.round(d.min)}, highest ${Math.round(d.max)}`);
   markSynced();
-  await AsyncStorage.setItem(IMPORTED_KEY, String(to.getTime())).catch(() => {});
+  await AsyncStorage.setItem(TRIED_KEY, String(to.getTime())).catch(() => {});
+  // Only when something came in: an empty read may mean the switches were off, and then the whole year is still to come.
+  if (Object.values(counts).some((n) => n > 0)) await AsyncStorage.setItem(IMPORTED_KEY, String(to.getTime())).catch(() => {});
   return added;
 }
 
-let running = false;
+/** What one import did: how many of each kind were found, how many were new, and everything that went wrong. */
+export type ImportReport = { at: number; days: number; seconds: number; found: Record<string, number>; added: number; extras: ExtrasResult | null; problems: string[]; log: string | null };
+
+let running: Promise<ImportReport> | null = null;
 /**
- * When the app opens: bring in what is new from the phone's health app, if the person linked it, at most every
- * 6 hours. Never asks for permission and never throws.
+ * Bring in what is new from the phone's health app, and say what happened. One at a time: a second call while one
+ * runs gets the same answer. Never asks for permission and never throws. `full` reads the whole year again (right after
+ * someone changed what they share); what is already saved is skipped.
+ */
+export function importHealth(full = false): Promise<ImportReport> {
+  running ??= (async () => {
+    const at = Date.now();
+    const days = daysToRead(full ? null : await lastImport(), at);
+    healthSource.takeHealthProblems?.();
+    counts = {};
+    const problems: string[] = [];
+    const note = (what: string) => (e: unknown) => {
+      console.warn(what, e);
+      problems.push(`${what}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+      return null;
+    };
+    const added = (await importHealthReadings('me', days).catch(note('saving readings'))) ?? 0;
+    const extras = await importHealthExtras('me', days).catch(note('saving extra readings'));
+    // Steps have their own log (lib/progress.ts), read here too so one Refresh brings everything.
+    const steps = await import('@/lib/progress').then((m) => m.refreshSteps(true)).catch(note('saving steps'));
+    counts['Days of steps'] = Object.keys(steps ?? {}).length;
+    problems.unshift(...(healthSource.takeHealthProblems?.() ?? []));
+    const report = { at, days, seconds: Math.round((Date.now() - at) / 100) / 10, found: { ...counts }, added, extras, problems };
+    // Counts and error words only: no readings go in this log.
+    const log = await import('@/lib/check-log').then((m) => m.saveCheckLog('health-data', { result: report })).catch(() => null);
+    return { ...report, log };
+  })().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+/**
+ * When the app opens or comes back to the screen: bring in what is new, if the person linked the health app, at most
+ * every hour. It used to run only when the app started from closed, which phones rarely do, so nothing came in for days.
  */
 export async function healthAtStartup(): Promise<void> {
   if (running || !isAvailable() || (await AsyncStorage.getItem('hsl-health-connected').catch(() => null)) !== '1') return;
-  const last = await lastImport();
-  if (last && Date.now() - last < 6 * 3_600_000) return;
-  running = true;
-  try {
-    const days = daysToRead(last, Date.now());
-    await importHealthReadings('me', days);
-    await importHealthExtras('me', days);
-  } catch (e) {
-    console.warn('health at startup', e);
-  } finally {
-    running = false;
-  }
+  const tried = Number(await AsyncStorage.getItem(TRIED_KEY).catch(() => null));
+  if (tried && Date.now() - tried < 3_600_000) return;
+  await importHealth();
+}
+/** Keeps it coming in while the app is used. Returns a stop function. */
+export function watchHealth(): () => void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only here, so test benches can load this file without React Native
+  const { AppState } = require('react-native') as typeof import('react-native');
+  const go = () => void healthAtStartup().catch((e) => console.warn('health import', e));
+  go();
+  const sub = AppState.addEventListener('change', (s) => s === 'active' && go());
+  return () => sub.remove();
 }
 
 // ---------------------------------------------------------------- extra kinds

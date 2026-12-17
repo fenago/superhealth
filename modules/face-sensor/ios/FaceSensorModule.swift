@@ -15,7 +15,27 @@ public class FaceSensorModule: Module {
   private var session: AVCaptureSession?
   private var camera: AVCaptureDevice?
   private var frames: FaceFrames?
+  private var out: AVCaptureVideoDataOutput?
   private let queue = DispatchQueue(label: "superhealth.face")
+  private var angle: CGFloat = 90
+  private var firstAngle: CGFloat = 90
+
+  /// How far to turn this camera's picture so it's upright when the phone is. Not the same on every iPhone:
+  /// newer front cameras sit turned in the phone, and 90 degrees leaves the face lying on its side.
+  private static func uprightAngle(_ cam: AVCaptureDevice) -> CGFloat {
+    if #available(iOS 27.0, *) {
+      return AVCaptureDevice.RotationCoordinator(device: cam, previewLayer: nil).videoRotationAngleRelative(toDeviceOrientation: .portrait)
+    }
+    return 90 // older systems can't say: the face itself does (see onSideways)
+  }
+
+  static func turn(_ conn: AVCaptureConnection, _ angle: CGFloat) {
+    if #available(iOS 17.0, *) {
+      if conn.isVideoRotationAngleSupported(angle) { conn.videoRotationAngle = angle }
+    } else if conn.isVideoOrientationSupported {
+      conn.videoOrientation = .portrait
+    }
+  }
 
   public func definition() -> ModuleDefinition {
     Name("FaceSensor")
@@ -27,6 +47,17 @@ public class FaceSensorModule: Module {
 
     Function("stop") {
       self.stopSession()
+    }
+
+    /// Camera facts for the check log (lib/check-log.ts): settings only, never a picture.
+    Function("describe") { () -> [String: Any] in
+      guard let c = self.camera else { return [:] }
+      let d = CMVideoFormatDescriptionGetDimensions(c.activeFormat.formatDescription)
+      return [
+        "camera": c.localizedName, "width": Int(d.width), "height": Int(d.height),
+        "iso": Double(c.iso), "shutter": CMTimeGetSeconds(c.exposureDuration),
+        "turn": Double(self.angle), "firstTurn": Double(self.firstAngle), "centerStage": c.isCenterStageActive,
+      ]
     }
 
     /// This build can show the live picture (older builds can't).
@@ -67,6 +98,13 @@ public class FaceSensorModule: Module {
     stopSession()
     guard let cam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back),
           let input = try? AVCaptureDeviceInput(device: cam) else { return false }
+    // Center Stage moves and zooms the picture by itself, which would swamp a pulse.
+    if front {
+      AVCaptureDevice.centerStageControlMode = .app
+      AVCaptureDevice.isCenterStageEnabled = false
+    }
+    angle = FaceSensorModule.uprightAngle(cam)
+    firstAngle = angle
     let s = AVCaptureSession()
     s.beginConfiguration()
     // Pupils need sharper frames; the face color for the pulse doesn't.
@@ -86,25 +124,52 @@ public class FaceSensorModule: Module {
         guard let self = self, self.session === s else { return }
         self.holdExposure(cam, here)
       }
+      // Set the brightness for the face, not for a window behind it.
+      f.onAim = { [weak self] x, y in
+        guard let self = self, self.session === s, cam.isExposurePointOfInterestSupported, (try? cam.lockForConfiguration()) != nil else { return }
+        // The point in the camera's own, unturned picture.
+        let p: CGPoint
+        switch Int(self.angle) {
+        case 90: p = CGPoint(x: y, y: 1 - x)
+        case 180: p = CGPoint(x: 1 - x, y: 1 - y)
+        case 270: p = CGPoint(x: 1 - y, y: x)
+        default: p = CGPoint(x: x, y: y)
+        }
+        cam.exposurePointOfInterest = p
+        if cam.isExposureModeSupported(.continuousAutoExposure) { cam.exposureMode = .continuousAutoExposure }
+        cam.unlockForConfiguration()
+      }
+    }
+    // Safety net: if the faces found lie on their side, turn the picture a quarter and look again.
+    f.onSideways = { [weak self] in
+      guard let self = self, self.session === s, let conn = self.out?.connection(with: .video) else { return }
+      self.angle = CGFloat((Int(self.angle) + 90) % 360)
+      FaceSensorModule.turn(conn, self.angle)
+      FacePreviewView.show(s, self.angle)
     }
     out.setSampleBufferDelegate(f, queue: queue)
     guard s.canAddOutput(out) else { s.commitConfiguration(); return false }
     s.addOutput(out)
     // Upright frames, so Vision and the pixel math work in the same picture.
     if let conn = out.connection(with: .video) {
-      if #available(iOS 17.0, *) {
-        if conn.isVideoRotationAngleSupported(90) { conn.videoRotationAngle = 90 }
-      } else if conn.isVideoOrientationSupported {
-        conn.videoOrientation = .portrait
-      }
+      FaceSensorModule.turn(conn, angle)
     }
     s.commitConfiguration()
+    self.out = out
     session = s
     camera = cam
-    FacePreviewView.show(s)
+    FacePreviewView.show(s, angle)
     frames = f
     queue.async {
       s.startRunning()
+      // Even frames, 30 a second, even in a dim room.
+      let thirty = CMTime(value: 1, timescale: 30)
+      if cam.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }),
+         (try? cam.lockForConfiguration()) != nil {
+        cam.activeVideoMinFrameDuration = thirty
+        cam.activeVideoMaxFrameDuration = thirty
+        cam.unlockForConfiguration()
+      }
       // Pupils: once the camera has settled, hold exposure and color still, or their automatic changes would
       // hide the pupil's response to the light.
       guard landmarks else { return }
@@ -133,6 +198,7 @@ public class FaceSensorModule: Module {
     camera = nil
     FacePreviewView.show(nil)
     frames = nil
+    out = nil
     queue.async {
       if let cam = cam, (try? cam.lockForConfiguration()) != nil {
         if cam.hasTorch { cam.torchMode = .off }
@@ -149,12 +215,14 @@ public class FaceSensorModule: Module {
 final class FacePreviewView: ExpoView {
   private static let views = NSHashTable<FacePreviewView>.weakObjects()
   private static var current: AVCaptureSession?
+  private static var angle: CGFloat = 90
   private let preview = AVCaptureVideoPreviewLayer()
 
   /// Any thread: hands the running session (or none) to every view on screen.
-  static func show(_ s: AVCaptureSession?) {
+  static func show(_ s: AVCaptureSession?, _ turn: CGFloat = 90) {
     let apply = {
       current = s
+      angle = turn
       for v in views.allObjects { v.attach() }
     }
     if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
@@ -181,11 +249,7 @@ final class FacePreviewView: ExpoView {
   private func attach() {
     preview.session = FacePreviewView.current
     guard let conn = preview.connection else { return }
-    if #available(iOS 17.0, *) {
-      if conn.isVideoRotationAngleSupported(90) { conn.videoRotationAngle = 90 }
-    } else if conn.isVideoOrientationSupported {
-      conn.videoOrientation = .portrait
-    }
+    FaceSensorModule.turn(conn, FacePreviewView.angle)
   }
 }
 
@@ -294,6 +358,14 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private var miss = 0
   /// Called with true once a face has been in view for about a second, false after it's been gone for 2.
   var onFace: ((Bool) -> Void)?
+  /// Where the face is (0 to 1, upright picture), once, shortly before the brightness is held.
+  var onAim: ((CGFloat, CGFloat) -> Void)?
+  /// The faces found are lying on their side: the picture needs a quarter turn.
+  var onSideways: (() -> Void)?
+  private var sideways = 0
+  private var turns = 0
+  private var roll = 0.0
+  private var skin: CGRect? // the box, steadied, for reading color
   private var seen = 0
   private var gone = 0
   private var held = false
@@ -315,16 +387,35 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
       try? VNImageRequestHandler(cvPixelBuffer: px, orientation: .up, options: [:]).perform([req])
       face = ((req.results as? [VNFaceObservation]) ?? []).max { FaceGeometry.area($0) < FaceGeometry.area($1) }
       if let bb = face?.boundingBox {
-        box = CGRect(x: bb.minX, y: 1 - bb.maxY, width: bb.width, height: bb.height)
+        let now = CGRect(x: bb.minX, y: 1 - bb.maxY, width: bb.width, height: bb.height)
+        box = now
         miss = 0
+        // The box jitters a little from frame to frame; reading slightly different skin each time hides the pulse.
+        if let k = skin, abs(k.midX - now.midX) < k.width * 0.25, abs(k.width - now.width) < k.width * 0.3 {
+          let m = { (a: CGFloat, b: CGFloat) in a + (b - a) * 0.15 }
+          skin = CGRect(x: m(k.minX, now.minX), y: m(k.minY, now.minY), width: m(k.width, now.width), height: m(k.height, now.height))
+        } else { skin = now }
+        roll = (face?.roll?.doubleValue ?? 0) * 180 / Double.pi
+        sideways = abs(roll) > 55 ? sideways + 1 : 0
+        if sideways >= 4, turns < 4 {
+          turns += 1
+          sideways = 0
+          box = nil
+          skin = nil
+          seen = 0
+          if held { held = false; onFace?(false) }
+          onSideways?()
+          return
+        }
       } else {
         miss += 1
-        if miss > 3 { box = nil }
+        if miss > 3 { box = nil; skin = nil }
       }
     }
     if let onFace = onFace {
       if box != nil { seen += 1; gone = 0 } else { gone += 1; if !held || gone > 60 { seen = 0 } }
-      if !held, seen >= 30 { held = true; onFace(true) }
+      if !held, seen == 8, let b = box { onAim?(b.midX, b.midY) }
+      if !held, seen >= 40 { held = true; onFace(true) }
       if held, gone > 60 { held = false; onFace(false) }
     }
     CVPixelBufferLockBaseAddress(px, .readOnly)
@@ -333,7 +424,8 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let img = Pixels(p: UnsafePointer(base.assumingMemoryBound(to: UInt8.self)), rowBytes: CVPixelBufferGetBytesPerRow(px), w: w, h: h, bgra: true)
     var row: [Double] = [t, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1]
     if let b = box {
-      let fx = Double(b.minX) * Double(w), fy = Double(b.minY) * Double(h), fw = Double(b.width) * Double(w), fh = Double(b.height) * Double(h)
+      let sk = skin ?? b
+      let fx = Double(sk.minX) * Double(w), fy = Double(sk.minY) * Double(h), fw = Double(sk.width) * Double(w), fh = Double(sk.height) * Double(h)
       let r = { (x0: Double, y0: Double, x1: Double, y1: Double) in CGRect(x: fx + x0 * fw, y: fy + y0 * fh, width: (x1 - x0) * fw, height: (y1 - y0) * fh) }
       // Forehead and both cheeks: skin with the most blood flow and the least movement.
       if let c = img.mean([r(0.3, 0.05, 0.7, 0.18), r(0.15, 0.5, 0.38, 0.68), r(0.62, 0.5, 0.85, 0.68)]) {
@@ -351,6 +443,8 @@ final class FaceFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         row[9] = a.0; row[10] = bb.0; row[11] = a.1; row[12] = bb.1
       }
     }
+    // Then: picture width and height, head tilt (degrees), and 1 when the brightness is held.
+    row += [Double(w), Double(h), roll, held ? 1 : 0]
     batch.append(row)
     if batch.count >= 6 {
       onBatch(batch)

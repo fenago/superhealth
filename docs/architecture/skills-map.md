@@ -28,7 +28,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **reminders**: Reminders | medicine | medicine, supplement, order | medicine | yes | get_reminders |
 | **refills**: Never run out of medicine | medicine | prescription, medicine, pharmacy | prescription | yes | get_medicines |
 | **cheaper**: Lower prices for the medicines you take | medicine | medicine, price, pharmacy, coverage, approved | price | yes | price_lookup, fair_price, cheaper_in_family |
-| **labtests**: Get lab tests | labs | lab_result, condition, order, approved | order | yes | — |
+| **labtests**: Get lab tests | labs | person, lab_result, condition, medicine, family_history, vital, price, order, approved | order | yes | lab_tests_for_me |
 | **labday**: Lab day | labs | order, lab, price | order | yes | — |
 | **telehealth**: See a doctor by video | doctor | coverage, condition, symptom, price | visit | yes | — |
 | **nearby**: Find care near me | doctor | person, coverage | clinic, pharmacy, doctor | yes | get_location, find_care_nearby, find_care |

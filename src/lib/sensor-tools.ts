@@ -501,6 +501,27 @@ export const SENSOR_TOOLS: SensorTool[] = [
     },
   },
   {
+    name: 'lab_tests_for_me',
+    consent: 'list',
+    label: '🧪 Lab tests for you',
+    description:
+      'Which lab tests this person is due for, from fixed published rules on their own record (age, conditions, medicines, last results), each with the reason and the lowest cash price, plus the three big panels anyone can order without a doctor: the full checkup (65+ markers), the genetic panel and the detailed heart test. Use for "what blood test should I get?", "which lab tests do I need?" and whenever new lab numbers would help. Never call a panel medically necessary.',
+    parameters: { type: 'object', properties: { spanish: { type: 'boolean', description: 'true for Spanish' }, creole: { type: 'boolean', description: 'true for Haitian Creole' } } },
+    run: async (a, ctx) => {
+      const { pickLabs } = require('@/lib/lab-picks') as typeof import('@/lib/lab-picks');
+      const { labFacts } = require('@/lib/lab-facts') as typeof import('@/lib/lab-facts');
+      const names = { full: 'Full checkup, 65+ markers', genes: 'Genetic panel, 163 genes, done once', heart: 'Detailed heart blood test' };
+      const on = (v: unknown) => v === true || v === 'true';
+      const hide = hideSensitiveFor(!!ctx?.cloud);
+      const p = pickLabs(await labFacts(activeId(), hide), new Date().toLocaleDateString('en-CA'), on(a.creole) ? 'ht' : on(a.spanish) ? 'es' : 'en');
+      return {
+        dueForYou: p.due.map((d) => ({ test: d.name, seller: d.seller, price: d.price, because: d.because, why: d.why, lastDone: d.lastDone, url: d.url })),
+        bigPanels: p.big.filter((b) => !(hide && b.id === 'genes')).map((b) => ({ test: names[b.id], price: b.price, goodFit: b.good, because: b.because, counselorFirst: b.ask || undefined, url: b.url })),
+        note: p.knows ? 'From published guidance and their record, not a diagnosis. Offer the due tests first; they cost less than a big panel. The Labs screen has a button for each.' : 'Age is not saved yet, so nothing can be marked as due. Ask for their age and sex.',
+      };
+    },
+  },
+  {
     name: 'family_screenings',
     consent: 'list',
     label: '👪 Family history',

@@ -64,3 +64,6 @@ training/**/__pycache__/
 training/**/.venv/
 # The one shipped model asset is the exception (L4 output path in gnn-build-50.md §9).
 !assets/models/health-gnn-50.pgw
+
+# Android build output of our own modules
+modules/*/android/build/

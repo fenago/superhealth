@@ -6,10 +6,13 @@
 export type Shake = { t: number; x: number; y: number; z: number };
 export type Moving = 'still' | 'phone' | 'car';
 
-/** In g. A resting finger or hand is about 0.005 to 0.015; a car's hum and bumps are about 0.03 and up. */
-export const SHAKE_LIMIT = 0.03;
+/**
+ * In g. Was 0.03, which a normal hand holding a real phone goes over all the time (a finger pressed on the lens moves
+ * the phone with every heartbeat), so people sitting still were told they were moving. Cars are caught by their speed.
+ */
+export const SHAKE_LIMIT = 0.06;
 /** Phone held out in front of the face: an arm shakes more. */
-export const SHAKE_LIMIT_HELD = 0.05;
+export const SHAKE_LIMIT_HELD = 0.09;
 /** Faster than walking or an easy jog (m/s; about 9 mph). */
 export const RIDE_SPEED = 4;
 /** Still riding for this long after the last fast moment: a red light. */
@@ -63,6 +66,13 @@ export function shakingNow(xs: readonly Shake[], limit = SHAKE_LIMIT): boolean {
 export function ridingAt(lastFast: number | null, now: number): boolean {
   return lastFast != null && now - lastFast <= RIDE_HOLD_MS;
 }
+
+/**
+ * How clear a camera pulse must be to count (0 to 1). A shaky hand only raises the bar: the signal itself decides.
+ * In a moving car nothing counts, because the road has a steady rhythm of its own.
+ */
+export const SHAKY_QUALITY = 0.5;
+export const clearEnough = (quality: number, moved: 'phone' | 'car' | null) => (moved === 'car' ? false : moved === 'phone' ? quality >= SHAKY_QUALITY : true);
 
 /** At the end of a check: why the reading can't be trusted, or null when it can. */
 export function movedDuring(o: { share: number; rode: boolean }): 'phone' | 'car' | null {

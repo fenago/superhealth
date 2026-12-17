@@ -30,7 +30,8 @@ export type PhotoColors = { width: number; height: number; target: FaceRGB; whit
 
 /**
  * One camera frame: [t (s), face found 0/1, r, g, b (forehead and cheeks), face x, y, w, h (0–1),
- * pupil A, pupil B (share of eye width, −1 = not measured), opening A, opening B (−1 = not measured)].
+ * pupil A, pupil B (share of eye width, −1 = not measured), opening A, opening B (−1 = not measured), then in newer builds: picture width, height, head tilt (degrees),
+ * brightness held 0/1].
  */
 export type FaceFrame = number[];
 
@@ -40,6 +41,8 @@ type Native = {
   stop(): void;
   /** Missing in builds from before the live picture. */
   hasPreview?(): boolean;
+  /** Camera settings for the check log (iPhone). Missing in older builds. */
+  describe?(): Record<string, unknown>;
   /** Back camera only: the flashlight on or off. */
   torch(on: boolean): void;
   /** Screen brightness 0–1. Resolves to the brightness before, to put back after. */

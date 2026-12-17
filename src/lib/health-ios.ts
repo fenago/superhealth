@@ -24,6 +24,20 @@ function hk(): any | null {
   }
 }
 
+/** Every read that failed, with Apple's own words, so the screen and the log can say why numbers are missing. */
+let problems: string[] = [];
+const note = <T,>(what: string, instead: T) => (e: unknown): T => {
+  const line = `${what}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+  if (!problems.includes(line) && problems.length < 40) problems.push(line);
+  return instead;
+};
+/** The failures since the last time this was called. */
+export function takeProblems(): string[] {
+  const out = problems;
+  problems = [];
+  return out;
+}
+
 const Q = {
   steps: 'HKQuantityTypeIdentifierStepCount',
   hr: 'HKQuantityTypeIdentifierHeartRate',
@@ -78,7 +92,7 @@ export async function connectHealth(): Promise<boolean> {
 
 async function latest(id: string, unit: string): Promise<Reading | undefined> {
   const m = hk();
-  const [s] = await m.queryQuantitySamples(id, { limit: 1, ascending: false, unit }).catch(() => []);
+  const [s] = await m.queryQuantitySamples(id, { limit: 1, ascending: false, unit }).catch(note(id, []));
   return s ? { value: s.quantity, unit, date: new Date(s.endDate) } : undefined;
 }
 
@@ -91,8 +105,8 @@ export async function readHealth(): Promise<HealthSummary> {
 
   const steps = await m
     .queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: midnight, endDate: now } }, unit: 'count' })
-    .catch(() => null);
-  if (steps?.sumQuantity) out.stepsToday = Math.round(steps.sumQuantity.quantity);
+    .catch(note(Q.steps, null));
+  if (steps?.sumQuantity?.quantity) out.stepsToday = Math.round(steps.sumQuantity.quantity);
 
   [out.heartRate, out.restingHeartRate, out.weight, out.glucose] = await Promise.all([
     latest(Q.hr, 'count/min'),
@@ -104,9 +118,12 @@ export async function readHealth(): Promise<HealthSummary> {
   const [sys, dia] = await Promise.all([latest(Q.sys, 'mmHg'), latest(Q.dia, 'mmHg')]);
   if (sys && dia) out.bloodPressure = { sys: Math.round(sys.value), dia: Math.round(dia.value), date: sys.date };
 
+  const ox = await latest(OXYGEN, '%');
+  if (ox) out.oxygen = { ...ox, value: ox.value <= 1 ? ox.value * 100 : ox.value };
+
   // Sleep since 6 pm yesterday.
   const since = new Date(midnight.getTime() - 6 * 60 * 60 * 1000);
-  const sleep = await m.queryCategorySamples(SLEEP, { limit: 0, filter: { date: { startDate: since, endDate: now } } }).catch(() => []);
+  const sleep = await m.queryCategorySamples(SLEEP, { limit: 0, filter: { date: { startDate: since, endDate: now } } }).catch(note(SLEEP, []));
   // Times a phone and a watch both logged count once.
   const nights = sleepNights(sleep.filter((s: any) => ASLEEP.has(s.value)).map((s: any) => ({ start: new Date(s.startDate), end: new Date(s.endDate) })));
   const hours = nights.sort((a, b) => (a.day < b.day ? 1 : -1))[0]?.hours ?? 0;
@@ -153,13 +170,13 @@ export async function healthTrends(): Promise<HealthTrends> {
   for (let i = 6; i >= 0; i--) {
     const start = new Date(midnight.getTime() - i * day);
     const end = i === 0 ? now : new Date(start.getTime() + day);
-    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(note(Q.steps, null));
     out.stepsByDay.push({ day: start.toLocaleDateString('en-US', { weekday: 'short' }), steps: Math.round(s?.sumQuantity?.quantity ?? 0) });
   }
   const trend = async (id: string, unit: string): Promise<Trend | undefined> => {
     const xs = await m
       .queryQuantitySamples(id, { limit: 200, ascending: false, unit, filter: { date: { startDate: new Date(now.getTime() - 14 * day), endDate: now } } })
-      .catch(() => []);
+      .catch(note(id, []));
     if (!xs.length) return undefined;
     const avg = (a: any[]) => (a.length ? Math.round((a.reduce((t, x) => t + x.quantity, 0) / a.length) * 10) / 10 : undefined);
     const cut = now.getTime() - 7 * day;
@@ -186,7 +203,8 @@ export async function requestAccess(): Promise<AccessResult> {
   if (!hk()) return { ok: false, reason: 'unsupported' };
   try {
     return (await connectHealth()) ? { ok: true } : { ok: false, reason: 'denied' };
-  } catch {
+  } catch (e) {
+    note('Asking for access', null)(e);
     return { ok: false, reason: 'error' };
   }
 }
@@ -212,7 +230,7 @@ export async function readRange(type: HealthType, from: Date, to: Date): Promise
   const m = hk();
   if (!m) return [];
   const filter = { date: { startDate: from, endDate: to } };
-  const q = (id: string, unit: string) => m.queryQuantitySamples(id, { limit: 500, ascending: false, unit, filter }).catch(() => []) as Promise<any[]>;
+  const q = (id: string, unit: string) => m.queryQuantitySamples(id, { limit: 500, ascending: false, unit, filter }).catch(note(id, [])) as Promise<any[]>;
   if (type === 'bloodPressure') {
     const [sys, dia] = await Promise.all([q(Q.sys, 'mmHg'), q(Q.dia, 'mmHg')]);
     const byTime = new Map(dia.map((d) => [new Date(d.endDate).getTime(), d]));
@@ -224,7 +242,7 @@ export async function readRange(type: HealthType, from: Date, to: Date): Promise
     });
   }
   if (type === 'sleep') {
-    const xs: any[] = await m.queryCategorySamples(SLEEP, { limit: 500, ascending: false, filter }).catch(() => []);
+    const xs: any[] = await m.queryCategorySamples(SLEEP, { limit: 500, ascending: false, filter }).catch(note(SLEEP, []));
     return xs
       .filter((s) => ASLEEP.has(s.value))
       .map((s) => {
@@ -256,7 +274,7 @@ export async function stepsPerDay(days: number): Promise<{ start: Date; steps: n
   for (let i = days - 1; i >= 0; i--) {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
     const end = i === 0 ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() - i + 1);
-    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+    const s = await m.queryStatisticsForQuantity(Q.steps, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(note(Q.steps, null));
     out.push({ start, steps: Math.round(s?.sumQuantity?.quantity ?? 0) });
   }
   return out;
@@ -272,7 +290,7 @@ export async function readDailyHeart(from: Date, to: Date): Promise<{ day: strin
     const end = next < to ? next : to;
     const s = await m
       .queryStatisticsForQuantity(Q.hr, ['discreteAverage', 'discreteMin', 'discreteMax'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count/min' })
-      .catch(() => null);
+      .catch(note(Q.hr, null));
     const avg = s?.averageQuantity?.quantity;
     if (avg) out.push({ day: start.toLocaleDateString('en-CA'), avg, min: s?.minimumQuantity?.quantity ?? avg, max: s?.maximumQuantity?.quantity ?? avg, end: new Date(Math.min(end.getTime(), next.getTime() - 1000)) });
   }
@@ -293,8 +311,8 @@ export async function readExtra(type: ExtraType, from: Date, to: Date): Promise<
   if (!m) return [];
   const filter = { date: { startDate: from, endDate: to } };
   const base = (s: any) => ({ id: String(s.uuid), type, start: new Date(s.startDate), end: new Date(s.endDate), source: srcName(s) });
-  const quantities = (id: string, unit: string) => m.queryQuantitySamples(id, { limit: 500, ascending: false, unit, filter }).catch(() => []) as Promise<any[]>;
-  const events = (id: string) => m.queryCategorySamples(id, { limit: 200, ascending: false, filter }).catch(() => []) as Promise<any[]>;
+  const quantities = (id: string, unit: string) => m.queryQuantitySamples(id, { limit: 500, ascending: false, unit, filter }).catch(note(id, [])) as Promise<any[]>;
+  const events = (id: string) => m.queryCategorySamples(id, { limit: 200, ascending: false, filter }).catch(note(id, [])) as Promise<any[]>;
   switch (type) {
     case 'flights': {
       // One total per local day (HealthKit's sum skips double counting between iPhone and Watch).
@@ -304,7 +322,7 @@ export async function readExtra(type: ExtraType, from: Date, to: Date): Promise<
       for (let d = first.getTime(); d < to.getTime(); d += day) {
         const start = new Date(d);
         const end = new Date(Math.min(d + day, to.getTime()));
-        const r = await m.queryStatisticsForQuantity(X.flights, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(() => null);
+        const r = await m.queryStatisticsForQuantity(X.flights, ['cumulativeSum'], { filter: { date: { startDate: start, endDate: end } }, unit: 'count' }).catch(note(X.flights, null));
         const n = Math.round(r?.sumQuantity?.quantity ?? 0);
         if (n > 0) out.push({ id: `flights:${start.toLocaleDateString('en-CA')}`, type, start, end, value: n, unit: 'count' });
       }
@@ -328,12 +346,12 @@ export async function readExtra(type: ExtraType, from: Date, to: Date): Promise<
       return xs.map((s) => ({ ...base(s), value: 1, unit: 'event' }));
     }
     case 'ecg': {
-      const xs: any[] = await (m.queryElectrocardiogramSamples?.({ limit: 100, ascending: false, filter, includeVoltages: false }) ?? Promise.resolve([])).catch(() => []);
+      const xs: any[] = await (m.queryElectrocardiogramSamples?.({ limit: 100, ascending: false, filter, includeVoltages: false }) ?? Promise.resolve([])).catch(note('ECG', []));
       return xs.map((s) => ({ ...base(s), value: Math.round(s.averageHeartRateBpm ?? 0), unit: 'bpm', label: String(s.classification ?? 'notSet') }));
     }
     case 'audiogram': {
       if (!Audiogram) return [];
-      const xs = await Audiogram.read(from.getTime()).catch(() => []);
+      const xs = await Audiogram.read(from.getTime()).catch(note('Hearing tests', []));
       return xs
         .filter((a) => a.end <= to.getTime())
         .map((a) => ({ id: a.id, type, start: new Date(a.end), end: new Date(a.end), value: 0, unit: 'dB HL', source: a.source, points: a.points }));

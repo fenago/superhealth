@@ -831,6 +831,7 @@ function WelcomeSteps({
               {title("onboarding.healthTitle")}
               {row("heart.fill", "❤️", t("onboarding.healthWhat"), "human")}
               {row("sparkles", "✨", t("onboarding.healthWhy"))}
+              {Platform.OS === "ios" ? row("checkmark.circle", "✅", t("steps.hHow")) : null}
               <View style={{ flex: 1 }} />
               <GlassButton
                 testID="ob-health"

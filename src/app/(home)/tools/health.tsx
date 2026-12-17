@@ -3,13 +3,14 @@ import { intlLocale } from '@/lib/languages';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { CheckLogButton } from '@/components/check-log-button';
 import { NextSteps } from '@/components/feature-ui';
 import { RecordsCard } from '@/components/records-card';
 import { Button, Card, H, Muted, Screen } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { importHealthExtras, importHealthReadings, type ExtrasResult } from '@/lib/health-import';
+import { importHealth, type ImportReport } from '@/lib/health-import';
 import {
   healthName,
   isAndroid,
@@ -19,6 +20,7 @@ import {
   openHealthStore,
   readSummary,
   requestAccess,
+  takeHealthProblems,
   type AccessResult,
   type HealthSummary,
 } from '@/lib/health-source';
@@ -67,8 +69,10 @@ export default function Health() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fix, setFix] = useState<Fix | null>(null);
-  const [imported, setImported] = useState(0);
-  const [extras, setExtras] = useState<ExtrasResult | null>(null);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [failed, setFailed] = useState('');
+  const extras = report?.extras ?? null;
+  const imported = report?.added ?? 0;
   const [synced, setSynced] = useState<Date | null>(null);
   const available = isAvailable();
 
@@ -77,11 +81,11 @@ export default function Health() {
     try {
       const r = await requestAccess();
       setFix(r.ok || r.reason === 'error' ? null : r.reason);
+      setFailed(!r.ok && r.reason === 'error' ? (takeHealthProblems().join(' ') || '?') : '');
       setH(await readSummary());
       // Copy recent readings into the health record; duplicates are skipped by their store id.
-      if (r.ok) setImported(await importHealthReadings('me').catch(() => 0));
-      // Flights, daylight, wrist temperature, breathing, notifications, ECG, hearing tests, headphone heart rate.
-      if (r.ok) setExtras(await importHealthExtras('me').catch(() => null));
+      // Flights, daylight, wrist temperature, breathing, notifications, ECG, hearing tests and headphone heart rate too.
+      if (r.ok) setReport(await importHealth(true));
       setSynced(await lastSync());
     } finally {
       setBusy(false);
@@ -120,17 +124,25 @@ export default function Health() {
   }
 
   const has = h && Object.keys(h).length > 0;
+  const got = Object.entries(report?.found ?? {}).filter(([, n]) => n > 0);
+  const nothing = !!report && !busy && !has && !got.length;
   return (
     <Screen noTopInset>
       <Card>
         <H level={3}>{`Your numbers from ${name}`}</H>
-        <Muted>
-          {isAndroid
-            ? 'Super Health can read steps, heart rate, sleep, blood pressure, weight, blood sugar, oxygen, flights climbed and skin temperature from Health Connect. It only reads, and nothing leaves your phone.'
-            : 'Super Health can read steps, heart rate (including from AirPods), sleep, blood pressure, weight, blood sugar, oxygen and flights climbed from the Health app, and with an Apple Watch or AirPods: time in daylight, sleeping wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests. New readings join your record by themselves each time you open the app. Nothing is written to your health app from here, and nothing leaves your phone.'}
-        </Muted>
+        <Muted>{t('steps.hAbout')}</Muted>
+        {!isAndroid && !has && !got.length ? <Muted testID="health-how">{t('steps.hHow')}</Muted> : null}
         <Button testID="health-connect" title={busy ? 'Reading…' : has ? 'Refresh' : t('steps.hConnect')} onPress={load} />
         {synced ? <Muted style={{ fontSize: 12.5 }}>{t('steps.hLastSync', { when: synced.toLocaleString(intlLocale(lang), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</Muted> : null}
+        {busy ? <Muted testID="health-reading">{t('steps.hReading', { name })}</Muted> : null}
+        {failed ? <Muted testID="health-error">{t('steps.hError', { name, why: failed })}</Muted> : null}
+        {report && !busy ? (
+          <>
+            {got.length ? <Muted testID="health-found">{t('steps.hFound', { list: got.map(([what, n]) => t('steps.hFoundOne', { what, n })).join(', ') })}</Muted> : null}
+            {got.length && !imported && !extras?.added ? <Muted>{t('steps.hUpToDate')}</Muted> : null}
+            {report.problems.length ? <Muted testID="health-problem">{t('steps.hProblem', { why: report.problems[0] })}</Muted> : null}
+          </>
+        ) : null}
         {imported > 0 ? <Muted>{t('steps.hImported', { n: imported })}</Muted> : null}
         {extras && extras.added > 0 ? <Muted>{t('tools.amb_extras', { n: extras.added })}</Muted> : null}
       </Card>
@@ -141,6 +153,14 @@ export default function Health() {
           {extras.bpEvent ? <Muted>{t('tools.amb_bpEvent')}</Muted> : null}
         </Card>
       ) : null}
+      {nothing ? (
+        <Card tint="danger">
+          <Muted testID="health-nothing">{t(isAndroid ? 'steps.hGaveNothing_android' : 'steps.hGaveNothing', { name })}</Muted>
+          <Muted>{t(isAndroid ? 'steps.hFixDenied_android' : 'steps.hFixDenied')}</Muted>
+          <Button title={t('steps.hOpenSettings', { name })} onPress={openHealthSettings} />
+        </Card>
+      ) : null}
+      {report && !busy && (report.problems.length || nothing) ? <CheckLogButton uri={report.log} data /> : null}
       {fix && fix !== 'unsupported' ? <FixCard fix={fix} name={name} /> : null}
 
       {has ? (
@@ -164,9 +184,7 @@ export default function Health() {
             </Card>
           ) : null}
         </>
-      ) : (
-        <Muted>No numbers yet. Tap Connect, then allow the types you want to share. If something is missing, Health may have no data for it yet.</Muted>
-      )}
+      ) : null}
       <Muted style={{ fontSize: 12.5, textAlign: 'center' }}>
         {isAndroid
           ? 'You can change what Super Health can read any time in Health Connect: App permissions › Super Health.'

@@ -5,10 +5,11 @@ import { Linking, Platform, Text, View } from 'react-native';
 
 import { PriceCompare, RangeGauge, StepFlow, fmt } from '@/components/charts';
 import { GlassButton, GlassCard } from '@/components/glass';
+import { LabPicksTop } from '@/components/lab-picks';
 import { TooSoonNote } from '@/components/model-notes';
 import { openLink } from '@/components/rich-text';
 import { Field } from '@/components/tool-ui';
-import { Chip, Muted, Screen } from '@/components/ui';
+import { Chip, Disclosure, Muted, Screen } from '@/components/ui';
 import { VaLabNote } from '@/components/va-note';
 import { Type } from '@/constants/theme';
 import { LAB_MAP_QUERY, LAB_NAMES, LAB_TESTS, CDC_GET_TESTED, HRSA_FINDER, getLabTest, priceRange, type LabId, type LabTest } from '@/data/lab-tests';
@@ -188,7 +189,8 @@ export default function LabTests() {
       <Stack.Screen options={{ title: t('labs.screenTitle') }} />
 
       {/* ------------------------------ 1. Which test? ------------------------------ */}
-      <Text style={[Type.body, { color: c.text }]}>{t('labs.pickIntro')}</Text>
+      {/* Buttons first; looking up a single test comes after. */}
+      {params.test ? null : <LabPicksTop />}
       <VaLabNote />
       <GlassButton title={t('labs.notSure')} variant="glass" icon="sparkles" onPress={() => router.push('/tools/insights')} testID="labs-not-sure" />
       <GlassButton title={t('tools.n_hometests')} variant="glass" icon="storefront" onPress={() => router.push('/tools/home-tests' as never)} testID="labs-home-tests" />
@@ -281,8 +283,7 @@ export default function LabTests() {
       <StepFlow title={t('labs.stepsTitle')} accent={labs.accent} steps={[t('labs.step1'), t('labs.step2'), t('labs.step3'), t('labs.step4')]} testID="labs-steps" />
 
       {/* ------------------------------ 5. Your value sits here ------------------------------ */}
-      <View style={{ gap: 8 }}>
-        <SectionLabel text={t('labs.valueTitle')} />
+      <Disclosure title={t('labpick.typeIn')} testID="labs-type-in">
         <GlassCard gap={12} testID="labs-value-card">
           <Muted>{t('labs.valueIntro')}</Muted>
           <Text style={{ color: c.text, fontWeight: '700', fontSize: 15 }}>{t('labs.whichResult')}</Text>
@@ -328,7 +329,7 @@ export default function LabTests() {
           <GlassButton title={t('labs.show')} onPress={show} disabled={!typed.trim()} testID="labs-show" />
           {bad ? <Text style={{ color: c.danger, fontSize: 15 }}>{bad}</Text> : null}
         </GlassCard>
-      </View>
+      </Disclosure>
 
       {shown && r ? (
         <View style={{ gap: 12 }} testID="labs-result">
