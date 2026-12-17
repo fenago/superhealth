@@ -108,6 +108,10 @@ const ACTION: Record<string, Def> = {
   interview: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'coverage', 'fact'] },
   profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
   // Body basics, with teeth and eyes (dental-eye.ts): visits, work done and the glasses prescription go to the graph.
+  // Your life (life-basics.ts): partner, kids, pets, home, work, who they look after, as life:* facts.
+  yourlife: { reads: ['person', 'fact'], writes: ['fact'] },
+  // Family health history (family-history.ts): relative, illness, age at onset, as family_history rows.
+  familyhistory: { reads: ['person', 'family_history'], writes: ['family_history'] },
   bodybasics: { reads: ['person', 'medicine', 'condition', 'doctor', 'visit_summary', 'procedure', 'vital'], writes: ['person', 'vital', 'visit_summary', 'procedure', 'fact'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
   addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'visit_summary', 'fact', 'document'] },

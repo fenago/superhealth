@@ -822,7 +822,7 @@ export async function conditionsNamed(rt: GraphRuntime, scope: string, question:
   const out: string[] = [];
   if (/\b(family|families|relatives?|run|runs|hereditary|genetic|inherit\w*|familia|hereditari\w*|fanmi)\b/.test(q)) {
     const fam = rows.filter((r) => r.category === 'family_history');
-    const said = (r: Row) => `their ${r.relative ?? 'relative'} has ${String(r.label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^(mother|father|mom|dad|sister|brother|grandmother|grandfather|aunt|uncle)\s+(has\s+)?/i, '').toLowerCase()}${r.onset_age != null ? ` (from age ${r.onset_age})` : ''}`;
+    const said = (r: Row) => `their ${r.relative ?? 'relative'} has ${String(r.label).replace(/\s*\([^)]*\)\s*$/, '').replace(/^(mother|father|mom|dad|sister|brother|grandmother|grandfather|aunt|uncle|daughter|son)(:\s*|\s+(has\s+)?)/i, '').toLowerCase()}${r.onset_age != null ? ` (from age ${r.onset_age})` : ''}`;
     // Which illness the question names, checked here in code: the AI read "nothing else is saved" as "no".
     const named = rows.filter((r) => r.category !== 'family_history').map((r) => String(r.label)).concat('heart disease', 'diabetes', 'cancer', 'high blood pressure', 'high cholesterol', 'stroke', 'asthma', 'dementia');
     const asked = named.find((l) => plainQ(l).split(' ').filter((w) => w.length > 4 && !/^(right|left|mild|type|chronic)$/.test(w)).some((w) => qs.has(stem(w))));

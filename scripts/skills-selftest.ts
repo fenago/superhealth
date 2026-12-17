@@ -29,7 +29,7 @@ const count = (k: string) => SKILLS.filter((s) => s.kind === k).length;
 ok(count('answer') === 25, `25 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49; search my health in 50; fall risk signs in 50; your next step in 2.0.1) (got ${count('answer')})`);
 ok(getSkill('nextsteps')?.writes.length === 0 && getSkill('nextsteps')?.confirm === false, 'your next step writes nothing to the record');
 ok(getSkill('search_my_health')?.kind === 'answer' && getSkill('search_my_health')?.writes.length === 0, 'search my health reads the record and writes nothing');
-ok(count('action') === 31, `31 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48; check these and change history in 49) (got ${count('action')})`);
+ok(count('action') === 33, `33 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48; check these and change history in 49; your life and family health history in 60) (got ${count('action')})`);
 ok(count('camera') === 9, `9 camera skills (got ${count('camera')})`);
 ok(count('measure') === 33, `33 measurement skills (swelling, breathing and joint range from the depth sensor added; walking speed and balance, reaction time added; chair stand, up and go, chest heartbeat, foot feeling added; outdoors added; lung estimate and sleep breathing added; tapping, spiral, thinking, color vision added; face pulse, pupil light check, eye and skin color estimate added) (got ${count('measure')})`);
 ok(count('session') === 6, `6 live sessions (got ${count('session')})`);

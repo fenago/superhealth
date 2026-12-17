@@ -65,6 +65,7 @@ import nextstep from './nextstep';
 import rowlink from './rowlink';
 import eggs from './eggs';
 import teeth from './teeth';
+import life from './life';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -81,7 +82,7 @@ import teeth from './teeth';
  *   4. English.
  * - Coverage: `node scripts/i18n-coverage.mjs` (every locale). Top-ups: `bun scripts/i18n-export.ts`.
  */
-export const CATALOGS = { about, backup, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, labpick, problem, va, webres, imports, graphtools, graphui, how, depth, search, fallrisk, numbers, nextstep, rowlink, eggs, teeth } as const;
+export const CATALOGS = { about, backup, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, labpick, problem, va, webres, imports, graphtools, graphui, how, depth, search, fallrisk, numbers, nextstep, rowlink, eggs, teeth, life } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

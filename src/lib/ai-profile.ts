@@ -39,6 +39,8 @@ export type ProfileSnapshot = {
   body?: string;
   /** Last dental visit and eye exam, the next ones, the glasses prescription (dental-eye.ts dentalEyeLine). */
   teethEyes?: string;
+  /** Partner, kids, pets, home, work, who they look after (life-basics.ts lifeLine). */
+  life?: string;
   /** Personal facts by category ("fear: scared of needles") and how to adapt answers to them. */
   personal?: string[];
   adapt?: string[];
@@ -77,6 +79,7 @@ export function formatProfile(p: ProfileSnapshot): string {
   if (p.lastVisit) lines.push(`- Last doctor visit: ${p.lastVisit}`);
   if (p.body) lines.push(`- ${p.body}`);
   if (p.teethEyes) lines.push(`- ${p.teethEyes}`);
+  if (p.life) lines.push(`- ${p.life}`);
   if (p.blood) lines.push(`- ${p.blood}`);
   row('About them', p.personal);
   row('Cares for', p.caresFor);
@@ -194,7 +197,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
         const v = lastVisit(d);
         if (v) snap.lastVisit = [v.date, v.doctor ? `with ${v.doctor}` : '', v.followUpOn ? `follow-up due ${v.followUpOn}` : ''].filter(Boolean).join(', ');
         const cats = new Set<string>();
-        snap.personal = d.loose.slice(0, 12).map((r) => {
+        snap.personal = d.loose.filter((r) => !/^(Partner|Child|Pet|Home|Work|Looks after): /.test(r.title)).slice(0, 12).map((r) => {
           const cat = r.values.category || 'other';
           cats.add(cat);
           return cat === 'other' ? r.title : `${cat}: ${r.title}`;
@@ -210,6 +213,9 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const { dentalEyeLine } = require('@/lib/dental-eye') as typeof import('@/lib/dental-eye');
       const te = await loadDentalEye(p.id).then(dentalEyeLine).catch(() => '');
       if (te) snap.teethEyes = te;
+      const { loadLife, lifeLine } = require('@/lib/life-basics') as typeof import('@/lib/life-basics');
+      const life = lifeLine(await loadLife(p.id).catch(() => null));
+      if (life) snap.life = life;
     } catch {}
     snap.money = by('money');
     snap.goals = by('goal');

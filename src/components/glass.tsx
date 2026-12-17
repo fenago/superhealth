@@ -434,6 +434,9 @@ export function FadeIn({ index = 0, children, style }: PropsWithChildren<{ index
         .delay(slot * Motion.enter.stagger)
         .easing(Easing.out(Easing.cubic))
         .withInitialValues({ opacity: 0, transform: [{ translateY: Motion.enter.offsetY }] });
+  // Web: Reanimated leaves the wrapper absolutely placed at its first height, so a card that grows (a form opening)
+  // spills over the next one. The web preview gets plain layout; phones keep the fade-in.
+  if (Platform.OS === 'web') return <View style={style}>{children}</View>;
   return (
     <Animated.View entering={entering} style={style}>
       {children}

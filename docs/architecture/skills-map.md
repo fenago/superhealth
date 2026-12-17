@@ -7,11 +7,11 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-106 skills and 14 screens that stay as they are.
+108 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 31 |
+| Action skills | 33 |
 | Answer skills | 25 |
 | Camera skills | 9 |
 | Measurement skills | 33 |
@@ -42,6 +42,8 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **memory**: Your health memory | foundation | person, condition, medicine, supplement, allergy, fact | condition, medicine, supplement, allergy, fact | yes | — |
 | **interview**: Get-to-know-you questions | foundation | person | person, condition, medicine, supplement, allergy, coverage, fact | yes | — |
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
+| **yourlife**: Your life | foundation | person, fact | fact | yes | — |
+| **familyhistory**: Family health history | foundation | person, family_history | family_history | yes | — |
 | **bodybasics**: Body basics | foundation | person, medicine, condition, doctor, visit_summary, procedure, vital | person, vital, visit_summary, procedure, fact | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
 | **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, visit_summary, fact, document | yes | — |
