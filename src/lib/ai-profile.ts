@@ -37,6 +37,8 @@ export type ProfileSnapshot = {
   blood?: string;
   /** Height, weight over time, BMI, waist, smoking, alcohol, exercise (body-basics.ts bodyLine). */
   body?: string;
+  /** Last dental visit and eye exam, the next ones, the glasses prescription (dental-eye.ts dentalEyeLine). */
+  teethEyes?: string;
   /** Personal facts by category ("fear: scared of needles") and how to adapt answers to them. */
   personal?: string[];
   adapt?: string[];
@@ -74,6 +76,7 @@ export function formatProfile(p: ProfileSnapshot): string {
   if (p.pharmacy) lines.push(`- Pharmacy: ${p.pharmacy}`);
   if (p.lastVisit) lines.push(`- Last doctor visit: ${p.lastVisit}`);
   if (p.body) lines.push(`- ${p.body}`);
+  if (p.teethEyes) lines.push(`- ${p.teethEyes}`);
   if (p.blood) lines.push(`- ${p.blood}`);
   row('About them', p.personal);
   row('Cares for', p.caresFor);
@@ -203,6 +206,10 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const { loadBody, bodyLine } = require('@/lib/body-basics') as typeof import('@/lib/body-basics');
       const body = bodyLine(await loadBody(p.id).catch(() => null));
       if (body) snap.body = body;
+      const { loadDentalEye } = require('@/lib/dental-eye-store') as typeof import('@/lib/dental-eye-store');
+      const { dentalEyeLine } = require('@/lib/dental-eye') as typeof import('@/lib/dental-eye');
+      const te = await loadDentalEye(p.id).then(dentalEyeLine).catch(() => '');
+      if (te) snap.teethEyes = te;
     } catch {}
     snap.money = by('money');
     snap.goals = by('goal');

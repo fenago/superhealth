@@ -79,6 +79,8 @@ const KIND_GROUP: Record<string, MapGroup> = {
   pharmacy: 'care',
   lab: 'care',
   clinic: 'care',
+  // A visit note (a dental visit, an eye exam, a checkup) sits with the care team.
+  visit_summary: 'care',
   bill: 'money',
   coverage: 'money',
 };

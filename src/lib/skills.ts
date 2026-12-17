@@ -107,7 +107,8 @@ const ACTION: Record<string, Def> = {
   memory: { reads: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'fact'], writes: ['condition', 'medicine', 'supplement', 'allergy', 'fact'] },
   interview: { reads: ['person'], writes: ['person', 'condition', 'medicine', 'supplement', 'allergy', 'coverage', 'fact'] },
   profilecheck: { reads: ['person', 'lab', 'medicine', 'condition', 'visit'], writes: ['person', 'condition', 'medicine', 'supplement', 'fact', 'doctor'] },
-  bodybasics: { reads: ['person'], writes: ['person', 'vital'] },
+  // Body basics, with teeth and eyes (dental-eye.ts): visits, work done and the glasses prescription go to the graph.
+  bodybasics: { reads: ['person', 'medicine', 'condition', 'doctor', 'visit_summary', 'procedure', 'vital'], writes: ['person', 'vital', 'visit_summary', 'procedure', 'fact'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
   addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'visit_summary', 'fact', 'document'] },
   // Bulk import: the person picks the files (that is the confirm); each becomes a document, read on the phone with no AI.
@@ -131,7 +132,7 @@ const ACTION: Record<string, Def> = {
 };
 
 const CAMERA: Record<string, Def> = {
-  snap: { reads: ['person'], writes: ['document', 'medicine', 'supplement', 'lab_result', 'bill', 'coverage'] },
+  snap: { reads: ['person'], writes: ['document', 'medicine', 'supplement', 'lab_result', 'bill', 'coverage', 'visit_summary', 'procedure', 'vital'] },
   scan: { reads: ['medicine', 'supplement'], writes: ['medicine', 'supplement', 'document'] },
   label: { reads: ['medicine'], writes: ['medicine', 'prescription', 'document'] },
   pillscan: { reads: ['medicine', 'pharmacy', 'doctor'], writes: ['medicine', 'prescription', 'pharmacy', 'doctor', 'document'] },

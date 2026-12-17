@@ -72,4 +72,6 @@ export type StepFacts = {
   hasWeight: boolean;
   hasHeight?: boolean;
   age?: number;
+  /** Teeth and eyes (dental-eye.ts): due or not, the last visit day, and the reason for a shorter time, in their language. */
+  dentalEye?: { dentalDue: boolean; dentalLast?: string; eyeDue: boolean; eyeLast?: string; eyeBecause: string; tell: { med: string; key: string }[] };
 };

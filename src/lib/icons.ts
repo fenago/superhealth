@@ -65,6 +65,7 @@ export const MATERIAL: Record<string, string> = {
   'moon.zzz': 'bedtime',
   ear: 'hearing',
   eye: 'visibility',
+  mouth: 'dentistry',
   'face.smiling': 'mood',
   'storefront': 'local_pharmacy',
   cart: 'shopping_cart',

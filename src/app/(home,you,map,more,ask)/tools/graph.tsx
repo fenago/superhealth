@@ -58,7 +58,9 @@ const readable = (name: string) =>
  * ?show=<reading names, split by |> opens the newest of those readings (the one just taken).
  */
 export default function GraphScreen({ top, needs, glance, below, arrange, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; arrange?: (own: { map: ReactNode }) => ReactNode; card?: boolean } = {}) {
-  const params = useLocalSearchParams<{ focus?: string; open?: string; show?: string }>();
+  const params = useLocalSearchParams<{ focus?: string; open?: string; show?: string; egg?: string }>();
+  // Reached by shaking the phone on Home (a hidden surprise): opens spinning in 3D, with a small note.
+  const egg = !card && params.egg === '1';
   const startFocus = card ? undefined : params.focus;
   const c = useTheme();
   const g = useGraph();
@@ -108,7 +110,7 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
   // Lines: to the person (on by default: every record is theirs), and shared links through things not drawn.
   const [toYou, setToYou] = useState(true);
   const [sharedOn, setSharedOn] = useState(true);
-  const [spin3d, setSpin3d] = useState(false);
+  const [spin3d, setSpin3d] = useState(egg);
   const shownMap = useMemo(() => (map && !sharedOn ? { ...map, links: map.links.filter((l) => l.kind !== 'shared') } : map), [map, sharedOn]);
   const sel: MapNode | undefined = map?.nodes.find((n) => n.ref === openRef);
   // A tapped dot that isn't on this map (another person's, or now hidden) closes the panel.
@@ -213,6 +215,11 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
 
   return (
     <Screen noTopInset scrollEnabled={!spinning}>
+      {egg ? (
+        <Text testID="map-egg" accessibilityLiveRegion="polite" style={[Type.headline, { color: c.text }]}>
+          {`✨ ${tr('eggs.shakeFound')}`}
+        </Text>
+      ) : null}
       {card ? null : (
       <FadeIn index={0} style={{ gap: 6 }}>
         <Muted style={{ fontSize: 15.5 }}>{tr('care.mapIntro')}</Muted>

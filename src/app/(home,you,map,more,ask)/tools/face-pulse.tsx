@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import { CheckLogButton } from '@/components/check-log-button';
+import { HeartbeatsLine } from '@/components/easter-eggs';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
 import { CheckGuide } from '@/components/check-guide';
@@ -334,6 +335,7 @@ export default function FacePulse() {
           {!saved && !odd ? <Muted>{result.bpm < 60 ? t('toolsb.pulseLow') : result.bpm > 100 ? t('toolsb.pulseHigh') : t('toolsb.pulseNormal')}</Muted> : null}
           {saved != null ? <Muted>{t(saved ? 'tools.fcSaved' : 'tools.fcNotSaved')}</Muted> : null}
           {saved ? <NumberMeaning names={['Heart rate']} detail={DETAIL} refresh={saved} /> : null}
+          {saved ? <HeartbeatsLine person={active} color={c.text} /> : null}
         </GlassCard>
       ) : null}
       {state === 'done' && odd && result ? <OddPulse odd={odd} onAgain={start} onKeep={() => keep(result)} /> : null}

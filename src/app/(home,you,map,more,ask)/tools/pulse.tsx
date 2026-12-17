@@ -7,6 +7,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 
 import { CheckGuide } from '@/components/check-guide';
 import { CheckLogButton } from '@/components/check-log-button';
+import { HeartbeatsLine } from '@/components/easter-eggs';
 import { FingerGuide, FingerStatus } from '@/components/finger-guide';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
 import { MovingNote } from '@/components/moving-note';
@@ -235,6 +236,7 @@ export default function Pulse() {
             </View>
           ) : null}
           <SavedToRecord state={saved} about={FINGER_ESTIMATES ? ['Heart rate', HRV_VITAL, SPO2_ESTIMATE_VITAL, BP_ESTIMATE_VITAL] : ['Heart rate', HRV_VITAL]} testID="pulse-saved" detail="camera" />
+          {saved === 'saved' ? <HeartbeatsLine person={active} color={c.text} /> : null}
         </GlassCard>
       ) : null}
       {state === 'done' && odd ? <OddPulse odd={odd} onAgain={start} onKeep={() => later.current?.()} /> : null}

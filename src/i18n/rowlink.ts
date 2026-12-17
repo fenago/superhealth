@@ -4,6 +4,8 @@
  */
 const en = {
   more: 'More',
+  tellDentist: 'Tell your dentist',
+  tellEyeDoc: 'Tell your eye doctor',
   less: 'Less',
   no: 'Don’t suggest “{what}” here',
   noDone: 'Okay, it won’t be suggested here.',
@@ -40,6 +42,8 @@ const en = {
   dateUnread: 'That date couldn’t be read. Try one like March 5, 2025, or leave it blank.',
 };
 const es: Partial<typeof en> = {
+  tellDentist: 'Avisarle al dentista',
+  tellEyeDoc: 'Avisarle al oculista',
   more: 'Más',
   less: 'Menos',
   no: 'No sugerir “{what}” aquí',
@@ -77,6 +81,8 @@ const es: Partial<typeof en> = {
   dateUnread: 'No se pudo leer esa fecha. Pruebe una como 5 de marzo de 2025, o déjela en blanco.',
 };
 const ht: Partial<typeof en> = {
+  tellDentist: 'Di dantis ou',
+  tellEyeDoc: 'Di doktè je ou',
   more: 'Plis',
   less: 'Mwens',
   no: 'Pa pwopoze “{what}” isit la',

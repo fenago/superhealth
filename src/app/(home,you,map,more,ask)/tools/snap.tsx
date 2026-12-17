@@ -17,7 +17,10 @@ import { track } from '@/lib/progress';
 import { press } from '@/lib/haptics';
 import { saveBloodPressure, saveGlucose, healthAvailable } from '@/lib/health';
 import { healthName } from '@/lib/platform-words';
+import { doneFromWords, rxFromText } from '@/lib/dental-eye';
+import { saveDentalEyeVisit } from '@/lib/dental-eye-store';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
+import { activeId } from '@/lib/people';
 import { cleanMedName } from '@/lib/med-name';
 import { chatSystem } from '@/lib/persona';
 import { addReading, bpBand, sugarBand } from '@/lib/readings';
@@ -26,7 +29,7 @@ import { addWin, celebrate } from '@/lib/wins';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { translate, useT, type MessageKey, type Vars } from '@/i18n';
 
-type Kind = 'pill_bottle' | 'bill' | 'lab_report' | 'insurance_card' | 'meter' | 'menu' | 'fridge' | 'plate' | 'other';
+type Kind = 'pill_bottle' | 'bill' | 'lab_report' | 'insurance_card' | 'meter' | 'eye_rx' | 'dental' | 'menu' | 'fridge' | 'plate' | 'other';
 type Lab = { name?: string; value?: number | string; unit?: string };
 type Snap = {
   type: Kind;
@@ -51,6 +54,15 @@ type Snap = {
     pulse?: number;
     mgdl?: number;
     items?: string[];
+    /** eye_rx: "glasses" or "contacts", each eye as printed ("-2.25 -0.50 x 180"), the exam date. */
+    rx_kind?: 'glasses' | 'contacts';
+    right?: string;
+    left?: string;
+    /** eye_rx and dental: the visit date as printed (YYYY-MM-DD), the office or doctor, what was done in words and CDT codes. */
+    date?: string;
+    office?: string;
+    done?: string;
+    codes?: string[];
   };
 };
 
@@ -90,6 +102,20 @@ const KIND: Record<Kind, { emoji: string; label: string; labelKey: MessageKey; n
     next: ['meter', 'health', 'report'],
     ask: 'Explain this reading in plain words against the usual ranges, compare it with any earlier readings you can see, and give one small thing to do today. Say clearly when to call a doctor or 911.',
   },
+  eye_rx: {
+    emoji: '👓',
+    label: 'Glasses or contacts prescription',
+    labelKey: 'teeth.snapEye',
+    next: ['chat'],
+    ask: 'Explain this glasses or contact lens prescription in plain words: what each number means for each eye (nearsighted or farsighted, astigmatism, reading add), and where to buy glasses or contacts for less with this prescription. No diagnosis.',
+  },
+  dental: {
+    emoji: '🦷',
+    label: 'Dental visit paper',
+    labelKey: 'teeth.snapDental',
+    next: ['chat'],
+    ask: 'Explain in plain words what was done at this dental visit or what this estimate is for, what each item usually means, and how to pay less (dental schools, community health centers, a cash discount, a payment plan, asking which work can wait safely). No diagnosis.',
+  },
   menu: {
     emoji: '🍽️',
     label: 'Menu',
@@ -121,7 +147,7 @@ const KIND: Record<Kind, { emoji: string; label: string; labelKey: MessageKey; n
 };
 
 const READ_PROMPT = `Look at this photo. Decide what it is and read what matters. ${ANY_INPUT_LANGUAGE} Reply with ONLY JSON:
-{"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"menu"|"fridge"|"plate"|"other",
+{"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"eye_rx"|"dental"|"menu"|"fridge"|"plate"|"other",
  "title": "a short name for what this is, like 'Metformin 500 mg' or 'Hospital bill from St. Mary's'",
  "data": {
    pill_bottle: "name" (the medicine only, never the patient's name), "strength", "directions", "refills", "patient" (the patient's name as printed)
@@ -129,6 +155,8 @@ const READ_PROMPT = `Look at this photo. Decide what it is and read what matters
    lab_report: nothing more (another screen reads it)
    insurance_card: "insurer", "plan", "plan_type" (HMO/PPO/Medicaid/Medicare…) — never copy member or group ID numbers
    meter: "kind" ("bp" or "glucose"), "sys", "dia", "pulse", "mgdl" (mmol/L × 18)
+   eye_rx (a glasses or contact lens prescription): "rx_kind" ("glasses" or "contacts"), "right" and "left" exactly as printed for OD and OS (like "-2.25 -0.50 x 180 add +2.00"), "date" (YYYY-MM-DD), "office"
+   dental (a dental receipt, statement, estimate or visit summary): "date" (YYYY-MM-DD of the visit), "office", "done" (the work listed, in a few words), "codes" (every CDT code printed, like "D1110")
    menu, fridge, plate: "items": [up to 15 short names]
  }}
 Only include fields you can actually read. Never guess a number.`;
@@ -173,6 +201,22 @@ async function act(s: Snap): Promise<Did[]> {
       const h = healthAvailable() && (await saveGlucose(d.mgdl, now).catch(() => false));
       did.push({ key: h ? 'toolsc.snapDidSugarHealth' : 'toolsc.snapDidSugar', vars: { mgdl: Math.round(d.mgdl), band: sugarBand(d.mgdl, false).label } });
     }
+  } else if (s.type === 'eye_rx' || s.type === 'dental') {
+    // Teeth and eyes go to the health graph as a visit, its work and the prescription (dental-eye.ts).
+    const area = s.type === 'dental' ? 'dental' : 'eye';
+    const on = d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date <= new Date().toISOString().slice(0, 10) ? d.date : new Date().toISOString().slice(0, 10);
+    const words = [d.done, ...(d.codes ?? [])].filter(Boolean).join(' ');
+    const done = doneFromWords(area, words);
+    if (area === 'eye') done.push(d.rx_kind === 'contacts' ? 'contacts_rx' : 'glasses_rx');
+    const rx = area === 'eye' ? rxFromText(`OD ${d.right ?? ''} OS ${d.left ?? ''}`) : {};
+    const res = await saveDentalEyeVisit(activeId(), {
+      area,
+      on,
+      done: [...new Set(done)],
+      doctor: d.office,
+      rx: area === 'eye' && (rx.right || rx.left) ? { kind: d.rx_kind === 'contacts' ? 'contacts' : 'glasses', ...rx } : undefined,
+    });
+    if (res.visit) did.push({ key: area === 'dental' ? 'teeth.snapDidDental' : 'teeth.snapDidEye', vars: { date: on, count: res.readings } });
   }
   return did;
 }
@@ -260,7 +304,7 @@ export default function MagicSnap() {
       <AIGate>
         <GlassCard gap={12} tint="primary">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-            {(['pill_bottle', 'bill', 'lab_report', 'insurance_card', 'meter', 'menu', 'fridge', 'plate'] as Kind[]).map((x) => (
+            {(['pill_bottle', 'bill', 'lab_report', 'insurance_card', 'meter', 'eye_rx', 'dental', 'menu', 'fridge', 'plate'] as Kind[]).map((x) => (
               <View key={x} style={{ alignItems: 'center', width: 72 }}>
                 <Text style={{ fontSize: 26 }}>{KIND[x].emoji}</Text>
                 <Text style={[Type.caption1, { color: c.textSecondary, textAlign: 'center' }]}>{t(KIND[x].labelKey)}</Text>

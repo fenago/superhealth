@@ -1,8 +1,9 @@
 import { LAB_NAMES, LAB_TESTS } from '@/data/lab-tests';
-import { translateOr } from '@/i18n';
+import { translate, translateOr, type MessageKey } from '@/i18n';
 import { latestWeight, loadBody } from '@/lib/body-basics';
 import { OUT_FLAG } from '@/lib/cues';
 import { dbAvailable } from '@/lib/db';
+import { loadDentalEye } from '@/lib/dental-eye-store';
 import type { Lang } from '@/lib/i18n';
 import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
 import { labFacts, labPartName } from '@/lib/lab-facts';
@@ -53,6 +54,7 @@ export async function loadStepFacts(person: string, lang: Lang): Promise<LoadedF
     prices.push({ id: m.ids[0], name: m.title, mine: now?.price_cents, low: low ? { seller: low.seller, cents: low.price_cents, on: day(low.checked_at) } : undefined, sensitive: m.values.sensitive === '1' });
   }
 
+  const de = await loadDentalEye(person, you).catch(() => null);
   const bp = readings.filter((r) => r.kind === 'bp' && r.sys).sort((a, b) => b.t - a.t)[0];
   const doctors = care.doctors;
   return {
@@ -81,6 +83,16 @@ export async function loadStepFacts(person: string, lang: Lang): Promise<LoadedF
     hasWeight: !!latestWeight(body),
     hasHeight: !!body.heightIn,
     age: lf.person.age,
+    dentalEye: de
+      ? {
+          dentalDue: de.dental.due,
+          dentalLast: de.dental.last?.on,
+          eyeDue: de.eye.due,
+          eyeLast: de.eye.last?.on,
+          eyeBecause: de.eye.because[0] ? translate(`teeth.${de.eye.because[0]}` as MessageKey, lang) : '',
+          tell: de.tell.map((x) => ({ med: x.med, key: x.key })),
+        }
+      : undefined,
     urgentNow: !!bp && Date.now() - bp.t < 7 * 86_400_000 && ((bp.sys ?? 0) >= 180 || (bp.dia ?? 0) >= 120),
   };
 }

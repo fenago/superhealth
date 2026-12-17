@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/calm';
+import { RetroBanner } from '@/components/easter-eggs';
 import { TileGrid } from '@/components/feature-tile';
 import { toolName, toolTagline } from '@/components/feature-ui';
 import { PressableScale } from '@/components/glass';
@@ -11,6 +12,8 @@ import { Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { FEATURES, getFeature, isBrowsable, type Feature } from '@/lib/features';
+import { isKonami } from '@/lib/easter-eggs';
+import { setRetro, useRetro } from '@/lib/egg-store';
 import { fmtDate } from '@/lib/format';
 import { searchHealth } from '@/lib/graph';
 import { backend, onGraphToolsChange } from '@/lib/graph-tools/backend';
@@ -110,6 +113,11 @@ export default function SearchMyHealth() {
     const id = setTimeout(() => setDebounced(q.trim()), q.trim().length < 2 ? 0 : 220);
     return () => clearTimeout(id);
   }, [q]);
+  const retro = useRetro();
+  // "konami" or "up up down down": the retro look for the rest of the day (a hidden surprise).
+  useEffect(() => {
+    if (isKonami(debounced)) setRetro(true);
+  }, [debounced]);
 
   // Documents by their words and records the knowledge base ties to the words (graph.ts searchHealth: words, plus meaning on the phone).
   useEffect(() => {
@@ -227,6 +235,7 @@ export default function SearchMyHealth() {
           />
           {busy ? <ActivityIndicator size="small" color={OnScene.soft} accessibilityLabel={t('search.searching')} /> : null}
         </Frost>
+        {retro ? <RetroBanner key="retro" /> : null}
 
         <View key="body" style={{ gap: 18 }}>
           {!searching ? (

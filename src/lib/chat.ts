@@ -13,6 +13,7 @@
 import { isJustList, listsShown, tablesAsked } from '@/lib/health-graph/facts';
 import { isExtraDose, smallTalk, namesNsaid } from '@/lib/answer-notes';
 import { aboutEarlier } from '@/lib/follow-up';
+import { FOUNDERS, isAreYouDoctor, isWhoMadeYou, joinNames } from '@/lib/easter-eggs';
 import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { Linking } from 'react-native';
@@ -308,6 +309,10 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
 
     // A double dose: Poison Control first, at once, whatever the AI is doing.
     if (isExtraDose(said)) return void reply({ text: t('voice.cxPoison'), links: [{ label: t('voice.callBtn', { name: t('voice.cxPoisonName') }), tel: 'tel:+18002221222' }] });
+    // Two hidden surprises, answered straight away without the AI (src/lib/easter-eggs.ts, words in i18n/eggs.ts).
+    if (isWhoMadeYou(said))
+      return void reply({ text: [t('eggs.whoMade1', { names: joinNames(FOUNDERS, o.lang) }), t('eggs.whoMade2'), t('eggs.whoMade3'), t('eggs.whoMade4')].join('\n\n'), links: [openLink(t('eggs.aboutUs'), '/more/about')] });
+    if (isAreYouDoctor(said)) return void reply({ text: t('eggs.notDoctor'), links: [openLink(t('voice.cxVideo'), '/doctor?tele=1')] });
     const small = smallTalk(said, [...history].reverse().find((m) => m.role === 'ai')?.text);
     if (small) return void reply({ text: t(small === 'hello' ? 'voice.cxHello' : small === 'ok' ? 'voice.cxOk' : 'voice.cxWelcome'), quick: small === 'hello' ? [t('voice.cxStart_whole'), t('voice.start_medicine'), t('voice.start_labs')] : undefined });
 

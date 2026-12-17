@@ -91,6 +91,7 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-lang': ['setting', 'app language'],
   'hsl-theme-v2': ['setting', 'light/dark'],
   'hsl-motion': ['setting', 'reduce motion'],
+  'hsl-eggs-v1': ['setting', 'hidden surprises: which already showed, the retro day, the night card\'s last night (no health data)'],
   'hsl-simple': ['setting', 'simple mode'],
   'hsl-lock': ['setting', 'Face ID lock on/off'],
   'hsl-voice-mode': ['setting', 'voice mode prefs'],

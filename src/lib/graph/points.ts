@@ -158,7 +158,8 @@ export const POINT_SOURCES: Record<string, Source> = {
   },
   visit_summaries: {
     kind: () => 'visit_summary',
-    label: (r) => join(`Visit notes${r.doctor ? ` (${r.doctor})` : ''}`, iso(r.visited_on)),
+    // Teeth and eyes keep their own name in the graph ("Dental visit: cleaning, X-rays"), dental-eye.ts.
+    label: (r) => join(`${/^(Dental visit|Eye exam)/.test(r.summary ?? '') ? String(r.summary).slice(0, 80) : 'Visit notes'}${r.doctor ? ` (${r.doctor})` : ''}`, iso(r.visited_on)),
     date: (r) => iso(r.visited_on),
     more: (r) => join(r.summary, r.found, r.med_changes, r.tests, r.follow_up, r.follow_up_on ? `follow up by ${r.follow_up_on}` : ''),
   },

@@ -1,5 +1,6 @@
 import { LAB_TESTS } from '@/data/lab-tests';
 import type { MessageKey } from '@/i18n';
+import { careNoteForMed } from '@/lib/dental-eye';
 import { checkFor } from '@/lib/due-checks';
 import { shortMed } from '@/lib/home-picks';
 import { labKeyOrSlug } from '@/lib/lab-name';
@@ -79,6 +80,9 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     if (saves) out.push(L(s, 'save', 'medicine', 5, 'dollarsign.circle', 'save', { route: price!.route }, { step: price, vars: price!.vars }));
     else out.push(L(s, 'price', 'medicine', price ? 2 : 1, 'dollarsign.circle', 'price', { route: `/tools/cheaper?q=${q}` }, { step: price }));
     if (!refill) out.push(L(s, 'count', 'medicine', 1, 'bell', 'count', { route: `/tools/refills?name=${q}` }, gap));
+    // Teeth and eyes: a blood thinner, bone medicine or hydroxychloroquine is worth telling the dentist or eye doctor.
+    const note = careNoteForMed(s.name);
+    if (note) out.push(L(s, note.area === 'dental' ? 'dentist' : 'eyedoc', 'doctor', 2, note.area === 'dental' ? 'mouth' : 'eye', note.area === 'dental' ? 'tellDentist' : 'tellEyeDoc', { route: '/you/profile' }, { step: steps.find((p) => p.id === `care:tell:${note.key}`) }));
     if (f.prices.length > 1) out.push(L(s, 'safe', 'medicine', 1, 'checkmark.shield', 'safe', { route: '/tools/interactions' }));
     return out;
   }

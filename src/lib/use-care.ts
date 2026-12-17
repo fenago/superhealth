@@ -11,6 +11,7 @@ import { isSensitiveName } from '@/lib/sensitive';
 import { buildCandidates, isDue, loadCheckIn, pickQuestions, type CheckInInput, type CheckInState, type CheckQ } from '@/lib/profile-checkin';
 import { backfillPastedVisits } from '@/lib/visit-backfill';
 import { doseOf, loadYou, useYou, type YouData } from '@/lib/you';
+import { areaOf } from '@/lib/dental-eye';
 
 /**
  * Everything the You dashboard, Home's For-you and the check-in need about the person's care, built
@@ -52,8 +53,9 @@ export type CareSummary = {
 };
 
 function followUps(d: YouData) {
+  // Dental and eye follow-ups ("next cleaning") are their own steps (dental-eye.ts), not "call your doctor".
   return d.visits
-    .filter((v) => v.values.follow_up_on)
+    .filter((v) => v.values.follow_up_on && !areaOf(`${v.title} ${v.values.doctor ?? ''}`))
     .map((v) => ({ on: v.values.follow_up_on, what: v.values.follow_up ?? '', doctor: v.values.doctor ?? '' }));
 }
 

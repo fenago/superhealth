@@ -11,6 +11,7 @@ import { Breathe, Icon } from '@/components/calm';
 import { openVoiceMode, useFabSpace } from '@/lib/voice-mode';
 import { CareCheckIn } from '@/components/care-check-in';
 import { DueChecksCard } from '@/components/due-checks-card';
+import { EggGreeting, HomeEggs } from '@/components/easter-eggs';
 import { Entrance, ProfileInvite, useInviteAsking } from '@/components/first-run';
 import { ForYou } from '@/components/for-you';
 import { toolName } from '@/components/feature-ui';
@@ -134,9 +135,9 @@ export default function Home() {
             </PressableScale>
           </View>
           {/* The greeting has its own full-width line under the buttons, so it never breaks mid-word. */}
-          <Text testID="home-greeting" accessibilityRole="header" style={{ color: OnScene.text, fontSize: 32, fontWeight: '600', letterSpacing: -0.4, ...sceneShadow }}>
-            {greeting}
-          </Text>
+          {/* Held for 5 seconds: a minute of calm breathing (a hidden surprise, components/easter-eggs.tsx). */}
+          <EggGreeting text={greeting} />
+          <HomeEggs />
           <DockedSession />
           <ImportingLine />
           <GraphHomeCard />

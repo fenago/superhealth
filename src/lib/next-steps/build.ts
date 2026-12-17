@@ -80,6 +80,17 @@ export function buildSteps(f: StepFacts): NextStep[] {
     const c = pickCare(f);
     out.push({ id: 'care:checkup', promise: 'doctor', source: 'care', title: visit ? 'nextstep.checkup_t' : 'nextstep.checkup_t2', why: c.name ? 'nextstep.checkup_w' : 'nextstep.checkup_w2', action: c.own ? 'nextstep.callOwn_a' : 'nextstep.video_a', vars: { doctor: c.name }, route: c.route, impact: 2, effort: 2, cooldownDays: 30, sig: visit ?? 'none', visit: true });
   }
+  // Teeth and eyes: a cleaning or an eye exam that is due, from the last saved visit (dental-eye.ts). Adults only.
+  const de = f.dentalEye;
+  if (de && adult) {
+    if (de.dentalDue)
+      out.push({ id: 'care:dental', promise: 'doctor', source: 'care', title: 'teeth.stepDental_t', why: de.dentalLast ? 'teeth.stepDental_w' : 'teeth.stepDental_w2', action: 'teeth.stepDental_a', vars: de.dentalLast ? { date: de.dentalLast } : {}, route: '/you/profile', impact: de.dentalLast ? 2 : 1, effort: 2, cooldownDays: 30, sig: de.dentalLast ?? 'none' });
+    if (de.eyeDue)
+      out.push({ id: 'care:eye', promise: 'doctor', source: 'care', title: 'teeth.stepEye_t', why: de.eyeLast ? 'teeth.stepEye_w' : 'teeth.stepEye_w2', action: 'teeth.stepEye_a', vars: { ...(de.eyeLast ? { date: de.eyeLast } : {}), because: de.eyeBecause }, route: '/you/profile', impact: de.eyeBecause ? 3 : de.eyeLast ? 2 : 1, effort: 2, cooldownDays: 30, sig: de.eyeLast ?? 'none' });
+    // A blood thinner or bone medicine: once, so the dentist hears about it before any work.
+    for (const x of de.tell.filter((y) => y.key === 'tellBlood' || y.key === 'tellBone').slice(0, 1))
+      out.push({ id: `care:tell:${x.key}`, promise: 'medicine', source: 'care', title: 'teeth.stepTell_t', why: 'teeth.stepTell_w', action: 'teeth.stepTell_a', vars: { med: shortMed(x.med) || x.med }, route: '/you/profile', impact: 1, effort: 1, cooldownDays: 365, sig: x.med });
+  }
   if (!f.hasPharmacy && f.hasMeds) out.push({ id: 'care:pharmacy', promise: 'medicine', source: 'care', title: 'nextstep.pharmacy_t', why: 'nextstep.pharmacy_w', action: 'nextstep.pharmacy_a', vars: {}, route: '/you/doctor-add?kind=pharmacy', impact: 1, effort: 1, cooldownDays: 60, sig: 'none' });
   if (!f.hasLabs) out.push({ id: 'care:labs', promise: 'labs', source: 'care', title: 'nextstep.pastLabs_t', why: 'nextstep.pastLabs_w', action: 'nextstep.pastLabs_a', vars: {}, route: '/you/request-labs', impact: 2, effort: 2, cooldownDays: 60, sig: 'none' });
   return out;
