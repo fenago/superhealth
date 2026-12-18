@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { Stack } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
 import { useGtWords } from '@/components/graph-tools/words';
 import { GlassButton, GlassCard } from '@/components/glass';
@@ -15,8 +16,9 @@ import { cleanTemp, resultText, runDeviceTest, type DeviceRun, type DevProgress 
  * The hidden graph test (graph tools §6). Reached by tapping the app version in More 7 times. Runs the
  * built-in question set about a MADE-UP person against a separate, temporary database (never the person's
  * records), then deletes it. Shows pass rate, recall, p50/p95 search time and the phone model, with
- * "Copy results"; plus a 10x speed run.
+ * "Copy results"; plus a 10x speed run. Also links to the architecture diagrams (owner's claude.ai artifact).
  */
+const ARCH_URL = 'https://claude.ai/artifact/L62BwMZ6HDyR9jRGLjsZVB';
 export default function GraphTestScreen() {
   const c = useTheme();
   const { gt } = useGtWords();
@@ -83,6 +85,16 @@ export default function GraphTestScreen() {
           </GlassCard>
         )}
         {Platform.OS === 'web' ? null : <ModelSpeedCard />}
+        <GlassCard gap={8} testID="test-arch">
+          <Text style={[Type.headline, { color: c.text }]}>{gt('testArchTitle')}</Text>
+          <Muted style={{ fontSize: 15.5 }}>{gt('testArchSub')}</Muted>
+          <GlassButton
+            testID="test-arch-open"
+            title={gt('testArchOpen')}
+            variant="glass"
+            onPress={() => void WebBrowser.openBrowserAsync(ARCH_URL).catch(() => Linking.openURL(ARCH_URL).catch(() => {}))}
+          />
+        </GlassCard>
         {runs.map((r, i) => (
           <GlassCard key={i} gap={4} testID={`test-result-${i}`}>
             <Text style={[Type.headline, { color: c.text }]}>{gt('testScale', { scale: r.scale })}</Text>
