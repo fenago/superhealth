@@ -123,5 +123,11 @@ ok(one.find((x) => x.type === 'medication')?.for === 'asthma', 'albuterol in an 
 const two = clinicalByRules('Provider: Anita Patel, MD\nReason for visit: type 2 diabetes and hypertension follow-up\nCURRENT MEDICATIONS:\n- Losartan 50 mg daily');
 ok(!two.find((x) => x.type === 'medication')?.for, 'losartan with diabetes and hypertension both named: no guess');
 
+// Spanish: "me lo quitó" (took the old one away) is not "quit" for the new one; "me dio" starts it.
+const es = clinicalByRules('La doctora me lo quitó y me dio losartán de 50 mg una vez al día.');
+ok(es.find((x) => x.type === 'medication' && x.name === 'Losartan')?.status === 'active', 'losartán "me dio" is current, not stopped');
+const es2 = clinicalByRules('Dejé el lisinopril y empecé losartán.');
+ok(es2.find((x) => x.name === 'Lisinopril')?.status === 'stopped' && es2.find((x) => x.name === 'Losartan')?.status === 'active', 'dejé one, empecé the other');
+
 console.log(bad ? `${bad} failed` : 'clinical rules: all passed');
 process.exit(bad ? 1 : 0);

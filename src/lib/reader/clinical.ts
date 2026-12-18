@@ -56,8 +56,9 @@ const NEGATED = /\b(no|not|denies|denied|without|negative for|rule out|r\/o|rule
 
 /** A clause that records an allergy or a side effect ("added X to intolerances", "allergic to X"). */
 const INTOLERANCE = /\b(intoleran\w*|allerg\w*|side effects? list|adverse reaction)\b/i;
-const STOP = /\b(stop|stopped|stopping|discontinue|discontinued|d\/c|quit|no longer|came off|taken off|hold|held|inactive)\b/i;
-const START = /\b(start|started|starting|begin|began|add|added|initiate|initiated|new prescription|prescribed|switch(?:ed)? to|change(?:d)? to)\b/i;
+// English, Spanish and Haitian Creole. `(?![a-zà-ÿ])`: "quit" is not the start of "quitó" (a plain \b stops at "ó").
+const STOP = /\b(stop|stopped|stopping|discontinue|discontinued|d\/c|quit|no longer|came off|taken off|hold|held|inactive|dej[eéoó]|dej[oó] de|suspend[ií][oó]?|suspendido|quit[oó]|quitaron|ya no (?:tomo|toma)|sispann|kanpe)(?![a-zà-ÿ])/i;
+const START = /\b(start|started|starting|begin|began|add|added|initiate|initiated|new prescription|prescribed|switch(?:ed)? to|change(?:d)? to|empec[eé]|empez[oó]|comenc[eé]|inici[oó]|me (?:dio|dieron|recet[oó]|recetaron|mand[oó])|recet[oó]|k[oò]manse)(?![a-zà-ÿ])/i;
 const KEEP = /\b(now|still|continue|continued|keep|kept|on|taking|takes|tolerating|refill|refilled|increase|increased|decrease|decreased|raise|raised|lower|lowered|active|current)\b/i;
 const DOSE = /\b(\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)(?:\/\d*\s?(?:ml|actuation|hr))?)\b/i;
 const HOW = /\b(once|twice|three times|four times|daily|nightly|at bedtime|every \d+ (?:hours|days)|weekly|monthly|bid|tid|qid|qd|qhs|prn|as needed|in the morning|with meals)\b[^.;\n]{0,40}/i;
