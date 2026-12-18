@@ -309,6 +309,46 @@ quality rises (the standing rule says speed must not cost quality, and quality m
 
 ---
 
+## Pilot log (2026-12-17 and 18, free local steps)
+
+All data is synthetic (Synthea people built by `scripts/finetune/people.ts`); the kb-testset people stay eval-only; sealed
+prompts live outside the repo. Prompts were built from the frozen format (eee0a08, then b965dc9 for the Spanish lab names).
+
+**Data built**
+- 800 pilot people → 5,489 prompts (train 4,796, dev 693); 200 sealed people → 1,386 sealed prompts. Average prompt
+  2,124 characters.
+- Same-text prompts: "nothing found" prompts (no cards, no record facts) are identical across people, up to 103 copies of
+  one prompt. The teacher set was de-duplicated by prompt key before answering (3,600 unique).
+- b965dc9 (Spanish and Creole lab names) changed 129 of 5,489 prompts, English ones too (AST, ALT, platelets now find
+  fewer unrelated records). Answers to the 115 changed teacher prompts were thrown away and re-asked.
+
+**Teacher (Claude subagents in this session, no API key)**: 3,798 answers, 94.2% pass the fact grader; 3,378 distinct
+prompts with a passing answer. By kind: allergy 372/383, condition-no 171/173, lab-latest 606/611, med-now 415/432,
+med-stopped 535/538, med-why 112/112, redose 242/249, surname 343/377, range-in 152/175, range-above 66/69,
+range-below 12/17, edge 437/516. Where the prompt does not hold the fact (the Spanish search finding below), the
+expected answer is "could not find it"; the teacher says that 114/146 times. About 50 answers per subagent, 2–2.5 min
+and ~200k subagent tokens each.
+
+**Grader fixes found by reading failures** (each was a false fail, not a model error): "tell you if you are allergic"
+matched "you are allergic"; range answers were judged on every test they named instead of the headline; "inside the
+range" was not accepted as normal; "hemoglobin" was ambiguous with A1c; an "allergic disposition" record counted as an
+allergen; a redose line saying the old dose was stopped counted as giving the old dose.
+
+**App finding passed on**: Spanish lab names (hemoglobina, plaquetas …) did not reach the lab search, so the prompt held
+no result. Fixed by the main session in b965dc9 (`src/lib/kb/vocab.ts`).
+
+**Training on this Mac**: the first run stalled at 40 GB because the loss took logits for every prompt token over a
+262k-token vocabulary. Logits are now kept only for the answer tokens (`logits_to_keep`); the run fits beside the other
+jobs on this Mac at about 15 s per example (E2B, bf16, LoRA r16, MPS).
+
+**Export contract (from LearnGemma, re-checked here)**: Google's E2B decoder is a further-trained (QAT-like) checkpoint,
+not the public bf16 weights; our export omits the logit softcap (30) and uses an f32 KV cache, so it is slower. The
+×16 per-layer-embedding scale sits in our `per_layer_embedder` but inside Google's decoder, so a tuned file takes our
+three text sections together and Google's metadata, tokenizer, vision and audio sections (`scripts/finetune/bundle_tuned.py`).
+int4 block-32 keeps a LoRA change; channelwise int4 erases it; the mixed m48 recipe is broken.
+
+---
+
 ## Appendix: the local check of 2026-12-17
 
 Engine: Python `litert_lm` (the native LiteRT-LM C++ core), GPU backend (WebGPU on Metal), f32 activations,
