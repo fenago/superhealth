@@ -25,8 +25,16 @@ function reachable(p: any) {
   return (p.ok ?? []).slice(from).every((x: any) => re(x).test(p.prompt));
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+// A model that loops (the same line again and again) can still contain every right fact, so a loop fails on its own.
+export function loops(text: string) {
+  const seen = new Map<string, number>();
+  for (const l of text.split('\n').map((x) => x.trim()).filter((x) => x.length > 15)) {
+    const c = (seen.get(l) ?? 0) + 1; seen.set(l, c); if (c >= 3) return true;
+  }
+  return false;
+}
 function pass(p: any, text: string) {
-  if (!text || text.startsWith('ERROR ')) return false;
+  if (!text || text.startsWith('ERROR ') || loops(text)) return false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bad = (p.bad ?? []).some((x: any) => re(x).test(text));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

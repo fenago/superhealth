@@ -348,7 +348,7 @@ bf16 check on 74 unseen dev prompts (people not in training, 6 per kind), graded
 | | Pass | Mean answer | Mean seconds (bf16, Mac) |
 |---|---|---|---|
 | Stock E2B | 62/74 (83.8%) | 422 chars | 6.6 |
-| Smoke-tuned | 64/74 (86.5%) | 731 chars | 14.8 (unmerged adapter) |
+| Smoke-tuned | 64/74 (86.5%), 52/74 with the loop check below | 731 chars | 14.8 (unmerged adapter) |
 
 Gains: med-stopped 4→6, lab-latest 5→6, edge 4→5. Losses: allergy-no 5→4, redose 4→3. Two rows on 74 is within noise;
 the smoke run proves the mechanics, not the gain.
@@ -356,6 +356,35 @@ the smoke run proves the mechanics, not the gain.
 phone, time grows with answer length, so 1.7× longer answers would break the "≤10% slower" gate even at equal speed per
 token. Before the full run, teacher answers get a length cap at about the stock length (≈60–110 words, the system
 prompt's own limit), and the speed gate is measured as time to the whole answer, not tokens a second.
+
+**Phone file from the smoke run (2026-12-18)**: merged (275 modules), decoder exported at 8,192 context with
+`dynamic_wi4b32_afp32`, bundled with `bundle_tuned.py` into Google's file: Google's metadata, SentencePiece tokenizer, audio
+and vision sections byte for byte; our embedder, per-layer embedder and decoder. 3,020,374,016 bytes (stock 2,588,147,712:
+our embedding tables are int4/int8 where Google's are int2), sha256 012ea58fb624c477…. It loads in the native engine
+(GPU, f32) in 0.7 s and **photos still work**: it read the metformin label (500 mg, one tablet twice daily with meals) and
+flagged glucose 113 above 65–99, as stock does.
+Disk: a full `export_hf` run writes a 9.1 GB float decoder, a ~9 GB float per-layer table and ~8 GB of temp files. LoRA does
+not touch the embedding tables, so the export now stops after the decoder and the embedders come from an unpacked
+self-export of the same base (`--emb`, `--ple`); peak extra disk about 12 GB instead of about 30.
+
+**The smoke tune made answers worse (the gate that caught it is new).** The fact grader passed tuned answers that loop:
+greedy decoding repeats a heading block until the token limit ("### What your records show" ×12), and one Spanish answer
+garbled a drug name ("A1endronic") and switched to English. `grade.ts` now fails any answer with a line repeated 3 times.
+
+| 74 unseen dev prompts | Pass (with loop check) | Answers with repeated lines | Mean chars | Mean s | Chars/s |
+|---|---|---|---|---|---|
+| Stock, bf16 (Mac) | 62 (83.8%) | 0 | 422 | 6.6 | – |
+| Tuned, bf16 (Mac) | 52 (70.3%) | 28 | 731 | 14.8 | – |
+| Stock `.litertlm`, native GPU | 63 (85.1%) | 0 | 464 | 1.58 | 295 |
+| Tuned `.litertlm`, native GPU | 42 (56.8%) | 44 | 1,031 | 5.98 | 172 |
+
+The loops are already in the bf16 model, so they come from training; the export makes them worse (int4, no softcap).
+The self-exported decoder is also 42% slower per character than Google's, as the untuned self-export was in the appendix.
+What this proves: every step from teacher rows to a phone file with photos works on this Mac. What it does not prove:
+that tuning helps. Before the full run: (1) cap answer length; (2) train with a lower learning rate (5e-5 → 2e-5) and
+compare dropping the per-layer projections from the targets; (3) gate every checkpoint on the loop check at bf16 before
+exporting; (4) the speed gate needs either Google's decoder path (softcap, int8 KV) or accepting the self-export penalty,
+which on its own already breaks "≤10% slower". (4) is the open question for the owner before any GPU spend.
 
 **Export contract (from LearnGemma, re-checked here)**: Google's E2B decoder is a further-trained (QAT-like) checkpoint,
 not the public bf16 weights; our export omits the logit softcap (30) and uses an f32 KV cache, so it is slower. The

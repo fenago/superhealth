@@ -10,13 +10,20 @@ The speculative drafter (mtp_drafter) was trained against Google's decoder; it i
 Run with LearnGemma's export venv (litert_lm_builder):
   .venv-export/bin/python -I bundle_tuned.py <google gemma-4-E2B-it.litertlm> <work dir> <out.litertlm> <scratch dir> [--drafter]
 <work dir> holds model_quantized.tflite (decoder), embedder_quantized.tflite, per_layer_embedder_quantized.tflite.
+LoRA does not touch the embedding tables, so the embedders may instead come from an unpacked self-export of the same base
+(litertlm_builder_cli unpack), already split into graph + weights: --emb <graph> <weights> --ple <graph> <weights>.
+That skips export_hf's float per-layer table (about 9 GB on disk). Google's sections stay inline; our models' weights go
+into TFLiteWeights sections (the builder's own externaliser, as LearnGemma's bundle_mixed.py), built with
+weights_in_model_graph=True so nothing else moves.
 """
 import argparse, hashlib, os, pathlib
 from litert_lm_builder import litertlm_builder as B
+from litert_lm_builder import externalize_tflite_flatbuffer as X
 
 ap = argparse.ArgumentParser()
 ap.add_argument("google"); ap.add_argument("work"); ap.add_argument("out"); ap.add_argument("scratch")
 ap.add_argument("--drafter", action="store_true")
+ap.add_argument("--emb", nargs=2); ap.add_argument("--ple", nargs=2)
 x = ap.parse_args()
 GOOGLE_SIZE = 2588147712  # gemma-4-E2B-it.litertlm the offsets below were read from (litert-lm-peek)
 if os.path.getsize(x.google) != GOOGLE_SIZE:
@@ -39,22 +46,32 @@ with open(x.google, "rb") as f:
             while n:
                 c = f.read(min(n, 1 << 24)); o.write(c); n -= len(c)
 w = lambda n: os.path.join(x.work, n)
-for n in ("model_quantized.tflite", "embedder_quantized.tflite", "per_layer_embedder_quantized.tflite"):
+need = ["model_quantized.tflite"] + ([] if x.emb else ["embedder_quantized.tflite"]) + ([] if x.ple else ["per_layer_embedder_quantized.tflite"])
+for n in need:
     if not os.path.exists(w(n)): raise SystemExit(f"missing {w(n)}")
+weights = []
+def ours(path, mt, pre=None):  # pre = (graph, weights) already split
+    if pre:
+        b.add_tflite_model(pre[0], mt); weights.append((pre[1], mt)); return
+    d = sc / ("ext-" + mt)
+    X.externalize(input_model=pathlib.Path(path), output_dir=d, group_name="tflite_weights", num_elements_threshold=256)
+    b.add_tflite_model(str(d / "model.tflite"), mt); weights.append((str(d / "tflite_weights"), mt))
 b = B.LitertLmFileBuilder()
 b.add_system_metadata(B.Metadata(key="author", value="The ODML Authors", dtype=B.DType.STRING))
 b.add_llm_metadata(str(sc / "llm_metadata.pb"))
 b.add_sentencepiece_tokenizer(str(sc / "sp.model"))
-b.add_tflite_model(w("embedder_quantized.tflite"), "embedder")
-b.add_tflite_model(w("per_layer_embedder_quantized.tflite"), "per_layer_embedder")
+ours(w("embedder_quantized.tflite"), "embedder", x.emb)
+ours(w("per_layer_embedder_quantized.tflite"), "per_layer_embedder", x.ple)
 for name in ("audio_encoder_hw", "audio_adapter", "end_of_audio", "vision_encoder", "vision_adapter", "end_of_vision"):
     _, _, mt, bc, pat = G[name + ".tflite"]
     b.add_tflite_model(str(sc / (name + ".tflite")), mt, backend_constraint=bc, prefer_activation_type=pat)
-b.add_tflite_model(w("model_quantized.tflite"), "prefill_decode")  # activation type left to the engine (the app asks f32)
+ours(w("model_quantized.tflite"), "prefill_decode")  # activation type left to the engine (the app asks f32)
 if x.drafter:
     b.add_tflite_model(str(sc / "mtp_drafter.tflite"), "mtp_drafter")
+for p, mt in weights:
+    b.add_tflite_weights(p, mt)
 with open(x.out, "wb") as f:
-    b.build(f)
+    b.build(f, weights_in_model_graph=True)
 h = hashlib.sha256()
 with open(x.out, "rb") as f:
     for c in iter(lambda: f.read(1 << 24), b""): h.update(c)
