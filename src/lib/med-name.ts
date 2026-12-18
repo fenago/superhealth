@@ -122,7 +122,10 @@ const COMMON = new Set(
   (
     'i im me my mine you your we our they it this that the a an and or of on in at for with to from about going go feel feeling felt think want need ' +
     'worried because overall health healthy doctor today yesterday tomorrow help question pain blood pressure sugar heart weight sleep diet food water ' +
-    'yo mi me mis tu su el la los las de que por para con mwen ou li nou yo m w ak pou sou nan'
+    'yo mi me mis tu su el la los las de que por para con mwen ou li nou yo m w ak pou sou nan ' +
+    // label, price and plan words and a pill's look, never a medicine's name on their own ("Generic", "Preferred", "Blue")
+    'generic brand preferred nonpreferred non tier formulary covered copay coinsurance specialty price cost cash ' +
+    'blue white pink yellow orange green red purple brown round oval oblong capsule shaped scored'
   ).split(' '),
 );
 
@@ -176,6 +179,7 @@ export function looksLikeMedicine(text: unknown): boolean {
   const name = namePart(t) || t;
   const ws = words(plain(name)).split(' ').filter(Boolean);
   if (!ws.length) return false;
+  if (ws.length === 1 && COMMON.has(ws[0])) return false; // "Blue", "Generic": a word on a label, not a medicine
   const strength = /\d\s*(mg|mcg|µg|g|ml|iu|units?|%)\b/i.test(t);
   const drugLike = ws.some((w) => vocab().has(w) || FORM_WORDS.has(w) || (w.length >= 5 && DRUG_END.test(w) && !COMMON.has(w)));
   const commons = ws.filter((w) => COMMON.has(w)).length;

@@ -3,7 +3,7 @@
  * photo's words): pure, no database. you.ts saveFound runs the plan; scripts/graph-bench/read-docs.ts runs
  * the same plan on the made-up people's notes to measure what free text puts in the health graph.
  */
-import { personName, placeName, samePerson, samePlace } from '@/lib/pocket-graph/ground/names';
+import { NAME_TITLES, personName, placeName, samePerson, samePlace } from '@/lib/pocket-graph/ground/names';
 import { doctorLinks, classifyLooseFact, isLooseCategory, roleFromText } from '@/lib/care-parse';
 import type { Found } from '@/lib/extract';
 import { labKeyOrSlug, matchLabTest } from '@/lib/lab-name';
@@ -51,13 +51,44 @@ const medKeyOf = (s: unknown) => {
   return /^(insulin|vitamin|potassium|calcium|sodium|magnesium|fish|folic|ferrous|iron)$/.test(w[0] ?? '') ? w.slice(0, 2).join(' ') : (w[0] ?? '');
 };
 /** A doctor's name as people write it: "PATEL, ANITA" → "Dr. Anita Patel" (pocket-graph ground/names.ts). */
+const DOCTOR_TITLES = [...NAME_TITLES, 'doctor', 'doctora', 'dokt[eè]'];
 export function doctorName(s: string): string {
-  const n = personName(s);
+  const n = personName(s, DOCTOR_TITLES);
   return n ? `Dr. ${n}` : '';
+}
+/** Enough to be a new doctor: two name words ("Anita Patel", "A PATEL"), or a title and a surname that is not a set of initials. */
+export function personLike(raw: string): boolean {
+  const words = personName(raw).split(' ').filter(Boolean);
+  if (words.length >= 2) return true;
+  const w = String(raw).replace(/\b(dr|md|do|np|pa|rn|dds)\b\.?/gi, ' ').trim();
+  const titled = /\b(dr|doctor|md|do|np|pa)\b\.?/i.test(String(raw));
+  return titled && words.length === 1 && words[0].length >= 3 && !/^[A-Z]{2,4}$/.test(w);
 }
 export { placeName, samePlace };
 /** "Dr. Anita Patel", "PATEL, ANITA", "A PATEL", "Dr Patel": one doctor (pocket-graph ground/names.ts samePerson). */
 export const sameDoctor = (a: unknown, b: unknown) => samePerson(a, b);
+/** Words that only say which kind or how far along ("Type 2", "stage 3b", "with reduced ejection fraction"). */
+const SPECIFIER = new Set(
+  'type stage with without reduced preserved ejection fraction mild moderate severe chronic acute essential primary persistent paroxysmal controlled uncontrolled right left both eye eyes nonproliferative proliferative diabetic mellitus disease i ii iii iv'.split(' '),
+);
+const condWords = (s: unknown) => loose(s).split(' ').filter(Boolean);
+/**
+ * How a condition's name compares with a saved one: 'same', 'more' (it adds only specifiers: "Type 2 diabetes"
+ * for a saved "Diabetes"), 'less' (the saved one is more specific), or null (another condition). "Gestational
+ * hypertension" is not "hypertension": only specifier words count.
+ */
+export function conditionMatch(name: unknown, saved: unknown): 'same' | 'more' | 'less' | null {
+  const a = condWords(name);
+  const b = condWords(saved);
+  if (!a.length || !b.length) return null;
+  if (a.join(' ') === b.join(' ')) return 'same';
+  const onlySpec = (extra: string[]) => extra.length > 0 && extra.every((w) => SPECIFIER.has(w) || /^\d+[a-z]?$/.test(w));
+  const sa = new Set(a);
+  const sb = new Set(b);
+  if (b.every((w) => sa.has(w)) && onlySpec(a.filter((w) => !sb.has(w)))) return 'more';
+  if (a.every((w) => sb.has(w)) && onlySpec(b.filter((w) => !sa.has(w)))) return 'less';
+  return null;
+}
 const saysAsNeeded = (text: string | null | undefined) => /\b(as needed|prn|p\.r\.n|when needed|if needed|seg[uú]n (sea )?necesario|si (es )?necesario|lè w bezwen)\b/i.test(String(text ?? ''));
 
 /**
@@ -100,6 +131,9 @@ export function planFound(items: Found[], cur: PlanCur, opts: { source: string; 
       }
       return had.title;
     }
+    // A new doctor needs a person's name: "VA" or "RUIZ" alone (a clinic's initials, a bare surname) can name a
+    // doctor already saved, but never makes one. "Dr. Okafor" (a title and a surname) is enough.
+    if (kind === 'doctor' && !personLike(raw)) return '';
     add(
       'contacts',
       name,
@@ -117,10 +151,20 @@ export function planFound(items: Found[], cur: PlanCur, opts: { source: string; 
       case 'none':
         if (f.none) ops.push({ t: 'none', none: f.none });
         break;
-      case 'condition':
+      case 'condition': {
         if (known('conditions', f.name)) break;
+        // The same condition said more or less fully: one row, named the fuller way.
+        const had = rows('conditions').find((r) => conditionMatch(f.name, r.title));
+        if (had) {
+          if (conditionMatch(f.name, had.title) === 'more' && had.id) {
+            ops.push({ t: 'update', id: had.id, kind: 'conditions', values: { label: f.name } });
+            had.title = f.name;
+          }
+          break;
+        }
         add('conditions', f.name, { label: f.name, since: f.date ?? '' }, { ...base, category: 'condition', ...(f.resolved ? { clinical_status: 'resolved' } : {}) });
         break;
+      }
       case 'family':
         add('conditions', f.name, { label: f.relation ? `${f.name} (${f.relation})` : f.name }, { ...base, category: 'family_history' });
         break;

@@ -225,6 +225,7 @@ export const sameAs = (w: string): string[] => {
 export const isKnownPhrase = (w: string): boolean => SAME.has(norm(w)) || norm(w) in CLASS_WORDS;
 
 /** The generic name of a medicine name ("Glucophage XR 500 mg" → "metformin"), or the cleaned name. */
+const INSULIN_KINDS = new Set(['glargine', 'lispro', 'aspart', 'detemir', 'degludec', 'glulisine']);
 export function genericName(name: string): string {
   // A salt after the drug is part of its form ("losartan potassium"); first, it is the drug ("potassium chloride",
   // "calcium carbonate", which was read as "chloride").
@@ -236,6 +237,8 @@ export function genericName(name: string): string {
       const phrase = ws.slice(i, i + n).join(' ');
       if (BRANDS[phrase]) return BRANDS[phrase];
     }
+  // An insulin said by its kind alone ("glargine 12 units") is that insulin.
+  if (ws.length && INSULIN_KINDS.has(ws[0])) return `insulin ${ws[0]}`;
   // Two-word names: "insulin glargine", "vitamin d3", "fish oil", "folic acid".
   return ws.slice(0, (TWO_WORD.has(ws[0]) || SALTS.has(ws[0])) && ws[1] ? 2 : 1).join(' ');
 }

@@ -14,6 +14,7 @@
 import { CONDITION_CODES } from '@/data/codes';
 import type { Found } from '@/lib/extract';
 import { fixSpelling, genericName } from '@/lib/kb/vocab';
+import { treatsPrior } from '@/lib/health-graph/treats-prior';
 import { isDrugWord } from '@/lib/med-name';
 
 type Item = Omit<Found, 'key' | 'on'>;
@@ -106,6 +107,26 @@ const conditionsIn = (line: string): string[] => {
   return out;
 };
 
+/** Problem shorthand doctors write at the start of an assessment line ("HTN:", "DM2 -"), in capitals only. */
+const PROBLEM_SHORT: Record<string, string> = {
+  HTN: 'hypertension', DM2: 'type 2 diabetes', T2DM: 'type 2 diabetes', DM: 'diabetes', HLD: 'hyperlipidemia', CHF: 'heart failure',
+  HFREF: 'heart failure with reduced ejection fraction', AFIB: 'atrial fibrillation', 'A-FIB': 'atrial fibrillation', CKD: 'chronic kidney disease',
+  COPD: 'copd', GERD: 'gerd', OA: 'osteoarthritis', RA: 'rheumatoid arthritis', CAD: 'coronary artery disease', OSA: 'sleep apnea',
+};
+/**
+ * The problem a line opens with ("Hypertension. BP 148/92 ...", "HTN: continue lisinopril", "1. Type 2 diabetes - A1c 8.2"):
+ * a known condition (or shorthand) before the line's first colon, dash or full stop.
+ */
+function problemOf(line: string): string | undefined {
+  const lead = line.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, '');
+  const head = lead.split(/:|\s[-–—]\s|\.\s|\.$|,/)[0];
+  if (!head || head.length > 60) return undefined;
+  const short = /^([A-Za-z][A-Za-z0-9-]{1,5})\b/.exec(head)?.[1];
+  if (short && short === short.toUpperCase() && PROBLEM_SHORT[short.toUpperCase()]) return PROBLEM_SHORT[short.toUpperCase()];
+  const c = conditionsIn(head)[0];
+  return c && !NEGATED.test(head) ? c : undefined;
+}
+
 /** Medicines named in one clause, with what the clause says happened to them. */
 function medsIn(clause: string, inList: boolean): { name: string; status: 'active' | 'stopped'; start: boolean; detail?: string; how?: string }[] {
   const words = clause.split(/\s+/);
@@ -166,6 +187,9 @@ export function clinicalByRules(text: string): Item[] {
 
   let section: 'meds' | 'problems' | 'other' | null = null;
   const seenMed = new Set<string>();
+  // The problem the lines are about, in an assessment or plan ("Hypertension. ... Start losartan"): a medicine started
+  // or kept on the line that names it is for it; on a later line, only when it is known to treat it.
+  let problem: string | undefined;
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
@@ -173,8 +197,14 @@ export function clinicalByRules(text: string): Item[] {
     if (h) {
       const w = h[1];
       section = MED_HEAD.test(w) && !/allerg/i.test(w) ? 'meds' : PROBLEM_HEAD.test(w) && !OTHER_HEAD.test(w.replace(/assessment/i, '')) ? 'problems' : OTHER_HEAD.test(w) ? 'other' : section;
-      if (HEAD.test(line)) continue;
+      if (HEAD.test(line)) {
+        problem = undefined;
+        continue;
+      }
     }
+    const lead = section !== 'meds' ? problemOf(line) : undefined;
+    if (lead) problem = lead;
+    else if (/^\s*(?:\d+[.)])\s+/.test(raw)) problem = undefined; // a new numbered item about something else
     const item = /^\s*(?:[-•*]|\d+[.)])\s+/.test(raw) || section === 'meds' || section === 'problems';
     // Medicines, clause by clause ("Stop warfarin today. Start apixaban 5 mg twice daily.").
     for (const clause of line.split(/;\s+|(?<=\.)\s+(?=[A-Z])/)) {
@@ -187,7 +217,10 @@ export function clinicalByRules(text: string): Item[] {
         const key = `${m.name}|${m.status}|${m.start}`;
         if (seenMed.has(key)) continue;
         seenMed.add(key);
-        const why = conditionsIn(clause).filter((c) => !NEGATED.test(clause.slice(0, clause.toLowerCase().indexOf(c))))[0];
+        const said = conditionsIn(clause).filter((c) => !NEGATED.test(clause.slice(0, clause.toLowerCase().indexOf(c))))[0];
+        // Never a reason for a medicine stopped under a problem ("cough ... stop lisinopril": it caused it).
+        const under = m.status === 'active' && problem && (lead === problem || treatsPrior(m.name, problem)) ? problem : undefined;
+        const why = said ?? under;
         const stoppedOn = m.status === 'stopped' ? dayOf(clause) ?? date : undefined;
         out.push({
           type: 'medication',
@@ -225,6 +258,16 @@ export function clinicalByRules(text: string): Item[] {
         out.push({ type: 'condition', name: cap(c), ...(since ? { date: since } : {}), said: line.slice(0, 200) });
       }
   }
+  // A medicine the note names, with no reason said, is for the one condition this note names that it treats
+  // (treats-pairs.json: MED-RT, Hetionet). Two such conditions: no reason (losartan with both type 2 diabetes and
+  // high blood pressure in the note could be for either). Never for a stopped medicine.
+  const named = new Set<string>(out.filter((x) => x.type === 'condition').map((x) => x.name.toLowerCase()));
+  for (const l of lines) if (/^\s*(reason for visit|chief complaint|reason)\s*:/i.test(l)) for (const c of conditionsIn(l)) named.add(c);
+  for (const x of out)
+    if (x.type === 'medication' && x.status !== 'stopped' && !x.for) {
+      const hits = [...named].filter((c) => treatsPrior(x.name, c) > 0);
+      if (hits.length === 1) x.for = hits[0];
+    }
   // "Insulin" next to "Insulin Glargine" in the same note is that medicine, said short.
   // One row per medicine: a stop anywhere in the note wins ("cough on lisinopril" … "stop lisinopril").
   const meds = new Map<string, Item>();

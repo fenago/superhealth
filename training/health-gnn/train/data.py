@@ -172,14 +172,23 @@ def fold(s: str) -> str:
 def _treats() -> list[tuple[set[str], list[set[str]]]]:
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'kg', 'treats-pairs.json')
     pairs = json.load(open(p))['pairs']
-    return [(set(k.split()), [set(d.split()) for d in v]) for k, v in pairs.items()]
+    return [(_words(k), [_words(d) for d in v]) for k, v in pairs.items()]
+
+
+TREATS_FILLER = {'mellitus', 'disease', 'diseases', 'disorder', 'disorders', 'syndrome', 'of', 'the', 'and', 'nos', 'unspecified'}
+
+
+def _words(s: str) -> frozenset:
+    """A name's words without filler, plurals made single (same rule as treats-prior.ts `words`)."""
+    one = lambda w: w[:-1] if len(w) > 5 and w.endswith('s') and not w.endswith('ss') and not w.endswith('is') else w  # noqa: E731
+    return frozenset(one(w) for w in fold(s).split() if w not in TREATS_FILLER)
 
 
 @functools.lru_cache(maxsize=200_000)
 def treats_prior(med: str, cond: str) -> float:
     """1 when a medicine named like `med` treats or eases a disease named like `cond` (every word of the medicine key
     in the medicine's name, every word of a disease name in the condition's). Same rule as treats-prior.ts."""
-    mw, cw = set(fold(med).split()), set(fold(cond).split())
+    mw, cw = _words(med), _words(cond)
     if not mw or not cw:
         return 0.0
     for key, ds in _treats():

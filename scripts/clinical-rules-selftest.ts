@@ -5,7 +5,7 @@
  *   bun scripts/clinical-rules-selftest.ts
  */
 import { clinicalByRules } from '@/lib/reader/clinical';
-import { bottleFound, doctorName, labContacts, placeName, planFound, sameDoctor, samePlace, type PlanOp } from '@/lib/found-plan';
+import { bottleFound, conditionMatch, doctorName, labContacts, personLike, placeName, planFound, sameDoctor, samePlace, type PlanOp } from '@/lib/found-plan';
 
 let bad = 0;
 const ok = (cond: unknown, what: string) => {
@@ -93,6 +93,35 @@ ok(stop.some((o) => o.t === 'stop' && o.id === 'm1'), 'saved medicine marked sto
 const lab = labContacts('LABCORP', 'PATEL, ANITA');
 ok(lab.some((f) => f.name === 'Dr. Anita Patel') && lab.some((f) => f.detail === 'lab'), 'lab report: lab and doctor');
 ok(labContacts('Quest Diagnostics', 'RUIZ').every((f) => f.type !== 'provider' || f.detail === 'lab'), 'a last name alone is not a new doctor');
+
+// A medicine started or kept under the problem its line opens with is for that problem; a stopped one never is.
+const ap = clinicalByRules(
+  'Dr. Anita Patel, MD\nASSESSMENT AND PLAN\n1. Hypertension. BP 148/92. Start losartan 50 mg daily.\n2. Dry cough for 3 months. Likely ACE inhibitor cough from lisinopril. Stop lisinopril.\nDM2 - A1c 8.2. Increase metformin to 1000 mg twice daily.\nHTN: continue amlodipine 5 mg\nRefill albuterol inhaler.',
+);
+const forOf = (n: string) => ap.find((x) => x.type === 'medication' && x.name === n)?.for;
+ok(forOf('Losartan') === 'hypertension', 'started under "Hypertension." is for hypertension');
+ok(forOf('Metformin') === 'type 2 diabetes', '"DM2 -" shorthand gives the reason');
+ok(forOf('Amlodipine') === 'hypertension', '"HTN:" shorthand gives the reason');
+ok(forOf('Lisinopril') === undefined, 'a medicine stopped under a symptom is not for it');
+ok(forOf('Albuterol') === undefined, 'no reason where the note gives none');
+
+// A doctor needs a person's name: "VA" on a medicine list is a place, not "Dr. Va".
+const va = planFound([{ key: 'm', type: 'medication', name: 'Vitamin D', by: 'VA', on: true }], empty, opts);
+ok(!va.some((o) => o.t === 'add' && o.kind === 'contacts'), 'initials alone never make a new doctor');
+ok(personLike('Dr. Okafor') && personLike('PATEL, ANITA') && !personLike('RUIZ'), 'a titled surname or two names make a doctor; a bare surname does not');
+
+// One condition said more or less fully is one row, named the fuller way; another condition is not merged.
+ok(conditionMatch('Type 2 Diabetes', 'Diabetes') === 'more' && conditionMatch('Diabetes', 'Type 2 diabetes') === 'less', 'type 2 diabetes is the saved diabetes');
+ok(conditionMatch('Heart failure with reduced ejection fraction', 'Heart Failure') === 'more', 'HFrEF is the saved heart failure');
+ok(!conditionMatch('Gestational hypertension', 'Hypertension') && !conditionMatch('Type 1 diabetes', 'Type 2 diabetes') && !conditionMatch('Family history of diabetes', 'Diabetes'), 'different conditions stay apart');
+const dm = planFound([{ key: 'c', type: 'condition', name: 'Type 2 Diabetes', on: true }], { ...empty, conditions: [{ id: 'k1', title: 'Diabetes', values: { label: 'Diabetes' } }] }, opts);
+ok(dm.length === 1 && dm[0].t === 'update' && dm[0].values.label === 'Type 2 Diabetes', 'saved "Diabetes" renamed, not a second row');
+
+// A medicine the note names is for the one condition there it treats; two such conditions give no reason.
+const one = clinicalByRules('Provider: Anita Patel, MD\nReason for visit: asthma check\nCURRENT MEDICATIONS:\n- Albuterol 2 puffs as needed');
+ok(one.find((x) => x.type === 'medication')?.for === 'asthma', 'albuterol in an asthma note is for asthma');
+const two = clinicalByRules('Provider: Anita Patel, MD\nReason for visit: type 2 diabetes and hypertension follow-up\nCURRENT MEDICATIONS:\n- Losartan 50 mg daily');
+ok(!two.find((x) => x.type === 'medication')?.for, 'losartan with diabetes and hypertension both named: no guess');
 
 console.log(bad ? `${bad} failed` : 'clinical rules: all passed');
 process.exit(bad ? 1 : 0);
