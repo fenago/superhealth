@@ -8,7 +8,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ap = argparse.ArgumentParser()
 ap.add_argument("prompts"); ap.add_argument("out"); ap.add_argument("--adapter")
-ap.add_argument("--model", default=os.path.expanduser("~/ClaudeProjects/LearnGemma/models/hf/gemma-4-E2B-it"))
+ap.add_argument("--model", default=os.path.expanduser("~/ClaudeProjects/LearnGemma/learngemma/models/hf/gemma-4-E2B-it"))
 ap.add_argument("--max_new", type=int, default=600); ap.add_argument("--limit", type=int, default=0)
 a = ap.parse_args()
 DEV = "mps" if torch.backends.mps.is_available() else "cpu"
