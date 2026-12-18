@@ -4,11 +4,15 @@
 // Second line: wrong answers (a `bad` pattern matched: a stopped medicine called current, a wrong value, …), answers that
 // loop, and mean answer length. "Wrong" is stricter than "not passed": an answer can miss a fact without stating a false one.
 // --pass-out writes {key, sample, text} for passing answers (one per key, first passing sample).
+// --pass-all writes every passing answer row unchanged (all its fields), for the judge's candidates.
 declare const process: { argv: string[] };
 declare const require: (m: string) => unknown;
 const { readFileSync, writeFileSync } = require('node:fs') as { readFileSync(p: string, e: string): string; writeFileSync(p: string, d: string): void };
 const [pf, af] = process.argv.slice(2);
 const passOut = process.argv.includes('--pass-out') ? process.argv[process.argv.indexOf('--pass-out') + 1] : '';
+const passAll = process.argv.includes('--pass-all') ? process.argv[process.argv.indexOf('--pass-all') + 1] : '';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const all: any[] = [];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const read = (f: string): any[] => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l: string) => JSON.parse(l));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,9 +58,11 @@ for (const a of read(af)) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if ((p.bad ?? []).some((x: any) => re(x).test(a.text ?? ''))) nBad++;
   const k = `${p.kind}${reachable(p) ? '' : ' (not in prompt)'}`; by[k] ??= [0, 0]; by[k][1]++; if (g) by[k][0]++;
+  if (g) all.push(a);
   if (g && !keep.has(a.key)) keep.set(a.key, { key: a.key, sample: a.sample, text: a.text });
 }
 console.log(`pass ${ok}/${n} (${((100 * ok) / Math.max(1, n)).toFixed(1)}%), keys with a pass: ${keep.size}`);
 console.log(`  wrong (a forbidden fact stated) ${nBad}, loops ${nLoop}, mean chars ${Math.round(chars / Math.max(1, n))}`);
 for (const [k, [g, t]] of Object.entries(by).sort()) console.log(`  ${k.padEnd(14)} ${g}/${t}`);
 if (passOut) writeFileSync(passOut, [...keep.values()].map((x) => JSON.stringify(x)).join('\n') + '\n');
+if (passAll) writeFileSync(passAll, all.map((x) => JSON.stringify(x)).join('\n') + '\n');

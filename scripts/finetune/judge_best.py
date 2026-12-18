@@ -30,7 +30,10 @@ facts the app worked out), and up to three candidate answers (A, B, C), each wit
 Keep one candidate only if all of these hold:
 1. Every fact it states is in the message or is plain general knowledge; nothing invented, no wrong value, date, dose,
    doctor or status (stopped vs current, in range vs out of range). Its reasoning reaches the answer from those facts
-   without a wrong step.
+   without a wrong step. Reject a candidate that adds anything the message does not give: a schedule or frequency
+   ("once a day", "with meals") when only the strength is saved, an instruction or plan attributed to a doctor or the
+   record, a normal range or a "normal / high / low" call when the message gives no range, a phone number, address,
+   symptom, date or follow-up plan that is not there.
 2. It answers the question in the first sentence. If the message does not hold the answer, it says it could not find it
    in their records and does not guess.
 3. It follows the instructions (language of the question, length limit, format, safety lines such as 911/988 when they
@@ -55,11 +58,15 @@ def split(pf, af, d, size, max_chars):
     for n, i in enumerate(range(0, len(keys), size)):
         with open(f'{d}/in/b{n:03d}.txt', 'w') as f:
             f.write(f'RULES FILE: {d}/rules.txt\n\n')
+            # The app's instructions are long and shared by many items: each distinct text once, items point at it.
+            sys_ids = {}
+            for k in keys[i:i + size]: sys_ids.setdefault(P[k]['system'], f'S{len(sys_ids) + 1}')
+            for text, sid in sys_ids.items(): f.write(f'##### INSTRUCTIONS {sid}\n{text}\n\n')
             for k in keys[i:i + size]:
                 cs = cand[k][:]; rnd.shuffle(cs)
                 order[k] = [[c['teacher'], c['sample']] for c in cs]
                 p = P[k]
-                f.write(f'##### ITEM key={k}\n=== INSTRUCTIONS ===\n{p["system"]}\n=== MESSAGE ===\n{p["prompt"]}\n')
+                f.write(f'##### ITEM key={k}\n=== INSTRUCTIONS: {sys_ids[p["system"]]} (above) ===\n=== MESSAGE ===\n{p["prompt"]}\n')
                 for L, c in zip(LETTERS, cs):
                     f.write(f'=== CANDIDATE {L}: REASONING ===\n{c.get("reasoning") or "(none)"}\n=== CANDIDATE {L}: ANSWER ===\n{c["text"]}\n')
                 f.write('\n')

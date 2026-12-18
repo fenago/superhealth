@@ -114,12 +114,24 @@ def run(role, reqs, out_path, out_tokens_each, go, meta):
         return
     done = set()
     if os.path.exists(out_path):
-        done = {json.loads(l)['key'] for l in open(out_path) if l.strip()}
+        # A row that failed is sent again on resume (its error line stays in the file as a record).
+        done = {x['key'] for x in map(json.loads, filter(str.strip, open(out_path))) if 'error' not in x}
+    # Hard stop: a run never spends more than its own estimate, or OR_RUN_CAP_USD when that is set (real cost from
+    # OpenRouter's usage.cost, counted from the replies already in out_path too).
+    cap = float(os.environ.get('OR_RUN_CAP_USD') or est['usd'])
+    spent = sum((json.loads(l).get('usage') or {}).get('cost', 0) for l in open(out_path)) if os.path.exists(out_path) else 0.0
     with open(out_path, 'a') as f:
         for k, b in reqs:
             if k in done: continue
+            if spent >= cap:
+                sys.exit(f'stopped: real cost ${spent:.2f} reached this run\'s cap ${cap:.2f}')
             r = send(b)
+            # 429 = the pinned provider is busy: wait and ask the same endpoint again (never another provider).
+            for wait in (20, 60, 120, 240):
+                if 'HTTP 429' not in r.get('error', ''): break
+                time.sleep(wait); r = send(b)
             if not m['keep_reasoning']: r.pop('reasoning', None)
+            spent += (r.get('usage') or {}).get('cost', 0) or 0
             row = {'key': k, 'model_asked': m['id'], 'model_pinned': m['version'], 'provider_pinned': m['provider'], **meta, **r}
             f.write(json.dumps(row) + '\n'); f.flush()
             ok = 'error' not in r
