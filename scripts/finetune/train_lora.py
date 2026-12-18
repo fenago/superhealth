@@ -21,7 +21,8 @@ ap.add_argument("--model", default="models/hf/gemma-4-E2B-it")
 ap.add_argument("--rank", type=int, default=16); ap.add_argument("--alpha", type=int, default=32); ap.add_argument("--dropout", type=float, default=0.05)
 ap.add_argument("--lr", type=float, default=1e-4); ap.add_argument("--epochs", type=float, default=1.0); ap.add_argument("--accum", type=int, default=8)
 ap.add_argument("--max_len", type=int, default=8192); ap.add_argument("--seed", type=int, default=1234)
-ap.add_argument("--min_free_gb", type=float, default=15.0)
+ap.add_argument("--min_free_gb", type=float, default=6.0)  # the adapter is ~100 MB; this guards swap, not our files
+ap.add_argument("--save_every", type=int, default=64, help="examples between adapter checkpoints")
 args = ap.parse_args()
 random.seed(args.seed); torch.manual_seed(args.seed)
 OUT = pathlib.Path(args.out); OUT.mkdir(parents=True, exist_ok=True)
@@ -74,7 +75,9 @@ for i, r in enumerate(order):
     if (i + 1) % args.accum == 0 or i + 1 == len(order):
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad()
         log.append({"ex": i + 1, "loss": round(run, 4), "s": round(time.time() - t0)}); print(log[-1], flush=True); run = 0.0
-        if shutil.disk_usage(str(OUT)).free / 1e9 < args.min_free_gb: print("disk guard", flush=True); sys.exit(3)
+        if (i + 1) % args.save_every < args.accum: model.save_pretrained(OUT / "adapter-last")  # a stop loses at most save_every examples
+        if shutil.disk_usage(str(OUT)).free / 1e9 < args.min_free_gb:
+            model.save_pretrained(OUT / "adapter-last"); print("disk guard: saved adapter-last at ex", i + 1, flush=True); sys.exit(3)
 after = dev_loss(); print({"dev_loss_after": after}, flush=True)
 model.save_pretrained(OUT / "adapter")
 ad = OUT / "adapter" / "adapter_model.safetensors"
