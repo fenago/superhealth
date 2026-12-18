@@ -116,10 +116,20 @@ def rerank_loss(model, h, b):
 
 def mrr(scores, y, g) -> float:
     """Mean reciprocal rank of the answer within each group."""
-    out = []
-    for q in np.unique(g):
-        m = g == q
-        if y[m].sum():
-            t = scores[m][y[m] > 0][0]
-            out.append(1 / (1 + int((scores[m] > t).sum())))
-    return float(np.mean(out)) if out else float('nan')
+    # One sorted pass (the per-group scan was quadratic: hours on the million-person scoring). The answer is the
+    # group's first positive row, as before.
+    scores, y, g = np.asarray(scores), np.asarray(y), np.asarray(g)
+    if not len(g):
+        return float('nan')
+    o = np.argsort(g, kind='stable')
+    gs, ys, ss = g[o], y[o], scores[o]
+    starts = np.r_[0, np.flatnonzero(np.diff(gs)) + 1]
+    n = np.diff(np.r_[starts, len(gs)])
+    big = len(gs)
+    first = np.minimum.reduceat(np.where(ys > 0, np.arange(len(gs)), big), starts)
+    has = first < big
+    if not has.any():
+        return float('nan')
+    t = np.repeat(np.where(has, ss[np.minimum(first, big - 1)], np.inf), n)
+    above = np.add.reduceat((ss > t).astype(np.int64), starts)
+    return float(np.mean(1 / (1 + above[has])))

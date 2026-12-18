@@ -204,12 +204,16 @@ def report(name: str, d: dict, cf: dict, train_pop: dict | None = None) -> dict:
         rep['mae_dollars_per_month'] = R(np.mean(np.abs(tv - pv)), 2)
         rep['median_abs_error_dollars_per_month'] = R(np.median(np.abs(tv - pv)), 2)
         rep['baseline_median_mae'] = R(np.mean(np.abs(tv - np.median(tv))), 2)
-        top, n2 = 0, 0
-        for q in np.unique(g):
-            m = g == q
-            if m.sum() >= 2:
-                n2 += 1
-                top += int(np.argmax(o[m, 0]) == np.argmax(y[m, 0]))
+        # One sorted pass per score (the per-person scan was quadratic on the million-person scoring); ties pick the
+        # first row, as argmax does.
+        def first_max(v):
+            k = np.lexsort((np.arange(len(g)), -v, g))
+            st = np.r_[0, np.flatnonzero(np.diff(g[k])) + 1]
+            return k[st], np.diff(np.r_[st, len(g)])
+        po, cnt = first_max(o[:, 0])
+        py, _ = first_max(y[:, 0])
+        two = cnt >= 2
+        n2, top = int(two.sum()), int((po[two] == py[two]).sum())
         rep['top1_costliest_medicine'] = R(top / n2) if n2 else None
         rep['people_with_2plus'] = n2
     if name == 'refill_gap':
