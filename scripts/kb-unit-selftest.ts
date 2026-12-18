@@ -4,7 +4,7 @@ import { canon, fixSpelling, genericName, sameAs } from '@/lib/kb/vocab';
 import { buildKb } from '@/lib/kb/build';
 import { writeKb } from '@/lib/kb/write';
 import { searchKb, askedKind } from '@/lib/kb/search';
-import { checkCitations, kbSources, valuesIn } from '@/lib/kb/answer';
+import { checkCitations, kbSources, numberedSources, unnumberedLines, valuesIn } from '@/lib/kb/answer';
 import { bunSql } from './kb/bun-sql';
 
 declare const process: { exit(code: number): never };
@@ -85,6 +85,17 @@ ok(block.cites[0]?.n === 3 && block.text.includes('[3]'), 'passages are numbered
 ok(valuesIn('7.40% on 03/14/2025').has('7.4') && valuesIn('03/14/2025').has('2025-03-14'), 'values and dates are read the same way');
 const check = checkCitations('Your A1c was 7.2% [1]. It was 9.9% before [1].', new Map([[1, 'HEMOGLOBIN A1C 7.2 H']]));
 ok(check.cited === 2 && check.unsupported.length === 1 && check.unsupported[0].values.includes('9.9'), 'a number not in the cited passage is caught');
+// Wired into Ask: sources come from the prompt's "[n]" lines; code-made lines and the question count as support.
+const prompt = 'Today is Dec 18, 2026.\nA1c went from 7.4 to 6.8, down 0.6.\n[1] Hemoglobin A1c 6.8 % on Mar 14, 2025. Source: Quest report\n[2] Metformin 500 mg twice a day';
+const src = numberedSources(prompt);
+ok(src.size === 2 && src.get(2) === 'Metformin 500 mg twice a day', 'numbered sources are read from the prompt');
+ok(!unnumberedLines(prompt).includes('Metformin'), 'unnumbered lines leave the sources out');
+const wired = (a: string, q = '') => checkCitations(a, src, { alsoIn: `${unnumberedLines(prompt)}\n${q}` }).unsupported.filter((u) => u.values.length);
+ok(wired('Your A1c was 6.8% on March 14, 2025 [1]. It dropped by 0.6 [1].').length === 0, 'a date written out and a number the app worked out pass');
+ok(wired('Your last A1c, from 14 de marzo, was 6.8 [1].').length === 0, 'a day number from a cited date passes in another language');
+ok(wired('You take metformin 1000 mg [2].')[0]?.values.join() === '1000', 'a made-up dose is caught');
+ok(wired('Is 7.2 high? Your A1c is 6.8 [1], lower than the 7.2 you asked about [1].', 'is 7.2 high').length === 0, "the person's own number passes");
+ok(valuesIn('decreased 5 points').has('5') && !valuesIn('decreased 5 points').has('12-05'), 'a word that starts like a month is not a date');
 
 console.log(`kb unit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

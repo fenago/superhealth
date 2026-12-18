@@ -3,19 +3,29 @@
 Status: Phase 0 design, December 13, 2026. This document comes first; Phase 1 code follows it.
 Read with: [docs/v2-plan.md](../v2-plan.md), [skills-map.md](skills-map.md), the test set in [scripts/graph-testset/](../../scripts/graph-testset/).
 
+> **Update, December 18, 2026.** The code has moved on to **one graph** ([graph-db-v3.md](graph-db-v3.md)): the
+> PocketGraph engine (`src/lib/pocket-graph/`) builds the graph from the records into `pg_*` tables in the same
+> encrypted SQLite file, and Ask is one function, `askContext` (`src/lib/graph.ts`). §0a and §0c below describe
+> today's code. The rest of this document (§1 to §14, `graph_links`, `graph_vectors`, the older walk in
+> `src/lib/graph/walk.ts`) is the Phase 0–2 design, kept as history; where it differs from graph-db-v3.md, v3 wins.
+
 ## 0. In plain words (start here)
 
 Written for the owner, December 15, 2026. The diagrams are Mermaid: GitHub and most Markdown viewers draw them as pictures.
 
 ### 0a. Where the graph lives
 
-The graph is **one encrypted SQLite database on the phone**. Nothing of it lives on a Super Health server. It has three parts:
+The graph is **one encrypted SQLite database on the phone** (SQLCipher, `useSQLCipher` in `app.json`). Nothing of it lives on a Super Health server. Inside that one file:
 
 | Part | What it is | Where |
 |---|---|---|
-| **Records** (the dots) | Medicines, lab results, doctors, conditions, documents, visits, bills, notes. About 25 tables. | `medications`, `lab_results`, `care_contacts`, ... (`src/lib/repo/schema.ts`) |
-| **Links** (the lines) | "Prescribed by", "filled at", "in report", "same as", "mentions", "monitors" | Worked out from the records' own columns (§4a), saved in `graph_links` (§4b), or approved health knowledge (§5) |
-| **Meaning numbers** | 256 numbers per record, so "chest tight" finds "pressure in my chest" | `graph_vectors` (§6) |
+| **Records** (the truth) | One row per thing the person added: medicines, lab results, doctors, conditions, allergies, vitals, documents, visits, bills, notes. About 35 tables. Everything else is built from these. | `medications`, `lab_results`, `care_contacts`, ... (`src/lib/repo/schema.ts`) |
+| **The graph** (dots and lines) | One dot per real thing ("metformin", whatever the bottle says) and per record; lines such as "prescribed by", "filled at", "in report", "same as", each with the words that prove it | `pg_nodes`, `pg_edges`, `pg_proof`, `pg_names`, `pg_mentions`, built by PocketGraph (`src/lib/pocket-graph/`) with the health plug-in (`src/lib/health-graph/`) |
+| **Text and search** | Documents cut into passages with their page; word search and meaning search over them | `pg_passages`, `pg_fts` (words), `pg_vectors` (meaning numbers from EmbeddingGemma) |
+| **The person's fixes and history** | "Same", "not mine", "rename", "this link is wrong", applied again after every rebuild; and why each dot is there, with undo | `pg_decisions`, `pg_changes`, `pg_runs` |
+| **Settings only** | Screen state and settings, never health data | `kv` |
+
+**PocketGraph** is the generic graph engine (derive, schema check, decisions, query layer, search). It is open source; a public copy lives at github.com/fenago/pocket-graph. The health words, codes (LOINC, RxNorm, NPI) and link rules stay in Super Health as a plug-in. The graph can always be rebuilt from records plus the person's fixes.
 
 **EmbeddingGemma is not the graph.** It is a small model that writes the meaning numbers, and turns a question into numbers so they can be compared. Delete it and the graph is untouched: search falls back to exact words, and the numbers can be rebuilt. **Gemma 4 is not the graph either.** It writes answers from facts the graph hands it, and it never changes a record on its own.
 
@@ -74,29 +84,45 @@ The check caught 2 AI values that were not on the page and emptied 18 made-up AI
 
 ### 0c. What Ask talks to
 
-Ask never reads the database in bulk, and Gemma 4 never talks to EmbeddingGemma. The app's code sits in between:
+Ask never reads the database in bulk, and Gemma 4 never talks to EmbeddingGemma. The app's code sits in between. Updated December 18, 2026 to match the code (`askAI` in `src/lib/ai-ask.ts`, `askContext` in `src/lib/graph.ts`):
 
 ```mermaid
 sequenceDiagram
   participant You
-  participant App as App code (the walk)
+  participant App as App code (askAI, askContext)
   participant EG as EmbeddingGemma
-  participant DB as SQLite graph
+  participant DB as SQLite graph (pg_ tables)
   participant G4 as Gemma 4 (or your key)
-  You->>App: "Can I get a cholesterol test without a doctor?"
+  You->>App: "Is my A1c getting better?"
+  App->>App: 1. red-flag check (911 / 988), in code
+  App->>App: 2. whose question is it? (you, a family profile, someone else)
   App->>EG: turn the question into numbers
-  EG-->>App: 256 numbers
-  App->>DB: records whose names, kinds, dates or numbers match
-  DB-->>App: starting records
-  App->>DB: follow links 1-2 steps out
-  DB-->>App: about 25 facts, each with its source
-  App->>G4: your profile + the numbered facts + your question
+  EG-->>App: meaning numbers
+  App->>DB: 3. search four ways: things named, exact words, meaning, links 1-2 steps out
+  DB-->>App: ranked records, things, links and passages
+  App->>App: 4. privacy filter (nothing private to a cloud key)
+  App->>DB: 5. facts worked out in code: trends, visits, costs, allergy clashes
+  DB-->>App: numbered facts, then 6. document passages with page and date
+  App->>G4: the numbered facts + the skills that fit + your question
   G4-->>App: answer citing [1], [2]
-  Note over G4,DB: While answering, Gemma 4 may call read-only tools<br/>(search_health_history, steps, readings). Each tool is app code that reads SQLite.
-  App-->>You: answer + "From your records" chips
+  Note over G4,DB: While answering, Gemma 4 may call read-only tools<br/>(search_health_history runs askContext again). Each tool is app code that reads SQLite.
+  App-->>You: 8. answer + chips for the facts it cited
 ```
 
-Search is the same walk without Gemma 4: the facts are shown to you as cards.
+| Step | What happens | Where |
+|---|---|---|
+| 1 | Red-flag check on the raw question, so the 911 / 988 card shows whatever the AI says | `ai-ask.ts` `detectRedFlags` |
+| 2 | Whose question: the asker, a family profile, or someone with no records here (never answered from the asker's rows) | `graph.ts` `whoIsAsked` |
+| 3 | `kbSearch` → `searchKb`: four rankings joined by reciprocal rank fusion | `kb/phone.ts`, `kb/search.ts` |
+| 4 | `forAudience` drops private links and notes for a cloud AI; `scrubPrivate` is the last guard on the whole prompt | `graph.ts` |
+| 5 | `codeFacts`, `trends`, `upcoming`, `owed`, `allergyClash`, `goalChecks` and others: sentences worked out in code, so a small model doesn't do the math | `graph.ts` `askContext` |
+| 6 | Document passages, numbered after the facts, each with page and date | `kb/answer.ts` `kbSources` |
+| 7 | Gemma 4 (or the person's own key) writes from the numbered facts | `ai-ask.ts` `runAI` |
+| 8 | Only facts the answer cited with [n] become "From your records" chips. `checkCitations` checks each cited sentence's numbers and dates; any not found are listed under the answer | `ai-ask.ts`, `kb/answer.ts` |
+
+If the graph is still building, or the search takes more than 4 seconds, the answer uses the records directly. The whole graph step is capped at 10 seconds.
+
+Search uses the same `searchKb` without Gemma 4: the hits are shown to you as cards.
 
 ### 0d. What a real graph database would add, and what we take from it
 
@@ -165,8 +191,13 @@ colonoscopy) is reported as missing, so the AI says it is not in their records i
 
 **Cited answers** (`answer.ts`). The AI gets the passages numbered, with source, page and date, and must
 cite each claim [n]. A citation opens the document scrolled to that passage, highlighted, with its page
-(`document-viewer.tsx`). After the answer, `checkCitations` checks in code that every number and date in
-a cited sentence is in the passage it cites.
+(`document-viewer.tsx`). `checkCitations` (`kb/answer.ts`) checks in code that every number and date in
+a cited sentence is in the passage it cites. **Wired into Ask on 2026-12-18** (`ai-ask.ts`): the sources are
+the prompt's own "[n]" lines (`numberedSources`); a number also passes when it is in a line the app worked out in
+code (trends, visits, costs), in the question, or is the day or month of a cited date. Anything else is listed
+under the answer ("Check these numbers: …", `voice.cxCheckNumbers` in English, Spanish and Haitian Creole); the
+answer itself is never hidden. Counts only (no health data) go to `citeStatus` for status lines and bug reports.
+Tested in `scripts/kb-unit-selftest.ts`.
 
 **Kept up to date** (`phone.ts`, `write.ts` `syncKb`). A signature of every table's row count and newest
 change; when it changes, the person's knowledge base is built again from the records (so it can never
@@ -177,7 +208,7 @@ are exactly those of a build from nothing (`scripts/kb-scale-selftest.ts` checks
 JS thread back every ~16 ms and saves in batched transactions; `onKbProgress` reports "1,240 of 3,000"
 for a status line; a bulk import holds rebuilds with `kbBatch(person, fn)` (or `pauseKb` / `resumeKb`)
 and one rebuild runs at the end. Meaning-numbers are kept per passage text and added in the background.
-Ask waits at most 4 seconds for a rebuild, otherwise answers from the walk alone.
+Ask waits at most 4 seconds for a rebuild, otherwise answers from the records directly.
 
 **Measured** (`scripts/kb-selftest.ts`) on a made-up person with five years of diabetes care
 (`scripts/kb-testset/`): a few hundred documents (lab reports in Labcorp and Quest layouts, a long

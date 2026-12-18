@@ -55,12 +55,25 @@ function trim(h: KbHit): string {
   return `${s > 0 ? '…' : ''}${t.slice(s, s + 600).replace(/\n+/g, ' / ')}…`;
 }
 
-/** Numbers and dates in a piece of text, normalized ("7.40" → "7.4", "03/14/2025" → "2025-03-14"). */
+const MONTHS: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+const MONTH_DAY = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/gi;
+
+/**
+ * Numbers and dates in a piece of text, normalized ("7.40" → "7.4", "03/14/2025" and "Mar 14, 2025" → "2025-03-14").
+ * A date also gives its month-day ("03-14"), so "March 14" in an answer matches "2025-03-14" in a source.
+ */
 export function valuesIn(s: string): Set<string> {
   const out = new Set<string>();
-  for (const m of s.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g)) out.add(`${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`);
-  for (const m of s.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)) out.add(m[0]);
-  for (const m of s.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b/g, ' ').matchAll(/(?<![\w.])\d+(?:[.,]\d+)?(?![\w])/g)) out.add(String(Number(m[0].replace(',', '.'))));
+  const date = (y: string | undefined, mo: string, d: string) => {
+    const md = `${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    out.add(md);
+    if (y) out.add(`${y.length === 2 ? `20${y}` : y}-${md}`);
+  };
+  for (const m of s.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g)) date(m[3], m[1], m[2]);
+  for (const m of s.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) date(m[1], m[2], m[3]);
+  for (const m of s.matchAll(MONTH_DAY)) date(m[3], MONTHS[m[1].toLowerCase().slice(0, 3)], m[2]);
+  const rest = s.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(MONTH_DAY, ' ');
+  for (const m of rest.matchAll(/(?<![\w.])\d+(?:[.,]\d+)?(?![\w])/g)) out.add(String(Number(m[0].replace(',', '.'))));
   return out;
 }
 
@@ -69,18 +82,43 @@ export type CiteCheck = { sentences: number; cited: number; unsupported: { sente
 /**
  * Checks an answer against the passages it cites: each sentence with [n] must have its numbers
  * (values, doses, dates) in one of the cited passages. Years alone and list numbers are ignored.
+ * `alsoIn`: text whose numbers count as supported too (lines the app worked out in code, the question).
+ * A day or month number alone (1 to 31) also counts when a cited source has a date with it, so a date
+ * written another way ("14 de marzo") is not called made up.
  */
-export function checkCitations(answer: string, passages: Map<number, string>): CiteCheck {
+export function checkCitations(answer: string, passages: Map<number, string>, o: { alsoIn?: string } = {}): CiteCheck {
   const sentences = answer.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim());
   const res: CiteCheck = { sentences: sentences.length, cited: 0, unsupported: [] };
+  const extra = o.alsoIn ? valuesIn(o.alsoIn) : new Set<string>();
   for (const s of sentences) {
-    const ns = [...s.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1]));
+    const ns = [...s.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1]));
     if (!ns.length) continue;
     res.cited++;
-    const said = [...valuesIn(s.replace(/\[\d{1,2}\]/g, ''))].filter((v) => !/^(19|20)\d\d$/.test(v) && !/^\d$/.test(v));
+    const said = [...valuesIn(s.replace(/\[\d{1,3}\]/g, ''))].filter((v) => !/^(19|20)\d\d$/.test(v) && !/^\d$/.test(v));
     const have = new Set(ns.flatMap((n) => [...valuesIn(passages.get(n) ?? '')]));
-    const missing = said.filter((v) => !have.has(v));
+    const dateParts = new Set([...have].filter((v) => /^\d{2}-\d{2}$/.test(v)).flatMap((md) => md.split('-').map((p) => String(Number(p)))));
+    const missing = said.filter((v) => !have.has(v) && !extra.has(v) && !dateParts.has(v));
     if (missing.length || ns.some((n) => !passages.has(n))) res.unsupported.push({ sentence: s.trim(), n: ns, values: missing });
   }
   return res;
 }
+
+/** The last answer's check, as counts only (no health data): for status lines and bug reports. */
+export const citeStatus: { last: { at: number; sentences: number; cited: number; unsupported: number } | null; answers: number; flagged: number } = { last: null, answers: 0, flagged: 0 };
+
+/** The numbered sources in a prompt: each line that starts "[n] " (facts, summaries, background, passages), by n. */
+export function numberedSources(prompt: string): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const m of prompt.matchAll(/^\[(\d{1,3})\]\s?(.*)$/gm)) {
+    const n = Number(m[1]);
+    out.set(n, out.has(n) ? `${out.get(n)}\n${m[2]}` : m[2]);
+  }
+  return out;
+}
+
+/** The prompt's own lines that are not numbered sources: what the app worked out in code (trends, visits, costs). */
+export const unnumberedLines = (prompt: string) =>
+  prompt
+    .split('\n')
+    .filter((l) => !/^\[\d{1,3}\]/.test(l))
+    .join('\n');

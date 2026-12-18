@@ -35,6 +35,7 @@ import { cloudAllows } from '@/lib/consent';
 import type { Feature } from '@/lib/features';
 import type { Clash } from '@/lib/allergy-check';
 import { askContext, graphOn, type Cite } from '@/lib/graph';
+import { checkCitations, citeStatus, numberedSources, unnumberedLines, type CiteCheck } from '@/lib/kb/answer';
 import { setLastWalk } from '@/lib/graph/lit';
 import { activeId, peopleNow } from '@/lib/people';
 import { otherPersonRule, whoIsAsked } from '@/lib/health-graph/facts';
@@ -80,7 +81,7 @@ export type AskAIInput = {
    */
   onEarly?: (early: { cites: Cite[]; actions: Feature[] }) => void;
 };
-export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse; clash?: Clash[] };
+export type AskAIResult = { text: string; actions: Feature[]; memory: Suggestion | null; flag: RedFlag; checked: string[]; cites: Cite[]; context?: ContextUse; clash?: Clash[]; /** Cited sentences with a number or date not found in what they cite (kb/answer.ts checkCitations). */ unsupported?: CiteCheck['unsupported'] };
 
 /** Specialist focus and hub facts added to the system prompt for a hub. */
 export const HUB_FOCUS: Record<Hub, string> = {
@@ -222,6 +223,17 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   // Chips for the facts the answer cited ([2] → "from your pill bottle photo").
   const used = new Set([...r.text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
   const cites = (walked?.cites ?? []).filter((c) => used.has(c.n));
+  // Every number and date in a cited sentence must be in what it cites, in a line the app worked out itself, or in
+  // the question (graph-core.md §0e). What isn't is shown under the answer, never hidden.
+  let unsupported: CiteCheck['unsupported'] = [];
+  if (walked?.prompt && used.size) {
+    const check = checkCitations(r.text, numberedSources(walked.prompt), { alsoIn: `${unnumberedLines(walked.prompt)}\n${text}\n${about ?? ''}` });
+    unsupported = check.unsupported.filter((u) => u.values.length);
+    citeStatus.answers++;
+    if (unsupported.length) citeStatus.flagged++;
+    citeStatus.last = { at: Date.now(), sentences: check.sentences, cited: check.cited, unsupported: unsupported.length };
+    if (__DEV__ && unsupported.length) console.log(`[cite] ${unsupported.length} of ${check.cited} cited sentences have numbers not in their source`);
+  }
   // My Care lights up what this answer read and cited.
   if (walked?.cites.length) setLastWalk({ person: activeId(), question: text, read: walked.cites.map((c) => c.ref), used: cites.map((c) => c.ref), at: Date.now() });
   const s = sent as { base: number; system: number; where: ContextUse['where'] } | null;
@@ -231,7 +243,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
         s.where,
       )
     : undefined;
-  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context, clash: walked?.clash };
+  return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context, clash: walked?.clash, unsupported };
 }
 
 export { describeSuggestion };
