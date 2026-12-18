@@ -147,7 +147,11 @@ Real answers, notes only, 108 questions whose answer is in the documents (`--tex
 | Documents only (plain word search) | 63 |
 | Documents only (plain meaning search) | 71 |
 | Documents only (the app's search with graph) | 79 |
-| What the reader found in them (this work) | 88 |
+| What the reader found in them (this work) | 89 |
+
+Against documents only with the graph: better on 11 questions, worse on 1 (rosa-47, which gives the right date in its
+second line). Each fix was checked on the questions it lost: "who ordered my last A1c" needed the Quest reader to
+read the ordering physician, and "who's my sugar doctor" needed an empty specialty filled from a later note.
 
 New question sets, what reaches the model (`--find`), full records:
 
