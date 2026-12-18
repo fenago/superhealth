@@ -70,7 +70,13 @@ async function card(rt: GraphRuntime, id: string, ask: Ask): Promise<string> {
   const t = c.thing;
   const [one, many] = KIND[t.kind] ?? [t.kind.replace(/_/g, ' '), `${t.kind.replace(/_/g, ' ')}s`];
   const span = [mon(t.first_on), mon(t.ended || t.last_on)].filter(Boolean);
-  const state = c.now
+  // An allergy or side effect whose every link has ended is not current: "Side effect: Lisinopril (allergy):
+  // CURRENT" over "Allergic to: none now; earlier Lisinopril (until Apr 2024)" made a small AI list it as current.
+  const allEnded = t.kind === 'allergy' && c.links.length > 0 && c.links.every((l) => !l.now);
+  const lastUntil = c.links.map((l) => l.until ?? '').sort().pop();
+  const state = allEnded
+    ? `PAST, not current${lastUntil ? ` (ended ${mon(lastUntil)})` : ''}`
+    : c.now
     ? `CURRENT${t.first_on ? ` since ${mon(t.first_on)}` : ''}`
     : t.state === 'past'
       ? `${PEER_KINDS.includes(t.kind) ? 'FORMER' : 'PAST'}${span.length ? `, ${span.join(' to ')}` : ''}`

@@ -29,7 +29,7 @@ import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
 import { allergyClash, clashRule, type AllergyRow, type Clash } from '@/lib/allergy-check';
-import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, countAsked, overdueAsked, day, listsShown, isNarrowedList, latestAsked, correctedAsked, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
+import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, medsNowLine, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, countAsked, overdueAsked, day, listsShown, isNarrowedList, latestAsked, correctedAsked, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -472,6 +472,12 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
       for (const c of block.cites)
         cites.push({ n: c.n, ref: c.ref, label: c.title, source: [c.page ? `page ${c.page}` : '', c.date ?? ''].filter(Boolean).join(', ') || undefined, route: passageRoute(c.ref, c.passage), quote: c.quote, page: c.page });
     }
+  }
+  // An old medicine list quoted and no medicine line from code yet: what they take now and what was stopped, said
+  // once. Asked "am I allergic to latex?", the AI listed lisinopril from a 2024 note as a medicine taken now.
+  if (rt && ask.scope && /what they took THEN/.test(prompt) && !/Every medicine they take now/.test(prompt)) {
+    const nowSaid = await medsNowLine(rt, ask.scope).catch(() => '');
+    if (nowSaid) prompt = `${prompt}\n\n${nowSaid}`;
   }
   if (asked.kind === 'profile') prompt = `${profileRule(asked.name, asked.who)}\n\n${prompt}`;
   else if ('family' in asked && asked.family) prompt = `The question is about their ${asked.family}, as their family history. Answer only from the "Family history" lines in their records. Never use their own conditions, medicines or results as their ${asked.family}'s. If the family history does not say, say so.\n\n${prompt}`;

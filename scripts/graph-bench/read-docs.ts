@@ -17,8 +17,8 @@ import { harness, NOTES_ONLY } from '../chat-harness';
 import { KB } from '../kb-testset/generate';
 import type { Found } from '@/lib/extract';
 
-declare const Bun: { argv: string[]; write(p: string, s: string): Promise<number> };
-declare const process: { exit(n: number): never };
+declare const Bun: { argv: string[]; write(p: string, s: string): Promise<number>; file: (p: string) => { text: () => Promise<string>; exists: () => Promise<boolean> }; CryptoHasher: new (alg: string) => { update(s: string): { digest(enc: 'hex'): string } } };
+declare const process: { env: Record<string, string | undefined>; exit(n: number): never };
 type R = Record<string, any>;
 const args = Bun.argv.slice(2);
 const out = args[0];

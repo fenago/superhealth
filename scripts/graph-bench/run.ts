@@ -24,7 +24,7 @@ import { KB } from '../kb-testset/generate';
 import { JOAN } from '../kb-testset/people2';
 import { BENCH, LEO, NO, NOT_FOUND, type BenchQ } from './questions';
 
-declare const Bun: { argv: string[]; write: (p: string, s: string) => Promise<number>; file: (p: string) => { text: () => Promise<string> } };
+declare const Bun: { argv: string[]; write: (p: string, s: string) => Promise<number>; file: (p: string) => { text: () => Promise<string>; exists: () => Promise<boolean> }; CryptoHasher: new (alg: string) => { update(s: string): { digest(enc: 'hex'): string } } };
 declare const process: { env: Record<string, string | undefined>; exit(n: number): never };
 const args = Bun.argv.slice(2);
 const arg = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
@@ -101,7 +101,7 @@ async function gemma(system: string, prompt: string): Promise<{ text: string; s:
     pending[k] = { system, prompt };
     return { text: '', s: 0 };
   }
-  const r = await fetch('http://127.0.0.1:8765', { method: 'POST', body: JSON.stringify({ system, prompt }) });
+  const r = await fetch(process.env.BENCH_MODEL_URL ?? 'http://127.0.0.1:8765', { method: 'POST', body: JSON.stringify({ system, prompt }) });
   const x = (await r.json()) as { text?: string; error?: string; s: number };
   if (x.error) throw new Error(x.error);
   return { text: x.text ?? '', s: x.s };

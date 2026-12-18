@@ -281,7 +281,17 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
       // dose ("when did I start my water pill?" said "20 mg, taken now" after a note raised it to 40).
       if (!(r.taking === 'no' || r.stopped_on) && r.id) {
         const [nw] = await newerDoseNotes(rt, scope, [r]);
-        if (nw) out.push(`DOSE CHANGED by a newer visit note (${nw.on}): "${nw.said}"; the saved dose above is older`);
+        if (nw) {
+          // The dose they take NOW leads the line, worked out in code: a small AI read "Torsemide 20 mg … DOSE CHANGED"
+          // and still said 20 mg. The old dose is kept, marked old.
+          const to = /\bto\s+(\d+(?:\.\d+)?\s?(?:mg|mcg|units?|meq|ml))\b/i.exec(nw.said);
+          if (to) {
+            const amount = /\d+(?:\.\d+)?\s?(?:mg|mcg|units?|meq|ml)\b/i;
+            const was = amount.exec(out[0])?.[0];
+            if (was) out[0] = out[0].replace(amount, `${to[1].trim()} NOW (was ${was} until ${nw.on})`);
+          }
+          out.push(`DOSE CHANGED by a newer visit note (${nw.on}): "${nw.said}"${to ? '' : '; the saved dose above is older'}`);
+        }
       }
       // What it is for, as they saved it, when no condition link says it ("low potassium from the water pill" is
       // not a condition, so the graph had no link for it and the reason never reached the AI).
@@ -1033,17 +1043,25 @@ export async function doctorsNamed(rt: GraphRuntime, scope: string, question: st
     if (/\b(primary care|pcp|main doctor|family doctor|regular doctor|de cabecera|medico de familia|doktè fanmi)\b/.test(q) && (c.is_primary === 1 || /primary/.test(role(c))) && c.active !== 0) return true;
     return false;
   });
-  // One line per doctor: a copy with no phone or notes ("Anita Patel MD") is the same doctor.
+  // One line per doctor: a copy with no phone or notes ("Anita Patel MD") is the same doctor. Two doctors who share a
+  // last name (Dr. Samuel Hale, heart; Dr. Rebecca Hale, kidney) are two doctors: keyed by first and last name, and
+  // a copy with no first name ("Dr. Hale") joins only when one doctor has that last name.
+  const words = (c: Row) => plainQ(String(c.name ?? '')).replace(/\b(dr|dra|md|do|np|pa|rn)\b/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const firstName = (c: Row) => (words(c).length > 1 ? words(c)[0] : '');
+  const shared = (ln: string) => new Set(all.filter((c) => lastName(c) === ln && firstName(c)).map(firstName)).size > 1;
+  const nameKey = (c: Row) => (shared(lastName(c)) && firstName(c) ? `${firstName(c)} ${lastName(c)}` : lastName(c));
   const byName = new Map<string, Row>();
   for (const c of hits) {
-    const k = lastName(c);
+    if (shared(lastName(c)) && !firstName(c)) continue; // "Dr. Hale" alone: which one is not known
+    const k = nameKey(c);
     const had = byName.get(k);
     if (!had || (!had.phone && c.phone)) byName.set(k, c);
   }
   const now = Date.parse(`${today}T23:59:59Z`);
   const lines: string[] = [];
   for (const c of [...byName.values()].slice(0, 3)) {
-    const ln = lastName(c);
+    // Their visits by first and last name when another doctor shares the last name.
+    const ln = shared(lastName(c)) && firstName(c) ? `${firstName(c)}%${lastName(c)}` : lastName(c);
     const [ev] = await rt.sql
       .all<{ at: number; next: number }>(
         "SELECT max(CASE WHEN e.at <= ? THEN e.at END) AS at, min(CASE WHEN e.at > ? THEN e.at END) AS next FROM contact_events e JOIN care_contacts c ON c.id = e.contact_id WHERE e.person_id = ? AND lower(c.name) LIKE ? AND e.kind IN ('visit','telehealth')",
@@ -1163,6 +1181,19 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     return `Asked about a dose: your answer's FIRST sentence must be this, nearly word for word:\n"${first.saved.replace(/\s+\d.*$/, '')}: your newest visit note (${first.on}) says ${first.said}. Your saved list still shows ${first.saved}, so you may want to update it."\nNever lead with the older dose. It is taken now, not stopped.\nWhy: the saved list says ${lines.join(' ').replace(/^- /, '')}, and a visit note written after it changed the dose:\n${newer.join('\n')}${nowLine}${changes.length ? `\nEarlier changes made at visits, newest first (asked why a dose changed, give the newest change and its "why"):\n${changes.join('\n')}` : ''}`;
   }
   return `The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${nowLine}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
+}
+
+/** Their medicines now and the ones stopped, from the saved list, in one line each: for when an old list is quoted. */
+export async function medsNowLine(rt: GraphRuntime, scope: string): Promise<string> {
+  const rows = await rt.sql.all<Row>('SELECT * FROM medications WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Row[]);
+  const name = (r: Row) => String(r.display ?? r.raw_text ?? '').trim();
+  const now = rows.filter((r) => !(r.taking === 'no' || r.stopped_on)).map(name).filter(Boolean);
+  const stopped = rows
+    .filter((r) => r.taking === 'no' || r.stopped_on)
+    .map((r) => `${name(r)}${r.stopped_on ? ` (stopped ${day(String(r.stopped_on))})` : ''}`)
+    .filter(Boolean);
+  if (!now.length && !stopped.length) return '';
+  return `Their medicines NOW (saved list): ${now.join('; ') || 'none saved'}.${stopped.length ? ` STOPPED, not taken now: ${stopped.join('; ')}.` : ''} Medicine lists quoted from older notes are what they took THEN; never list those as current.`;
 }
 
 /** Everyday words in Spanish and Haitian Creole for the body parts a condition names. */
