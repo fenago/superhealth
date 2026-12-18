@@ -194,7 +194,10 @@ const find = args.includes('--find');
 // --text-answerable: only questions whose needed facts are all written in that person's documents (the fair set
 // for BENCH_NOTES_ONLY: free text has to hold the answer).
 const docText = (who: string) => ((KB as unknown as { documents?: { person_id: string; extracted_text?: string; title?: string }[] }).documents ?? []).filter((d) => d.person_id === who).map((d) => `${d.title ?? ''}\n${d.extracted_text ?? ''}`).join('\n');
-const inText = (x: BenchQ) => (x.find ?? x.ok.filter((r) => r !== NO && r !== NOT_FOUND && !/^\\b\(?yes/.test(r.source))).every((r) => r.source.startsWith('^') || r.test(docText(scopeOf(x))));
+// Checked by hand against every document (2026-12-17): these answers are in typed records only. The pattern check
+// passes them because a word matches ("Zofran", "INR"), not the fact (its stop, the three values, a paid bill).
+const NOT_IN_DOCS = new Set(['nina-3', 'nina-16', 'rosa-58', 'walt-21', 'walt-26', 'rosa-50']);
+const inText = (x: BenchQ) => !NOT_IN_DOCS.has(x.id) && (x.find ?? x.ok.filter((r) => r !== NO && r !== NOT_FOUND && !/^\\b\(?yes/.test(r.source))).every((r) => r.source.startsWith('^') || r.test(docText(scopeOf(x))));
 const qs = SET.filter((x) => (!arg('--who') || x.who === arg('--who')) && (!arg('--cat') || x.cat === arg('--cat')) && (!arg('--id') || x.id === arg('--id')) && (!args.includes('--text-answerable') || inText(x)));
 const all: Result[] = [];
 for (const mode of modes) {

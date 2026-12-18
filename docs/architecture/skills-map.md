@@ -46,7 +46,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **familyhistory**: Family health history | foundation | person, family_history | family_history | yes | — |
 | **bodybasics**: Body basics | foundation | person, medicine, condition, doctor, visit_summary, procedure, vital, fact | person, vital, visit_summary, procedure, fact | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
-| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, visit_summary, fact, document | yes | — |
+| **addrecord**: Add a record | foundation | person | lab, lab_report, lab_result, medicine, condition, allergy, doctor, visit, visit_summary, vaccine, family_history, order, bill, fact, document | yes | — |
 | **importfiles**: Add many files | foundation | person, document | document, lab_result, medicine, condition, allergy, vaccine, procedure | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |

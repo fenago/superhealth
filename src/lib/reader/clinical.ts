@@ -36,10 +36,10 @@ export function dayOf(s: string): string | undefined {
   return undefined;
 }
 
-const NOTE_DATE = /\b(?:visit date|date of (?:visit|service)|visit|dos|seen on|encounter date|report date|date)\s*:\s*([^\n]{6,24})/i;
+export const NOTE_DATE = /\b(?:visit date|date of (?:visit|service)|visit|dos|seen on|encounter date|report date|date)\s*:\s*([^\n]{6,24})/i;
 const CRED = '(?:MD|M\\.D\\.|DO|NP|PA-C|PA|DPM|OD|DDS)';
 /** "Provider: Miguel Ruiz, MD", "Samuel Hale, MD - Cardiology", "Electronically signed by Rebecca Hale, MD". */
-const PROVIDER_LINE = new RegExp(`(?:^|provider:|signed by|seen by|physician:|doctor:)\\s*(?:Dr\\.?\\s+)?([A-Z][a-z'’-]+(?:\\s+[A-Z]\\.)?\\s+[A-Z][a-z'’-]+(?:-[A-Z][a-z]+)?),?\\s+${CRED}\\b(?:\\s*[-–,]\\s*([A-Za-z ]{4,40}))?`, 'im');
+export const PROVIDER_LINE = new RegExp(`(?:^|provider:|signed by|seen by|physician:|doctor:)\\s*(?:Dr\\.?\\s+)?([A-Z][a-z'’-]+(?:\\s+[A-Z]\\.)?\\s+[A-Z][a-z'’-]+(?:-[A-Z][a-z]+)?),?\\s+${CRED}\\b(?:\\s*[-–,]\\s*([A-Za-z ]{4,40}))?`, 'im');
 const DR_NAMED = /\b(?:with|by|from|see|saw)\s+Dr\.?\s+([A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+)?)/g;
 const PLACE = /\b(CLINIC|CARE|CENTER|CENTRE|ASSOCIATES|MEDICINE|HEALTH|PRACTICE|PEDIATRICS|GROUP|MEDICAL|PARTNERS|PHYSICIANS|SPECIALISTS|INSTITUTE)\b/i;
 /** A letterhead that is not a practice: an insurer, a card, a records report. */
@@ -59,9 +59,12 @@ const INTOLERANCE = /\b(intoleran\w*|allerg\w*|side effects? list|adverse reacti
 // English, Spanish and Haitian Creole. `(?![a-zà-ÿ])`: "quit" is not the start of "quitó" (a plain \b stops at "ó").
 const STOP = /\b(stop|stopped|stopping|discontinue|discontinued|d\/c|quit|no longer|came off|taken off|hold|held|inactive|dej[eéoó]|dej[oó] de|suspend[ií][oó]?|suspendido|quit[oó]|quitaron|ya no (?:tomo|toma)|sispann|kanpe)(?![a-zà-ÿ])/i;
 const START = /\b(start|started|starting|begin|began|add|added|initiate|initiated|new prescription|prescribed|switch(?:ed)? to|change(?:d)? to|empec[eé]|empez[oó]|comenc[eé]|inici[oó]|me (?:dio|dieron|recet[oó]|recetaron|mand[oó])|recet[oó]|k[oò]manse)(?![a-zà-ÿ])/i;
-const KEEP = /\b(now|still|continue|continued|keep|kept|on|taking|takes|tolerating|refill|refilled|increase|increased|decrease|decreased|raise|raised|lower|lowered|active|current)\b/i;
-const DOSE = /\b(\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)(?:\/\d*\s?(?:ml|actuation|hr))?)\b/i;
+const KEEP = /\b(now|still|continue|continued|keep|kept|on(?!\s+(?:\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d))|taking|takes|tolerating|refill|refilled|increase|increased|decrease|decreased|raise|raised|lower|lowered|active|current)\b/i;
+const DOSE = /\b(\d{1,3}(?:,\d{3})+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)|\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)(?:\/\d*\s?(?:ml|actuation|hr))?)\b/i;
 const HOW = /\b(once|twice|three times|four times|daily|nightly|at bedtime|every \d+ (?:hours|days)|weekly|monthly|bid|tid|qid|qd|qhs|prn|as needed|in the morning|with meals)\b[^.;\n]{0,40}/i;
+
+/** Minerals and sugars that are also blood tests: followed by a plain number they are a result. */
+const LAB_WORD = /^(potassium|sodium|calcium|magnesium|iron|glucose|phosphorus|zinc|vitamin d|vitamin b12|b12|folate|ferritin)$/i;
 
 /** Words of the drug list that are how or when, not what ("twice daily", "tablet"). */
 const NOT_A_DRUG = /^(ace|arb|skin|weight|bid|tid|qid|qd|qhs|prn|po|one|two|three|half|whole|daily|once|twice|tablets?|capsules?|caps?|tabs?|oral|release|extended|delayed|morning|evening|bedtime|night|nightly|weekly|units?|dose|doses|mouth|take|takes|solution|injection|pen|pens|inhaler|cream|drops?|patch|chewable|strength|regular|plus|day|hours?|every|with|meals?|blood|sugar|test|guide|strips?|meter|monitor|sensor|lancets?|needles?|syringes?|supplies)$/i;
@@ -92,11 +95,11 @@ function drugAt(words: string[], i: number): string | null {
   return out.length ? out.join(' ') : null;
 }
 
-const cap = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(Ckd|Copd|Gerd|Adhd|Hiv)\b/g, (w) => w.toUpperCase());
+export const cap = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(Ckd|Copd|Gerd|Adhd|Hiv)\b/g, (w) => w.toUpperCase());
 /** Condition names the code list has no entry for (words only, never a code: data/codes.ts keeps the codes). */
 const MORE_CONDITIONS = ['gestational hypertension', 'preeclampsia', 'gestational diabetes', 'pregnancy', 'diabetic retinopathy', 'retinopathy', 'heart failure with reduced ejection fraction', 'iron deficiency', 'anemia', 'pregnant'];
 const NAMES = [...CONDITION_CODES.flatMap((c) => c.names.filter((n) => (n.length >= 4 && !/^[a-z0-9]{2,4}$/.test(n)) || /^(copd|ckd|gerd|adhd)$/.test(n))), ...MORE_CONDITIONS].sort((a, b) => b.length - a.length);
-const conditionsIn = (line: string): string[] => {
+export const conditionsIn = (line: string): string[] => {
   const l = ` ${line.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')} `;
   const out: string[] = [];
   let rest = l;
@@ -148,6 +151,9 @@ function medsIn(clause: string, inList: boolean): { name: string; status: 'activ
     const name = found;
     // A lab line ("Potassium 4.3 mmol/L", "Glucose 187 High") is not a medicine.
     if (!inList && /\b(mmol|mg\/dl|iu\/l|u\/l|ng\/ml|uiu|high|low|ref|range|result)\b/i.test(clause) && !STOP.test(clause) && !START.test(clause)) continue;
+    // A blood level said with its number ("sodium 131", "potassium was 5.6", "calcium of 10.9") is a lab, not a medicine,
+    // unless a dose unit or a start or stop verb says it is taken.
+    if (LAB_WORD.test(name) && new RegExp(`\\b${name}\\b(?:\\s+(?:level|levels|was|is|of|at|=|:|came back|today))*\\s*[<>]?\\d`, 'i').test(clause) && !DOSE.test(after) && !STOP.test(clause) && !START.test(clause)) continue;
     let status: 'active' | 'stopped' = 'active';
     let start = false;
     if (from && from[1].toLowerCase() === name.split(' ')[0].toLowerCase()) status = 'stopped';
@@ -166,6 +172,64 @@ function medsIn(clause: string, inList: boolean): { name: string; status: 'activ
   return out;
 }
 
+const PHONE = /\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})\b/;
+/**
+ * The phone on a letterhead: the lines above the patient or date line (at most the first 6). A number after "fax"
+ * or "F:" is skipped; "Tel", "Phone", "Ph", "Office" or a bare number is taken.
+ */
+export function letterheadPhone(lines: string[]): string | undefined {
+  for (const raw of lines.slice(0, 6)) {
+    const l = raw.trim();
+    if (/^(patient|name|re|dob|date|visit|member|to|from|subject)\b\s*:?/i.test(l) || /\b(patient|dob|date of birth)\s*:/i.test(l)) break;
+    // Each number on the line, with the word before it.
+    for (const m of l.matchAll(new RegExp(PHONE.source, 'g'))) {
+      const before = l.slice(0, m.index ?? 0);
+      if (/\b(fax|f)\s*[:.#]?\s*$/i.test(before)) continue;
+      return `(${m[1]}) ${m[2]}-${m[3]}`;
+    }
+  }
+  return undefined;
+}
+
+/** Drug families named in notes instead of the medicine ("ACE inhibitor cough", "statin myalgias"). */
+const DRUG_FAMILY: [RegExp, string][] = [
+  [/pril$/i, 'ace[- ]?inhibitors?|ace-?i'],
+  [/sartan$/i, 'arbs?|angiotensin receptor blockers?'],
+  [/statin$/i, 'statins?'],
+  [/olol$/i, 'beta[- ]?blockers?'],
+  [/dipine$/i, 'calcium channel blockers?'],
+  [/gliflozin$/i, 'sglt-?2(?: inhibitors?)?'],
+  [/glutide$|tide$/i, 'glp-?1(?: agonists?)?'],
+  [/^(metformin)$/i, 'metformin'],
+];
+/** Side effects a note may give as why a medicine was stopped (English, Spanish, Haitian Creole). */
+const SIDE = 'dry cough|cough|rash|hives|itching|angioedema|swelling|ankle swelling|leg swelling|edema|dizziness|lightheadedness|nausea|vomiting|diarrhea|constipation|muscle pain|muscle aches?|muscle cramps|myalgias?|headaches?|fatigue|low blood sugars?|hypoglycemia|upset stomach|stomach upset|insomnia|tos seca|tos|mareos?|n[aá]useas?|diarrea|picaz[oó]n|ronchas|erupci[oó]n|hinchaz[oó]n|dolor muscular|tous|gratel|vètij|anvi vomi';
+/**
+ * Why a stopped medicine was stopped, when the same note says it gave a side effect (a cause word, never "on":
+ * "swelling on furosemide" is the illness the medicine did not fix, not what it caused): "cough from lisinopril",
+ * "lisinopril-induced cough", "ACE inhibitor cough", "stopped metformin because of diarrhea", "tos por el
+ * lisinopril". Only what the note says ("side_effect: cough"); never a guess from what the medicine can do.
+ */
+export function stopReasonIn(text: string, med: string): string | undefined {
+  const m = med.toLowerCase().split(' ')[0];
+  if (m.length < 4) return undefined;
+  const fam = DRUG_FAMILY.find(([re]) => re.test(m))?.[1];
+  const who = `(?:${m}${fam ? `|${fam}` : ''})`;
+  const t = text.toLowerCase().replace(/\s+/g, ' ');
+  const pats = [
+    new RegExp(`\\b(${SIDE})\\b[^.;]{0,40}?\\b(?:from|due to|caused by|secondary to|because of|related to|por|debido a|akoz)\\s+(?:the |his |her |el |la |su )?${who}\\b`),
+    new RegExp(`\\b${who}[- ](?:induced |related |associated |intolerance[: ]+)?(${SIDE})\\b`),
+    new RegExp(`\\b(?:stop(?:ped)?|discontinued?|d\\/c|held|suspend\\w*|dej\\w*|sispann)\\s+(?:the |el |la )?${m}\\b[^.;]{0,30}?\\b(?:because of|due to|for|from|por|debido a|akoz)\\s+(?:the |a |la |el )?(${SIDE})\\b`),
+    new RegExp(`\\b${m}\\b\\s*\\((${SIDE})\\)`),
+  ];
+  for (const re of pats) {
+    const hit = re.exec(t);
+    // "no cough on lisinopril", "denies rash": not a side effect.
+    if (hit && !/\b(no|not|denies|denied|without|sin|pa gen)\s+(?:\w+\s+)?$/.test(t.slice(Math.max(0, (hit.index ?? 0) - 20), hit.index))) return `side_effect: ${hit[1]}`;
+  }
+  return undefined;
+}
+
 export function clinicalByRules(text: string): Item[] {
   const out: Item[] = [];
   const lines = text.split(/\n/);
@@ -178,12 +242,15 @@ export function clinicalByRules(text: string): Item[] {
     .find((l) => l.length <= 60 && l.split(/\s+/).length >= 2 && /^[A-Z][A-Z &'.-]+$/.test(l) && PLACE.test(l) && !NOT_PRACTICE.test(l));
   const practiceName = practice ? cap(practice.toLowerCase()).replace(/'S\b/g, "'s") : undefined;
   let doctor: string | undefined;
+  // The office phone printed on the letterhead ("Tel (555) 201-3344"), never the fax: the practice's, and the
+  // signing doctor's when the note has one.
+  const phone = practice || pm ? letterheadPhone(lines) : undefined;
   if (pm) {
     doctor = `Dr. ${pm[1].trim()}`;
     const spec = (pm[2] && SPECIALTY.exec(pm[2])?.[1]) || SPECIALTY.exec(lines.slice(0, 5).join(' '))?.[1];
-    out.push({ type: 'provider', name: doctor, ...(spec ? { detail: cap(spec.toLowerCase()) } : {}), ...(practiceName ? { org: practiceName } : {}) });
+    out.push({ type: 'provider', name: doctor, ...(spec ? { detail: cap(spec.toLowerCase()) } : {}), ...(practiceName ? { org: practiceName } : {}), ...(phone ? { phone } : {}) });
   }
-  if (practiceName) out.push({ type: 'provider', name: practiceName, detail: 'clinic' });
+  if (practiceName) out.push({ type: 'provider', name: practiceName, detail: 'clinic', ...(phone ? { phone } : {}) });
   for (const m of text.matchAll(DR_NAMED)) if (m[1].includes(' ') && !out.some((x) => x.type === 'provider' && x.name.endsWith(m[1]))) out.push({ type: 'provider', name: `Dr. ${m[1]}` });
 
   let section: 'meds' | 'problems' | 'other' | null = null;
@@ -223,6 +290,7 @@ export function clinicalByRules(text: string): Item[] {
         const under = m.status === 'active' && problem && (lead === problem || treatsPrior(m.name, problem)) ? problem : undefined;
         const why = said ?? under;
         const stoppedOn = m.status === 'stopped' ? dayOf(clause) ?? date : undefined;
+        const why2 = m.status === 'stopped' ? stopReasonIn(text, m.name) : undefined;
         out.push({
           type: 'medication',
           name: m.name,
@@ -233,19 +301,24 @@ export function clinicalByRules(text: string): Item[] {
           ...(m.status === 'stopped' ? { date: stoppedOn } : m.start && date && doctor ? { date } : {}),
           ...(m.start && doctor ? { by: doctor } : {}),
           ...(why ? { for: why } : {}),
+          ...(why2 ? { why: why2 } : {}),
           said: clause.slice(0, 200),
         });
       }
     }
     // Conditions: a problem-list line as written, or a known name in a reason or assessment line.
     if (NEGATED.test(line) && !/\bno longer\b/i.test(line)) continue;
+    // A test's or panel's name ("Lab Panel: DIABETES MONITORING", "Test: Diabetes screen") is not a condition.
+    if (/^\s*(?:lab panel|panel|lab test|test|order|orderable|screening)\s*:/i.test(line)) continue;
     // A problem-list line ("Gout"), never a field ("Date Entered: 2024") or a list of what a report includes.
     if (section === 'problems' && item && !/\d{2,3}\/\d{2,3}/.test(line) && !/^[A-Za-z /()#.-]{2,40}:\s*\S/.test(line) && !/^\s*[*•]\s*VA\b/.test(raw)) {
       const whole = line.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').split(/[.:;(]| - /)[0].trim();
       // "Type 2 diabetes since 2019": the condition, and the year it began.
       const since = /\s+(?:since|dx|diagnosed)\s+(?:in\s+)?(\d{4})\b.*$/i.exec(whole);
       const name = since ? whole.slice(0, since.index).trim() : whole;
-      if (name.length >= 4 && name.length <= 70 && /[a-z]/i.test(name) && !isDrugWord(name.split(' ')[0]) && (conditionsIn(name).length || /^[A-Z]/.test(name))) {
+      // A sentence under a heading the reader does not know ("Readings you entered in the portal.") is not a problem.
+      const sentence = /\.\s*$/.test(line) && name.split(/\s+/).length > 4;
+      if (name.length >= 4 && name.length <= 70 && /[a-z]/i.test(name) && !isDrugWord(name.split(' ')[0]) && (conditionsIn(name).length || (/^[A-Z]/.test(name) && !sentence))) {
         out.push({ type: 'condition', name, ...(since ? { date: since[1] } : {}), said: line.slice(0, 200) });
         continue;
       }
@@ -264,10 +337,26 @@ export function clinicalByRules(text: string): Item[] {
   // high blood pressure in the note could be for either). Never for a stopped medicine.
   const named = new Set<string>(out.filter((x) => x.type === 'condition').map((x) => x.name.toLowerCase()));
   for (const l of lines) if (/^\s*(reason for visit|chief complaint|reason)\s*:/i.test(l)) for (const c of conditionsIn(l)) named.add(c);
+  // A lab named on the medicine's own line says what it is for ("LDL 162. Start Lipitor": cholesterol, though the
+  // note also names high blood pressure, which a statin may treat too and was filed as its reason).
+  const MARKER: [RegExp, string][] = [
+    [/\b(ldl|cholesterol|triglycerides?|lipids?|hyperlipid\w*|dyslipid\w*|hypercholesterol\w*)\b/i, 'high cholesterol'],
+    [/\b(a1c|hba1c|glucose|sugar)\b/i, 'type 2 diabetes'],
+    [/\b(tsh|thyroid)\b/i, 'hypothyroidism'],
+    [/\b(uric acid)\b/i, 'gout'],
+  ];
   for (const x of out)
     if (x.type === 'medication' && x.status !== 'stopped' && !x.for) {
+      // The whole line it was said on, and the line before ("LDL 162." / "Start Lipitor 40 mg").
+      const at = x.said ? lines.findIndex((l) => l.includes(x.said!.slice(0, 40))) : -1;
+      const line = at >= 0 ? `${lines[at - 1] ?? ''} ${lines[at]}` : (x.said ?? '');
+      const marked = MARKER.filter(([re, c]) => re.test(line) && treatsPrior(x.name, c) > 0).map(([, c]) => c);
+      if (marked.length === 1) {
+        x.for = marked[0];
+        continue;
+      }
       const hits = [...named].filter((c) => treatsPrior(x.name, c) > 0);
-      if (hits.length === 1) x.for = hits[0];
+      if (hits.length === 1 && !MARKER.some(([re, c]) => re.test(line) && c !== hits[0])) x.for = hits[0];
     }
   // "Insulin" next to "Insulin Glargine" in the same note is that medicine, said short.
   // One row per medicine: a stop anywhere in the note wins ("cough on lisinopril" … "stop lisinopril").
@@ -277,8 +366,12 @@ export function clinicalByRules(text: string): Item[] {
     const k = x.name.toLowerCase();
     const had = meds.get(k);
     if (!had) return meds.set(k, x), true;
-    if (x.status === 'stopped') Object.assign(had, { status: 'stopped', ...(x.date ? { date: x.date } : {}) });
+    if (x.status === 'stopped') Object.assign(had, { status: 'stopped', ...(x.date ? { date: x.date } : {}), ...(x.why ? { why: x.why } : {}) });
     for (const f of ['detail', 'how', 'for', 'by'] as const) if (!had[f] && x[f]) had[f] = x[f];
+    if (had.status === 'stopped' && !had.why) {
+      const w = stopReasonIn(text, had.name);
+      if (w) had.why = w;
+    }
     return false;
   });
   return once.filter((x) => x.type !== 'medication' || x.name.includes(' ') || !once.some((y) => y.type === 'medication' && y.name.startsWith(`${x.name} `)));

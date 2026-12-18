@@ -138,12 +138,18 @@ export type CheckedExtract = ExtractResult & { counts?: CrossCounts; checked: bo
  */
 export async function extractChecked(
   text: string,
-  opts: { onRules?: (r: ExtractResult) => void; onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
+  opts: {
+    onRules?: (r: ExtractResult) => void;
+    onProgress?: (done: number, total: number) => void;
+    signal?: AbortSignal;
+    /** The document's own day (YYYY-MM-DD), for what the text does not date ("given today", "in 3 months"). */
+    docDate?: string;
+  } = {},
 ): Promise<CheckedExtract> {
-  const rules = await extractFacts(text, { rulesOnly: true });
+  const rules = await extractFacts(text, { rulesOnly: true, docDate: opts.docDate });
   if (!aiReady(aiState())) return { ...rules, checked: false };
   opts.onRules?.(rules);
-  const ai = await extractFacts(text, { onProgress: opts.onProgress, signal: opts.signal }).catch(() => null);
+  const ai = await extractFacts(text, { onProgress: opts.onProgress, signal: opts.signal, docDate: opts.docDate }).catch(() => null);
   if (!ai || opts.signal?.aborted || !ai.usedAI || ai.failedChunks >= ai.chunks) return { ...rules, ...(ai ? { failedChunks: ai.failedChunks, chunks: ai.chunks } : {}), checked: false };
   const merged = checkSaid(text, rules.items, ai.items);
   return { ...ai, items: merged.items, counts: merged.counts, checked: true };

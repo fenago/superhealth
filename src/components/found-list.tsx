@@ -36,6 +36,12 @@ export function useFoundText() {
         return { main: join(f.name, f.org), sub: join(f.detail, f.phone && (f.ext ? `${f.phone} ext. ${f.ext}` : f.phone), f.email) };
       case "visit":
         return { main: join(f.date, f.detail), sub: f.name === VISIT_NAME ? "" : f.name };
+      case "appointment":
+        return { main: join(f.date, f.name), sub: join(f.detail, f.at, f.phone) };
+      case "order":
+        return { main: f.name, sub: join(f.state && f.state !== "open" ? f.state : undefined, f.due ? `${f.due}` : undefined, f.by) };
+      case "bill":
+        return { main: join(f.name, f.money?.owe != null ? `$${(f.money.owe / 100).toFixed(2)}` : undefined), sub: join(f.date, f.due) };
       default:
         return { main: f.name, sub: f.date ?? "" };
     }

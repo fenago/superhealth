@@ -151,7 +151,14 @@ export function detectRedFlags(text: string): RedFlag {
   const s = normalize(text)
     .replace(/\b(brush ?strokes?|back ?strokes?|breast ?strokes?|strokes? of (luck|genius)|key ?strokes?)\b/g, ' ')
     .replace(/\b(strokes?|heart attacks?) (runs?|ran) in (my|the|our|his|her) famil(y|ies)\b/g, ' ')
-    .replace(/\b(family history|risk|chances?|odds) of (a |having a )?(strokes?|heart attacks?)\b/g, ' ');
+    .replace(/\b(family history|risk|chances?|odds) of (a |having a )?(strokes?|heart attacks?)\b/g, ' ')
+    // A relative's past event with an age or a year is family history ("Father had a stroke at 58", "mi padre tuvo
+    // un infarto a los 61"), not an emergency now: it set off the 911 card on a pasted note. Today's words
+    // ("this morning", "is having") keep the alarm, since neither an age nor a year is said.
+    .replace(
+      /\b((grand)?(father|mother|dad|mom|brother|sister|uncle|aunt|parents?)|(abuel[oa]|padre|madre|herman[oa]|ti[oa])s?|papa|mama|(gran ?)?(papa|manman)|fre m|se m|tonton|matant)\b[^.;\n]{0,30}?\b(had|has had|died (of|from)|passed( away)? (of|from)|suffered|tuvo|murio de|te gen|mouri (ak|de))\b[^.;\n]{0,20}?\b(strokes?|heart attacks?|derrame( cerebral)?|infarto|ataque (al corazon|cardiaco)|estwok|kriz kè|kriz ke)\b[^.;\n]{0,12}?\b(at (age )?\d{1,3}\b(?! ?(am|pm|:))|in (19|20)\d\d|a los \d{1,3}|en (19|20)\d\d|years ago|hace \d+ anos|a \d{1,3} an)/g,
+      ' ',
+    );
   if (s.length < 3) return NO_FLAG;
   const medical = firstMatch(MEDICAL, s);
   const crisis = firstMatch(CRISIS, s);

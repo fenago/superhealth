@@ -380,8 +380,9 @@ export const prescriptions = makeRepo<PrescriptionRow>({
 
 /* ---------------- care orders: referrals, lab orders and follow-ups not done yet ---------------- */
 
-export type OrderKind = 'referral' | 'lab' | 'imaging' | 'procedure' | 'follow_up' | 'other';
-export type OrderState = 'open' | 'scheduled' | 'done' | 'cancelled' | 'expired';
+/** `prior_auth`: a prior authorization the plan decides on (its state: open, approved, denied, appealed). */
+export type OrderKind = 'referral' | 'lab' | 'imaging' | 'procedure' | 'follow_up' | 'prior_auth' | 'other';
+export type OrderState = 'open' | 'scheduled' | 'done' | 'cancelled' | 'expired' | 'approved' | 'denied' | 'appealed';
 export type CareOrderRow = RowBase &
   WithStatus & {
     kind: OrderKind;
@@ -445,7 +446,8 @@ export type BillRow = RowBase &
     adjustment_cents: number | null;
     you_owe_cents: number | null;
     paid_cents: number | null;
-    state: 'owed' | 'paid' | 'disputed' | 'payment_plan' | 'charity_applied' | 'collections' | 'not_mine';
+    /** `info`: an explanation of benefits, which is not a bill (nothing to pay from it). */
+    state: 'owed' | 'paid' | 'disputed' | 'payment_plan' | 'charity_applied' | 'collections' | 'not_mine' | 'info';
     event_id: string | null;
     coverage_id: string | null;
     eob_id: string | null; // an EOB ("this is not a bill") links to its bill

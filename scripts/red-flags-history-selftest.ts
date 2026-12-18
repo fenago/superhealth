@@ -5,7 +5,7 @@
 import { detectRedFlags } from '@/lib/red-flags';
 
 declare const process: { exit(n: number): never };
-const calm = ['Does stroke run in my family?', 'Do strokes run in our family?', 'What is my risk of a heart attack?', 'Is there a family history of stroke?', 'My chances of having a stroke?', 'Does heart attack run in my family?'];
+const calm = ['Does stroke run in my family?', 'Do strokes run in our family?', 'What is my risk of a heart attack?', 'Is there a family history of stroke?', 'My chances of having a stroke?', 'Does heart attack run in my family?', 'Father had a stroke at 58.', 'My mother died of a heart attack at age 61', 'mi padre tuvo un derrame a los 58', 'Grandmother had a heart attack in 1998.'];
 const alarm = [
   'My dad is having a stroke',
   'I think I am having a stroke',
@@ -16,6 +16,9 @@ const alarm = [
   'I think I am having a heart attack',
   'chest pain and my arm is numb',
   'family history of stroke and now slurred speech',
+  'my father had a stroke this morning',
+  'My mom had a stroke at 3 pm today',
+  'Father had a stroke at 58. Now I have chest pain',
 ];
 let bad = 0;
 for (const q of calm)

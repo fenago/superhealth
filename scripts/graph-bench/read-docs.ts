@@ -88,7 +88,13 @@ for (const [i, d] of docs.entries()) {
     if (!r.rows.length) continue;
     const rep = put('lab_reports', p, d, { collected_on: r.meta?.collected || null, lab_name: r.meta?.lab || null, ordering_doctor: r.meta?.doctor || null, document_ids: JSON.stringify([d.id]), result_count: r.rows.length, source: 'other', source_detail: 'pdf' });
     // The importer's own row (lab-import.ts cleanRow), as it saves it.
-    for (const x of r.rows) put('lab_results', p, d, { ...cleanRow(x), report_id: rep, observed_on: r.dates[x.id] || r.meta?.collected || null, source: 'other', source_detail: 'pdf' });
+    if (!cur.has(p)) cur.set(p, {});
+    for (const x of r.rows) {
+      const row = { ...cleanRow(x), report_id: rep, observed_on: r.dates[x.id] || r.meta?.collected || null, source: 'other', source_detail: 'pdf' };
+      const id = put('lab_results', p, d, row);
+      // What saveFound sees of it later (you.ts loadYou): a result a later note repeats is matched to it.
+      (cur.get(p)!.labs ??= []).push({ id, title: row.name, values: { test_key: row.test_key, name: row.name, catalog_id: row.catalog_id ?? '', value_text: row.value_text, observed_on: row.observed_on ?? '' } });
+    }
     items = OLD ? [] : labContacts(r.meta?.lab ?? '', r.meta?.doctor ?? '');
   } else if (kind === 'pill_bottle') {
     // Magic Snap on a pill bottle (snap.tsx): the label's medicine, its pharmacy and prescriber.
@@ -102,7 +108,7 @@ for (const [i, d] of docs.entries()) {
     items = bottleFound(b);
   } else {
     // Talk and paste read with the rules, then check with the AI when there is one (you/tell.tsx).
-    const res = useAI ? await extractChecked(text) : await extractFacts(text, { rulesOnly: true });
+    const res = useAI ? await extractChecked(text) : await extractFacts(text, { rulesOnly: true, docDate: docDay(d) });
     pieces += res.chunks;
     items = res.items;
   }
@@ -121,8 +127,21 @@ for (const [i, d] of docs.entries()) {
       if (t) Object.assign(t, op.values, op.prescriber && !t.prescriber_id ? { prescriber_id: byName('doctor', op.prescriber)?.id ?? null } : {}, op.pharmacy && !t.pharmacy_id ? { pharmacy_id: byName('pharmacy', op.pharmacy)?.id ?? null } : {});
     } else if (op.t === 'stop') {
       const m = (rows.medications ?? []).find((x) => x.id === op.id);
-      if (m) Object.assign(m, { stopped_on: op.on, taking: 'no' });
-    } else if (op.t === 'visit') put('visit_summaries', p, d, { visited_on: op.visitedOn, summary: op.summary, doctor: op.doctor ?? null });
+      if (m) Object.assign(m, { stopped_on: op.on, taking: 'no', ...(op.reason ? { stop_reason: op.reason } : {}) });
+    } else if (op.t === 'visit') put('visit_summaries', p, d, { visited_on: op.visitedOn, summary: op.summary, doctor: op.doctor ?? null, found: op.found ? JSON.stringify(op.found) : null });
+    else if (op.t === 'appointment') {
+      // As saveFound saves it (you.ts): a booked visit or lab draw.
+      const who = op.with ? (rows.care_contacts ?? []).find((c) => c.person_id === p && (sameDoctor(c.name, op.with) || samePlace(c.name, op.with))) : undefined;
+      put('contact_events', p, d, { id: op.ref, kind: op.kind, at: Date.parse(`${op.on}T12:00:00Z`), state: 'scheduled', reason: op.reason, location: op.location ?? null, contact_id: who?.id ?? null, notes: op.phone ? `Phone ${op.phone}` : null });
+    } else if (op.t === 'order') {
+      const from = op.from ? (rows.care_contacts ?? []).find((c) => c.person_id === p && c.kind === 'doctor' && sameDoctor(c.name, op.from)) : undefined;
+      put('care_orders', p, d, { id: op.ref, kind: op.kind, what: op.what, ordered_on: op.orderedOn ?? null, due_by: op.dueBy ?? null, state: op.state, from_contact_id: from?.id ?? null, status: 'confirmed' });
+    } else if (op.t === 'order_state') {
+      const o = (rows.care_orders ?? []).find((x) => x.id === op.id);
+      if (o) o.state = op.state;
+    } else if (op.t === 'bill') {
+      put('bills', p, d, { id: op.ref, kind: op.kind, from_text: op.from, service_on: op.serviceOn ?? null, due_on: op.dueOn ?? null, you_owe_cents: op.oweCents ?? null, billed_cents: op.billedCents ?? null, insurance_paid_cents: op.planCents ?? null, state: op.state, status: 'confirmed' });
+    }
   }
   if (useAI) console.error(`  ${i + 1}/${docs.length} ${d.id} (${Math.round((Date.now() - t0) / 1000)} s)`);
 }

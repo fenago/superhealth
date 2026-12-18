@@ -7,7 +7,9 @@ import { isSensitiveName } from '@/lib/sensitive';
 import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { phoneWindow } from '@/lib/ai-context';
 import { partialDate } from '@/lib/partial-date';
-import { clinicalByRules } from '@/lib/reader/clinical';
+import { clinicalByRules, dayOf, NOTE_DATE, PROVIDER_LINE } from '@/lib/reader/clinical';
+import { appointmentsByRules, billByRules, familyByRules, ordersByRules, priorAuthByRules, vaccinesByRules } from '@/lib/reader/care-items';
+import { recordsByRules } from '@/lib/reader/records';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -39,8 +41,18 @@ export type FoundType =
   // Someone who isn't a doctor: a lab's patient services rep, billing, front desk → care_contacts.
   | 'contact'
   // A doctor visit that happened (date of service, office visit) → visit_summaries. name: the reason;
-  // detail: the doctor or clinic; date: the day of the visit (never guessed).
-  | 'visit';
+  // detail: the doctor or clinic; date: the day of the visit (never guessed); notes: its assessment and plan.
+  | 'visit'
+  // A visit or lab draw booked for a later day → contact_events (state scheduled). name: the reason or clinic;
+  // detail: the clinic or doctor; date: the day; at: where; phone.
+  | 'appointment'
+  // Something a doctor asked for that is not done yet → care_orders: a recheck, a return visit, a referral, a
+  // prior authorization. name: what; detail: the kind (lab, follow_up, referral, imaging, prior_auth); date: the
+  // day it was ordered; due: when it is due; by: who ordered it; state: open, denied, approved, appealed.
+  | 'order'
+  // A bill or an explanation of benefits → bills. name: who billed; detail: bill or eob; date: the day of service;
+  // due: pay by; money: the amounts in cents; state: owed, paid or info (an EOB).
+  | 'bill';
 export const FOUND_ORDER: FoundType[] = [
   'none',
   'medication',
@@ -48,6 +60,9 @@ export const FOUND_ORDER: FoundType[] = [
   'allergy',
   'procedure',
   'visit',
+  'appointment',
+  'order',
+  'bill',
   'vaccine',
   'vital',
   'lab',
@@ -108,6 +123,18 @@ export type Found = {
   check?: string;
   /** Only the AI found this (its words are in the text): offered to confirm, "possibly missed". */
   suggested?: boolean;
+  /** Medicines: why it was stopped, as the note says it ("side_effect: cough"). */
+  why?: string;
+  /** Visits: the assessment, plan and follow-up lines of the note. */
+  notes?: string;
+  /** Orders and bills: when it is due (YYYY-MM-DD). */
+  due?: string;
+  /** Orders: open, denied, approved, appealed. Bills: owed, paid, info. */
+  state?: string;
+  /** Bills: amounts in cents. */
+  money?: { billed?: number; plan?: number; owe?: number };
+  /** The date is the note's own date, not one written next to the item (a result repeated in a later note). */
+  dated?: 'note';
 };
 
 const clip = (s: unknown, n = 160) =>
@@ -306,12 +333,21 @@ export const VISIT_NAME = 'Doctor visit';
 
 /* ---------------- doctor visits: a dated header says one happened ---------------- */
 
-/** "Date of Service: 11/20/2026", "Visit date - Nov 20, 2026", "Seen on 2026-11-20", "Fecha de la visita: …". */
+/** "Date of Service: 11/20/2026", "Visit date - Nov 20, 2026", "Visit: 05/20/2026", "Seen on 2026-11-20", "Fecha de la visita: …". */
 const VISIT_HEAD =
-  /\b(?:date of service|service date|dos|visit date(?:\/time)?|date of (?:the )?visit|encounter date|date of encounter|office visit(?: date)?|seen on|appointment date|fecha de (?:la )?(?:visita|consulta|servicio)|dat vizit(?: la)?)\b[ \t]*(?:[:#\-\u2013\u2014][ \t]*)?(?:on[ \t]+)?(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+\d{1,2}(?:st|nd|rd|th)?,?[ \t]+\d{4}|\d{1,2}[ \t]+(?:de[ \t]+)?[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+(?:de[ \t]+)?\d{4})/gi;
+  /\b(?:date of service|service date|dos|visit date(?:\/time)?|date of (?:the )?visit|encounter date|date of encounter|office visit(?: date)?|visit(?=[ \t]*:)|seen on|appointment date|fecha de (?:la )?(?:visita|consulta|servicio)|dat vizit(?: la)?)\b[ \t]*(?:[:#\-–—][ \t]*)?(?:on[ \t]+)?(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-záéíóúñ]{3,10}\.?[ \t]+\d{1,2}(?:st|nd|rd|th)?,?[ \t]+\d{4}|\d{1,2}[ \t]+(?:de[ \t]+)?[A-Za-záéíóúñ]{3,10}\.?[ \t]+(?:de[ \t]+)?\d{4})/gi;
 const VISIT_HEAD_ONE = new RegExp(VISIT_HEAD.source, 'i');
 const VISIT_DOCTOR = /^\s*(?:provider|physician|seen by|rendering provider|attending(?: physician)?|doctor|m[eé]dico|doct(?:or|è))\s*:\s*(.{2,80})$/im;
 const VISIT_REASON = /^\s*(?:reason for (?:the )?visit|chief complaint|reason|motivo de (?:la )?(?:visita|consulta))\s*:\s*(.{2,160})$/im;
+/** An EOB's or bill's "Service: Eye exam with dilation (92014)": what the visit was. */
+const VISIT_SERVICE = /^\s*(?:service|services|description of service|service description|procedure|servicio)\s*:\s*(.{3,120})$/im;
+/** A report's title line ("DIABETIC EYE EXAM REPORT  Date: 05/19/2022", "Cardiology Consultation"). */
+const TITLE = /\b(exam|examination|visit|consult(?:ation)?|evaluation|progress note|follow[- ]?up|check-?up|physical|procedure note|well[- ]child|wellness)\b/i;
+/** Words of a note that say a doctor saw the person (not a letter, an order or a bill). */
+const CLINICAL_WORDS = /\b(assessment|impression|plan|exam(?:ination)?|hpi|subjective|objective|diagnos[ie]s|chief complaint|findings|evaluaci[oó]n|impresi[oó]n|examen)\b\s*:?/i;
+/** Lines of a section that says what was found and what happens next. */
+const SUMMARY_HEAD = /^\s*(?:\d+\.\s*)?(assessment(?:\s*(?:and|&|\/)\s*plan)?|a\/p|impression|plan|follow[- ]?up|recommendations?|diagnos[ie]s|evaluaci[oó]n|impresi[oó]n|plan de tratamiento|seguimiento)\b\s*:?\s*(.*)$/i;
+const ANY_HEAD = /^\s*(?:\d+\.\s*)?([A-Z][A-Za-z /&-]{2,40}:|[A-Z][A-Z /&(),-]{3,60})\s*(.*)$/;
 
 /** "11/20/26" → "11/20/2026"; then a full date, YYYY-MM-DD only (a visit needs its day). */
 function visitDay(raw: string): string | null {
@@ -320,9 +356,46 @@ function visitDay(raw: string): string | null {
   return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
 }
 
+/** A note's assessment, impression, plan and follow-up lines, as one summary (up to 8 lines). */
+export function visitNotes(text: string): string | undefined {
+  const out: string[] = [];
+  let inSum = false;
+  for (const raw of text.split(/\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const sh = SUMMARY_HEAD.exec(line);
+    if (sh) {
+      inSum = true;
+      if (sh[2]?.trim()) out.push(sh[2].trim());
+      continue;
+    }
+    if (ANY_HEAD.test(line) && /^[A-Z]/.test(line) && (/:\s*$/.test(line) || line === line.toUpperCase())) inSum = false;
+    // A signature ends the note.
+    if (/\b(signed|\/es\/)\b|,\s*(?:MD|DO|NP|PA-C|OD)\b/i.test(line)) inSum = false;
+    else if (inSum) out.push(line.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, ''));
+    if (out.length >= 8) break;
+  }
+  const s = out.join(' ').replace(/\s+/g, ' ').trim();
+  return s ? clip(s, 600) : undefined;
+}
+
+/** "DIABETIC EYE EXAM REPORT  Date: 05/19/2022" → "Diabetic eye exam"; "Endocrinology Progress Note" → "Endocrinology follow-up". */
+function titleOf(text: string): string | undefined {
+  for (const raw of text.split(/\n/).slice(0, 8)) {
+    const l = raw.split(/\s{2,}|\s+(?:date|fecha)\s*:/i)[0].trim();
+    if (l.length < 6 || l.length > 60 || /:/.test(l) || !TITLE.test(l) || /\b(patient|dob|clinic|center|associates|group|health|care)\b/i.test(l)) continue;
+    const t = l.replace(/\b(report|note|summary|form)\b/gi, '').replace(/\bprogress\b/i, 'follow-up').replace(/\s+/g, ' ').trim();
+    if (t.length >= 4) return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+  }
+  return undefined;
+}
+
 /**
  * Doctor visits a text dates plainly, without the AI: one per date, past days only (an upcoming
- * appointment is not a visit). The doctor and reason come from "Provider:" and "Reason for visit:" lines.
+ * appointment is not a visit). The doctor and reason come from "Provider:" and "Reason for visit:" lines; a
+ * bill's "Service:" or the report's title name it when there is no reason. A signed note with no visit header
+ * ("CARDIOLOGY CONSULT  Date: 03/04/2025 … Assessment … Jane Roe, MD") is a visit on its own date. When the text
+ * has one visit, its assessment and plan are its notes.
  */
 export function visitsByRules(text: string, today = new Date()): Omit<Found, 'key' | 'on'>[] {
   const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -332,10 +405,18 @@ export function visitsByRules(text: string, today = new Date()): Omit<Found, 'ke
     if (d && d <= now) dates.add(d);
     if (dates.size >= 5) break;
   }
-  if (!dates.size) return [];
+  if (!dates.size) {
+    // A signed note, not a message: its own date near the top.
+    const top = text.split(/\n/).slice(0, 8).join('\n');
+    if (/^\s*(from|to|subject|sent|de|para|asunto)\s*:/im.test(text) || !PROVIDER_LINE.test(text) || !CLINICAL_WORDS.test(text)) return [];
+    const d = dayOf(NOTE_DATE.exec(top)?.[1] ?? '') ?? noteDayLine(top);
+    if (!d || d > now) return [];
+    dates.add(d);
+  }
   const doctor = clip(VISIT_DOCTOR.exec(text)?.[1], 80) || undefined;
-  const reason = clip(VISIT_REASON.exec(text)?.[1], 160);
-  return [...dates].map((date) => ({ type: 'visit' as const, name: reason || VISIT_NAME, detail: doctor, date }));
+  const reason = clip(VISIT_REASON.exec(text)?.[1], 160) || clip(VISIT_SERVICE.exec(text)?.[1], 160) || titleOf(text);
+  const notes = dates.size === 1 ? visitNotes(text) : undefined;
+  return [...dates].map((date) => ({ type: 'visit' as const, name: reason || VISIT_NAME, detail: doctor, date, ...(notes ? { notes } : {}) }));
 }
 
 /* ---------------- without the AI: simple, safe rules ---------------- */
@@ -346,12 +427,68 @@ const NO_MEDS =
   /\b(no (regular |daily )?(medications?|medicines?)|(don'?t|do not) take any (medications?|medicines?|pills)|not on any (medications?|medicines?)|no tomo (ning[uú]n )?medicamentos?|mwen pa pran (okenn )?medikaman)\b/i;
 const NO_CONDITIONS = /\b(no (known |chronic )?(health )?(conditions|medical problems|medical conditions)|(don'?t|do not) have any (health )?(conditions|problems))\b/i;
 
-function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
+/** Date lines that start a note or a section ("Date of service: …", "Date/Time: …", an email's "Date: …"). */
+const DAY_HEAD = /\b(?:visit date|date of (?:visit|service)|visit|dos|seen on|encounter date|report date|date(?:\/time)?|sent|fecha(?: de la visita)?)\s*:\s*([^\n]{6,32})/gi;
+/** Dates that are not the note's own ("Due date", "Issue date", "Date of birth" is never matched). */
+const NOT_NOTE_DAY = /\b(due|issue|issued|expiration|expiry|expires|stop|start|end|birth|entered|filled|last|next|onset|received|collection|collected)\s*$/i;
+
+/**
+ * The day each part of a text was written: the nearest note, report or letter date before a position, else the
+ * first one, else `docDate` (the document's own day). Results, loose facts and "given today" are dated by it,
+ * and "in 3 months" counts from it, never from today.
+ */
+export function dayFinder(text: string, docDate?: string): (pos: number) => string | undefined {
+  const heads: { at: number; day: string }[] = [];
+  for (const m of text.matchAll(DAY_HEAD)) {
+    if (NOT_NOTE_DAY.test(text.slice(Math.max(0, (m.index ?? 0) - 16), m.index))) continue;
+    const day = dayOf(m[1]);
+    if (day && (!docDate || day <= docDate)) heads.push({ at: m.index ?? 0, day });
+  }
+  const first = heads[0]?.day ?? noteDayLine(text.split(/\n/).slice(0, 8).join('\n')) ?? docDate;
+  return (pos: number) => {
+    let d: string | undefined;
+    for (const h of heads) if (h.at <= pos) d = h.day;
+    return d ?? first;
+  };
+}
+
+/** A line near the top that is only a date ("03/03/2026", "March 3, 2026"): a note's own day under its title. */
+function noteDayLine(top: string): string | undefined {
+  for (const l of top.split(/\n/)) {
+    const t = l.trim();
+    if (t.length >= 6 && t.length <= 20 && /^[\d/A-Za-z ,.-]+$/.test(t) && /\d{4}/.test(t)) {
+      const d = dayOf(t);
+      if (d) return d;
+    }
+  }
+  return undefined;
+}
+
+/** The doctor a note is from ("Dr. Jane Roe"), from the clinical reader's items. */
+const noteDoctor = (items: Omit<Found, 'key' | 'on'>[]) => items.find((x) => x.type === 'provider' && /^Dr\. /.test(x.name))?.name;
+
+/** Filing fields of a record or note header: who wrote it, where, when, its status, an address. */
+const ADMIN_KEY = /^(date(?:\/time)?|time|author|location|status|street|city|state|zip|home phone|cell phone|work phone|phone|email|signed|note title|local title|standard title|facility|provider|entered|entry date|clinic|division|cosigner|expected cosigner|urgency)$/i;
+/** A sentence of two or more "Key: value" fields, all of them filing fields. */
+function adminOnly(s: string): boolean {
+  const keys = [...s.matchAll(/(?:^|[.;]\s+|\s{2,})([A-Za-z][A-Za-z /]{1,24}):\s/g)].map((m) => m[1].trim());
+  return keys.length >= 2 && keys.every((k) => ADMIN_KEY.test(k));
+}
+
+/** At most this many loose sentences from one section of a text (an export's hundreds of lines are not all facts). */
+const LOOSE_PER_SECTION = 25;
+
+function byRules(text: string, docDate?: string): { items: Omit<Found, 'key' | 'on'>[]; looseSkipped: number } {
   const out: Omit<Found, 'key' | 'on'>[] = [];
-  if (NO_ALLERGY.test(text)) out.push({ type: 'none', name: '', none: 'allergies' });
-  if (NO_MEDS.test(text)) out.push({ type: 'none', name: '', none: 'meds' });
-  if (NO_CONDITIONS.test(text)) out.push({ type: 'none', name: '', none: 'conditions' });
-  for (const m of text.matchAll(/\b(?:allergic to|allergy to|allergies?:)\s+([^.;\n]+)/gi)) {
+  const dayAt = dayFinder(text, docDate);
+  // Record exports first ("Immunization: … Date Received: …"): each record read whole, its lines not read again.
+  const rec = recordsByRules(text, dayAt(0));
+  out.push(...rec.items);
+  const body = rec.rest;
+  if (NO_ALLERGY.test(body)) out.push({ type: 'none', name: '', none: 'allergies' });
+  if (NO_MEDS.test(body)) out.push({ type: 'none', name: '', none: 'meds' });
+  if (NO_CONDITIONS.test(body)) out.push({ type: 'none', name: '', none: 'conditions' });
+  for (const m of body.matchAll(/\b(?:allergic to|allergy to|allergies?:)\s+([^.;\n]+)/gi)) {
     for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80))) {
       if (a.length <= 1 || /^(none|no|nothing|anything)$/i.test(a)) continue;
       // "Sulfa (rash)": the substance, and the reaction in brackets.
@@ -359,41 +496,88 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
       out.push(r ? { type: 'allergy', name: r[1], detail: r[2] } : { type: 'allergy', name: a });
     }
   }
-  for (const m of text.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
+  for (const m of body.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
     out.push({ type: 'vital', name: 'Blood pressure', value: m[1].replace(/\s+/g, ''), detail: 'mmHg' });
-  const blood = parseBloodType(text);
+  const blood = parseBloodType(body);
   if (blood) out.push({ type: 'vital', name: BLOOD_NAME, value: blood });
-  out.push(...labsByRules(text));
-  out.push(...contactsByRules(text));
-  out.push(...visitsByRules(text));
+  out.push(...labsByRules(body, dayAt));
+  out.push(...contactsByRules(body));
+  // A whole export is not one visit: its notes' dates are read as sections, not visits.
+  if (!rec.items.length) out.push(...visitsByRules(body));
   // A doctor's note or a records summary: its medicines (started, stopped, kept), conditions and doctor.
-  out.push(...clinicalByRules(text));
-  // Every other sentence that says something is offered as a loose fact (the person picks).
+  const clin = clinicalByRules(body);
+  out.push(...clin);
+  // What the note asks for (rechecks, return visits, referrals, prior authorizations), counted from its own day.
+  out.push(...ordersByRules(body, dayAt, noteDoctor(clin)));
+  out.push(...priorAuthByRules(body, dayAt(0)));
+  const bill = billByRules(body);
+  if (bill) out.push(bill);
+  out.push(...familyByRules(body));
+  out.push(...vaccinesByRules(body, dayAt));
+  out.push(...appointmentsByRules(body, dayAt));
+  // Every other sentence that says something is offered as a loose fact (the person picks), dated by its section.
   const caught = out.length;
-  const sentences = protect(text)
-    .replace(/([.!?])\s+/g, '$1\n')
-    .split(/\n+/)
-    .map((s) => clip(restore(s), 240))
-    // Section headings in capitals ("LIPID PANEL") are not facts.
-    .filter((s) => s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s) && s !== s.toUpperCase());
-  for (const s of withContext(sentences).slice(0, 40)) {
+  // What the rules above already read (an order, a shot, a family illness, a bill, a booked visit) is not offered again.
+  const read = out
+    .filter((x) => ['order', 'vaccine', 'family', 'appointment', 'bill'].includes(x.type) && x.said)
+    .flatMap((x) => protect(x.said!).split(/(?<=[.!?])\s+|\n/).map((p) => lower(restore(p)).replace(/[^a-z0-9]+/g, ' ').trim()))
+    .filter((x) => x.length >= 10);
+  const readAlready = (s: string) => {
+    const t = lower(s).replace(/[^a-z0-9]+/g, ' ').trim();
+    return read.some((r) => t.includes(r) || (r.includes(t) && t.length >= 10));
+  };
+  let looseSkipped = 0;
+  // Sections: split at headings in capitals ("LIPID PANEL"), which are not facts themselves.
+  const sections: string[][] = [[]];
+  for (const p of protect(body).replace(/([.!?])\s+/g, '$1\n').split(/\n+/)) {
+    const s = clip(restore(p), 240);
+    if (s.length >= 4 && s === s.toUpperCase() && /[A-Z]{3}/.test(s)) sections.push([]);
+    else if (s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s)) sections[sections.length - 1].push(s);
+  }
+  let cursor = 0;
+  const loose: { s: string; at: number; first: boolean }[] = [];
+  for (const sec of sections)
+    withContext(sec).forEach((s, i) => {
+      // Where it is in the text, for its section's day.
+      const at = body.indexOf(s.slice(0, 24), cursor);
+      if (at >= 0) cursor = at;
+      loose.push({ s, at: Math.max(0, at < 0 ? cursor : at), first: i === 0 });
+    });
+  let perSection = 0;
+  for (const { s, at, first } of loose) {
+    if (first) perSection = 0;
     // Already caught above as a "none", an allergy or a reading: don't offer it twice.
     if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
     if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}/i.test(s) || labsByRules(s).length) continue;
     if (blood && parseBloodType(s)) continue;
     // A dated visit header is the visit itself, not a loose fact.
     if (VISIT_HEAD_ONE.test(s)) continue;
-    // Email headers, signatures, phones and addresses are kept with the original message, not as facts.
-    if (/^\s*(from|to|cc|subject|date|sent|de|para|asunto|fecha)\s*:/i.test(s) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(s) || /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.test(s)) continue;
+    // Email headers, signatures and addresses are kept with the original message, not as facts. A sentence with a
+    // phone in it is kept when it says something ("Call (555) 201-3344 to book your eye exam"); a bare phone or
+    // address line is not.
+    if (/^\s*(from|to|cc|subject|date|sent|de|para|asunto|fecha)\s*:/i.test(s) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(s)) continue;
+    const phone = /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.exec(s);
+    if (phone && (/^\s*(tel|phone|ph|fax|office|p|f)\b/i.test(s) || s.replace(phone[0], ' ').replace(/[^A-Za-záéíóúñ ]+/g, ' ').trim().split(/\s+/).filter((w) => w.length > 2).length < 5 || /\b(suite|ste|blvd|ave|avenue|street|st|road|rd|drive|dr|fl|ca|ny|tx)\b\.?,?\s+\d{5}/i.test(s))) continue;
     if (/^(thanks|thank you|best|regards|sincerely|hi|hello|dear)\b/i.test(s) || SIGNATURE_ROLE.test(s)) continue;
-    out.push({ type: 'fact', name: s });
+    // An e-signature ("/es/ JANE ROE, MD", "Signed: …") or a header made only of filing fields (author, location,
+    // status, address) says nothing about the person's health.
+    if (/^\s*(\/es\/|signed\s*:|electronically signed)/i.test(s) || adminOnly(s)) continue;
+    // A heading ("Assessment and plan:") or a sentence the rules above already read.
+    if ((/:\s*$/.test(s) && s.length <= 40) || readAlready(s)) continue;
+    if (++perSection > LOOSE_PER_SECTION) {
+      looseSkipped++;
+      continue;
+    }
+    const own = /\b(dob|birth|born)\b/i.test(s) ? undefined : dayOf(s);
+    const date = own ?? dayAt(at);
+    out.push({ type: 'fact', name: s, ...(date ? { date } : {}) });
   }
-  return out;
+  return { items: out, looseSkipped };
 }
 
 const keyOf = (f: Omit<Found, 'key' | 'on'>) =>
   // A lab or reading taken on two dates is two results, not one.
-  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}:${f.type === 'lab' || f.type === 'vital' || f.type === 'visit' ? (f.date ?? '') : ''}`;
+  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}:${['lab', 'vital', 'visit', 'vaccine', 'appointment', 'bill'].includes(f.type) ? (f.date ?? '') : ''}`;
 
 /** Merge items from several chunks: one per thing; later chunks fill in missing details. */
 function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
@@ -402,9 +586,11 @@ function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
     const k = keyOf(it);
     const had = map.get(k);
     if (had) {
-      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email', 'range', 'flag', 'by', 'for', 'said'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email', 'range', 'flag', 'by', 'for', 'at', 'why', 'notes', 'due', 'said'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      // A date written next to it wins over the note's own day.
+      if (had.dated && !it.dated) delete had.dated;
       // "Stop warfarin" said anywhere in the text wins over the same medicine named in passing.
-      if (it.status === 'stopped' && had.status !== 'stopped') Object.assign(had, { status: 'stopped', ...(it.date ? { date: it.date } : {}) });
+      if (it.status === 'stopped' && had.status !== 'stopped') Object.assign(had, { status: 'stopped', ...(it.date ? { date: it.date } : {}), ...(it.why ? { why: it.why } : {}) });
       else if (!had.status && it.status) had.status = it.status;
       continue;
     }
@@ -433,6 +619,8 @@ export type ExtractResult = {
   privateLines?: number;
   /** Replies that were cut off (too many facts at once); those parts were read again in smaller pieces. */
   rescued?: number;
+  /** Rules only: sentences past the per-section limit of loose facts (the text is kept whole and searchable). */
+  looseSkipped?: number;
 };
 
 /**
@@ -441,13 +629,22 @@ export type ExtractResult = {
  */
 export async function extractFacts(
   text: string,
-  opts: { onProgress?: (done: number, total: number) => void; rulesOnly?: boolean; signal?: AbortSignal } = {},
+  opts: {
+    onProgress?: (done: number, total: number) => void;
+    rulesOnly?: boolean;
+    signal?: AbortSignal;
+    /** The document's own day (YYYY-MM-DD: when it was written or received), for what the text itself does not date. */
+    docDate?: string;
+  } = {},
 ): Promise<ExtractResult> {
   const t = text.trim();
   if (!t) return { items: [], usedAI: false, chunks: 0, failedChunks: 0 };
   const s = aiState();
   // rulesOnly: the instant read with no AI (reader/said.ts shows it first, then checks it with the AI).
-  if (opts.rulesOnly || !aiReady(s)) return { items: mergeItems([...privateLabLines(t.split(/\n/)), ...byRules(t)]), usedAI: false, chunks: 1, failedChunks: 0 };
+  if (opts.rulesOnly || !aiReady(s)) {
+    const r = byRules(t, opts.docDate);
+    return { items: mergeItems([...privateLabLines(t.split(/\n/)), ...r.items]), usedAI: false, chunks: 1, failedChunks: 0, ...(r.looseSkipped ? { looseSkipped: r.looseSkipped } : {}) };
+  }
   // Gemma on the phone reads short pieces best; a cloud model (own key) takes much longer ones.
   const cloud = usingCloud(s);
   // On the phone, a bigger window (phones with more memory) reads bigger pieces: fewer, faster passes.
@@ -464,7 +661,7 @@ export async function extractFacts(
   const chunks = every.slice(0, maxChunks);
   // Past the limit: nothing is dropped silently. The text is saved whole (search finds it), and the
   // exact rules still read it for results; the screen says how much the AI read.
-  for (const rest of every.slice(maxChunks)) all.push(...byRules(rest));
+  for (const rest of every.slice(maxChunks)) all.push(...byRules(rest, opts.docDate).items);
   let failed = 0;
   let rescued = 0;
   // Ask about one piece; a reply cut off mid-list keeps its whole items and the piece is read again in halves.
@@ -502,7 +699,7 @@ export async function extractFacts(
       console.warn('extract chunk failed', e);
       failed++;
       // That piece still counts: read it with the simple rules.
-      all.push(...byRules(chunks[i]));
+      all.push(...byRules(chunks[i], opts.docDate).items);
     }
     heading = lastHeading(chunks[i]) ?? heading;
     opts.onProgress?.(i + 1, chunks.length);
