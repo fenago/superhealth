@@ -71,3 +71,13 @@ merges, visits, phones), doctors sharing a last name kept apart, a newer dose le
 
 E4B (Gemma 4 E4B, the app's optional download), on the first run, graded blind against E2B on records: 116 / 9 / 1 vs
 110 / 15 / 1, at about 2.3 times the time per answer.
+
+### E2B vs E4B on the fixed graph, from notes (102), graded blind against each other
+
+| Model | Right | Partly | Wrong | Judged better | Time per answer* |
+|---|---|---|---|---|---|
+| Gemma E2B | 73 | 23 | 6 | 15 | 5.4 s |
+| Gemma E4B | 82 | 14 | 6 | 37 | 8.8 s |
+
+Same on 50. E4B turns partly-right answers into right ones; it makes no fewer wrong ones.
+*Both models shared this Mac's GPU during the run; on their own, E2B was 2.2 s and E4B 5.1 s (first run).
