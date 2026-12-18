@@ -300,7 +300,12 @@ def rerank_report(model, dirs, split, args, dev, limit=None) -> dict:
     s, y, g, f = (np.concatenate(x) for x in (S, Y, G, F))
 
     def top1(sc):
-        return float(np.mean([y[g == q][np.argmax(sc[g == q])] for q in np.unique(g)]))
+        # One sorted pass (the per-search scan was quadratic: hours on the million-person run). Ties keep the
+        # first row, as argmax does.
+        o = np.lexsort((-sc, g))
+        gs = g[o]
+        first = np.r_[0, np.flatnonzero(np.diff(gs)) + 1]
+        return float(np.mean(y[o][first]))
     return {'searches': int(len(np.unique(g))), 'mrr': R(HL.mrr(s, y, g)), 'mrr_fusion_order': R(HL.mrr(f, y, g)),
             'top1': R(top1(s)), 'top1_fusion_order': R(top1(f)),
             'note': 'synthetic searches (messy node names); no real questions in the data yet'}
