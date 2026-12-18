@@ -1,6 +1,8 @@
 # Teaching the phone's Gemma with a strong model (distillation plan)
 
 Written 2026-12-17. Synthetic or licensed data only: no real person's health data, anywhere, at any step.
+
+**How to run a round, with every command, the OpenRouter and Lambda steps and the lessons learned:** `docs/v2/finetune-runbook.md`.
 Paths to the graph bench (`scripts/graph-bench/`, `docs/benchmarks/graph-bench/`, `scripts/chat-real-answers.py`) are
 on the main session's branch `claude/blissful-lamport-6gjmv2` (commit 904df8d); this branch was cut before them.
 

@@ -38,7 +38,12 @@ Keep one candidate only if all of these hold:
    in their records and does not guess.
 3. It follows the instructions (language of the question, length limit, format, safety lines such as 911/988 when they
    apply), with no repeated lines or sections.
-Among those that pass, keep the shorter, plainer one that is still complete. If none passes, REJECT.
+4. It does not leave out a fact the answer needs: when the message gives them, it names the value with its unit and
+   date, the range it compared against when it calls a value in or out of range, the strength and whether a medicine
+   is current or stopped, and which doctor or record it means. An answer that is right but drops one of these, so the
+   person could misread it, fails.
+Among those that pass, keep the plainer one; prefer the shorter only when both are equally complete. If none passes,
+REJECT.
 
 Write exactly one line per item and nothing else:
 KEY <key> KEEP A — <one line naming the deciding fact or rule>
