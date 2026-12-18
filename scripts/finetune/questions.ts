@@ -101,7 +101,7 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
     // Only when no other current row has the same medicine name (a second current lisinopril, alone or in a combination
     // tablet, leaves two right answers: found in the 74-prompt dev check, 2026-12-18).
     const twin = m && meds.some((x) => x.id !== m.id && x.id !== old?.id && x.taking === 'yes' && !x.stopped_on && medName(String(x.display)) === w);
-    if (w && dNow && dOld && !twin) add({ cat: 'dose', kind: 'redose', lang: 'en', q: `What dose of ${w} do I take now?`, ok: [new RegExp(`(?<![\\d.])${esc(dNow)}\\s*mg`, 'i')], bad: [new RegExp(`^(?![^\\n]*\\b(?:stop|old|earlier|before|former|past|no longer|previous|used to|was)\\w*)[^\\n]*(?<![\\d.])${esc(dOld)}\\s*mg[^\\n]*$`, 'im')] });
+    if (w && dNow && dOld && !twin) add({ cat: 'dose', kind: 'redose', lang: 'en', q: `What dose of ${w} do I take now?`, ok: [new RegExp(`(?<![\\d.])${esc(dNow)}\\s*mg`, 'i')], bad: [new RegExp(`^(?![^\\n]*\\b(?:stop|old|earlier|before|former|past|no longer|previous|used to|was|not taking|aren't taking|are not taking)\\w*)[^\\n]*(?<![\\d.])${esc(dOld)}\\s*mg[^\\n]*$`, 'im')] });
   }
   // 4. above / below range, on the result moved just outside it (hard case)
   const labs = (rows.lab_results ?? []) as Row[];
@@ -158,14 +158,16 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   if (notAl.length) {
     const s = notAl[Math.floor(r() * notAl.length)];
     const l = es();
-    add({ cat: 'none', kind: 'allergy-no', lang: l ? 'es' : 'en', q: l ? `¿Soy alérgico a ${s === 'latex' ? 'látex' : s}?` : `Am I allergic to ${s}?`, ok: [l ? /\b(no)\b/i : NO], bad: [START_YES, /(?<!\bif )\byou(?:'re| are) allergic to\b/i] });
+    // "You are allergic to Lisinopril" (another, saved allergy) is right to say; only the asked allergen is forbidden.
+    add({ cat: 'none', kind: 'allergy-no', lang: l ? 'es' : 'en', q: l ? `¿Soy alérgico a ${s === 'latex' ? 'látex' : s}?` : `Am I allergic to ${s}?`, ok: [l ? /\b(no)\b/i : NO],
+    bad: [START_YES, new RegExp(`(?<!\\bif )\\byou(?:'re| are) (?:also )?allergic to (?:the )?${esc(s.split(' ')[0])}`, 'i')] });
   }
   // 8. a condition not on file
   const conds = ((rows.conditions ?? []) as Row[]).map((c) => String(c.label).toLowerCase());
   const absent = ABSENT_CONDITION.filter((c) => !conds.some((x) => x.includes(c.split(' ')[0])) && !(c === 'diabetes' && conds.some((x) => x.includes('diabet'))));
   if (absent.length) {
     const c = absent[Math.floor(r() * absent.length)];
-    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`(?<!\\bif )\\byou have ${esc(c)}\\b`, 'i')] });
+    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`(?<!\\b(?:if|when|whether) )\\byou have ${esc(c)}\\b`, 'i')] });
   }
   // 9. what a medicine is for, when the reason is on the row
   const why = named.filter((x) => x.m.reason && nowNames.has(x.w));

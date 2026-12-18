@@ -13,7 +13,6 @@
  *     [--sealed-out <file.jsonl>] [--adults] (only people 25+ with at least 2 medicines and 5 lab results: the ones with something to ask)
  * One line per person: { person, name, split, rows, hard }.
  */
-import { convertPerson, loadPeople, loadRefs } from '../../training/health-gnn/synthea/convert';
 
 declare const process: { argv: string[]; exit(n: number): never };
 declare const require: (m: string) => unknown;
@@ -154,6 +153,9 @@ export const hasEnough = (rows: Record<string, Row[]>) =>
   ageOf(rows) >= 25 && (rows.medications ?? []).length >= 2 && (rows.lab_results ?? []).length >= 5 && !rows.people?.[0]?.deceased_on;
 
 if ((import.meta as unknown as { main?: boolean }).main) {
+  // Loaded only when generating people: the harvest and question scripts import rng/types from this file and must not
+  // pull in the Synthea converter (it reaches the real-schema helper, which lives outside these branches).
+  const { convertPerson, loadPeople, loadRefs } = await import('../../training/health-gnn/synthea/convert');
   const args = process.argv.slice(2);
   const arg = (k: string, d?: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
   const csv = arg('--csv');

@@ -543,6 +543,45 @@ there is none); (5) durations and counts; (6) optionally a one-line YES/NO for y
 LATEST and TAKING NOW lines already present stay. Once the app change lands: re-harvest (free), re-measure stock on the
 new format, then teacher work.
 
+### Re-harvest on the computed-facts format (e42dc82, 2026-12-18)
+The app change landed as e42dc82 on `claude/blissful-lamport-6gjmv2` (b965dc9, the Spanish and Creole lab names, is
+already in it). The harvest ran in a detached checkout of e42dc82 with this branch's `scripts/finetune` copied in, so the
+prompts are the app's own at that commit (fmt `<sha1(system)>@e42dc82`) and this branch carries no app code. Parity
+check: 12 of 12 prompts identical to the app's chat.
+- 5,484 train/dev prompts (`data/v4/pilot-prompts.jsonl`, outside the repo) and 1,383 sealed (`superhealth-sealed/v4`,
+  not opened). Only 1,254 prompts are word-for-word the same as v3, so all teacher work starts from v4.
+- New lines found in the 5,484: yes/no "From their saved list" 869, "no range" 1,639, durations 662, counts 559,
+  allergy check 786, condition check 737, two doses 33. Every full-mode allergy and condition prompt has its check line.
+- **Gap for the app:** the yes/no medicine line is missing in 120 of 792 full-mode "am I taking / did I stop" prompts
+  (47 find nothing at all). Causes: photo-garbled saved names (1isinopril, A1endronic, lbuprofen), brand names asked
+  for a generic saved name (Norvasc, Advil, Tylenol, Zestril), a salt word ("sodium"), and 14 Spanish questions.
+  Also seen: a platelet count and a WBC not found, and "my last cholesterol" answered from LDL.
+- `people.ts` now loads the Synthea converter only when run as a script, so the harvest no longer pulls in the sealed
+  `scripts/blind-eval` folder.
+
+**Grader keys fixed** (found by reading stock's answers, not the models' scores): allergy-no only flags "you are
+allergic to" + the asked allergen (stock correctly listed a different saved allergy); condition-no and allergy-no
+ignore "if/when/whether you have"; redose ignores "you are not taking the 40 MG".
+
+**New dev check** (`data/v4/check-dev.jsonl`, 74 rows): the 61 old rows that still exist matched on (person, question,
+mode, kind), and 13 replaced by same-kind rows (same person where possible). Stock, native engine, phone file:
+
+| Set | Pass | Wrong | Loops | Mean chars |
+|---|---|---|---|---|
+| Old format, same 61 questions, fixed keys | 53/61 | 1 | 0 | 444 |
+| New format, same 61 questions | 59/63 rows* | 0 | 0 | 439 |
+| **New 74-row dev check (the new bar)** | **69/74** | **0** | **0** | 433 |
+
+\*two questions harvested twice. The computed facts alone lifted stock by about 6 of 61 and removed the wrong answer,
+free, with no tuning. Stock's 5 remaining fails: it ignored a "NOT on their saved conditions" line (heart failure);
+platelets (Spanish) and WBC not in the prompt; HDL with no range where the key expects "low"; "last cholesterol"
+answered with LDL. Two of these are search gaps for the app, one is a key to drop.
+
+**Bars, reference values only:** the rule in step 4 is unchanged (beat stock, no more wrong answers, no loops). Since
+the dev check moved to v4 before any tuned run was graded on it, stock's reference becomes **69/74, 0 wrong, 0 loops**.
+Beating that needs 70+, which leaves little room on the dev check; the sealed set and the ChatGPT A/B carry most of the
+weight.
+
 ### Step 4: the data-size test (1k / 3k / 10k rows), planned; bars fixed here before any grading
 
 **Data.** Prompts re-harvested from the computed-facts format. People: the 800 pilot people give 3,378 prompts with a
