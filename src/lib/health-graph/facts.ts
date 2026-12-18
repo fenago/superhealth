@@ -20,6 +20,7 @@ import type { GNode } from '@/lib/pocket-graph/core/model';
 import type { Ask } from '@/lib/pocket-graph/core/query';
 import { groupsWith, groupText, listGroups, refreshGroups, type GroupSummary } from '@/lib/pocket-graph/groups';
 import { privateNodes } from '@/lib/kb/search';
+import { BRANDS } from '@/lib/kb/vocab';
 import { isSensitiveName } from '@/lib/sensitive';
 import { approvedPoints } from './derive';
 import { healthGroupRecipes } from './groups';
@@ -651,6 +652,18 @@ export const plainQ = (q: string) =>
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+/**
+ * A medicine name folded for matching: plain words, with the digits a photo reader puts for letters read back
+ * ("1isinopril", "Napr0xen", "Fentany1", "diphenhydrAM1NE"), and 1, i and l treated as one letter.
+ */
+export const medFold = (s: string) =>
+  plainQ(s)
+    .replace(/(?<=[a-z])0|0(?=[a-z])/g, 'o')
+    .replace(/(?<=[a-z])1|1(?=[a-z])/g, 'l')
+    .replace(/i/g, 'l');
+let FB: Map<string, string[]> | null = null;
+/** Brand → generic words, both folded (medFold), built once. */
+const foldedBrands = () => (FB ??= new Map(Object.entries(BRANDS).map(([b, g]) => [medFold(b), medFold(g).split(' ')])));
 const WHOLE = new RegExp(
   '\\b(' +
     [
@@ -712,6 +725,37 @@ export function latestAsked(q: string, facts: readonly Fact[]): string {
   const what = f.label.split(':')[0].trim();
   const parts = [by ? `ordered by ${by}` : '', at ? `tested at ${at}` : ''].filter(Boolean).join(' and ');
   return `The answer, worked out by the app from their newest result (START your answer with it, in these words): their latest ${what} was on ${f.on ? day(f.on) : 'the newest date on file'}, ${parts} [${f.n}].`;
+}
+
+/**
+ * Common blood tests asked about by everyday name, found by their LOINC code, not by words: "¿Mis plaquetas?" found
+ * the platelet SIZE test, "white blood cell count" missed the row saved as "Leukocytes [#/volume] in Blood", and
+ * "my last cholesterol" was answered with the LDL.
+ */
+const LAB_ASKS: { re: RegExp; not?: RegExp; loinc: string[]; key: RegExp; said: string }[] = [
+  { re: /\b(platelets?|platelet count|plt|plaquetas?|plakets?|plaket)\b/, loinc: ['777-3', '26515-7', '49497-1'], key: /^(platelets?-(count|volume-in-blood)|plt$)/, said: 'platelet count' },
+  { re: /\b(white (blood )?(cells?|count)|wbc|leukocytes?|globulos blancos|leucocitos|globil blan)\b/, loinc: ['6690-2', '26464-8', '33765-3'], key: /^(leukocytes-volume-in-blood|wbc|white-blood-cell)/, said: 'white blood cell count' },
+  { re: /\b(cholesterol|colesterol|kolestewol)\b/, not: /\b(ldl|hdl|bad|good|malo|bueno|move|bon|triglycer\w*|trigliceri\w*)\b/, loinc: ['2093-3'], key: /^(cholesterol-mass-volume-in-serum|cholesterol-total|total-cholesterol)/, said: 'total cholesterol' },
+];
+const ASKS_OWN_RESULT = /\b(my|mi|mis|m|last|latest|newest|recent|ultim\w*|reciente|denye|normal|range|rango|high|low|alto|bajo|level|nivel|count|result\w*|resultado\w*)\b/;
+export async function labAsked(rt: GraphRuntime, scope: string, question: string): Promise<string> {
+  const q = plainQ(question);
+  if (!ASKS_OWN_RESULT.test(q)) return '';
+  const t = LAB_ASKS.find((x) => x.re.test(q) && !x.not?.test(q));
+  if (!t) return '';
+  const rows = (await rt.sql.all<Row>(`SELECT * FROM lab_results WHERE person_id = ? AND deleted_at IS NULL AND (loinc IN (${t.loinc.map(() => '?').join(', ')}) OR loinc IS NULL)`, scope, ...t.loinc).catch(() => [] as Row[]))
+    .filter((r) => r.status !== 'rejected' && (t.loinc.includes(String(r.loinc ?? '')) || t.key.test(String(r.test_key ?? ''))) && r.value != null && !Number.isNaN(Number(r.value)))
+    .sort((a, b) => String(b.observed_on ?? '').localeCompare(String(a.observed_on ?? '')));
+  if (!rows.length) return '';
+  const [r, prev] = rows;
+  // The name as printed; a coded row with none gets its code read as words.
+  const name = String(r.name || r.display || String(r.test_key ?? '').replace(/-/g, ' '));
+  const u = r.unit ? ` ${r.unit}` : '';
+  const v = Number(r.value);
+  const flag = /^(h|hi|high|l|lo|low|a|abnormal)$/i.test(String(r.flag ?? '').trim()) ? ` (their report flags it ${String(r.flag).trim()})` : '';
+  const status = (labStatus(r.ref_text ? `report's range ${r.ref_text}` : name, v, r.ref_low, r.ref_high) || (flag ? '' : 'their report gives no range for this result')) + flag;
+  const before = prev ? `; ${rows.length} results saved, the one before: ${prev.value}${u} on ${day(String(prev.observed_on))}` : '';
+  return `Their latest ${t.said}, found by the app (use this result, not a different test): ${name}: ${v}${u} on ${day(String(r.observed_on))}; ${status}${before}.`;
 }
 
 const ASKS_HIGH_LOW = /\b(ever|high|low|highest|lowest|abnormal|out of range|worst|best|peak|spike|alto|bajo|anormal|wo|ba)\b/;
@@ -1145,17 +1189,29 @@ async function newerDoseNotes(rt: GraphRuntime, scope: string, meds: Row[]): Pro
  * said plainly: taking now or STOPPED, in code. Old visit notes listing the old dose made the AI say "yes".
  */
 export async function medsNamed(rt: GraphRuntime, scope: string, question: string, today?: string): Promise<string> {
+  // Brand names asked for a saved generic ("Norvasc" with amlodipine saved), and the other way round, match too.
+  const withGeneric = (ws: string[]) => ws.flatMap((w) => (foldedBrands().get(w) ? [w, ...foldedBrands().get(w)!] : [w]));
+  const qWords = new Set(withGeneric(medFold(question).split(' ')));
   const q = plainQ(question);
   const rows = await rt.sql.all<Row>('SELECT * FROM medications WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Row[]);
+  // Salt and form words ("Naproxen sodium", "Levothyroxine Sodium") name the medicine only when they come first
+  // ("sodium fluoride"): "sodium" matched three medicines and the yes/no line was lost.
+  const SALT = new Set('sodium potassium calcium magnesium hydrochloride bitartrate sulfate succinate tartrate acetate citrate besylate maleate fumarate disoproxil propionate bromide extended release delayed oral inhalation injection injectable solution capsule capsules transdermal system actuat metered dose inhaler mucosal spray ophthalmic'.split(' ').map(medFold));
   const words = (r: Row) =>
-    plainQ(`${r.raw_text ?? ''} ${r.display ?? ''} ${r.name ?? ''}`)
-      .split(' ')
-      .filter((w) => w.length > 3 && !/^(tablet|tablets|daily|units?|with|pen|needles|test|strips|glucose|tabs|mg|hcl)$/.test(w) && !/^\d/.test(w));
+    withGeneric(
+      medFold(`${r.raw_text ?? ''} ${r.display ?? ''} ${r.name ?? ''}`)
+        .split(' ')
+        .filter((w) => w.length > 3 && !/^(tablet|tablets|daily|units?|with|pen|needles|test|strips|glucose|tabs|mg|hcl)$/.test(w) && !/^\d/.test(w)),
+    ).filter((w, i) => i === 0 || !SALT.has(w));
   // A medicine and anything with the same active name (Glucophage is metformin): all its saved strengths.
-  const hit = rows.filter((r) => words(r).some((w) => new RegExp(`\\b${w}\\b`).test(q)));
+  const hit = rows.filter((r) => words(r).some((w) => qWords.has(w)));
   if (!hit.length) return '';
-  const generic = new Set(hit.map((r) => plainQ(String(r.display ?? r.raw_text ?? '')).split(' ')[0]));
-  const all = rows.filter((r) => generic.has(plainQ(String(r.display ?? r.raw_text ?? '')).split(' ')[0]));
+  // The active name: the first real word ("24 HR Metformin hydrochloride 500 MG" is metformin).
+  const genericOf = (r: Row) => words(r)[0] ?? '';
+  // One medicine whatever it is called: a brand counts as its generic ("Zestril" is lisinopril).
+  const canon = (w: string) => foldedBrands().get(w)?.[0] ?? w;
+  const generic = new Set(hit.map((r) => canon(words(r).find((w) => qWords.has(w)) ?? genericOf(r))));
+  const all = rows.filter((r) => words(r).some((w) => generic.has(canon(w))));
   const prices = await rt.sql.all<Row>('SELECT * FROM med_prices WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Row[]);
   const lines = all.slice(0, 6).map((r) => {
     const name = `${r.display ?? r.raw_text}${r.raw_text && r.display && plainQ(String(r.raw_text)) !== plainQ(String(r.display)) ? ` (saved as "${r.raw_text}")` : ''}`;
@@ -1181,16 +1237,15 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     [...`${label(r)} ${r.dose_text ?? ''}`.toLowerCase().matchAll(/(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)*)\s*(mg|mcg|g|units?|ml|iu|%)\b/g)]
       .map((m) => `${m[1].replace(/\s+/g, '')} ${m[2].replace(/s$/, '')}`)
       .join(' + ');
-  const genericOf = (r: Row) => plainQ(label(r)).split(' ')[0];
   const twoDoses = [...generic]
     .map((gname) => {
-      const cur = current.filter((r) => genericOf(r) === gname && strength(r));
+      const cur = current.filter((r) => words(r).some((w) => canon(w) === gname) && strength(r));
       if (new Set(cur.map(strength)).size < 2) return '';
       const by = [...cur].sort((a, b) => String(b.started_on ?? '').localeCompare(String(a.started_on ?? '')));
       const said = (r: Row) => `${label(r)}${r.started_on ? ` (since ${day(String(r.started_on))})` : ''}`;
       const dated = by.filter((r) => r.started_on);
       const newer = dated.length >= 2 && dated[0].started_on !== dated[1].started_on ? `The newer start is ${label(dated[0])}. ` : '';
-      return `\n${gname.replace(/^./, (c) => c.toUpperCase())}: ${cur.length} entries are marked current at different doses: ${by.map(said).join(' and ')}. ${newer}Worth checking with their pharmacist which they take.`;
+      return `\n${label(by[0]).split(/[\s/]/)[0]}: ${cur.length} entries are marked current at different doses: ${by.map(said).join(' and ')}. ${newer}Worth checking with their pharmacist which they take.`;
     })
     .join('');
   // A yes/no question about taking it: the answer, from the saved list (the model said "No" with TAKING NOW above).
@@ -1215,7 +1270,7 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     const first = newerOf[0];
     // The sentence to say first, first: below a list and older changes ("stopped furosemide"), the model said the
     // water pill was stopped.
-    return `Asked about a dose: your answer's FIRST sentence must be this, nearly word for word:\n"${first.saved.replace(/\s+\d.*$/, '')}: your newest visit note (${first.on}) says ${first.said}. Your saved list still shows ${first.saved}, so you may want to update it."\nNever lead with the older dose. It is taken now, not stopped.\nWhy: the saved list says ${lines.join(' ').replace(/^- /, '')}, and a visit note written after it changed the dose:\n${newer.join('\n')}${nowLine}${changes.length ? `\nEarlier changes made at visits, newest first (asked why a dose changed, give the newest change and its "why"):\n${changes.join('\n')}` : ''}`;
+    return `${yesNo}Asked about a dose: your answer's FIRST sentence must be this, nearly word for word:\n"${first.saved.replace(/\s+\d.*$/, '')}: your newest visit note (${first.on}) says ${first.said}. Your saved list still shows ${first.saved}, so you may want to update it."\nNever lead with the older dose. It is taken now, not stopped.\nWhy: the saved list says ${lines.join(' ').replace(/^- /, '')}, and a visit note written after it changed the dose:\n${newer.join('\n')}${nowLine}${changes.length ? `\nEarlier changes made at visits, newest first (asked why a dose changed, give the newest change and its "why"):\n${changes.join('\n')}` : ''}`;
   }
   return `${yesNo}The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${twoDoses}${nowLine}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
 }

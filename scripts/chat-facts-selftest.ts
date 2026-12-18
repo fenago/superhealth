@@ -17,7 +17,7 @@ mock.module('@/lib/consent', () => ({ cloudAllows: () => false }));
 const { allergyClash } = await import('@/lib/allergy-check');
 const { answerNotes, isLowSugar } = await import('@/lib/answer-notes');
 const { aboutEarlier } = await import('@/lib/follow-up');
-const { allergyAsked, coverageLine, colonScreening, conditionsNamed, doctorsNamed, goalChecks, medsNamed, owed, vaccinesNamed } = await import('@/lib/health-graph/facts');
+const { allergyAsked, labAsked, coverageLine, colonScreening, conditionsNamed, doctorsNamed, goalChecks, medsNamed, owed, vaccinesNamed } = await import('@/lib/health-graph/facts');
 const { voiceIntent } = await import('@/lib/voice-intent');
 
 let bad = 0;
@@ -74,6 +74,42 @@ await sql.run("INSERT INTO medications (id, person_id, display, dose_text, start
 await sql.run("INSERT INTO medications (id, person_id, display, dose_text, started_on, taking) VALUES ('zl2', 'zed', 'Lisinopril/HCTZ 20/12.5 mg', 'once a day', '2016-05-02', 'yes')");
 const two = await medsNamed(rt, 'zed', 'What dose of lisinopril do I take?', KB_TODAY);
 ok('two current doses: says which started later', /Lisinopril: 2 entries are marked current at different doses: Lisinopril 10 mg tablet \(since Oct 21, 2016\) and Lisinopril\/HCTZ 20\/12\.5 mg \(since May 2, 2016\)\. The newer start is Lisinopril 10 mg tablet\./.test(two), two);
+
+// Names a photo reader garbled, brand names, salt words, Spanish (fine-tune harvest: 120 of 792 lacked the line).
+for (const [id, display, taking, stopped] of [
+  ['g1', '1isinopril 10 MG Oral Tablet', 'yes', null], ['g2', 'Napr0xen sodium 220 MG Oral Tablet', 'stopped', '2025-01-20'],
+  ['g3', 's0dium fluoride 0.0272 MG/MG Oral Gel', 'yes', null], ['g4', '24 HR Metf0rmin hydrochloride 500 MG Extended Release Oral Tablet', 'yes', null],
+  ['g5', 'Amlodipine 5 MG Oral Tablet', 'yes', null], ['g6', 'Advi1 200 MG', 'stopped', '2022-08-12'],
+] as const) await sql.run("INSERT INTO medications (id, person_id, display, taking, stopped_on) VALUES (?, 'gar', ?, ?, ?)", id, display, taking, stopped);
+const yn = async (q: string) => (await medsNamed(rt, 'gar', q, KB_TODAY)).split('\n')[0];
+ok('garbled "1isinopril" answers "am I still taking lisinopril"', /YES, 1isinopril 10 MG/.test(await yn('Am I still taking lisinopril?')), await yn('Am I still taking lisinopril?'));
+ok('garbled "Napr0xen": stopped is NO', /NO, Napr0xen sodium/.test(await yn('Am I still taking naproxen?')), await yn('Am I still taking naproxen?'));
+ok('"sodium" is sodium fluoride, not naproxen sodium', /YES, s0dium fluoride/.test(await yn('Am I still taking sodium?')), await yn('Am I still taking sodium?'));
+ok('"24 HR Metf0rmin" is metformin', /YES, 24 HR Metf0rmin/.test(await yn('Am I still taking metformin?')), await yn('Am I still taking metformin?'));
+ok('brand asked, generic saved: Norvasc is amlodipine', /YES, Amlodipine 5 MG/.test(await yn('Am I still taking Norvasc?')), await yn('Am I still taking Norvasc?'));
+ok('garbled brand "Advi1": stopped is NO', /NO, Advi1 200 MG/.test(await yn('Am I still taking advil?')), await yn('Am I still taking advil?'));
+ok('Spanish "¿Todavía tomo lisinopril?"', /YES, 1isinopril/.test(await yn('¿Todavía tomo lisinopril?')), await yn('¿Todavía tomo lisinopril?'));
+
+// Everyday lab names found by code: platelets (not the platelet SIZE test), WBC saved as "Leukocytes", and "my last
+// cholesterol" as the total, not the LDL.
+const labCols = (await sql.all<{ name: string }>('PRAGMA table_info(lab_results)')).map((c) => c.name);
+for (const c of ['loinc', 'display', 'value', 'unit', 'ref_low', 'ref_high', 'status', 'test_key', 'observed_on']) if (!labCols.includes(c)) await sql.exec(`ALTER TABLE lab_results ADD COLUMN "${c}"`);
+for (const [id, key, loinc, display, value, on, lo, hi] of [
+  ['l1', 'platelet-mean-volume-in-blood', '32623-1', 'Platelet [Entitic mean volume] in Blood', 10, '2025-08-22', null, null],
+  ['l2', 'platelets-volume-in-blood-by-automated-count', '777-3', 'Platelets [#/volume] in Blood by Automated count', 129, '2025-08-22', 150, 400],
+  ['l3', 'platelets-volume-in-blood-by-automated-count', '777-3', 'Platelets [#/volume] in Blood by Automated count', 210, '2023-01-10', 150, 400],
+  ['l4', 'leukocytes-volume-in-blood-by-automated-count', '6690-2', 'Leuk0cytes [#/volume] in Blood by Automated count', 3.6, '2026-06-13', 3.8, 10.8],
+  ['l5', 'cholesterol-in-ldl-mass-volume-in-serum-or-plasma-by-direct-assay', '18262-6', 'Cholesterol in LDL [Mass/volume]', 145.6, '2026-07-26', null, 99],
+  ['l6', 'cholesterol-mass-volume-in-serum-or-plasma', '2093-3', 'Cholesterol [Mass/volume] in Serum or Plasma', 156.2, '2026-07-26', null, 199],
+] as const) await sql.run("INSERT INTO lab_results (id, person_id, test_key, loinc, display, value, unit, observed_on, ref_low, ref_high, status) VALUES (?, 'labz', ?, ?, ?, ?, 'x', ?, ?, ?, 'confirmed')", id, key, loinc, display, value, on, lo, hi);
+const plt = await labAsked(rt, 'labz', '¿Mi último plaquetas está normal?');
+ok('Spanish "plaquetas" finds the platelet COUNT, low', /Platelets \[#\/volume\].*: 129 x on Aug 22, 2025; BELOW/.test(plt) && /the one before: 210/.test(plt), plt);
+const wbc = await labAsked(rt, 'labz', 'Is my last white blood cell count normal?');
+ok('"white blood cell count" finds a garbled "Leuk0cytes" row, low', /: 3\.6 x on Jun 13, 2026; BELOW/.test(wbc), wbc);
+const chol = await labAsked(rt, 'labz', 'What was my last cholesterol?');
+ok('"my last cholesterol" is the total, not the LDL', /total cholesterol.*Cholesterol \[Mass\/volume\] in Serum or Plasma: 156\.2/.test(chol) && !/LDL/.test(chol), chol);
+ok('"my LDL cholesterol" is left to the search (no total-cholesterol line)', (await labAsked(rt, 'labz', 'What was my last LDL cholesterol?')) === '');
+ok('"what is cholesterol?" is not about their own result', (await labAsked(rt, 'labz', 'What is cholesterol?')) === '');
 
 const eyes = await conditionsNamed(rt, ROSA, '¿Tengo problemas de los ojos por la diabetes?', KB_TODAY);
 ok('Spanish "do I have eye problems": YES in code', /answer is YES \(Mild diabetic retinopathy/.test(eyes), eyes);
