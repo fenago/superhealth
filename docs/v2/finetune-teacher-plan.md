@@ -408,6 +408,31 @@ ring-buffer option changed nothing. Quality of the untuned self-export is the sa
 58/74 with the loop check) and below Google's file (63/74), because Google ships further-trained weights: a tuned file has
 to beat 63, starting from about 59. All exports from now on use `--use_sdpa_composite=True`.
 
+**Two small Mac runs on shortened teacher answers (2026-12-18).** 300 passing teacher answers were rewritten shorter
+by a separate subagent (median 593 → 474 chars; all 300 still pass the fact grader) plus 47 replay rows, minus 5 that
+overlapped the dev prompts: 342 rows, 1 epoch, lr 5e-5 (half the smoke run's), rank 16, a checkpoint every 112 rows. Run
+A trains the per-layer input gate and projection as well; run B (`--no_ple`) leaves them out. Every checkpoint answered the
+74 unseen dev prompts at bf16, greedy (`hf_answer.py`), graded with the fact grader and the loop check:
+
+| bf16, 74 unseen dev prompts | Pass (fact + loop check) | Answers that loop | Mean chars |
+|---|---|---|---|
+| Stock | 62 | 0 | 422 |
+| Smoke run (lr 1e-4, long answers) | 52 | 13 | 731 |
+| A, with per-layer, 112 rows | 59 | 0 | 452 |
+| A, with per-layer, 224 rows | **64** | 0 | 475 |
+| A, with per-layer, 342 rows (final) | 63 | 2 | 462 |
+| B, no per-layer, 112 rows | 57 | 0 | 565 |
+| B, no per-layer, 224 rows | 60 | 1 | 460 |
+| B, no per-layer, 336 rows | 61 | 1 | 489 |
+| B, no per-layer, 342 rows (final) | 62 | 0 | 490 |
+
+Shorter targets and the lower rate removed most of the looping and brought answers to stock length. The best checkpoint
+(A at 224 rows) is +2 over stock on this small set, which is inside the noise of 74 prompts; the final of A starts looping
+again (2), so the loop check per checkpoint matters. Keeping the per-layer targets is slightly better at every step.
+Times are left out: two answer jobs ran at once on the Mac. Not yet done: these adapters in the phone file and the native
+grade (the export now runs at stock speed, see above). Bars for the real verdict (blind, by a non-Claude grader, on the
+sealed set plus these 74) are in the next session's hands.
+
 **Export contract (from LearnGemma, re-checked here)**: Google's E2B decoder is a further-trained (QAT-like) checkpoint,
 not the public bf16 weights; our export omits the logit softcap (30) and uses an f32 KV cache, so it is slower. The
 ×16 per-layer-embedding scale sits in our `per_layer_embedder` but inside Google's decoder, so a tuned file takes our
