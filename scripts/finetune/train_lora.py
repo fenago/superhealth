@@ -23,6 +23,8 @@ ap.add_argument("--lr", type=float, default=1e-4); ap.add_argument("--epochs", t
 ap.add_argument("--max_len", type=int, default=8192); ap.add_argument("--seed", type=int, default=1234)
 ap.add_argument("--min_free_gb", type=float, default=6.0)  # the adapter is ~100 MB; this guards swap, not our files
 ap.add_argument("--save_every", type=int, default=64, help="examples between adapter checkpoints")
+ap.add_argument("--no_ple", action="store_true", help="leave the per-layer input gate and projection out of the LoRA targets")
+ap.add_argument("--keep_checkpoints", action="store_true", help="keep each checkpoint as adapter-ex<N> (for loop checks)")
 args = ap.parse_args()
 random.seed(args.seed); torch.manual_seed(args.seed)
 OUT = pathlib.Path(args.out); OUT.mkdir(parents=True, exist_ok=True)
@@ -45,7 +47,8 @@ random.shuffle(train)
 
 model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16).to(DEV)
 model.config.use_cache = False
-target = r"model\.language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj)|per_layer_input_gate|per_layer_projection)"
+target = (r"model\.language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj)"
+          + ("" if args.no_ple else r"|per_layer_input_gate|per_layer_projection") + ")")
 model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=args.alpha, lora_dropout=args.dropout, target_modules=target, task_type="CAUSAL_LM"))
 trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
 model.gradient_checkpointing_enable(); model.enable_input_require_grads()
@@ -75,7 +78,9 @@ for i, r in enumerate(order):
     if (i + 1) % args.accum == 0 or i + 1 == len(order):
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad()
         log.append({"ex": i + 1, "loss": round(run, 4), "s": round(time.time() - t0)}); print(log[-1], flush=True); run = 0.0
-        if (i + 1) % args.save_every < args.accum: model.save_pretrained(OUT / "adapter-last")  # a stop loses at most save_every examples
+        if (i + 1) % args.save_every < args.accum:  # a stop loses at most save_every examples
+            model.save_pretrained(OUT / "adapter-last")
+            if args.keep_checkpoints: model.save_pretrained(OUT / f"adapter-ex{i + 1}")
         if shutil.disk_usage(str(OUT)).free / 1e9 < args.min_free_gb:
             model.save_pretrained(OUT / "adapter-last"); print("disk guard: saved adapter-last at ex", i + 1, flush=True); sys.exit(3)
 after = dev_loss(); print({"dev_loss_after": after}, flush=True)

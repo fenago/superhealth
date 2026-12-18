@@ -386,6 +386,28 @@ compare dropping the per-layer projections from the targets; (3) gate every chec
 exporting; (4) the speed gate needs either Google's decoder path (softcap, int8 KV) or accepting the self-export penalty,
 which on its own already breaks "≤10% slower". (4) is the open question for the owner before any GPU spend.
 
+**The export speed gap is closed (2026-12-18).** Section swaps showed the whole gap was the decoder: Google's file with
+our decoder ran 62.7 tok/s decode, our file with Google's decoder 121.0, stock 122.6 (embedders, tokenizer, drafter and
+weight layout made no difference). Google's decoder graph has an int8 KV cache, a bool mask, a `param_tensor` input and
+GPU attention composites; ours attended over a full f32 8,192 cache with plain ops. One export flag at a time, untuned
+base, int4 block-32, same embedders, native GPU f32, prefill 2,048 / decode 256 (`scripts/finetune/bench_speed.py`; sections
+swapped with `scripts/finetune/swap_sections.py`):
+
+| Decoder export flags | Prefill tok/s | Decode tok/s | vs stock decode |
+|---|---|---|---|
+| Stock Google file | 5,307–5,373 | 121.2–122.6 | – |
+| none (old self-export) | 4,163 | 63.2 | −48% |
+| `enable_gpu_dynamic_cache` | 4,208 | 63.3 | −48% |
+| `use_sdpa_composite` | 7,769 | 114.3 | −6% |
+| `use_sdpa_composite` + dynamic cache | 7,694 | 113.6 | −6% |
+| `use_sdpa_composite` + dynamic cache + `use_bool_mask` | 7,838 | 114.4 | −6% |
+
+Whole answers on the 74 unseen dev prompts, same settings: stock 1.58 s and 464 chars (294 chars/s); our export with the
+SDPA composite 1.68 s and 483 chars (287 chars/s), **2.4% slower per character**; the old self-export 3.23 s. The engine's
+ring-buffer option changed nothing. Quality of the untuned self-export is the same with or without the composite (59 and
+58/74 with the loop check) and below Google's file (63/74), because Google ships further-trained weights: a tuned file has
+to beat 63, starting from about 59. All exports from now on use `--use_sdpa_composite=True`.
+
 **Export contract (from LearnGemma, re-checked here)**: Google's E2B decoder is a further-trained (QAT-like) checkpoint,
 not the public bf16 weights; our export omits the logit softcap (30) and uses an f32 KV cache, so it is slower. The
 ×16 per-layer-embedding scale sits in our `per_layer_embedder` but inside Google's decoder, so a tuned file takes our
