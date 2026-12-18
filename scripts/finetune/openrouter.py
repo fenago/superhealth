@@ -1,28 +1,36 @@
-"""OpenRouter client for the fine-tune's outside judge (Gemini) and blind grader (ChatGPT). Standard library only.
+"""OpenRouter client for the fine-tune's teachers (open-licence models) and blind grader (ChatGPT). Standard library only.
 
 Rules this file enforces (owner's decisions, docs/v2/finetune-teacher-plan.md "Judge and grader"):
 - The key comes from ~/.superhealth-eval.env (OPENROUTER_API_KEY). It is never printed, logged or written to a file.
 - Each model is pinned: one exact model id, one provider endpoint (`provider.order` with one entry), no fallbacks
   (`allow_fallbacks: false`, no `models` list), only endpoints that keep no data (`data_collection: "deny"`, `zdr: true`),
-  and `require_parameters: true` so the JSON-schema answer format is never silently dropped. If the pinned endpoint is
+  and `require_parameters: true` so the reasoning and JSON-schema options are never silently dropped. If the pinned endpoint is
   down or not zero-retention, the request fails; it is never re-routed.
 - Dry run by default: `run()` prints the first request exactly as it would be sent (without the Authorization header),
   the request count and an estimated cost, and sends nothing. Sending needs `--go`, which the owner gives through the
   main session.
 - Every result row records the model id asked for, the model and provider that answered, the generation id and usage.
-- Claude is never a judge or grader here; the teacher (Claude) and the judge (Gemini) are never the same model.
+- Teachers are open-licence models (Kimi, DeepSeek, Gemma 4 31B); the judge is an in-session Claude subagent
+  (judge_best.py writes its batch files; no API); the final blind grader is ChatGPT. The grader is never a teacher.
 """
 import json, os, sys, time, urllib.request, urllib.error, hashlib
 
 URL = 'https://openrouter.ai/api/v1/chat/completions'
-# Pinned 2026-12-18 from openrouter.ai/api/v1/models and /api/v1/endpoints/zdr (both endpoints listed as zero data
-# retention). Prices are $ per million tokens on that endpoint, for the cost estimate only.
+# Pinned 2026-12-18 from openrouter.ai/api/v1/models, /models/<id>/endpoints and /endpoints/zdr: every endpoint below is
+# on OpenRouter's zero-data-retention list. Prices are $ per million tokens on that endpoint, for the cost estimate only.
+# Teachers are open-licence models (licences and host terms recorded in docs/v2/finetune-teacher-plan.md, "Teachers");
+# their written reasoning is kept, as a separate field, for the thinking-channel switch. The grader is never a teacher.
 MODELS = {
     'grader': {'id': 'openai/gpt-6.3-astra', 'version': 'openai/gpt-6.3-astra-20261211', 'provider': 'openai',
-               'in': 8.0, 'out': 40.0, 'cache_read': 0.4, 'family': 'ChatGPT'},
-    'judge': {'id': 'google/gemini-4-argon', 'version': 'google/gemini-4-argon-20261013', 'provider': 'google-vertex/global',
-              'in': 4.0, 'out': 20.0, 'cache_read': 0.2, 'family': 'Gemini'},
+               'in': 8.0, 'out': 40.0, 'cache_read': 0.4, 'family': 'ChatGPT', 'keep_reasoning': False},
+    'kimi': {'id': 'moonshotai/kimi-k3.1-pro', 'version': 'moonshotai/kimi-k3.1-pro-20261023', 'provider': 'deepinfra/bf16',
+             'in': 1.90, 'out': 9.50, 'cache_read': 1.90, 'family': 'Kimi K3.1 Pro (teacher)', 'keep_reasoning': True},
+    'deepseek': {'id': 'deepseek/deepseek-v4-pro-0813', 'version': 'deepseek/deepseek-v4-pro-0813', 'provider': 'deepinfra/fp8',
+                 'in': 1.30, 'out': 2.60, 'cache_read': 1.30, 'family': 'DeepSeek V4 Pro (teacher)', 'keep_reasoning': True},
+    'gemma31': {'id': 'google/gemma-4-31b-it', 'version': 'google/gemma-4-31b-it-20260402', 'provider': 'deepinfra/fp8',
+                'in': 0.20, 'out': 0.40, 'cache_read': 0.20, 'family': 'Gemma 4 31B (teacher)', 'keep_reasoning': True},
 }
+TEACHERS = ('kimi', 'deepseek', 'gemma31')
 ENV = os.path.expanduser('~/.superhealth-eval.env')
 
 
@@ -34,19 +42,23 @@ def _key():
     sys.exit(f'OPENROUTER_API_KEY not found in {ENV}')
 
 
-def body(role, messages, schema, max_tokens=4000, effort='medium'):
+def body(role, messages, schema=None, max_tokens=4000, effort='medium', temperature=None, seed=20261218):
     m = MODELS[role]
-    return {
+    b = {
         'model': m['id'],
         'messages': messages,
         'max_tokens': max_tokens,
-        # The grader's/judge's own reasoning is not kept or used for training; `exclude` leaves it out of the reply.
-        'reasoning': {'effort': effort, 'exclude': True},
-        'response_format': {'type': 'json_schema', 'json_schema': {'name': schema['name'], 'strict': True, 'schema': schema['schema']}},
+        # Teachers: reasoning kept in the reply (stored as its own field). Grader: its reasoning is left out of the reply
+        # and never stored.
+        'reasoning': {'effort': effort, 'exclude': not m['keep_reasoning']},
         'provider': {'order': [m['provider']], 'allow_fallbacks': False, 'data_collection': 'deny', 'zdr': True,
                      'require_parameters': True},
-        'seed': 20261218,
+        'seed': seed,
     }
+    if schema:
+        b['response_format'] = {'type': 'json_schema', 'json_schema': {'name': schema['name'], 'strict': True, 'schema': schema['schema']}}
+    if temperature is not None: b['temperature'] = temperature
+    return b
 
 
 def estimate(role, reqs, out_tokens_each):
@@ -82,7 +94,7 @@ def send(b, timeout=600):
     msg = (d.get('choices') or [{}])[0].get('message', {})
     return {'id': d.get('id'), 'model_answered': d.get('model'), 'provider_answered': d.get('provider'),
             'usage': d.get('usage'), 'finish': (d.get('choices') or [{}])[0].get('finish_reason'),
-            'content': msg.get('content'), 's': round(time.time() - t0, 1)}
+            'content': msg.get('content'), 'reasoning': msg.get('reasoning'), 's': round(time.time() - t0, 1)}
 
 
 def run(role, reqs, out_path, out_tokens_each, go, meta):
@@ -90,7 +102,7 @@ def run(role, reqs, out_path, out_tokens_each, go, meta):
     m = MODELS[role]
     est = estimate(role, [b for _, b in reqs], out_tokens_each)
     first = reqs[0][1] if reqs else None
-    print(f'{m["family"]} {m["id"]} (pinned {m["version"]}) via {m["provider"]} only, no fallbacks, zero data retention')
+    print(f'{m["family"]} {m["id"]} (pinned {m["version"]}) via {m["provider"]} only, no fallbacks, zero data retention, reasoning {"kept" if m["keep_reasoning"] else "left out"}')
     print('estimate:', json.dumps(est))
     if not go:
         p = out_path + '.dry-request.json'
@@ -105,6 +117,7 @@ def run(role, reqs, out_path, out_tokens_each, go, meta):
         for k, b in reqs:
             if k in done: continue
             r = send(b)
+            if not m['keep_reasoning']: r.pop('reasoning', None)
             row = {'key': k, 'model_asked': m['id'], 'model_pinned': m['version'], 'provider_pinned': m['provider'], **meta, **r}
             f.write(json.dumps(row) + '\n'); f.flush()
             ok = 'error' not in r

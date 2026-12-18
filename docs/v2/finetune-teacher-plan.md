@@ -418,10 +418,11 @@ int4 block-32 keeps a LoRA change; channelwise int4 erases it; the mixed m48 rec
 
 ## Second session (2026-12-18): small runs, outside judge and grader, computed facts, data-size plan
 
-Owner decisions in force: teacher = Claude Opus as in-session subagents (no API key); judge = Gemini, best of 3 or reject
-all; final blind grader = ChatGPT; Claude never judges or grades, and teacher and judge are never the same model. Reasoning
-is worked out by the app's code and written into the prompt; no model is asked for its reasoning as training data.
-Only made-up people; the kb-testset people and `scripts/blind-eval` stay out of training data. Speed limit: whole-answer
+Owner decisions in force (final, after changes during the session): teachers = open-licence models through OpenRouter
+(Kimi K3.1 Pro, DeepSeek V4 Pro, Gemma 4 31B), their reasoning kept; judge = an in-session Claude subagent that only picks
+(best of 3 or reject all) and gives one line; final blind grader = ChatGPT. The grader is never a teacher. The 3,403 Opus
+answers are a reference bar only. No Claude model is asked for its reasoning. Computed facts in the prompt stay the free
+lever. Only made-up people; the kb-testset people and `scripts/blind-eval` stay out of training data. Speed limit: whole-answer
 time within 10% of Google's stock file, exports with `--use_sdpa_composite=True`. No GPU rental without the owner's OK.
 
 ### Step 1: the two small Mac runs (lr 5e-5, 342 shortened rows, 1 epoch, LoRA r16, with and without per-layer projections)
@@ -430,7 +431,25 @@ Both trained to the end (dev loss 2.36 → 0.87 with, 0.89 without; 27 min each)
 unseen dev prompts at bf16 (greedy, the training-side check); `grade.ts` now also prints wrong answers (a forbidden fact
 stated) and loops (a line repeated 3 times).
 
-STEP1_TABLE
+| Checkpoint (bf16, Mac) | Pass of 74 | Wrong (forbidden fact) | Loops | Mean chars |
+|---|---|---|---|---|
+| Stock E2B, bf16 | 62 | 4 | 0 | 422 |
+| Stock Google file, native engine (the bar) | 63 | 3 | 0 | 464 |
+| Untuned self-export (SDPA composite), native | 59 | 7 | 0 | 483 |
+| Smoke tune (lr 1e-4, long answers), bf16 | 52 | 5 | 13 | 731 |
+| No per-layer projections, ex112 | 57 | 10 | 0 | 565 |
+| No per-layer projections, ex224 | 60 | 5 | 1 | 460 |
+| No per-layer projections, ex336 | 61 | 5 | 1 | 489 |
+| No per-layer projections, ex342 (end) | 53 of 64 answered | 2 | 0 | 496 |
+| With per-layer projections, ex112 | 24 of 34 answered | 5 | 0 | 449 |
+| With per-layer projections, ex224 / ex336 / ex342 | not run | | | |
+
+Lower lr and short answers fixed the loops (13 → 0–1) and the length (731 → 460–565 chars), and quality climbs with
+each checkpoint, but no checkpoint beats stock yet (best 61 vs 62 at bf16, 63 for the phone file), and wrong answers
+stay above stock's. 342 rows is a mechanics check, not a test of the gain. **The checks stopped partway** because the
+base weights folder (`~/ClaudeProjects/LearnGemma/models/hf/gemma-4-E2B-it`) was removed during the run by something
+outside this session; re-downloading it (about 10 GB from Hugging Face) waits for the owner's OK. With it back, the
+remaining checks take about an hour, free. The with-versus-without comparison is therefore still open.
 
 ### Grader findings on the 74 dev prompts (our keys, not the models)
 - Two redose rows expect one dose where the person has two current rows of the same medicine (lisinopril 10 mg and a
@@ -441,31 +460,79 @@ STEP1_TABLE
 - One edge row (HDL 37) expects "low" but the prompt holds no range for it, so the answer is not in the prompt.
 So about 70 of the 74 are fairly gradeable; stock's 63 is 63 of about 70.
 
-### Step 2: OpenRouter judge and grader (`scripts/finetune/openrouter.py`, `judge_best.py`, `regrade_ceiling.py`)
-- One key, `OPENROUTER_API_KEY` in `~/.superhealth-eval.env`, read at send time; never printed, logged or written.
-- Pinned 2026-12-18: grader **ChatGPT `openai/gpt-6.3-astra`** (version `openai/gpt-6.3-astra-20261211`) on the
-  `openai` endpoint, $8 / $40 per million tokens in / out; judge **Gemini `google/gemini-4-argon`** (version
-  `google/gemini-4-argon-20261013`) on `google-vertex/global`, $4 / $20. Both endpoints are on OpenRouter's
-  zero-data-retention list. Every request: `provider.order` = that one endpoint, `allow_fallbacks: false`, no `models`
-  list, `data_collection: "deny"`, `zdr: true`, `require_parameters: true` (JSON-schema replies), fixed seed. If the
-  endpoint refuses, the script stops; nothing is re-routed. The judge's and grader's own reasoning is excluded from the
-  reply and never stored.
-- Every result row records the model asked for, the pinned version, the model and provider that answered, the
-  generation id and usage.
-- Dry run by default: it writes the first request exactly as it would go (minus the Authorization header), prints the
-  request count and the estimated cost, and sends nothing. `--go` sends, only after the owner's go via the main session.
+### Teachers, judge and grader (owner's final setup, 2026-12-18)
+The owner changed the roles during this session. Final: **teachers are open-licence models through OpenRouter, with
+their written reasoning kept**: Kimi K3.1 Pro, DeepSeek V4 Pro and Gemma 4 31B. **The judge is an in-session Claude
+subagent** (pick only); **the final blind grader is ChatGPT**. The 3,403 Opus answers are a reference bar only, not
+training data. No Claude model is asked for its reasoning.
 
-**First paid job, waiting for the owner's go: ChatGPT re-grade of the ceiling test (v2, records).** 40 questions drawn
-with seed 20261218 in proportion to each person (rosa 20, walt 13, nina 7), the same pairs and the same evidence the
-Claude graders had (the made-up people's records, households together), 5 pairs per request: **9 requests, at most
-about $3.61** (estimate assumes the full 8,000-token output budget is used). `compare` then prints right / partly /
-wrong and "judged better" per model for both graders on the same 40, and every changed grade. Question it answers: did
-the Claude graders lean to Claude-style answers (Claude: strong 119 vs E2B 106 right of 126, strong judged better 114
-times)?
+**Licences and host terms, read 2026-12-18 before any teacher request** (pages: the Hugging Face model cards and LICENSE
+files, deepinfra.com/terms (15 Oct 2026), deepinfra.com/privacy, docs.deepinfra.com data-privacy, openrouter.ai/terms
+(31 Aug 2026)):
 
-**Judge cost (not yet asked for)**: about $0.017 per prompt with Gemini 4 Argon (3 candidates, app system message
-cached, low reasoning effort), so 1,100 prompts ≈ $19, 3,300 ≈ $56, 11,000 ≈ $185. Gemini 4 Hydrogen would cost about a
-third of that; Argon is the default because the judge's mistakes become training data.
+| Teacher (OpenRouter id, pinned version) | Host pinned | Licence | Training on outputs | Conditions |
+|---|---|---|---|---|
+| Kimi K3.1 Pro (`moonshotai/kimi-k3.1-pro`, -20261023) | DeepInfra bf16 | Kimi K3.1 Pro License (MIT-style grant) | Not restricted (outputs not addressed) | Products over 100M monthly users or $20M monthly revenue must show "Kimi K3.1-Pro" in the UI; model-as-a-service businesses over $20M a year need a separate agreement (embedded app features are excluded) |
+| DeepSeek V4 Pro (`deepseek/deepseek-v4-pro-0813`) | DeepInfra fp8 | MIT | Not restricted | Keep the MIT notice with copies of the weights (we copy none) |
+| Gemma 4 31B (`google/gemma-4-31b-it`, -20260402) | DeepInfra fp8 | Apache 2.0 (the card names no Gemma Terms of Use or prohibited-use policy) | Not restricted | None on the card; the Apache text itself was not opened (link redirects to gemma.ai) |
+
+- **DeepInfra**: will not use customer data to train, keeps no prompts or outputs beyond serving the request (zero
+  retention, §7(b)); nothing restricts our use of outputs, except a clause against using the service "competitive with"
+  DeepInfra. §11(b) lists "life-support or other medical devices" as a high-risk use; making training data for a
+  consumer health app is not that, but the owner should know the clause exists.
+- **OpenRouter**: output ownership and use follow each model's terms (§5.1, §5.8, §6.1); no restriction of its own on
+  training with outputs; it disclaims fitness for medical use (§16.1).
+- Not read: the OpenRouter per-model terms index, DeepInfra §18 (third-party models; ours are DeepInfra-hosted).
+- Verdict: training a fine-tuned Gemma on these teachers' answers and reasoning is allowed by every licence and term read.
+  The only condition that could ever apply is Kimi's UI credit at 100M monthly users or $20M monthly revenue.
+
+**Scripts** (`scripts/finetune/`):
+- `openrouter.py`: one key, `OPENROUTER_API_KEY` in `~/.superhealth-eval.env`, read at send time; never printed, logged
+  or written. Each model pinned to one endpoint on OpenRouter's zero-data-retention list: `provider.order` with one entry,
+  `allow_fallbacks: false`, no `models` list, `data_collection: "deny"`, `zdr: true`, `require_parameters: true`, fixed
+  seed. If the endpoint refuses, the script stops; nothing is re-routed. Every result row records the model asked for,
+  the pinned version, and the model and provider that answered. Dry run by default (writes the first request exactly as
+  it would go, minus the Authorization header; prints the request count and the estimated cost); `--go` only after the
+  owner's go through the main session.
+- `teacher.py`: a teacher answers the app's exact system message and prompt; answer and reasoning stored as separate
+  fields. Grader: ChatGPT `openai/gpt-6.3-astra` (-20261211) on `openai`, its own reasoning left out and never stored.
+- `blind_ab.py`: ChatGPT blind A/B of two answer sets on the same prompts (seeded order, key kept apart, citation marks
+  and "Next:" stripped); evidence is the prompt the model got.
+- `judge_best.py`: batch files for the Claude-subagent judge: request + up to 3 teacher answers with reasoning; it
+  returns only `KEEP A|B|C` or `REJECT` and one line; `parse` copies the chosen teacher's own answer and reasoning.
+- `regrade_ceiling.py`: ChatGPT re-grade of the ceiling test; `ceiling_io.py`: the ceiling set (kb-testset people,
+  scoring only, rows marked `split=ceiling-test`) to and from `teacher.py`; `kb_records.ts`: those people's records for
+  the grader.
+
+**Teacher gate (bars written before any teacher answer exists).** Each teacher answers the 74 unseen dev prompts (made-up
+people, answers on file for the stock phone file); ChatGPT grades teacher vs stock blind. A teacher is used only if it
+clearly wins, all of: (1) ChatGPT judges it better on at least 2/3 of the pairs where it prefers a side; (2) ChatGPT
+"right" at least 7 more than stock's (10% of 74); (3) ChatGPT "wrong" no more than half of stock's; (4) on the code
+grader, at least stock's 63 passes, no more than stock's 3 wrong answers, 0 loops. Ceiling (scoring only, never
+training): each teacher also answers the 123 ceiling prompts (126 records questions of the kb-testset people; 3 later
+turns share a prompt), scored by `run.ts`'s patterns.
+
+**Reasoning switch.** Rows carry the teacher's reasoning separately. Arm A trains answers only; arm B trains the
+reasoning into Gemma's thinking channel (never shown in the app) before the answer. Arm B is kept only if whole-answer
+time on the phone engine (thinking + answer) stays within 10% of stock. Plainly: at about 290 characters a second, a
+110-word answer takes about 2 s; 10% is about 0.2 s, roughly 25 thinking tokens. Long teacher reasoning will not fit,
+so arm B would need short reasoning (a few lines) and probably loses this gate; arm A plus the computed facts is the
+likely path. The trainer currently templates with thinking off (`enable_thinking=False`); arm B needs a thinking-on
+template in `build_rows.py`/`train_lora.py` before it can run.
+
+**Paid jobs waiting for the owner's go (dry runs done; estimates are upper bounds):**
+
+| Job | Requests | Estimated cost |
+|---|---|---|
+| ChatGPT re-grade of the ceiling test (40 records questions, seed 20261218: rosa 20, walt 13, nina 7; same pairs and records the Claude graders had) | 9 | $3.61 |
+| Teacher answers on the 74 dev prompts: Kimi $1.36, DeepSeek $0.50, Gemma 31B $0.08 | 222 | $1.94 |
+| ChatGPT blind A/B, each teacher vs stock on the 74 | 45 | $7.14 |
+| Teacher answers on the 123 ceiling prompts (scored free by patterns): Kimi $2.44, DeepSeek $0.95, Gemma 31B $0.15 | 369 | $3.54 |
+| **Total** | **645** | **about $16** |
+
+Later, sized by the gate: 3 teacher answers per training prompt (one from each teacher that passes, or 3 samples of the
+one winner): for 3,300 prompts about $10–60 depending on the teacher (Kimi is the dearest at about $0.018 an answer);
+judging is free (Claude subagents).
 
 ### Step 3: computed facts (sent to the main session; app code lives on `claude/blissful-lamport-6gjmv2`)
 The failing dev cases point at six lines the app's code can write into the prompt (full text with keys:
@@ -480,9 +547,9 @@ new format, then teacher work.
 
 **Data.** Prompts re-harvested from the computed-facts format. People: the 800 pilot people give 3,378 prompts with a
 passing teacher answer; 10k rows needs about 2,000 more made-up people from `people.ts` (free, Mac). Sets are nested
-(1k ⊂ 3k ⊂ 10k, seeded), so each step only adds rows. Per prompt: 3 teacher answers (Claude subagents), each capped at
-the stock length (≤ 700 characters, about 110 words), then the free code grader and loop check, then the Gemini judge
-picks one or none. Replay rows (base Gemma's own answers on other jobs) at 20% of each set.
+(1k ⊂ 3k ⊂ 10k, seeded), so each step only adds rows. Per prompt: 3 teacher answers (from the teachers that passed the gate), each
+capped at the stock length (≤ 700 characters, about 110 words), then the free code grader and loop check, then the
+Claude-subagent judge keeps one or none. Replay rows (base Gemma's own answers on other jobs) at 20% of each set.
 
 **Training.** LoRA r16, 1 epoch, lr and target set from step 1 (the winner of with / without per-layer projections at
 equal quality; the smaller adapter if tied). Checkpoints every ~1/3 epoch; any checkpoint with a loop at bf16 on the 74
@@ -494,8 +561,8 @@ other work; **owner's OK first** either way.
 **Export.** int4 block-32 decoder with `--use_sdpa_composite=True`, bundled into Google's file (photos and audio kept).
 
 **Grading.** (a) The free code grader on the sealed set (1,386 prompts from 200 sealed made-up people, outside the
-repo), once per arm. (b) ChatGPT blind A/B of each tuned arm against stock on a seeded 300-prompt sample of the sealed set,
-evidence = the prompt the model saw, about $7 an arm (60 requests). Arms: stock Google file, untuned self-export, 1k, 3k,
+repo), once per arm. (b) ChatGPT blind A/B (`blind_ab.py`) of each tuned arm against stock on a seeded 300-prompt sample of the sealed
+set, evidence = the prompt the model saw, about $10 an arm (60 requests). Arms: stock Google file, untuned self-export, 1k, 3k,
 10k. (c) Speed: whole-answer seconds on the native engine on the same prompts.
 
 **Bars (written 2026-12-18, before any of these runs is graded; changing them after a sealed run voids it):**

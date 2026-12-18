@@ -1,88 +1,94 @@
-"""Gemini picks the best of 3 teacher answers for each training prompt, or rejects all three.
+"""The judge: an in-session Claude subagent picks the best of 3 teacher answers for each training prompt, or rejects all.
 
-The teacher (Claude subagents) writes 3 answers per prompt; the code grader (grade.ts) and the length cap run first, free.
-The judge sees what Gemma will see (the app's system message and prompt, which hold the person's records and the facts
-worked out in code) and the 3 answers in a seeded random order, and returns the best one or none. Gemini judges; Claude
-never judges, and the judge is never the teacher's model. Only made-up people (the kb-testset people and
-scripts/blind-eval are never used for training data).
+Owner's rules (2026-12-18): teachers are open-licence models through OpenRouter (Kimi, DeepSeek, Gemma 4 31B), reasoning
+included; the judge is a Claude subagent with no shared context, separate from the session running this and from the
+graders; the final blind grader is ChatGPT. The judge
+- sees the request (the app's system message and prompt) and the 3 teacher answers, each with its written reasoning;
+- returns only KEEP A, B or C, or REJECT, plus one line naming the deciding fact or rule;
+- never writes, edits or adds to an answer.
+Nothing the judge writes is training text: `pick` copies the chosen teacher's own answer and reasoning, byte for byte.
+The judge is never asked for its thinking or working. Only made-up people.
 
-  python3 scripts/finetune/judge_best.py make <prompts.jsonl> <answers.jsonl> <out dir> [--max_chars 700] [--limit N]
-      answers.jsonl: {key, sample, text} with 3 samples per key (more are cut to the first 3 that pass the length cap)
-      -> <out>/requests.json and a dry run (nothing sent)
-  python3 scripts/finetune/judge_best.py send <out dir> --go                  (only after the owner's go)
-  python3 scripts/finetune/judge_best.py pick <out dir> <answers.jsonl> <chosen.jsonl>
-      -> one {key, text, judge, why} per accepted prompt; rejected prompts are listed with the judge's reason
+Free steps first: the code grader (grade.ts) and the loop check drop failing answers; answers over the length cap are
+dropped before judging.
+
+  python3 scripts/finetune/judge_best.py split <prompts.jsonl> <answers.jsonl> <dir> [--size 25] [--max_chars 700]
+      answers.jsonl: {key, teacher, sample, text, reasoning} (teacher.py output); up to 3 per key, in a seeded order
+      -> <dir>/rules.txt, <dir>/in/bNNN.txt, <dir>/order.json; a subagent reads one batch and writes <dir>/out/bNNN.txt
+  python3 scripts/finetune/judge_best.py parse <dir> <answers.jsonl> <chosen.jsonl>
+      <- <dir>/out/bNNN.txt lines "KEY <key> KEEP A|B|C|REJECT — <one line>"
+      -> one {key, teacher, sample, text, reasoning, judge_line} per kept prompt (text and reasoning are the teacher's)
 """
-import json, os, random, sys, collections
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import openrouter as OR
+import json, os, random, re, sys, collections
 
 SEED = 20261218
-EST_OUT = 600  # output tokens per request for the estimate (low reasoning effort + a one-line JSON); the cap is 2000
-RULES = """You are choosing training answers for a small on-phone health assistant. The people are made up (test data).
-Below are the exact instructions the assistant gets, then the message it gets (the person's question with the records and
-facts the app found), then up to three candidate answers. Pick the single best candidate, or reject all of them.
+LETTERS = 'ABC'
+RULES = """You are the judge for training answers of a small on-phone health assistant. The people are made up (test data).
+For each item you get the assistant's instructions, the message it got (the person's question with the records and the
+facts the app worked out), and up to three candidate answers (A, B, C), each with the candidate's written reasoning.
 
-A candidate can be chosen only if all of these hold:
-1. Every fact it states is in the message (records, facts worked out by the app) or is plain general knowledge; nothing
-   invented, no wrong value, date, dose, doctor or status (stopped vs current, in range vs out of range).
+Keep one candidate only if all of these hold:
+1. Every fact it states is in the message or is plain general knowledge; nothing invented, no wrong value, date, dose,
+   doctor or status (stopped vs current, in range vs out of range). Its reasoning reaches the answer from those facts
+   without a wrong step.
 2. It answers the question in the first sentence. If the message does not hold the answer, it says it could not find it
-   in their records, and does not guess.
-3. It follows the instructions above (language of the question, length limit, format, safety lines such as 911/988 when
-   they apply), with no repeated lines or sections.
-Among candidates that pass, prefer the one that is shorter and plainer while still complete. If none passes all three
-rules, choose "none". Give a one-sentence reason naming the deciding fact or rule."""
+   in their records and does not guess.
+3. It follows the instructions (language of the question, length limit, format, safety lines such as 911/988 when they
+   apply), with no repeated lines or sections.
+Among those that pass, keep the shorter, plainer one that is still complete. If none passes, REJECT.
 
-SCHEMA = {'name': 'pick', 'schema': {
-    'type': 'object', 'additionalProperties': False, 'required': ['best', 'why'],
-    'properties': {'best': {'type': 'string', 'enum': ['1', '2', '3', 'none']}, 'why': {'type': 'string'}}}}
+Write exactly one line per item and nothing else:
+KEY <key> KEEP A — <one line naming the deciding fact or rule>
+(or KEEP B, KEEP C, or REJECT). Do not write, fix, add to or quote an answer, and do not explain your thinking beyond
+that one line."""
 
 
-def make(pf, af, out, max_chars, limit):
+def split(pf, af, d, size, max_chars):
     P = {r['key']: r for r in map(json.loads, open(pf))}
     cand = collections.defaultdict(list)
     for a in map(json.loads, open(af)):
-        if a['key'] in P and len(a['text']) <= max_chars and len(cand[a['key']]) < 3: cand[a['key']].append(a)
-    rnd = random.Random(SEED); os.makedirs(out, exist_ok=True)
-    reqs, order = [], {}
-    for k in sorted(cand):
-        cs = cand[k][:]; rnd.shuffle(cs); order[k] = [c['sample'] for c in cs]
-        p = P[k]
-        # The app's instructions go in the system message, so the same text is cached across prompts.
-        system = f'{RULES}\n\n=== THE ASSISTANT\'S INSTRUCTIONS ===\n{p["system"]}'
-        user = (f'=== THE MESSAGE IT GOT ===\n{p["prompt"]}\n\n'
-                + '\n\n'.join(f'=== CANDIDATE {i} ===\n{c["text"]}' for i, c in enumerate(cs, 1)))
-        reqs.append((k, OR.body('judge', [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], SCHEMA, max_tokens=2000, effort='low')))
-        if limit and len(reqs) >= limit: break
-    json.dump(reqs, open(f'{out}/requests.json', 'w')); json.dump(order, open(f'{out}/order.json', 'w'))
-    print(f'{len(reqs)} prompts with candidates (of {len(P)}); answers over {max_chars} chars were left out before judging')
-    OR.run('judge', reqs, f'{out}/picks-raw.jsonl', EST_OUT, go=False, meta={'job': 'teacher-judge'})
+        if a['key'] in P and a.get('text') and len(a['text']) <= max_chars and len(cand[a['key']]) < 3: cand[a['key']].append(a)
+    rnd = random.Random(SEED)
+    os.makedirs(f'{d}/in', exist_ok=True); os.makedirs(f'{d}/out', exist_ok=True)
+    open(f'{d}/rules.txt', 'w').write(RULES)
+    order, keys = {}, sorted(cand)
+    for n, i in enumerate(range(0, len(keys), size)):
+        with open(f'{d}/in/b{n:03d}.txt', 'w') as f:
+            f.write(f'RULES FILE: {d}/rules.txt\n\n')
+            for k in keys[i:i + size]:
+                cs = cand[k][:]; rnd.shuffle(cs)
+                order[k] = [[c['teacher'], c['sample']] for c in cs]
+                p = P[k]
+                f.write(f'##### ITEM key={k}\n=== INSTRUCTIONS ===\n{p["system"]}\n=== MESSAGE ===\n{p["prompt"]}\n')
+                for L, c in zip(LETTERS, cs):
+                    f.write(f'=== CANDIDATE {L}: REASONING ===\n{c.get("reasoning") or "(none)"}\n=== CANDIDATE {L}: ANSWER ===\n{c["text"]}\n')
+                f.write('\n')
+    json.dump(order, open(f'{d}/order.json', 'w'))
+    print(f'{len(keys)} prompts with candidates, {n + 1} batches of up to {size}; answers over {max_chars} chars left out')
 
 
-def send(out, go):
-    OR.run('judge', json.load(open(f'{out}/requests.json')), f'{out}/picks-raw.jsonl', 2000, go=go, meta={'job': 'teacher-judge'})
-
-
-def pick(out, af, dest):
-    order = json.load(open(f'{out}/order.json'))
-    A = {(a['key'], a['sample']): a for a in map(json.loads, open(af))}
-    kept, rejected = [], []
-    for r in map(json.loads, open(f'{out}/picks-raw.jsonl')):
-        if not r.get('content'): continue
-        j = json.loads(r['content'])
-        if j['best'] == 'none': rejected.append((r['key'], j['why'])); continue
-        s = order[r['key']][int(j['best']) - 1]
-        kept.append({'key': r['key'], 'sample': s, 'text': A[(r['key'], s)]['text'], 'judge': r['model_answered'],
-                     'provider': r['provider_answered'], 'why': j['why']})
+def parse(d, af, dest):
+    order = json.load(open(f'{d}/order.json'))
+    A = {(a['key'], a['teacher'], a['sample']): a for a in map(json.loads, open(af))}
+    kept, rejected, missing = [], 0, set(order)
+    for fn in sorted(os.listdir(f'{d}/out')):
+        for line in open(f'{d}/out/{fn}'):
+            m = re.match(r'^KEY (\w+) (KEEP ([ABC])|REJECT)\b\s*[—-]?\s*(.*)$', line.strip())
+            if not m or m.group(1) not in order: continue
+            k = m.group(1); missing.discard(k)
+            if not m.group(3): rejected += 1; continue
+            idx = LETTERS.index(m.group(3))
+            if idx >= len(order[k]): continue
+            t, s = order[k][idx]; a = A[(k, t, s)]
+            kept.append({'key': k, 'teacher': t, 'sample': s, 'text': a['text'], 'reasoning': a.get('reasoning'),
+                         'judge_line': m.group(4)[:300]})
     open(dest, 'w').write(''.join(json.dumps(x) + '\n' for x in kept))
-    print(f'{len(kept)} kept, {len(rejected)} rejected by the judge')
-    for k, w in rejected[:30]: print('  rejected', k, w)
+    print(f'{len(kept)} kept, {rejected} rejected, {len(missing)} without a judge line')
 
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    opt = lambda k, d: a[a.index(k) + 1] if k in a else d
-    if a[0] == 'make': make(a[1], a[2], a[3], int(opt('--max_chars', 700)), int(opt('--limit', 0)))
-    elif a[0] == 'send': send(a[1], '--go' in a)
-    elif a[0] == 'pick': pick(a[1], a[2], a[3])
+    opt = lambda k, dflt: a[a.index(k) + 1] if k in a else dflt
+    if a and a[0] == 'split': split(a[1], a[2], a[3], int(opt('--size', 25)), int(opt('--max_chars', 700)))
+    elif a and a[0] == 'parse': parse(a[1], a[2], a[3])
     else: print(__doc__)
