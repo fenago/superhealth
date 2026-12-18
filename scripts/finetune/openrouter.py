@@ -54,6 +54,8 @@ def body(role, messages, schema=None, max_tokens=4000, effort='medium', temperat
         'provider': {'order': [m['provider']], 'allow_fallbacks': False, 'data_collection': 'deny', 'zdr': True,
                      'require_parameters': True},
         'seed': seed,
+        # Ask OpenRouter to return the real charge (usage.cost) on every reply, for the cost report.
+        'usage': {'include': True},
     }
     if schema:
         b['response_format'] = {'type': 'json_schema', 'json_schema': {'name': schema['name'], 'strict': True, 'schema': schema['schema']}}

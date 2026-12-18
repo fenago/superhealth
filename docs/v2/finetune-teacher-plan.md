@@ -582,6 +582,46 @@ the dev check moved to v4 before any tuned run was graded on it, stock's referen
 Beating that needs 70+, which leaves little room on the dev check; the sealed set and the ChatGPT A/B carry most of the
 weight.
 
+### Paid run 1: ChatGPT re-grade of the ceiling test (sent 2026-12-18 on the owner's go; real cost $1.08)
+40 seeded record questions (rosa 20, walt 13, nina 7), same evidence the Claude graders had, `openai/gpt-6.3-astra`
+pinned to OpenAI, zero retention.
+
+| Model | Grader | Right | Partly | Wrong | Judged better |
+|---|---|---|---|---|---|
+| Gemma E2B (stock) | Claude subagents (original) | 32 | 8 | 0 | 1 |
+| Gemma E2B (stock) | ChatGPT | 25 | 10 | 5 | 18 |
+| Claude Opus | Claude subagents (original) | 38 | 2 | 0 | 35 |
+| Claude Opus | ChatGPT | 20 | 10 | 10 | 16 |
+
+Same grade from both: E2B 29/40, Opus 22/40. ChatGPT marks invented details as wrong even when the main fact is right
+(made-up nurse phone numbers, doctor instructions, follow-up plans, a torsemide dose), and Opus adds more of them. So
+the ceiling test's "Opus far ahead" was largely the Claude graders' taste; on strict grounding the gap is about even.
+For the fine-tune this means: the teachers' answers must be judged on invented details, not just on the main fact,
+and the Opus answers are not a safe bar for "better".
+
+### Paid run 2: the teacher gate (sent 2026-12-18 on the owner's go)
+Each teacher answered the 74 v4 dev prompts (reasoning kept, `deepinfra` pinned, zero retention, every reply answered
+by the pinned model and provider; 0 errors, 0 cut off). Licences and host terms: the table above, read before sending.
+
+**Key fixes first** (found by reading answers, applied to stock and teachers alike; `check-dev.before-keyfix2.jsonl`
+kept): "whether you are taking sodium" and "does not mean you have heart failure" were flagged as wrong; a calcium edge
+key expected an older 8.1 "low" when the newest result is 10.2 on a report with no range (the generator now only asks
+about the newest result; the main session found the same with cholesterol); the HDL key expected "low" with no range in
+the prompt (now: the number). Stock moves from 69 to **70/74**.
+
+| Teacher | Code grader pass | Wrong | Loops | ChatGPT right / partly / wrong (stock's) | ChatGPT better (teacher : stock) | Gate |
+|---|---|---|---|---|---|---|
+| Kimi K3.1 Pro | **72/74** | 0 | 0 | 69 / 3 / 0 (39 / 23 / 10) | 68 : 4 | **passes** |
+| DeepSeek V4 Pro | **73/74** | 0 | 0 | 63 / 5 / 4 (37 / 26 / 9) | 57 : 14 | **passes** |
+| Gemma 4 31B | 69/74 | 0 | 0 | 57 / 13 / 2 (40 / 22 / 10) | 57 : 13 | **fails bar 4** (one pass under stock) |
+| Stock E2B (phone file) | 70/74 | 0 | 0 | | | |
+
+Stock's ChatGPT counts differ by up to 3 between the three runs: that is the grader's noise. ChatGPT counts invented
+details as wrong (stock: 9 to 10; the code grader sees none, because it only checks the asked fact). DeepSeek's 4 wrong
+are mostly an invented "once a day" when the record gives only the tablet strength; Gemma 31B called a no-range calcium
+normal. **For the judge:** reject any candidate that adds a schedule, instruction or range the prompt does not give.
+Teachers that passed: Kimi and DeepSeek. Proposed (not yet agreed): the third candidate per prompt is a second Kimi sample at temperature 0.8.
+
 ### Step 4: the data-size test (1k / 3k / 10k rows), planned; bars fixed here before any grading
 
 **Data.** Prompts re-harvested from the computed-facts format. People: the 800 pilot people give 3,378 prompts with a

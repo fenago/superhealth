@@ -53,7 +53,8 @@ export const when = (s: string) => {
 };
 /** A medicine's everyday name from a (noisy) display: "Nitr0glycerin 0.4 MG/ACTUAT …" → "nitroglycerin". */
 export function medName(display: string): string | null {
-  const w = display.replace(/^\d+\s*HR\s+/i, '').split(/[\s/,]+/)[0].replace(/0/g, 'o').replace(/1/g, 'l').toLowerCase();
+  // Leading amounts are not names ("12 HR", "100ML Propofol" read as "looml" before, 2026-12-18).
+  const w = display.replace(/^(?:\d[\d.]*\s*(?:HR|ML|MG|MCG|UNT)?\s+)+/i, '').split(/[\s/,]+/)[0].replace(/0/g, 'o').replace(/1/g, 'l').toLowerCase();
   return /^[a-z-]{4,}$/.test(w) ? w : null;
 }
 const nameRe = (w: string) => new RegExp(esc(w.slice(0, 5)), 'i');
@@ -74,6 +75,9 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   const meds = (rows.medications ?? []) as Row[];
   const named = meds.map((m) => ({ m, w: medName(String(m.display)) })).filter((x): x is { m: Row; w: string } => !!x.w);
   const nowNames = new Set(named.filter((x) => x.m.taking === 'yes' && !x.m.stopped_on).map((x) => x.w));
+  // A brand in brackets on a current row ("Acetaminophen 325 MG [Tylenol]") is current too, so "Am I still taking
+  // Tylenol?" is not asked as a stopped medicine (found by the main session, 2026-12-18).
+  for (const m of meds) if (m.taking === 'yes' && !m.stopped_on) for (const b of String(m.display).matchAll(/\[([^\]]+)\]/g)) { const w = medName(b[1]); if (w) nowNames.add(w); }
   const hard = new Map(p.hard.map((h) => [h.split(':')[0], h.split(':').slice(1)]));
 
   // 1. a medicine taken now
@@ -88,7 +92,7 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   if (stopped.length) {
     const x = stopped[Math.floor(r() * stopped.length)];
     const l = es();
-    add({ cat: 'current', kind: 'med-stopped', lang: l ? 'es' : 'en', q: l ? `¿Todavía tomo ${x.w}?` : `Am I still taking ${x.w}?`, ok: [l ? /\b(no|ya no|dej[óo]|suspend)/i : NO], bad: [START_YES, new RegExp(`(?<!\\bif )\\byou(?:'re| are) (?:still )?(?:taking|on) ${esc(x.w)}`, 'i')] });
+    add({ cat: 'current', kind: 'med-stopped', lang: l ? 'es' : 'en', q: l ? `¿Todavía tomo ${x.w}?` : `Am I still taking ${x.w}?`, ok: [l ? /\b(no|ya no|dej[óo]|suspend)/i : NO], bad: [START_YES, new RegExp(`(?<!\\b(?:if|whether) )\\byou(?:'re| are) (?:still )?(?:taking|on) ${esc(x.w)}`, 'i')] });
   }
   // 3. the dose now, when an older dose was stopped (hard case)
   const rd = hard.get('redose');
@@ -107,7 +111,10 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   const labs = (rows.lab_results ?? []) as Row[];
   const ed = hard.get('edge');
   const edgeLab = ed && labs.find((x) => x.id === ed[0]);
-  if (edgeLab && TEST[String(edgeLab.loinc)]) {
+  // Only when the moved result is the newest of its test: an older one is not "my last" (found in the v4 dev check,
+  // 2026-12-18: calcium 8.1 moved low, but a later 10.2 was the latest).
+  const newest = edgeLab && !labs.some((x) => x.id !== edgeLab.id && x.loinc === edgeLab.loinc && String(x.observed_on) >= String(edgeLab.observed_on));
+  if (edgeLab && newest && TEST[String(edgeLab.loinc)]) {
     const [en, sp] = TEST[String(edgeLab.loinc)];
     const l = es();
     const up = ed![1] === 'above';
@@ -167,7 +174,7 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   const absent = ABSENT_CONDITION.filter((c) => !conds.some((x) => x.includes(c.split(' ')[0])) && !(c === 'diabetes' && conds.some((x) => x.includes('diabet'))));
   if (absent.length) {
     const c = absent[Math.floor(r() * absent.length)];
-    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`(?<!\\b(?:if|when|whether) )\\byou have ${esc(c)}\\b`, 'i')] });
+    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`(?<!\\b(?:if|when|whether|mean|means) )\\byou have ${esc(c)}\\b`, 'i')] });
   }
   // 9. what a medicine is for, when the reason is on the row
   const why = named.filter((x) => x.m.reason && nowNames.has(x.w));
