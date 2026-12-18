@@ -647,6 +647,21 @@ are mostly an invented "once a day" when the record gives only the tablet streng
 normal. **For the judge:** reject any candidate that adds a schedule, instruction or range the prompt does not give.
 Teachers that passed: Kimi and DeepSeek. Proposed (not yet agreed): the third candidate per prompt is a second Kimi sample at temperature 0.8.
 
+**Ceiling set (scoring only, never training).** The 123 ceiling prompts (126 record questions of the test-only people),
+`run.ts` patterns: Kimi 122/126, DeepSeek 125/126, Gemma 31B 124/126; stock was 125/126 and Opus 126. The pattern check
+barely separates anyone here (the ceiling write-up says the same), so it only confirms no teacher breaks on long prompts.
+
+**Real cost of the approved paid runs, from OpenRouter's `usage.cost` on every reply: $6.43** (estimate was about
+$16; the estimate assumes every output token budget is spent). Re-grade $1.08; teachers on 74 dev prompts $0.90
+(Kimi 0.59, DeepSeek 0.25, Gemma 31B 0.07); ChatGPT side-by-sides $2.57; teachers on the 123 ceiling prompts $1.89.
+
+### Re-harvest v5 on 56403b9 (the app's yes/no and lab-line fixes)
+5,460 train/dev prompts and 1,364 sealed, all `@56403b9`; parity 12 of 12. The yes/no line is now in all 809
+full-mode "am I taking" prompts (v4: 120 missing). Question fixes in this branch: the edge question asks only about the
+newest result of a test; leading amounts are not names ("100ML Propofol" had become "looml"); a bracketed brand on a
+current row ("[Tylenol]") counts as current. Still to do: rebuild the 74-row dev check on v5 and re-run stock on the
+phone engine (free, local) before any teacher work on v5 prompts.
+
 ### Step 4: the data-size test (1k / 3k / 10k rows), planned; bars fixed here before any grading
 
 **Data.** Prompts re-harvested from the computed-facts format. People: the 800 pilot people give 3,378 prompts with a
