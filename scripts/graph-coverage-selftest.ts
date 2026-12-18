@@ -255,6 +255,13 @@ const TABLES: Record<string, [Kind, string]> = {
   graph_v3: ['setting', 'graph build version per person'],
   pg_link_cache: ['setting', 'graph link cache'],
   table_changes: ['setting', 'a write count per table (triggers), so the graph reads again only the tables that changed; no health data'],
+  // Self-learning loops (health-graph/self-learn.ts): what the app learned about how to serve this person, built from
+  // their answers and results, which are already graph points. No record changes; erased with the person (kb/store.ts dropPerson).
+  sh_learn_forecast: ['setting', 'forecasts the app showed and whether the next real result (already a lab point) landed inside'],
+  sh_learn_word: ['setting', 'their words learned for search ("plaquetas" → "platelets"): search vocabulary, not a health fact'],
+  sh_learn_gap: ['setting', 'words asked about that search could not find, with a count: what is NOT in the graph yet'],
+  sh_learn_miss: ['setting', 'per kind of question, how many answers cited numbers not in their source: counts only'],
+  sh_learn_event: ['setting', 'what the app changed on its own (switched off, learned a word, rolled back), shown so the person can undo it'],
   step_log: ['setting', 'which next-step cards were shown, opened, done or put off: behaviour, no names or health values; never in a prompt, a backup or sent'],
 };
 

@@ -40,6 +40,7 @@ import { bestPerSource, docsMentioning, kbHitsForAi, keepFact, searchWords, SEAR
 import { isSensitiveName } from '@/lib/sensitive';
 import { SKILLS } from '@/lib/skills';
 import { db, now, write } from '@/lib/repo/base';
+import { gapLine, learnedWords, noteAsk, repeatGaps, stricterLine, withLearnedWords } from '@/lib/health-graph/self-learn';
 
 export type { Card } from '@/lib/health-graph/facts';
 
@@ -369,7 +370,9 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const rt = await liveGraph(id);
   // In another profile's records, "my son" / "Leo's" is not part of what is asked.
   const own = asked.kind === 'profile' ? searchAsProfile(search, asked.who, asked.name) : search;
-  let kb0 = await kbSearch(id, own, { cloud: hide, k: 12 });
+  // Loop 4: words this person taught the app ("plaquetas" → "platelets") are searched along with their own.
+  const learned = rt && benchSwitches.selfLearn ? await learnedWords(rt.sql, id).catch(() => new Map<string, string>()) : new Map<string, string>();
+  let kb0 = await kbSearch(id, withLearnedWords(own, learned), { cloud: hide, k: 12 });
   // "What was it a year before?": the time words alone can narrow the search to nothing; the question it leans on finds the records.
   if (about && !kb0?.hits.length) kb0 = await kbSearch(id, about, { cloud: hide, k: 12 });
   const visible = new Map<string, boolean>();
@@ -402,6 +405,17 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   const emptyList = !covered && !hiddenAsk && rt && tables.length === 1 && !lists.length && EMPTY_SAYS[tables[0]] ? EMPTY_SAYS[tables[0]] : '';
   let prompt = emptyList ? `${emptyList.text}\nYour answer's FIRST sentence must be this, word for word:\n"${emptyList.say}"\n(Their records were searched; this list is simply empty. Do not say you cannot see their records.)` : covered ? pack(facts, bg, { missing: hiddenAsk || bigPicture || about || lists.length ? [] : kb?.missing, hidden: hiddenAsk, group: group ? { n: gN, title: group.title, text: group.text } : null }) : hiddenAsk ? PRIVATE_HIDDEN : whole ? EMPTY_RECORD : NOT_COVERED;
   let soon = '';
+  // Loops 5 and 7 (health-graph/self-learn.ts): something asked about again that is still not saved → the answer
+  // offers how to add it; a kind of question whose answers kept citing numbers wrong → a stricter rule. Then this
+  // question is noted (gaps, and words learned from a reworded question that found what the last one could not).
+  if (rt && benchSwitches.selfLearn && !hiddenAsk && !emptyList) {
+    const missingNow = bigPicture || about ? [] : (kb?.missing ?? []);
+    const again = await repeatGaps(rt.sql, id, missingNow).catch(() => [] as string[]);
+    if (again.length) prompt = `${prompt}\n\n${gapLine(again)}`;
+    const strict = covered ? await stricterLine(rt.sql, id, query).catch(() => '') : '';
+    if (strict) prompt = `${strict}\n\n${prompt}`;
+    await noteAsk(rt.sql, id, { question: query, missing: missingNow, found: covered ? (kb?.things?.[0]?.name ?? null) : null, sensitive: isSensitiveName }).catch(() => {});
+  }
 
   // Fact cards for the things the question names: which is current, what came before, what is still open.
   if (rt && covered && !bigPicture && benchSwitches.cards) {

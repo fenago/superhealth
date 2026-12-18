@@ -639,6 +639,18 @@ async function putGraph(sql: Sql, scope: string, g: LearnGraph) {
     const lk = sb.find((h) => h.head === 'link')!;
     ok(lk.accepted === 1 && lk.rejected === 1 && lk.accuracy === 0.5, 'graph decisions count in the scoreboard through their payload');
   }
+  // self-learning (self-learn.ts loop 3): an item said no to three times stops being shown to this person; undo brings it back
+  {
+    const target = labs[labs.length - 1];
+    for (const k of [1, 2, 3]) await HL.answerSuggestion('p5', { ...target.source, key: `${target.source.key}#no${k}` }, 'no');
+    const after = (await HL.missingLabs('p5', { surface: 'screen', max: 9 }))!;
+    ok(!after.some((r) => r.item === target.item) && after.length >= labs.length - 1, `said no 3 times: "${target.item}" is no longer shown to them`);
+    const st = (await HL.selfLearnStatus('p5'))!;
+    const ev = st.events.find((e) => e.kind === 'muted' && e.detail.endsWith(`|${target.item}`));
+    ok(!!ev, 'the switch-off is listed on the screen');
+    await HL.undoSelfLearn('p5', ev!);
+    ok((await HL.missingLabs('p5', { surface: 'screen', max: 9 }))!.some((r) => r.item === target.item), 'undo on the screen: shown again');
+  }
   // pure: odd counts Remove as Yes; undone decisions are not answers; the window is 90 days
   const now = Date.UTC(2026, 11, 1);
   const pay = (head: string) => JSON.stringify({ model: 'm@1', head, item: 'for' });

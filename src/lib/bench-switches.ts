@@ -5,5 +5,9 @@
  *   recordFacts: the records search found, written out in code with their links and dates (health-graph/facts.ts)
  *   helpers:     the facts worked out for kinds of question (next booking, what is owed, latest vs goal, trends…)
  *   cards:       fact cards for the things the question names: state, dated links, the others of the kind (health-graph/cards.ts)
+ *   selfLearn:   the self-learning loops in the chat (health-graph/self-learn.ts: learned words, gaps, stricter number
+ *                rules). On on the phone; off in Mac scripts (bench, harvest, selftests), so a run's prompts never
+ *                depend on the questions asked before them. Its own selftest turns it on.
  */
-export const benchSwitches = { graphSearch: true, recordFacts: true, helpers: true, cards: true };
+const onPhone = typeof navigator !== 'undefined' && (navigator as { product?: string }).product === 'ReactNative';
+export const benchSwitches = { graphSearch: true, recordFacts: true, helpers: true, cards: true, selfLearn: onPhone };

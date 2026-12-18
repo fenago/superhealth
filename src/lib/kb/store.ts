@@ -9,6 +9,7 @@
 import { graphStore, vectorGen } from '@/lib/pocket-graph/store';
 import { healthIndexedProps } from '@/lib/health-graph/indexed';
 import type { Sql } from '@/lib/pocket-graph/core/sql';
+import { dropSelfLearn } from '@/lib/health-graph/self-learn';
 
 export type { Bind, Sql } from '@/lib/pocket-graph/core/sql';
 
@@ -26,4 +27,6 @@ export async function ensureKb(sql: Sql) {
 /** Forget one person's graph, vectors, decisions and history (when their records are erased). */
 export async function dropPerson(sql: Sql, person: string) {
   await healthStore(sql).dropScope(person);
+  // What the self-learning loops learned about them (health-graph/self-learn.ts) goes with it.
+  await dropSelfLearn(sql, person);
 }

@@ -47,6 +47,9 @@ import { chatSystem, chatSystemPhone } from '@/lib/persona';
 import { detectRedFlags, safetyNoteForAI, type RedFlag } from '@/lib/red-flags';
 import AsyncStorage from '@/lib/store';
 import { languageInfo } from '@/lib/languages';
+import { benchSwitches } from '@/lib/bench-switches';
+import { liveGraph } from '@/lib/graph-ui/use-graph';
+import { noteCiteCheck } from '@/lib/health-graph/self-learn';
 
 export type Hub = 'doctor' | 'medicine' | 'labs';
 export type AskAIInput = {
@@ -233,6 +236,15 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     if (unsupported.length) citeStatus.flagged++;
     citeStatus.last = { at: Date.now(), sentences: check.sentences, cited: check.cited, unsupported: unsupported.length };
     if (__DEV__ && unsupported.length) console.log(`[cite] ${unsupported.length} of ${check.cited} cited sentences have numbers not in their source`);
+    // Loop 7 (health-graph/self-learn.ts): counted per kind of question for this person; a kind that keeps citing
+    // numbers wrong gets a stricter copy-the-numbers rule next time. Counts only, on this phone.
+    if (benchSwitches.selfLearn) {
+      const who = walked.asked.kind === 'profile' ? walked.asked.id : activeId();
+      const missed = unsupported.length;
+      liveGraph(who)
+        .then((g) => (g ? noteCiteCheck(g.sql, who, text, missed) : undefined))
+        .catch(() => {});
+    }
   }
   // My Care lights up what this answer read and cited.
   if (walked?.cites.length) setLastWalk({ person: activeId(), question: text, read: walked.cites.map((c) => c.ref), used: cites.map((c) => c.ref), at: Date.now() });

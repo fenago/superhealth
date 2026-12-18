@@ -7,7 +7,8 @@ import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { modelScoreboard, modelStatus, revertToBundledModel } from '@/lib/health-graph/learn';
+import { modelScoreboard, modelStatus, revertToBundledModel, selfLearnStatus, undoSelfLearn } from '@/lib/health-graph/learn';
+import type { LearnEvent } from '@/lib/health-graph/self-learn';
 import type { HeadScore, Score } from '@/lib/pocket-graph/learn/score';
 import { usePeople } from '@/lib/people';
 
@@ -24,6 +25,7 @@ export default function ModelScores() {
   const { active } = usePeople();
   const [rows, setRows] = useState<HeadScore[] | null>(null);
   const [status, setStatus] = useState<{ id: string | null; from: string | null; version: string | null } | null>(null);
+  const [self, setSelf] = useState<{ events: LearnEvent[]; gaps: { term: string; asked: number }[] } | null>(null);
 
   const load = useCallback(() => {
     modelStatus()
@@ -32,6 +34,9 @@ export default function ModelScores() {
     modelScoreboard(active)
       .then((r) => setRows(r ?? []))
       .catch(() => setRows([]));
+    selfLearnStatus(active)
+      .then(setSelf)
+      .catch(() => setSelf(null));
   }, [active]);
   useFocusEffect(load);
 
@@ -50,6 +55,19 @@ export default function ModelScores() {
       {t('learn.scoreShown')} {s.shown} · {t('learn.scoreYes')} {s.accepted} · {t('learn.scoreNo')} {s.rejected} · {t('learn.scoreUndone')} {s.undone}
     </Text>
   );
+
+  /** One change in plain words: "head|item" is the kind of suggestion (and its item), the rest say what changed. */
+  const eventWhat = (e: LearnEvent) => {
+    if (e.kind === 'muted' || e.kind === 'easier') {
+      const [head, item] = e.detail.split('|');
+      return item ? `${headName(head)}: ${plain(item)}` : headName(head);
+    }
+    if (e.kind === 'forecast_wider' || e.kind === 'forecast_off') return plain(e.detail);
+    if (e.kind === 'word') return e.detail.replace(' → ', ' = ');
+    return e.detail;
+  };
+  const eventLine = (e: LearnEvent) => t(`learn.self_${e.kind}` as MessageKey, { what: eventWhat(e) });
+  const undoable = (e: LearnEvent) => !e.undone && e.kind !== 'easier' && e.kind !== 'forecast_wider';
 
   return (
     <Screen noTopInset>
@@ -82,6 +100,43 @@ export default function ModelScores() {
           </GlassCard>
         );
       })}
+      {self ? (
+        <GlassCard key="self" gap={8} testID="scores-self">
+          <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+            {t('learn.selfTitle')}
+          </Text>
+          <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('learn.selfIntro')}</Text>
+          {!self.events.length ? <Text style={[Type.body, { color: c.text }]}>{t('learn.selfEmpty')}</Text> : null}
+          {self.events.slice(0, 12).map((e) => (
+            <View key={`${e.kind}|${e.detail}`} style={{ gap: 4, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: c.line }}>
+              <Text style={[Type.body, { color: e.undone ? c.textSecondary : c.text }]}>{eventLine(e)}</Text>
+              {e.undone ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('learn.selfUndone')}</Text> : null}
+              {undoable(e) ? (
+                <GlassButton
+                  testID={`scores-self-undo-${e.kind}`}
+                  variant="glass"
+                  title={`${t('learn.selfUndo')}: ${eventWhat(e)}`}
+                  onPress={async () => {
+                    await undoSelfLearn(active, e);
+                    AccessibilityInfo.announceForAccessibility(t('learn.selfUndone'));
+                    load();
+                  }}
+                />
+              ) : null}
+            </View>
+          ))}
+          {self.gaps.length ? (
+            <View style={{ gap: 4, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: c.line }}>
+              <Text style={[Type.subheadline, { color: c.text, fontWeight: '600' }]}>{t('learn.selfGapsTitle')}</Text>
+              {self.gaps.map((g) => (
+                <Text key={g.term} style={[Type.footnote, { color: c.textSecondary }]}>
+                  {t('learn.selfGapLine', { term: g.term, n: g.asked })}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+        </GlassCard>
+      ) : null}
       {status?.from && status.from !== 'app' ? (
         <GlassButton
           key="bundled"

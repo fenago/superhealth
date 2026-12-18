@@ -28,6 +28,7 @@ import { HeadFacts, measureOf, type PersonInfo } from './learn-facts';
 import { effectFits, forecastFits, isSupply, labFits, questionFits, routineCondition, stepFits, tooSoon, usefulRange, type RulePerson } from './learn-rules';
 import { checkModel, pickModel, type ModelCandidate, type ModelRejection } from '@/lib/pocket-graph/learn/select';
 import { isSensitiveName } from '@/lib/sensitive';
+import { checkForecasts, isMuted, learnEvents, loadTune, noteForecast, noteRollback, readModelRates, rollbackReason, rollbackRefused, thresholdFactor, topGaps, undoLearnEvent, type LearnEvent, type Tune } from './self-learn';
 
 // ---------------------------------------------------------------- the model file and the database
 
@@ -336,14 +337,56 @@ export function modelPassSoon(personId: string, o: { answers?: boolean; delayMs?
 export async function modelPass(personId: string, o: { answers?: boolean } = {}): Promise<void> {
   const tick = (source ?? phoneSource()).tick;
   await tick?.();
-  const l = await healthLearner();
+  let l = await healthLearner();
   if (!l) return;
+  // Loop 8: a newer model this person accepts clearly less often than the one before goes; the one before comes back.
+  if (await autoRollback(personId, l.w.id)) {
+    l = await healthLearner();
+    if (!l) return;
+  }
   await l.refresh(personId);
   if (o.answers) await l.adapt(personId);
   const items = await checkTheseItems(personId);
   if (learner !== l) return; // the model was switched meanwhile
   ready.set(personId, items ?? []);
   readySubs.forEach((f) => f(personId));
+}
+
+/**
+ * Switch off the running model when this person says yes to its suggestions clearly less often than to the model
+ * before it (self-learn.ts rollbackReason: at least 12 answers each, 20 points lower). Written down for the screen.
+ */
+export async function autoRollback(personId: string, current: string): Promise<boolean> {
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql) return false;
+  const why = rollbackReason(await readModelRates(sql, personId).catch(() => []), current);
+  if (!why || (await rollbackRefused(sql, personId, current).catch(() => false))) return false;
+  const src = source ?? phoneSource();
+  const set = await src.settings();
+  if (set.disabled.includes(current) || set.disabled.includes(why.to)) return false;
+  // Only back to a model still on this phone (the app's own, a download or the last good copy), never to none.
+  const ids = (await src.models()).map((c) => checkModel(c)).flatMap((r) => ('ok' in r ? [r.ok.id] : []));
+  if (!ids.includes(why.to)) return false;
+  await disableModelVersion(current);
+  await noteRollback(sql, personId, { from: current, to: why.to }).catch(() => {});
+  return true;
+}
+
+/** What the app changed on its own for this person (self-learn.ts), newest first, and what they asked about that is not saved. */
+export async function selfLearnStatus(personId: string): Promise<{ events: LearnEvent[]; gaps: { term: string; asked: number }[] } | null> {
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql) return null;
+  const [events, gaps] = await Promise.all([learnEvents(sql, personId).catch(() => []), topGaps(sql, personId).catch(() => [])]);
+  return { events, gaps };
+}
+
+/** Undo one change the app made on its own: a switched-off suggestion or forecast shows again, a word is forgotten, a rolled-back model is back on. */
+export async function undoSelfLearn(personId: string, e: Pick<LearnEvent, 'kind' | 'detail'>): Promise<void> {
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql) return;
+  await undoLearnEvent(sql, personId, e.kind, e.detail);
+  if (e.kind === 'rollback') await enableModelVersion(e.detail.split(' → ')[0]);
+  modelPassSoon(personId);
 }
 
 /** The model's "Check these" rows as of the last finished pass, at once; none yet = [] and a pass starts. */
@@ -608,7 +651,7 @@ function* effectRows(f: HeadFacts): Generator<HeadRow[]> {
 type HeadRun = Awaited<ReturnType<GraphLearner['evalHead']>>[number];
 
 /** Run a head on the person's graph with the phone's facts (learn-facts.ts). Null without a model or that head. */
-async function runFor(fn: keyof typeof HEAD_NAMES, personId: string, o: { passing?: boolean; top?: number } = {}): Promise<{ l: GraphLearner; name: string; spec: HeadSpec; rows: HeadRun[]; facts: HeadFacts } | null> {
+async function runFor(fn: keyof typeof HEAD_NAMES, personId: string, o: { passing?: boolean; top?: number } = {}): Promise<{ l: GraphLearner; name: string; spec: HeadSpec; rows: HeadRun[]; facts: HeadFacts; tune: Tune | null } | null> {
   const l = await healthLearner();
   if (!l) return null;
   const name = HEAD_NAMES[fn].find((n) => l.head(n));
@@ -628,7 +671,11 @@ async function runFor(fn: keyof typeof HEAD_NAMES, personId: string, o: { passin
       group: spec.name === 'side_effect' ? (r) => facts!.pairKey(r) : undefined,
     })
     .catch(() => [] as HeadRun[]);
-  return facts ? { l, name, spec, rows, facts } : null;
+  if (!facts) return null;
+  // What this person's own yes and no say to show less or more of (self-learn.ts, loops 2 and 3).
+  const sql = (source ?? phoneSource()).sql();
+  const tune = sql ? await readScoreboard(sql, personId).then((b) => loadTune(sql, personId, b)).catch(() => null) : null;
+  return { l, name, spec, rows, facts, tune };
 }
 
 const plainItem = (s: string) => s.replace(/_/g, ' ');
@@ -649,7 +696,7 @@ const valueOf = (spec: HeadSpec, r: { values: Record<string, number> }) => {
   return o ? r.values[o.name] : undefined;
 };
 /** Shown only at or above the head's threshold; null in the file = never (headThreshold returns Infinity). */
-const passes = (h: { l: GraphLearner; name: string; spec: HeadSpec }, r: HeadRun, dflt = Infinity) => pOf(h.spec, r) >= h.l.headThreshold(h.name, r.item, dflt);
+const passes = (h: { l: GraphLearner; name: string; spec: HeadSpec; tune?: Tune | null }, r: HeadRun, dflt = Infinity) => pOf(h.spec, r) >= h.l.headThreshold(h.name, r.item, dflt) * thresholdFactor(h.tune, h.name, r.item ?? null);
 /** A regression or ordering head (no probability) that the file marks null for the head or this item: never shown. */
 const blocked = (h: { l: GraphLearner; name: string }, item: string | null) => h.l.headThreshold(h.name, item, 0) === Infinity;
 
@@ -745,10 +792,12 @@ async function becauseFor(h: { l: GraphLearner; name: string; facts: HeadFacts }
 const keyOf = (head: string, r: HeadRun) => `${head}|${r.item ?? ''}|${r.node_id ?? ''}|${r.b_id ?? ''}`;
 
 /** Stamp the rows a surface shows (model version, source, because) and note them as shown (the scoreboard). */
-async function stamp<T>(h: { l: GraphLearner; name: string; facts: HeadFacts }, personId: string, surface: Surface, rows: HeadRun[], make: (r: HeadRun) => T): Promise<(T & Stamped)[]> {
+async function stamp<T>(h: { l: GraphLearner; name: string; facts: HeadFacts; tune?: Tune | null }, personId: string, surface: Surface, rows: HeadRun[], make: (r: HeadRun) => T): Promise<(T & Stamped)[]> {
   const model = h.l.w.id;
+  // A kind of suggestion this person keeps saying no to is not shown to them (self-learn.ts loop 3; they can turn it back on).
+  const kept = rows.filter((r) => !isMuted(h.tune, h.name, r.item ?? null));
   const out = await Promise.all(
-    rows.map(async (r) => ({ ...make(r), model, source: { model, head: h.name, item: r.item, key: keyOf(h.name, r) }, because: await becauseFor(h, personId, r, surface) })),
+    kept.map(async (r) => ({ ...make(r), model, source: { model, head: h.name, item: r.item, key: keyOf(h.name, r) }, because: await becauseFor(h, personId, r, surface) })),
   );
   const sql = (source ?? phoneSource()).sql();
   if (sql && out.length) await noteLog(sql, personId, out.map((o) => ({ model, head: o.source.head, item: o.source.item, key: o.source.key, kind: 'shown' as const }))).catch(() => {});
@@ -810,11 +859,16 @@ export async function labForecast(personId: string, test: string, o: { unit?: st
   const r = h.rows.find((x) => x.item === m);
   const v = r ? valueOf(h.spec, r) : undefined;
   if (!r || typeof v !== 'number') return null;
+  // Loop 1: past forecasts scored against the results that came after them; this person's range widened, or off.
+  const sql = (source ?? phoneSource()).sql();
+  const cal = sql ? await checkForecasts(sql, personId, h.facts.values as Record<string, [number, number][]>, m).catch(() => ({ widen: 1, off: false })) : { widen: 1, off: false };
+  if (cal.off) return null;
   const mean = round(v);
-  const lo = round(r.values.lo ?? v);
-  const hi = round(r.values.hi ?? v);
+  const lo = round(v - (v - (r.values.lo ?? v)) * cal.widen);
+  const hi = round(v + ((r.values.hi ?? v) - v) * cal.widen);
   const past = h.facts.values[m].map(([d, value]) => ({ daysAgo: h.facts.today - d, value }));
   if (!forecastFits(m, h.facts.ageKnown ? h.facts.age * 100 : null, past, { mean, lo, hi })) return null;
+  if (sql && !isMuted(h.tune, h.name, m)) await noteForecast(sql, personId, { measure: m, made_day: h.facts.today, model: h.l.w.id, mean: v, lo: v - (v - (r.values.lo ?? v)) * cal.widen, hi: v + ((r.values.hi ?? v) - v) * cal.widen }).catch(() => {});
   const [out] = await stamp(h, personId, o.surface ?? 'screen', [r], () => ({ test: m, mean, lo, hi, say: say('learn.labForecast', { test, mean, lo, hi, unit: o.unit ? ` ${o.unit}` : '' }) }));
   return out;
 }
