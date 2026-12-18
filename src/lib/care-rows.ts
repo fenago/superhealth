@@ -36,7 +36,7 @@ export function parseLabDayRef(ref: string | null | undefined): Pick<LabPlan, 't
   return { tests: ids, lab: lab || null, source: source === 'plan' || source === 'report' ? source : 'manual', time: time && /^\d{1,2}:\d{2}$/.test(time) ? time : null };
 }
 
-/** The care_orders row for a lab-day plan. `nameOf` gives each test's English name (what the graph and closeLabOrders read). */
+/** The care_orders row for a lab-day plan. `nameOf` gives each test's English name (what the graph and careOrders.closeCovered read). */
 export function labDayOrder(p: LabPlan, nameOf: (id: string) => string, labName: string | null, today: string) {
   return {
     kind: 'lab' as const,

@@ -2,6 +2,7 @@ import { loincOf } from '@/lib/graph/integrity';
 import { db, makeRepo, now, sameText, withStatus, write, type Bind, type RowBase, type WithStatus } from '@/lib/repo/base';
 import { deduped } from '@/lib/repo/dedupe';
 import { deleteHealthFiles } from '@/lib/repo/files';
+import { careOrders } from '@/lib/repo/records';
 import { forgetPersonData } from '@/lib/repo/schema';
 
 /**
@@ -349,12 +350,27 @@ export type ContactEventRow = RowBase & {
   order_id?: string | null;
   tz?: string | null; // IANA
 };
-export const contactEvents = makeRepo<ContactEventRow>({
+const eventsBase = makeRepo<ContactEventRow>({
   table: 'contact_events',
   cols: ['contact_id', 'kind', 'at', 'cost_cents', 'notes', 'document_id', 'source', 'source_detail', 'source_ref', 'kind_detail', 'state', 'reason', 'end_at', 'location', 'calendar_event_id', 'reminder_ids', 'order_id', 'tz'],
   hasStatus: false,
   order: 'at DESC',
 });
+/** A visit saved or marked done also closes the follow-up or referral it fulfils (records.ts careOrders.closeCovered). */
+export const contactEvents = {
+  ...eventsBase,
+  async add(personId: string, i: Parameters<typeof eventsBase.add>[1]): Promise<ContactEventRow> {
+    const r = await eventsBase.add(personId, i);
+    if (r.kind === 'visit' || r.kind === 'telehealth') await careOrders.closeCovered(personId).catch(() => 0);
+    return r;
+  },
+  async update(...a: Parameters<typeof eventsBase.update>): ReturnType<typeof eventsBase.update> {
+    const r = await eventsBase.update(...a);
+    const e = await eventsBase.get(a[0]).catch(() => null);
+    if (e && (e.kind === 'visit' || e.kind === 'telehealth')) await careOrders.closeCovered(e.person_id).catch(() => 0);
+    return r;
+  },
+};
 
 // ---- Lab results -------------------------------------------------------------------------------
 export type LabResultRow = RowBase &
@@ -440,7 +456,12 @@ const labWithStatus = withStatus(labBase, (_p, i) => ({
 const withLoinc = <T extends object>(i: T): T => ((i as { loinc?: string | null }).loinc ? i : { ...i, loinc: loincOf(i as never) });
 export const labResults = {
   ...labWithStatus,
-  add: (personId: string, i: Parameters<typeof labBase.add>[1]) => labWithStatus.add(personId, withLoinc(i)),
+  /** A new result also closes an open lab order it fulfils (records.ts careOrders.closeCovered). */
+  add: async (personId: string, i: Parameters<typeof labBase.add>[1]) => {
+    const r = await labWithStatus.add(personId, withLoinc(i));
+    await careOrders.closeCovered(personId).catch(() => 0);
+    return r;
+  },
   suggest: (personId: string, i: Parameters<typeof labBase.add>[1]) => labWithStatus.suggest(personId, withLoinc(i)),
   /** The newest confirmed result for each test. */
   async latest(personId: string): Promise<LabResultRow[]> {

@@ -79,6 +79,16 @@ export async function runDbCare(): Promise<DbCare | null> {
   } catch (e) {
     log('codes', e);
   }
+  // 1b. Open orders their records already show as done (a later matching result or visit): closed, per person.
+  try {
+    const { careOrders } = require('@/lib/repo/records') as typeof import('@/lib/repo/records');
+    const people = d.getAllSync<{ person_id: string }>("SELECT DISTINCT person_id FROM care_orders WHERE deleted_at IS NULL AND state IN ('open','scheduled')");
+    let closed = 0;
+    for (const p of people) closed += await careOrders.closeCovered(p.person_id).catch(() => 0);
+    if (closed) log(`orders: ${closed} already done, closed`);
+  } catch (e) {
+    log('orders', e);
+  }
   await optimizeNow();
   let care = readCare(d);
   // 2. Incremental auto-vacuum: switch once (small files), then give back free pages a little at a time.

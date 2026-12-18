@@ -1,3 +1,4 @@
+import { fulfilment, type ResultSeen, type VisitSeen } from '@/lib/order-match';
 import { textHash } from '@/lib/repo/backfill';
 import { facilityOf } from '@/lib/health-graph/facility';
 import { db, makeRepo, now, transaction, uuid, write, type RowBase, type WithStatus } from '@/lib/repo/base';
@@ -411,20 +412,37 @@ const ordersBase = makeRepo<CareOrderRow>({
 });
 export const careOrders = {
   ...ordersBase,
+  /** A new order: closed at once when a matching result or visit is already saved (an order read after its result). */
+  async add(personId: string, i: Parameters<typeof ordersBase.add>[1]): Promise<CareOrderRow> {
+    const r = await ordersBase.add(personId, i);
+    await careOrders.closeCovered(personId).catch(() => 0);
+    return r;
+  },
   async open(personId: string): Promise<CareOrderRow[]> {
     return (await ordersBase.list(personId)).filter((o) => o.state === 'open' || o.state === 'scheduled');
   },
-  /** A lab report arrived: close open lab orders whose words match one of its tests (the doctor → labs loop). */
-  async closeLabOrders(personId: string, reportId: string, testNames: string[]): Promise<number> {
-    const words = testNames.map((n) => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()).filter((w) => w.length > 2);
+  /**
+   * Close the open orders their records already show as done (order-match.ts): a lab order with a matching result
+   * dated on or after it, a follow-up after a later visit with the doctor who asked for it, a referral after a visit
+   * with the doctor it sends them to. Saved as 'import' (undo history keeps the old state). Returns how many closed.
+   * Runs when a result, an order or a visit is saved, so an order read after its result closes too.
+   */
+  async closeCovered(personId: string, nowMs = Date.now()): Promise<number> {
+    // A lab-day plan the person made (lab-plan.ts, source_ref lab-day:) closes only with its own report (closeLabDayOrders).
+    const open = (await careOrders.open(personId)).filter((o) => (o.kind === 'lab' || o.kind === 'follow_up' || o.kind === 'referral') && !String(o.source_ref ?? '').startsWith('lab-day:'));
+    if (!open.length) return 0;
+    const results = open.some((o) => o.kind === 'lab')
+      ? await db().getAllAsync<ResultSeen>('SELECT id, name, test_key, observed_on, report_id, created_at FROM lab_results WHERE person_id = ? AND deleted_at IS NULL', personId)
+      : [];
+    const visits = open.some((o) => o.kind !== 'lab')
+      ? await db().getAllAsync<VisitSeen>("SELECT id, contact_id, at, kind, state FROM contact_events WHERE person_id = ? AND deleted_at IS NULL AND kind IN ('visit','telehealth')", personId)
+      : [];
     let n = 0;
-    for (const o of await careOrders.open(personId)) {
-      if (o.kind !== 'lab') continue;
-      const w = o.what.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (words.some((x) => w.includes(x) || x.includes(w))) {
-        await ordersBase.update(o.id, { state: 'done', done_ref: `report:${reportId}` }, 'import');
-        n++;
-      }
+    for (const o of open) {
+      const f = fulfilment(o, results, visits, nowMs);
+      if (!f) continue;
+      await ordersBase.update(o.id, { state: 'done', ...(f.done_ref ? { done_ref: f.done_ref } : {}) }, 'import');
+      n++;
     }
     return n;
   },

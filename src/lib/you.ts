@@ -1265,7 +1265,7 @@ export async function saveVisit(
     });
     eventId = ev.id;
     // Tests ordered and the follow-up become open care orders, closed when the lab report comes in
-    // (lab-store closeLabOrders) or the follow-up happens: nothing the doctor asked for gets lost.
+    // (careOrders.closeCovered) or the follow-up happens: nothing the doctor asked for gets lost.
     const orderedOn = v.visitedOn;
     for (const what of v.tests.slice(0, 12)) {
       const w = what.trim().slice(0, 200);

@@ -321,10 +321,10 @@ export async function saveLabReport(
     const { proposeBloodType } = require('@/lib/noticed') as typeof import('@/lib/noticed');
     await proposeBloodType(personId, bloodType, { source, source_ref: ref, personInitiated: true }).catch(() => []);
   }
-  // Open lab orders for these tests are done now (the doctor → labs loop).
-  await careOrders.closeLabOrders(personId, reportId, clean.map((r) => r.name)).catch(() => 0);
-  // A lab-day plan (lab-plan.ts) with one of these tests is done too, linked to this report.
+  // A lab-day plan (lab-plan.ts) with one of these tests is done, linked to this report; first, so its planned draw is marked done with it.
   await import('@/lib/lab-plan').then((m) => m.closeLabDayOrders(personId, reportId, clean.map((r) => r.name))).catch(() => 0);
+  // Then other open orders their results now cover (the doctor → labs loop): only a result dated on or after the order.
+  await careOrders.closeCovered(personId).catch(() => 0);
   // Patient details: only what the person switched on.
   const pt = meta.patient ?? {};
   const personPatch: { birth_year?: number; zip?: string; us_state?: string } = {};
