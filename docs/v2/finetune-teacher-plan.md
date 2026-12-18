@@ -696,6 +696,34 @@ set, evidence = the prompt the model saw, about $10 an arm (60 requests). Arms: 
 
 ---
 
+## Round 1 (2026-12-18): Kimi ×2 + DeepSeek, Claude judge, Mac training
+
+**Data.** 1,100 train-split prompts (made-up people not in dev), three candidates each: Kimi (temperature 0), a second
+Kimi (temperature 0.8) and DeepSeek. Real harvest cost $19.81. The code grader passed 3,110 of 3,297 candidates. 946
+prompts had a passing candidate of 700 characters or fewer; in-session Claude judges (no shared context, pick or reject
+only, no words used as training text) kept 923 (Kimi 748, DeepSeek 175) and rejected 22, mostly for an added "once a
+day", a made-up range or "as your doctor directed". One item got no judge line and was dropped.
+
+**Training.** 883 chosen answers + 196 stock answers to general questions (replay, 18%, none looping), 40 chosen
+answers held out for the loss. LoRA r16 with the per-layer targets, lr 5e-5, 1 epoch, on the Mac (3.4 h). Dev loss
+2.52 → 0.65. Checkpoints at 272/544/816 and the last are kept in `superhealth-finetune/runs/r1`.
+
+**Results (phone file: int4 decoder with the SDPA composite, bundled into Google's file).**
+
+| Check | Round 1 | Stock |
+|---|---|---|
+| Dev check, 74 (native) | **72**, 1 wrong, 0 loops, 290 chars | 70, 3 wrong, 0 loops, 451 chars |
+| Sealed set, 1,364 (native, code grader) | **1,241 (91.0%)**, 38 wrong, 0 loops, 277 chars | 1,210 (88.7%), 42 wrong, 0 loops, 460 chars |
+| ChatGPT side-by-side, 300 sealed pairs: right / partly / wrong | 236 / 18 / 46 | 183 / 76 / 41 |
+| ChatGPT judged better (14 the same) | **206** | 80 |
+| Whole answer, 74 dev prompts (alternating, Mac busy) | 2.04 s, 290 chars | 3.22 s, 440 chars |
+| Photos (label, lab report) | both read correctly | both read correctly |
+
+bf16 checks of every checkpoint: 72/74, 0 wrong, 0 loops. Speed per character is the same as stock (142 vs 137
+chars/s); answers are a third shorter, so whole answers are 37% faster. Open point: ChatGPT counts 5 more wrong answers
+than for stock (46 vs 41), while the code grader counts 4 fewer (38 vs 42). Real cost for the round: $23.49
+(harvest $19.81, ChatGPT side-by-side $3.68); total to date **$29.92**.
+
 ## Appendix: the local check of 2026-12-17
 
 Engine: Python `litert_lm` (the native LiteRT-LM C++ core), GPU backend (WebGPU on Metal), f32 activations,
