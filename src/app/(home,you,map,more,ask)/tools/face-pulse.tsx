@@ -77,6 +77,7 @@ export default function FacePulse() {
   const rightAt = useRef(0);
   const toldAt = useRef(0);
   const saidHalf = useRef(false);
+  const liveAt = useRef(-1);
   const boxes = useRef<{ x: number; y: number; w: number }[]>([]);
   const faceAt = useRef<number | null>(null);
   const since = useRef<number | null>(null);
@@ -149,6 +150,7 @@ export default function FacePulse() {
     done.current = false;
     setResult(null);
     setSaved(null);
+    liveAt.current = -1;
     setLive(null);
     setElapsed(0);
     setFound(false);
@@ -223,8 +225,12 @@ export default function FacePulse() {
           saidHalf.current = true;
           cue(t('tools.scgLeftSay', { n: 10 }));
         }
-        if (el > 10 && Math.floor(el) % 3 === 0) {
-          setLive(rppgLive(samples.current.filter((s) => s.t >= last.t - 12)));
+        // The number shows live once there are 10 seconds of face (owner: "show the score while measuring"),
+        // updated every second; a moment with no clear beat keeps the last number instead of blanking it.
+        if (el > 10 && Math.floor(el) !== liveAt.current) {
+          liveAt.current = Math.floor(el);
+          const now = rppgLive(samples.current.filter((s) => s.t >= last.t - 12));
+          if (now != null) setLive(now);
         }
         if (!lookDue(run.current, el)) return;
         // Look again every 2 seconds and stop as soon as two looks agree; a faint signal gets more time.
@@ -315,7 +321,7 @@ export default function FacePulse() {
           </View>
           <Muted style={{ textAlign: 'center', fontSize: 13 }}>{t('tools.fpNotSaved')}</Muted>
           <View accessible style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: shown == null ? 20 : 48, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? (placed ? t(elapsed > 10 ? 'numbers.sigFaint' : 'numbers.sigNone') : ' ')}</Text>
+            <Text style={{ fontSize: shown == null ? 20 : 48, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] }}>{shown ?? (placed ? t(elapsed > 15 ? 'tools.fpFaint' : elapsed > 0 ? 'numbers.liveYet' : 'numbers.sigNone') : ' ')}</Text>
             {shown != null ? <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('numbers.beats')}</Text> : null}
           </View>
           <View style={{ height: 8, borderRadius: 4, backgroundColor: c.backgroundElement, overflow: 'hidden' }}>

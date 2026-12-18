@@ -114,7 +114,7 @@ const ACTION: Record<string, Def> = {
   yourlife: { reads: ['person', 'fact'], writes: ['fact'] },
   // Family health history (family-history.ts): relative, illness, age at onset, as family_history rows.
   familyhistory: { reads: ['person', 'family_history'], writes: ['family_history'] },
-  bodybasics: { reads: ['person', 'medicine', 'condition', 'doctor', 'visit_summary', 'procedure', 'vital'], writes: ['person', 'vital', 'visit_summary', 'procedure', 'fact'] },
+  bodybasics: { reads: ['person', 'medicine', 'condition', 'doctor', 'visit_summary', 'procedure', 'vital', 'fact'], writes: ['person', 'vital', 'visit_summary', 'procedure', 'fact'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
   addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'visit_summary', 'fact', 'document'] },
   // Bulk import: the person picks the files (that is the confirm); each becomes a document, read on the phone with no AI.

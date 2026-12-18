@@ -118,14 +118,18 @@ export default function Tapping() {
       <NextSteps id="tapping" />
 
       <TestSheet visible={hand !== null} title={hand === 'left' ? t('tools.tapLeftH') : t('tools.tapRightH')} help={t('tools.tapSheetHelp')} onCancel={() => setHand(null)} testID="tapping-sheet">
-        {hand ? <Pad key={hand} onDone={(r) => finishHand(hand, r)} /> : null}
+        {hand ? <Pad key={hand} hand={hand} onDone={(r) => finishHand(hand, r)} /> : null}
       </TestSheet>
     </Screen>
   );
 }
 
-/** Two targets; the 10 seconds start with the first tap on a target. */
-function Pad({ onDone }: { onDone: (r: TapResult | null) => void }) {
+/**
+ * Two targets. Each hand waits behind its own Start button (away from the circles), so taps from the hand before
+ * can't start it; then the 10 seconds start with the first tap on a target. When time is up, touches are ignored
+ * until the person moves on.
+ */
+function Pad({ hand, onDone }: { hand: Hand; onDone: (r: TapResult | null) => void }) {
   const t = useT();
   const { width } = useWindowDimensions();
   const size = Math.min(130, (width - 64) / 2.4);
@@ -136,6 +140,9 @@ function Pad({ onDone }: { onDone: (r: TapResult | null) => void }) {
   const [left, setLeft] = useState(TAP_SECONDS);
   const [lit, setLit] = useState<0 | 1 | -1 | null>(null);
   const [running, setRunning] = useState(false);
+  const [armed, setArmed] = useState(false);
+  const [over, setOver] = useState<TapResult | null | undefined>(undefined);
+  const closed = useRef(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => () => {
@@ -150,6 +157,7 @@ function Pad({ onDone }: { onDone: (r: TapResult | null) => void }) {
   }, []);
 
   const onTouch = (e: GestureResponderEvent) => {
+    if (!armed || closed.current) return; // not started yet, or time is up
     const now = Date.now();
     const touches = e.nativeEvent.changedTouches?.length ? e.nativeEvent.changedTouches : [e.nativeEvent];
     for (const tc of touches) {
@@ -165,7 +173,10 @@ function Pad({ onDone }: { onDone: (r: TapResult | null) => void }) {
           if (el >= TAP_SECONDS) {
             if (timer.current) clearInterval(timer.current);
             timer.current = null;
-            onDone(scoreTapping(taps.current, t0.current ?? 0));
+            closed.current = true;
+            setRunning(false);
+            setOver(scoreTapping(taps.current, t0.current ?? 0));
+            success();
           }
         }, 200);
       }
@@ -179,27 +190,42 @@ function Pad({ onDone }: { onDone: (r: TapResult | null) => void }) {
       ref={refs[i]}
       onLayout={() => measure(i)}
       accessibilityLabel={t(i === 0 ? 'tools.tapTargetL' : 'tools.tapTargetR')}
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: lit === i ? '#0A84FF' : '#1C1C1E', alignItems: 'center', justifyContent: 'center' }}>
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: lit === i ? '#0A84FF' : '#1C1C1E', opacity: armed && over === undefined ? 1 : 0.35, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#FFF', fontSize: 22, fontWeight: '700' }}>{i === 0 ? '1' : '2'}</Text>
     </View>
   );
 
   return (
     <View style={{ flex: 1, gap: 16 }}>
-      <Text accessibilityRole="timer" accessibilityLabel={running ? t('tools.stSecondsLeft', { n: left }) : t('tools.tapReady')} style={{ color: '#111', fontSize: running ? 56 : 22, fontWeight: '800', textAlign: 'center', height: 68, lineHeight: 68 }}>
-        {running ? left : t('tools.tapReady')}
-      </Text>
+      {over !== undefined ? (
+        <View style={{ gap: 10, alignItems: 'center' }} testID="tapping-hand-over">
+          <Text accessibilityRole="header" style={{ color: '#111', fontSize: 22, fontWeight: '800', textAlign: 'center' }}>
+            {t('tools.tapHandOver', { n: over?.taps ?? 0 })}
+          </Text>
+          <Button title={hand === 'right' ? t('tools.tapNextLeft') : t('tools.tapSeeResult')} onPress={() => onDone(over)} testID="tapping-next" />
+        </View>
+      ) : !armed ? (
+        <Button
+          title={t('tools.tapStartHand', { hand: t(hand === 'right' ? 'tools.tapRightH' : 'tools.tapLeftH') })}
+          onPress={() => setArmed(true)}
+          testID="tapping-arm"
+        />
+      ) : (
+        <Text accessibilityRole="timer" accessibilityLabel={running ? t('tools.stSecondsLeft', { n: left }) : t('tools.tapArmed')} style={{ color: '#111', fontSize: running ? 56 : 20, fontWeight: '800', textAlign: 'center', height: 68, lineHeight: 68 }}>
+          {running ? left : t('tools.tapArmed')}
+        </Text>
+      )}
       <View onTouchStart={onTouch} onLayout={() => { measure(0); measure(1); }} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: '#F2F2F7', borderRadius: 24 }} testID="tapping-pad">
         {target(0)}
         {target(1)}
       </View>
       {/* Hidden, not removed, while running, so the circles never move under the finger. */}
       <Text
-        onPress={running ? undefined : () => onDone(null)}
+        onPress={running || over !== undefined ? undefined : () => onDone(null)}
         accessibilityRole="button"
         accessibilityElementsHidden={running}
         importantForAccessibility={running ? 'no-hide-descendants' : 'auto'}
-        style={{ color: '#333', fontSize: 16, textAlign: 'center', paddingVertical: 10, opacity: running ? 0 : 1 }}>
+        style={{ color: '#333', fontSize: 16, textAlign: 'center', paddingVertical: 10, opacity: running || over !== undefined ? 0 : 1 }}>
         {t('tools.tapSkipHand')}
       </Text>
     </View>

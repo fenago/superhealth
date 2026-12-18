@@ -13,6 +13,7 @@ import { success, tick } from '@/lib/haptics';
 import type { RecordState } from '@/lib/readings';
 import { activeId } from '@/lib/people';
 import { useT, type MessageKey } from '@/i18n';
+import { useFaceDistance } from '@/lib/face-distance';
 
 /**
  * Vision check: an Amsler grid for each eye (the standard home check for macular degeneration)
@@ -110,7 +111,7 @@ In 4 to 6 plain sentences, explain what this means and when to see someone. Rule
         ) : null}
       </Modal>
       <Modal visible={step === 'read'} animationType="slide" onRequestClose={() => setStep('intro')}>
-        <ReadCard onPick={finish} />
+        <ReadCard onPick={finish} onClose={() => setStep('intro')} />
       </Modal>
     </Screen>
   );
@@ -125,6 +126,7 @@ function Grid({ eye, marked, onToggle, onDone, onCancel }: { eye: Eye; marked: n
     <View style={{ flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', gap: 18, padding: 16 }}>
       <Text style={{ color: '#111', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{eye === 'right' ? t('toolsc.visCoverLeft') : t('toolsc.visCoverRight')}</Text>
       <Text style={{ color: '#333', fontSize: 15, textAlign: 'center' }}>{t('toolsc.visGridHelp')}</Text>
+      <DistanceGuide />
       <View style={{ width: size, height: size, borderWidth: 1, borderColor: '#000', flexDirection: 'row', flexWrap: 'wrap' }} testID="vision-grid">
         {Array.from({ length: N * N }, (_, i) => (
           <Pressable
@@ -148,11 +150,41 @@ function Grid({ eye, marked, onToggle, onDone, onCancel }: { eye: Eye; marked: n
   );
 }
 
-function ReadCard({ onPick }: { onPick: (size: number | null) => void }) {
+/**
+ * How far the phone is, from the front camera: closer, back a little, or good (14 to 16 inches). Where the camera
+ * can't tell (older build, no camera access), it says the distance in words.
+ */
+function DistanceGuide() {
+  const t = useT();
+  const d = useFaceDistance(true);
+  const good = d.state === 'good';
+  const msg =
+    d.state === 'unavailable'
+      ? t('toolsc.visDistWords')
+      : d.state === 'starting'
+        ? t('toolsc.visDistStarting')
+        : d.state === 'noface'
+          ? t('toolsc.visDistNoFace')
+          : t(good ? 'toolsc.visDistGood' : d.state === 'closer' ? 'toolsc.visDistCloser' : 'toolsc.visDistFarther', { n: d.inches ?? '' });
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      testID="vision-distance"
+      style={{ alignSelf: 'stretch', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: good ? '#DFF5E3' : d.state === 'unavailable' ? '#F1F1F1' : '#FFF1D6' }}>
+      <Text style={{ color: '#111', fontSize: 16, fontWeight: good ? '700' : '500', textAlign: 'center' }}>{msg}</Text>
+    </View>
+  );
+}
+
+function ReadCard({ onPick, onClose }: { onPick: (size: number | null) => void; onClose: () => void }) {
   const t = useT();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#FFFFFF' }} contentContainerStyle={{ padding: 24, paddingTop: 70, gap: 14 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#FFFFFF' }} contentContainerStyle={{ padding: 24, paddingTop: 60, gap: 14 }}>
+      <Pressable onPress={onClose} accessibilityRole="button" hitSlop={12} style={{ alignSelf: 'flex-end', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#EEE' }} testID="vision-read-close">
+        <Text style={{ color: '#111', fontSize: 16, fontWeight: '600' }}>{t('toolsc.visClose')}</Text>
+      </Pressable>
       <Text style={{ color: '#111', fontSize: 18, fontWeight: '700' }}>{t('toolsc.visReadTitle')}</Text>
+      <DistanceGuide />
       <Text style={{ color: '#333', fontSize: 15 }}>{t('toolsc.visReadHelp')}</Text>
       {SIZES.map((s, i) => (
         <Pressable key={s} onPress={() => onPick(s)} style={{ paddingVertical: 4 }} testID={`vision-line-${s}`}>

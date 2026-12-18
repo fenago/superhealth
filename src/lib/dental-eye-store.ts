@@ -5,7 +5,7 @@
  */
 import { loadBody } from '@/lib/body-basics';
 import { dbAvailable } from '@/lib/db';
-import { cadence, dentalEyeFrom, visitPlan, WEAR_TAG, WEAR_TEXT, wearOf, type Context, type DentalEye, type VisitInput } from '@/lib/dental-eye';
+import { cadence, dentalEyeFrom, QUICK, quickFrom, quickOf, visitPlan, WEAR_TAG, WEAR_TEXT, wearOf, type Context, type DentalEye, type QuickTag, type VisitInput } from '@/lib/dental-eye';
 import { isSensitiveName } from '@/lib/sensitive';
 import { todayLocal } from '@/lib/use-care';
 import { addRow, loadYou, removeRow, type YouData } from '@/lib/you';
@@ -30,6 +30,7 @@ export async function contextOf(person: string, you?: YouData): Promise<Context>
     meds: d.meds.filter((m) => !m.stoppedOn && m.values.sensitive !== '1').map((m) => m.title),
     smokes: body?.smoke === 'current',
     wears: wearRow ? wearOf(wearRow.values.text ?? wearRow.title) : undefined,
+    quick: quickFrom(d.loose.map((r) => r.values.text ?? r.title)),
   };
 }
 
@@ -60,4 +61,14 @@ export async function saveWear(person: string, wears: NonNullable<Context['wears
   if (old.length) await removeRow('loose', old.map((r) => r.id));
   if (!wears) return;
   await addRow('loose', person, { text: WEAR_TEXT[wears] }, { category: 'lifestyle', tags: JSON.stringify([WEAR_TAG]) });
+}
+
+/** One quick question's answer (QUICK): one fact, replaced on change; null clears it. */
+export async function saveQuick(person: string, tag: QuickTag, option: string | null) {
+  const d = await loadYou(person);
+  const old = d.loose.filter((r) => quickOf(r.values.text ?? r.title)?.tag === tag);
+  if (old.length) await removeRow('loose', old.map((r) => r.id));
+  const words = option ? (QUICK[tag].options as Record<string, string>)[option] : undefined;
+  if (!words) return;
+  await addRow('loose', person, { text: words }, { category: 'lifestyle', tags: JSON.stringify([tag]) });
 }

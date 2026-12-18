@@ -29,7 +29,9 @@ import { useLang } from '@/lib/i18n';
 import { fullAppNote, inExpoGo } from '@/lib/native';
 import { EMPTY_FORM, loadForm, saveForm } from '@/lib/profile';
 
-const when = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+/** Always with the year (owner: "Weight 198 lb, January 3" didn't say which January), and who wrote it. */
+const OLD_DAYS = 30;
+const isOld = (d?: Date) => !!d && Date.now() - d.getTime() > OLD_DAYS * 86_400_000;
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   const c = useTheme();
@@ -64,6 +66,10 @@ function FixCard({ fix, name }: { fix: Fix; name: string }) {
 export default function Health() {
   const t = useT();
   const { lang } = useLang();
+  const when = (r: { date: Date; source?: string }) =>
+    [r.date.toLocaleDateString(intlLocale(lang), { month: 'short', day: 'numeric', year: 'numeric' }), r.source ? t('steps.hFrom', { source: r.source }) : '', isOld(r.date) ? t('steps.hOld') : '']
+      .filter(Boolean)
+      .join(' · ');
   const name = healthName(lang);
   const [h, setH] = useState<HealthSummary | null>(null);
   const [busy, setBusy] = useState(false);
@@ -167,14 +173,23 @@ export default function Health() {
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {h!.stepsToday != null ? <Tile label="Steps today" value={h!.stepsToday.toLocaleString('en-US')} /> : null}
-            {h!.bloodPressure ? <Tile label="Blood pressure" value={`${h!.bloodPressure.sys}/${h!.bloodPressure.dia}`} sub={when(h!.bloodPressure.date)} /> : null}
-            {h!.restingHeartRate ? <Tile label="Resting heart rate" value={`${Math.round(h!.restingHeartRate.value)} bpm`} sub={when(h!.restingHeartRate.date)} /> : null}
-            {h!.heartRate ? <Tile label="Latest heart rate" value={`${Math.round(h!.heartRate.value)} bpm`} sub={when(h!.heartRate.date)} /> : null}
+            {h!.bloodPressure ? <Tile label="Blood pressure" value={`${h!.bloodPressure.sys}/${h!.bloodPressure.dia}`} sub={when(h!.bloodPressure)} /> : null}
+            {h!.restingHeartRate ? <Tile label="Resting heart rate" value={`${Math.round(h!.restingHeartRate.value)} bpm`} sub={when(h!.restingHeartRate)} /> : null}
+            {h!.heartRate ? <Tile label="Latest heart rate" value={`${Math.round(h!.heartRate.value)} bpm`} sub={when(h!.heartRate)} /> : null}
             {h!.sleepHours != null ? <Tile label="Sleep last night" value={`${h!.sleepHours} h`} /> : null}
-            {h!.weight ? <Tile label="Weight" value={`${Math.round(h!.weight.value)} lb`} sub={when(h!.weight.date)} /> : null}
-            {h!.glucose ? <Tile label="Blood sugar" value={`${Math.round(h!.glucose.value)} mg/dL`} sub={when(h!.glucose.date)} /> : null}
-            {h!.oxygen ? <Tile label="Oxygen level" value={`${Math.round(h!.oxygen.value)}%`} sub={when(h!.oxygen.date)} /> : null}
+            {h!.weight ? <Tile label="Weight" value={`${Math.round(h!.weight.value)} lb`} sub={when(h!.weight)} /> : null}
+            {h!.glucose ? <Tile label="Blood sugar" value={`${Math.round(h!.glucose.value)} mg/dL`} sub={when(h!.glucose)} /> : null}
+            {h!.oxygen ? <Tile label="Oxygen level" value={`${Math.round(h!.oxygen.value)}%`} sub={when(h!.oxygen)} /> : null}
           </View>
+          {[h!.restingHeartRate, h!.heartRate, h!.weight, h!.bloodPressure, h!.glucose, h!.oxygen].some((r) => r && isOld(r.date)) ? (
+            <Card testID="health-old">
+              <H level={3}>{t('steps.hOldH')}</H>
+              <Muted>{t(isAndroid ? 'steps.hOldWhy_android' : 'steps.hOldWhy', { name })}</Muted>
+              {h!.restingHeartRate && isOld(h!.restingHeartRate.date) ? <Muted>{t('steps.hOldRhr')}</Muted> : null}
+              {h!.weight && isOld(h!.weight.date) ? <Muted>{t(isAndroid ? 'steps.hOldWeight_android' : 'steps.hOldWeight')}</Muted> : null}
+              <Button title={t('steps.hOpenSettings', { name })} variant="ghost" onPress={openHealthSettings} />
+            </Card>
+          ) : null}
           {h!.bloodPressure ? (
             <Card>
               <H level={3}>Use in My list</H>

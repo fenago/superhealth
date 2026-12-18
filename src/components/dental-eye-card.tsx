@@ -9,8 +9,8 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { careTeamOf } from '@/lib/care-team';
-import { axisNum, DENTAL_DONE, EYE_DONE, lensNum, type Area, type Context, type DentalEye, type Done, type EyeRx } from '@/lib/dental-eye';
-import { loadDentalEye, saveDentalEyeVisit, saveWear } from '@/lib/dental-eye-store';
+import { axisNum, DENTAL_DONE, EYE_DONE, lensNum, QUICK, type Area, type Context, type DentalEye, type Done, type EyeRx, type QuickTag } from '@/lib/dental-eye';
+import { loadDentalEye, saveDentalEyeVisit, saveQuick, saveWear } from '@/lib/dental-eye-store';
 import { localeOf } from '@/lib/format';
 import { useLang } from '@/lib/i18n';
 import { showPartial } from '@/lib/med-start-input';
@@ -95,7 +95,7 @@ export function DentalEyeCard({ personId }: { personId: string }) {
         )}
         {s.last && s.nextOn ? line(due ? t('teeth.dueNow') : t('teeth.next', { date: day(s.nextOn) }), due ? c.accent : c.textSecondary, `teeth-${area}-next`) : null}
         {!s.last && due ? line(t(area === 'dental' ? 'teeth.dueNever' : 'teeth.dueNeverEye'), c.accent) : null}
-        {s.last || s.because.length ? line(area === 'dental' ? t('teeth.everyDental') : s.every <= 365 ? t('teeth.everyEye1') : t('teeth.everyEye2')) : null}
+        {s.last || (area === 'eye' && s.because.length) ? line(area === 'dental' ? t('teeth.everyDental') : s.every <= 365 ? t('teeth.everyEye1') : t('teeth.everyEye2')) : null}
         {s.because.map((k) => (
           <View key={k}>{line(t(`teeth.${k}` as MessageKey))}</View>
         ))}
@@ -104,7 +104,7 @@ export function DentalEyeCard({ personId }: { personId: string }) {
           .map((x) => (
             <View key={x.key}>{line(t(`teeth.${x.key}` as MessageKey, { med: x.med }), c.text)}</View>
           ))}
-        {area === 'eye' ? <EyeExtras d={d} personId={personId} onSaved={load} /> : null}
+        {area === 'eye' ? <EyeExtras d={d} personId={personId} onSaved={load} onAddRx={() => { setMsg(''); setForm('eye'); }} /> : <Quick d={d} personId={personId} tags={['tooth:missing', 'tooth:wisdom', 'tooth:gums']} onSaved={load} />}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           <ActionPill primary={due} label={t('teeth.addVisit')} testID={`teeth-${area}-add`} onPress={() => { setMsg(''); setForm(area); }} />
           <ActionPill label={t('teeth.snap')} onPress={() => router.push('/tools/snap' as never)} />
@@ -148,8 +148,32 @@ export function DentalEyeCard({ personId }: { personId: string }) {
   );
 }
 
-/** The glasses / contacts prescription on file, and "do you wear glasses or contacts?". */
-function EyeExtras({ d, personId, onSaved }: { d: DentalEye; personId: string; onSaved: () => void }) {
+/** Quick questions (QUICK): chips; a second tap on the chosen one clears it. Each answer is one fact in the record. */
+function Quick({ d, personId, tags, onSaved }: { d: DentalEye; personId: string; tags: QuickTag[]; onSaved: () => void }) {
+  const c = useTheme();
+  const t = useT();
+  return (
+    <View style={{ gap: 6 }}>
+      {tags.map((tag) => {
+        const now = (d.quick as Record<string, string> | undefined)?.[tag];
+        const k = tag.replace(':', '_');
+        return (
+          <View key={tag} style={{ gap: 6 }}>
+            <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t(`teeth.q_${k}` as MessageKey)}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {Object.keys(QUICK[tag].options).map((o) => (
+                <ChoiceChip key={o} testID={`teeth-q-${k}-${o}`} label={t(`teeth.q_${k}_${o}` as MessageKey)} selected={now === o} onPress={() => saveQuick(personId, tag, now === o ? null : o).then(onSaved).catch(() => {})} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The glasses / contacts prescription on file, "do you wear glasses or contacts?" and "do you have your last prescription?". */
+function EyeExtras({ d, personId, onSaved, onAddRx }: { d: DentalEye; personId: string; onSaved: () => void; onAddRx: () => void }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -170,6 +194,19 @@ function EyeExtras({ d, personId, onSaved }: { d: DentalEye; personId: string; o
           <ChoiceChip key={w} testID={`teeth-wear-${w}`} label={t(`teeth.wear_${w}` as MessageKey)} selected={d.eye.wears === w} onPress={() => saveWear(personId, d.eye.wears === w ? null : w).then(onSaved).catch(() => {})} />
         ))}
       </View>
+      {d.eye.wears && d.eye.wears !== 'none' && !d.eye.glasses && !d.eye.contacts ? (
+        <>
+          <Quick d={d} personId={personId} tags={['eye:rx']} onSaved={onSaved} />
+          {d.quick?.['eye:rx'] === 'have' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <ActionPill primary label={t('teeth.rxType')} testID="teeth-rx-type" onPress={onAddRx} />
+              <ActionPill label={t('teeth.rxSnap')} onPress={() => router.push('/tools/snap' as never)} />
+            </View>
+          ) : d.quick?.['eye:rx'] === 'none' ? (
+            <Text style={[Type.subheadline, { color: c.text }]}>{t('teeth.rxAsk')}</Text>
+          ) : null}
+        </>
+      ) : null}
     </View>
   );
 }

@@ -44,7 +44,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
 | **yourlife**: Your life | foundation | person, fact | fact | yes | — |
 | **familyhistory**: Family health history | foundation | person, family_history | family_history | yes | — |
-| **bodybasics**: Body basics | foundation | person, medicine, condition, doctor, visit_summary, procedure, vital | person, vital, visit_summary, procedure, fact | yes | — |
+| **bodybasics**: Body basics | foundation | person, medicine, condition, doctor, visit_summary, procedure, vital, fact | person, vital, visit_summary, procedure, fact | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
 | **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, visit_summary, fact, document | yes | — |
 | **importfiles**: Add many files | foundation | person, document | document, lab_result, medicine, condition, allergy, vaccine, procedure | yes | — |

@@ -31,7 +31,9 @@ export default function HearingScreen() {
   const c = useTheme();
   const ai = useAI();
   const t = useT();
-  const [phase, setPhase] = useState<'intro' | 'test' | 'done'>('intro');
+  const [phase, setPhase] = useState<'intro' | 'check' | 'test' | 'done'>('intro');
+  // The sound check: a clear beep in the right ear only, then where it was heard.
+  const [check, setCheck] = useState<{ playing: boolean; fix: 'speaker' | 'swap' | 'quiet' | null }>({ playing: false, fix: null });
   const [now, setNow] = useState<{ ear: Ear; freq: number; step: number } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [past, setPast] = useState<Result[]>([]);
@@ -103,6 +105,32 @@ export default function HearingScreen() {
       .catch(() => setRec('failed'));
   };
 
+  /** One clear beep in the right ear only (1 kHz, about a quarter of full loudness). */
+  const playCheck = async () => {
+    setCheck((x) => ({ ...x, playing: true }));
+    try {
+      await prepareTones();
+      await playTone(1000, -20, 'right');
+    } catch {
+      setErr(t('toolsb.lblWrong'));
+    }
+    setCheck((x) => ({ ...x, playing: false }));
+  };
+  const startCheck = () => {
+    setErr('');
+    setCheck({ playing: false, fix: null });
+    setPhase('check');
+    playCheck();
+  };
+  const answerCheck = (where: 'right' | 'left' | 'both' | 'none') => {
+    tick();
+    if (where === 'right') {
+      run();
+      return;
+    }
+    setCheck({ playing: false, fix: where === 'left' ? 'swap' : where === 'both' ? 'speaker' : 'quiet' });
+  };
+
   const explain = async (r: Result) => {
     const row = (ear: Ear) => FREQS.map((f, i) => `${f} Hz: ${r[ear][i] === null ? 'not heard even at the loudest' : `${r[ear][i]} dB`}`).join(', ');
     const prompt = `A phone hearing screen played tones through headphones and recorded the quietest tone heard (in dB below the phone's full volume; more negative = quieter = better). The phone is not calibrated, so compare the two ears and the pitches with each other, not with medical norms.
@@ -129,18 +157,40 @@ In 4 to 6 plain sentences: say what stands out (one ear weaker by 20 dB or more,
             { label: t('toolsb.hearVolume'), value: t('toolsb.hearVolumeVal') },
           ]}
           startLabel={t('toolsb.hearStart')}
-          onStart={run}
+          onStart={startCheck}
           testID="hearing-start">
           <Muted>{t('toolsb.hearIntro')}</Muted>
         </SetupSheet>
       ) : null}
 
       {err ? <Muted style={{ color: c.danger }}>{err}</Muted> : null}
-      {phase === 'test' && now ? (
+      {phase === 'check' ? (
+        <Card testID="hearing-check">
+          <H level={3}>{t('toolsb.hearCheckTitle')}</H>
+          <Muted>{check.playing ? t('toolsb.hearCheckPlaying') : t('toolsb.hearCheckAsk')}</Muted>
+          {check.fix ? (
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }} testID="hearing-check-fix">
+              {t(check.fix === 'speaker' ? 'toolsb.hearFixSpeaker' : check.fix === 'swap' ? 'toolsb.hearFixSwap' : 'toolsb.hearFixQuiet')}
+            </Text>
+          ) : null}
+          {check.playing ? null : (
+            <>
+              <Button title={t('toolsb.hearCheckRight')} onPress={() => answerCheck('right')} testID="hearing-check-right" />
+              <Button title={t('toolsb.hearCheckLeft')} variant="ghost" onPress={() => answerCheck('left')} testID="hearing-check-left" />
+              <Button title={t('toolsb.hearCheckBoth')} variant="ghost" onPress={() => answerCheck('both')} testID="hearing-check-both" />
+              <Button title={t('toolsb.hearCheckNone')} variant="ghost" onPress={() => answerCheck('none')} testID="hearing-check-none" />
+            </>
+          )}
+          {check.playing ? null : <Button title={t('toolsb.hearCheckAgain')} variant="ghost" onPress={playCheck} testID="hearing-check-again" />}
+          <Button title={t('toolsb.hearStop')} variant="ghost" onPress={() => setPhase('intro')} />
+        </Card>
+      ) : null}
+      {phase === 'test' ? (
         <View style={{ gap: 14 }}>
           <Muted>
-            {t(now.ear === 'right' ? 'toolsb.hearRightTone' : 'toolsb.hearLeftTone', { n: FREQS.indexOf(now.freq) + 1, total: FREQS.length })}
+            {now ? t(now.ear === 'right' ? 'toolsb.hearRightTone' : 'toolsb.hearLeftTone', { n: FREQS.indexOf(now.freq) + 1, total: FREQS.length }) : ''}
           </Muted>
+          <Muted>{t('toolsb.hearListening')}</Muted>
           <Pressable
             testID="hearing-heard"
             onPress={() => {

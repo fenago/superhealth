@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
@@ -215,6 +216,8 @@ export default function Scg() {
         <GlassCard gap={8}>
           {res ? null : <CheckGuide pose="chest" how={t('tools.scgHow')} />}
           <Muted>{t('tools.scgHow')}</Muted>
+          {/* Owner: "what if a woman is chesty?" Soft tissue softens the tiny movement; bone carries it. */}
+          <Muted testID="scg-chest-tip">{t('tools.scgChestTip')}</Muted>
           {avail === false ? null : <Button title={res ? t('tools.mcAgain') : t('tools.scgStart')} variant={res?.ok ? 'ghost' : 'primary'} onPress={start} testID="scg-start" />}
         </GlassCard>
       )}
@@ -223,6 +226,15 @@ export default function Scg() {
         <Text accessibilityLiveRegion="polite" style={{ color: c.text, fontSize: 15.5, lineHeight: 22 }} testID="scg-problem">
           {t(problemKey)}
         </Text>
+      ) : null}
+      {problemKey || avail === false ? (
+        <GlassCard gap={8} testID="scg-other-ways">
+          <Muted>{t('tools.scgOtherWays')}</Muted>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button title={t('tools.scgUseFinger')} variant="ghost" onPress={() => router.push('/tools/pulse' as never)} testID="scg-to-finger" />
+            <Button title={t('tools.scgUseFace')} variant="ghost" onPress={() => router.push('/tools/face-pulse' as never)} testID="scg-to-face" />
+          </View>
+        </GlassCard>
       ) : null}
 
       {res?.ok && res.bpm ? (

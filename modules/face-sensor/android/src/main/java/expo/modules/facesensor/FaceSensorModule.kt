@@ -60,6 +60,8 @@ class FaceSensorModule : Module() {
   private var request: CaptureRequest.Builder? = null
   private var landmarks = false
   private var rotation = 0
+  /** The camera's view across the sensor's long side, in degrees (0 when unknown): for lib/face-distance.ts. */
+  private var fov = 0.0
   private var box: RectF? = null // upright pixels
   private var skin: RectF? = null // the box, steadied, for reading color
   private var roll = 0.0
@@ -105,6 +107,8 @@ class FaceSensorModule : Module() {
     // This build can show the live picture (older builds can't).
     Function("hasPreview") { -> true }
 
+    Function("fieldOfView") { -> fov }
+
     View(FacePreviewView::class) {}
 
     Function("torch") { on: Boolean ->
@@ -147,6 +151,14 @@ class FaceSensorModule : Module() {
     val id = mgr.cameraIdList.firstOrNull { mgr.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == facing } ?: return false
     // The phone is held upright: the picture is turned by the sensor's own angle.
     rotation = mgr.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: (if (front) 270 else 90)
+    fov = try {
+      val ch = mgr.getCameraCharacteristics(id)
+      val size = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+      val focal = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+      if (size != null && focal != null && focal > 0f) Math.toDegrees(2.0 * Math.atan(maxOf(size.width, size.height) / (2.0 * focal))) else 0.0
+    } catch (e: Exception) {
+      0.0
+    }
     landmarks = withLandmarks
     // The picture's surface can arrive after the camera has started, or go away: join it, or leave it out.
     FacePreviewView.onChange = { handler?.post { camera?.let { openSession(it) } } }

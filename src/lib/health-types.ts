@@ -2,12 +2,13 @@
  * Shared types for the phone's health store (Apple Health on iPhone, Health Connect on Android).
  * No imports, so adapters, screens and bun selftests can all use them.
  */
-export type Reading = { value: number; unit: string; date: Date };
+/** source: the app or device that wrote it ("Apple Watch", "Withings"), when the store says. */
+export type Reading = { value: number; unit: string; date: Date; source?: string };
 export type HealthSummary = {
   stepsToday?: number;
   heartRate?: Reading;
   restingHeartRate?: Reading;
-  bloodPressure?: { sys: number; dia: number; date: Date };
+  bloodPressure?: { sys: number; dia: number; date: Date; source?: string };
   weight?: Reading;
   glucose?: Reading;
   oxygen?: Reading;

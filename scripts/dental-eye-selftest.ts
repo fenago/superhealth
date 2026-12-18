@@ -2,7 +2,7 @@
  * Teeth and eyes (src/lib/dental-eye.ts): what a visit saves, reading it back, due dates and reasons, a snapped
  * prescription or dental receipt, and "Your next step". Synthetic data only. Run: bun scripts/dental-eye-selftest.ts
  */
-import { areaOf, cadence, careNoteForMed, cdtDone, dentalEyeFrom, dentalEyeLine, doneFromWords, lensNum, rxFromText, rxText, visitPlan, type Context } from '../src/lib/dental-eye';
+import { areaOf, cadence, careNoteForMed, QUICK, quickFrom, quickOf, cdtDone, dentalEyeFrom, dentalEyeLine, doneFromWords, lensNum, rxFromText, rxText, visitPlan, type Context } from '../src/lib/dental-eye';
 import { buildSteps } from '../src/lib/next-steps/build';
 import { NO_FACTS } from '../src/lib/next-steps/links';
 import { buildPoints } from '../src/lib/graph/points';
@@ -158,6 +158,18 @@ ok(!buildSteps({ ...base, age: 10, dentalEye: { dentalDue: true, eyeDue: true, e
   const mf = APPROVED_LINKS.filter((l) => l.rel === 'matters for');
   ok(mf.length >= 6 && mf.every((l) => ids.has(l.a) && ids.has(l.b) && l.source.trim().length > 3), 'every "matters for" fact has real ends and a source');
   ok(!mf.some((l) => /\b(stop|switch|quit)\b/i.test(l.note)), 'no "matters for" note says to stop or switch a medicine');
+}
+
+// Quick questions: each answer's words read back as that answer; bleeding gums bring the dental visit sooner.
+{
+  const all = Object.entries(QUICK).flatMap(([tag, q]) => Object.entries(q.options).map(([o, w]) => ({ tag, o, w })));
+  ok(all.every((x) => quickOf(x.w)?.tag === x.tag && quickOf(x.w)?.option === x.o), 'every quick answer reads back as itself');
+  ok(new Set(all.map((x) => x.w)).size === all.length, 'no two quick answers share words');
+  const q = quickFrom(['Wears dentures', 'Gums bleed when brushing or flossing', 'something else']);
+  ok(q['tooth:missing'] === 'dentures' && q['tooth:gums'] === 'bleed' && !q['tooth:wisdom'], 'answers found among other facts');
+  ok(cadence('dental', { today: '2026-12-17', conditions: [], meds: [], quick: q }).because.includes('becGumsBleed'), 'bleeding gums is a reason to see the dentist');
+  const d = dentalEyeFrom([], [], [], { today: '2026-12-17', conditions: [], meds: [], quick: q });
+  ok(/wears dentures/.test(dentalEyeLine(d)) && /gums bleed/.test(dentalEyeLine(d)), 'the AI line says the answers');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

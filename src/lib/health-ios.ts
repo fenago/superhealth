@@ -93,7 +93,7 @@ export async function connectHealth(): Promise<boolean> {
 async function latest(id: string, unit: string): Promise<Reading | undefined> {
   const m = hk();
   const [s] = await m.queryQuantitySamples(id, { limit: 1, ascending: false, unit }).catch(note(id, []));
-  return s ? { value: s.quantity, unit, date: new Date(s.endDate) } : undefined;
+  return s ? { value: s.quantity, unit, date: new Date(s.endDate), source: srcName(s) } : undefined;
 }
 
 export async function readHealth(): Promise<HealthSummary> {
@@ -116,7 +116,7 @@ export async function readHealth(): Promise<HealthSummary> {
   ]);
 
   const [sys, dia] = await Promise.all([latest(Q.sys, 'mmHg'), latest(Q.dia, 'mmHg')]);
-  if (sys && dia) out.bloodPressure = { sys: Math.round(sys.value), dia: Math.round(dia.value), date: sys.date };
+  if (sys && dia) out.bloodPressure = { sys: Math.round(sys.value), dia: Math.round(dia.value), date: sys.date, source: sys.source };
 
   const ox = await latest(OXYGEN, '%');
   if (ox) out.oxygen = { ...ox, value: ox.value <= 1 ? ox.value * 100 : ox.value };

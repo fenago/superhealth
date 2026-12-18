@@ -165,6 +165,8 @@ export type DentalEye = {
   eye: AreaState & { glasses?: { right?: string; left?: string; on: string }; contacts?: { right?: string; left?: string; on: string }; pressure?: { right?: string; left?: string; on: string }; wears?: 'glasses' | 'contacts' | 'both' | 'none' };
   /** Things to tell the dentist or eye doctor, from their medicines (keys into teeth.*, with the medicine). */
   tell: { area: Area; key: string; med: string }[];
+  /** The quick questions answered (QUICK). */
+  quick?: QuickAnswers;
 };
 
 export type Context = {
@@ -174,6 +176,8 @@ export type Context = {
   meds: string[];
   smokes?: boolean;
   wears?: 'glasses' | 'contacts' | 'both' | 'none';
+  /** The quick questions answered (QUICK). */
+  quick?: QuickAnswers;
 };
 
 const DIABETES = /diabet|\bdm2?\b|a1c|prediabet|az[uú]car alta|dyabèt/i;
@@ -193,6 +197,7 @@ export function cadence(area: Area, c: Context): { every: number; because: strin
   if (area === 'dental') {
     if (c.conditions.some((x) => DIABETES.test(x))) because.push('becDiabetesGums');
     if (c.smokes) because.push('becSmokeGums');
+    if (c.quick?.['tooth:gums'] === 'bleed') because.push('becGumsBleed');
     return { every: 182, because };
   }
   if (c.conditions.some((x) => DIABETES.test(x))) because.push('becDiabetesEyes');
@@ -237,6 +242,7 @@ export function dentalEyeFrom(visits: VisitLike[], procedures: VisitLike[], vita
   out.eye.contacts = newest(/^Contact lens prescription/);
   out.eye.pressure = newest(/^Eye pressure/);
   out.eye.wears = c.wears;
+  out.quick = c.quick;
   // Tell the dentist / eye doctor: from their own medicines.
   const tell = (area: Area, key: string, re: RegExp) => {
     const m = first(re, c.meds);
@@ -269,6 +275,10 @@ export function dentalEyeLine(d: DentalEye): string {
   const rx = (n: string, r?: { right?: string; left?: string; on: string }) => (r && (r.right || r.left) ? `${n} ${r.on}: right ${r.right ?? '?'}, left ${r.left ?? '?'}` : '');
   bits.push(rx('glasses prescription', d.eye.glasses), rx('contact lens prescription', d.eye.contacts), rx('eye pressure (mmHg)', d.eye.pressure));
   if (d.eye.wears && d.eye.wears !== 'none') bits.push(`wears ${d.eye.wears === 'both' ? 'glasses and contacts' : d.eye.wears}`);
+  for (const [tag, option] of Object.entries(d.quick ?? {})) {
+    const words = (QUICK[tag as QuickTag].options as Record<string, string>)[option as string];
+    if (words) bits.push(words.toLowerCase());
+  }
   const line = bits.filter(Boolean).join('; ');
   return line ? `Teeth and eyes: ${line}` : '';
 }
@@ -283,6 +293,36 @@ export const daysSince = (on: string, today: string) => {
 export const WEAR_TAG = 'eye:wear';
 export const WEAR_TEXT: Record<NonNullable<Context['wears']>, string> = { glasses: 'Wears glasses', contacts: 'Wears contact lenses', both: 'Wears glasses and contact lenses', none: 'Does not wear glasses or contacts' };
 export const wearOf = (text: string): Context['wears'] => (Object.keys(WEAR_TEXT) as (keyof typeof WEAR_TEXT)[]).find((k) => WEAR_TEXT[k] === text);
+
+/* ---------------- quick questions: one lifestyle fact each, replaced on change ---------------- */
+/**
+ * Short answers that say a lot (owner): missing teeth, wisdom teeth, bleeding gums, and whether they have their
+ * last glasses prescription. Each answer is one fact in the record (stable English words, found by its text like
+ * WEAR_TEXT), so the graph, the AI and the due dates read them.
+ */
+export const QUICK = {
+  'tooth:missing': { area: 'dental', options: { none: 'No missing teeth', few: 'Missing 1 or 2 teeth', many: 'Missing 3 or more teeth', dentures: 'Wears dentures' } },
+  'tooth:wisdom': { area: 'dental', options: { have: 'Still has wisdom teeth', removed: 'Wisdom teeth removed', some: 'Some wisdom teeth removed', unsure: 'Not sure about wisdom teeth' } },
+  'tooth:gums': { area: 'dental', options: { bleed: 'Gums bleed when brushing or flossing', fine: 'Gums do not bleed when brushing' } },
+  'eye:rx': { area: 'eye', options: { have: 'Has a copy of their last glasses prescription', none: 'Does not have their last glasses prescription' } },
+} as const satisfies Record<string, { area: Area; options: Record<string, string> }>;
+export type QuickTag = keyof typeof QUICK;
+export type QuickAnswers = { [K in QuickTag]?: keyof (typeof QUICK)[K]['options'] };
+/** The question and option a saved fact's text answers, or null. Pure. */
+export function quickOf(text: string): { tag: QuickTag; option: string } | null {
+  for (const tag of Object.keys(QUICK) as QuickTag[])
+    for (const [option, words] of Object.entries(QUICK[tag].options)) if (words === text) return { tag, option };
+  return null;
+}
+/** The answers in a person's facts (the newest one per question). Pure. */
+export function quickFrom(texts: string[]): QuickAnswers {
+  const out: Record<string, string> = {};
+  for (const x of texts) {
+    const q = quickOf(x);
+    if (q) out[q.tag] = q.option;
+  }
+  return out as QuickAnswers;
+}
 
 /* ---------------- a snapped paper: CDT codes on a dental receipt or estimate ---------------- */
 const CDT: [RegExp, DentalDone][] = [

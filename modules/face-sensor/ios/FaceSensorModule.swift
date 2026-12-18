@@ -63,6 +63,13 @@ public class FaceSensorModule: Module {
     /// This build can show the live picture (older builds can't).
     Function("hasPreview") { () -> Bool in true }
 
+    /// The running camera's view across the picture's long side, in degrees (0 when not running). With the face's
+    /// share of the picture it gives how far away the face is (lib/face-distance.ts).
+    Function("fieldOfView") { () -> Double in
+      guard let c = self.camera else { return 0 }
+      return Double(c.activeFormat.videoFieldOfView)
+    }
+
     View(FacePreviewView.self) {}
 
     Function("torch") { (on: Bool) in

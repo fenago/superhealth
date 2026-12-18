@@ -43,6 +43,8 @@ type Native = {
   hasPreview?(): boolean;
   /** Camera settings for the check log (iPhone). Missing in older builds. */
   describe?(): Record<string, unknown>;
+  /** The running camera's view across the picture's long side, in degrees; 0 when not running. Missing in older builds. */
+  fieldOfView?(): number;
   /** Back camera only: the flashlight on or off. */
   torch(on: boolean): void;
   /** Screen brightness 0–1. Resolves to the brightness before, to put back after. */
