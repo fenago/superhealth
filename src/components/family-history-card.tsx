@@ -6,7 +6,7 @@ import { GlassCard } from '@/components/glass';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { familyRow, ILLNESSES, illnessLabel, RELATIVES, shownRow, type FamilyShown, type RelKey } from '@/lib/family-history';
+import { familyPlans, ILLNESSES, illnessLabel, RELATIVES, shownRow, type FamilyShown, type RelKey } from '@/lib/family-history';
 import { baseLang, useLang } from '@/lib/i18n';
 import { onDataChanged } from '@/lib/repo/base';
 import { addRow, editRow, removeRow } from '@/lib/you';
@@ -31,9 +31,11 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
   const { lang } = useLang();
   const L = baseLang(lang);
   const [rows, setRows] = useState<FamilyShown[] | null>(null);
+  const [labels, setLabels] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
-  const [who, setWho] = useState<RelKey | null>(null);
-  const [what, setWhat] = useState<string | null>(null);
+  // Several relatives and several illnesses at once ("diabetes: mother, father, sister"): one row per pair.
+  const [who, setWho] = useState<RelKey[]>([]);
+  const [what, setWhat] = useState<string[]>([]);
   const [other, setOther] = useState('');
   const [age, setAge] = useState('');
   const [fixing, setFixing] = useState<string | null>(null);
@@ -43,7 +45,11 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
     let live = true;
     const load = () =>
       familyRows(personId)
-        .then((fam) => live && setRows(fam.map((r) => shownRow(r, L))))
+        .then((fam) => {
+          if (!live) return;
+          setRows(fam.map((r) => shownRow(r, L)));
+          setLabels(new Set(fam.map((r) => r.label.toLowerCase())));
+        })
         .catch(() => live && setRows([]));
     load();
     const off = onDataChanged(load);
@@ -55,8 +61,8 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
   if (!rows) return null;
 
   const reset = () => {
-    setWho(null);
-    setWhat(null);
+    setWho([]);
+    setWhat([]);
     setOther('');
     setAge('');
     setAdding(false);
@@ -66,27 +72,33 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
     const n = Number(age.replace(/[^0-9]/g, ''));
     return age.trim() && n > 0 && n < 120 ? n : undefined;
   };
+  const toggle = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  // An age belongs to one person and one illness, so it is asked only then.
+  const oneOnly = who.length === 1 && (fixing ? true : what.length === 1);
   const save = async () => {
-    if (!who) return;
+    if (!who.length) return;
     if (fixing) {
-      await editRow('conditions', fixing, {}, { relative: who, ...(ageNum() ? { onset_age: ageNum() } : {}) });
-    } else {
-      const plan = familyRow({ relative: who, illness: what === 'other' ? { text: other } : { id: what ?? undefined }, age: ageNum() });
-      if (!plan) return;
-      await addRow('conditions', personId, { label: plan.label }, { category: 'family_history', code: plan.code, relative: plan.relative, onset_age: plan.onset_age });
+      await editRow('conditions', fixing, {}, { relative: who[0], ...(ageNum() ? { onset_age: ageNum() } : {}) });
+      reset();
+      setNote(t('life.famSaved'));
+      return;
     }
+    const plans = familyPlans(who, what.map((ill) => (ill === 'other' ? { text: other } : { id: ill })), { age: ageNum(), saved: labels });
+    for (const plan of plans)
+      await addRow('conditions', personId, { label: plan.label }, { category: 'family_history', code: plan.code, relative: plan.relative, onset_age: plan.onset_age });
+    const saved = plans.length;
     reset();
-    setNote(t('life.famSaved'));
+    setNote(saved > 1 ? t('life.famSavedN', { n: String(saved) }) : saved === 1 ? t('life.famSaved') : t('life.famAlready'));
   };
   const relName = (r: string | null) => (r && (RELATIVES as string[]).includes(r) ? t(`life.rel_${r}` as MessageKey) : r ?? t('life.famSomeone'));
-  const ready = !!who && (fixing || (what && (what !== 'other' || other.trim())));
+  const ready = who.length > 0 && (fixing || (what.length > 0 && (!what.includes('other') || other.trim())));
 
   const form = (
     <View style={{ gap: 8 }}>
       <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{fixing ? t('life.famAddWho') : t('life.famWho')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {RELATIVES.map((r) => (
-          <ChoiceChip key={r} testID={`fam-rel-${r}`} label={t(`life.rel_${r}` as MessageKey)} selected={who === r} onPress={() => setWho(r)} />
+          <ChoiceChip key={r} testID={`fam-rel-${r}`} label={t(`life.rel_${r}` as MessageKey)} selected={who.includes(r)} onPress={() => setWho((w) => (fixing ? [r] : toggle(w, r)))} />
         ))}
       </View>
       {!fixing ? (
@@ -94,11 +106,11 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
           <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('life.famWhat')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ILLNESSES.map((i) => (
-              <ChoiceChip key={i.id} testID={`fam-ill-${i.id}`} label={illnessLabel(i.id, L)} selected={what === i.id} onPress={() => setWhat(i.id)} />
+              <ChoiceChip key={i.id} testID={`fam-ill-${i.id}`} label={illnessLabel(i.id, L)} selected={what.includes(i.id)} onPress={() => setWhat((w) => toggle(w, i.id))} />
             ))}
-            <ChoiceChip testID="fam-ill-other" label={t('life.famOther')} selected={what === 'other'} onPress={() => setWhat('other')} />
+            <ChoiceChip testID="fam-ill-other" label={t('life.famOther')} selected={what.includes('other')} onPress={() => setWhat((w) => toggle(w, 'other'))} />
           </View>
-          {what === 'other' ? (
+          {what.includes('other') ? (
             <TextInput
               testID="fam-other"
               value={other}
@@ -111,6 +123,7 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
           ) : null}
         </>
       ) : null}
+      {oneOnly ? (
       <View style={{ gap: 4 }}>
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('life.famAge')}</Text>
         <TextInput
@@ -122,6 +135,9 @@ export function FamilyHistoryCard({ personId }: { personId: string }) {
           style={{ color: c.text, fontSize: 17, borderWidth: 1, borderColor: c.glassStroke, borderRadius: Radius.sm, paddingHorizontal: 10, minHeight: 44, maxWidth: 120 }}
         />
       </View>
+      ) : who.length > 1 || what.length > 1 ? (
+        <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('life.famAgeOne')}</Text>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {ready ? <ActionPill primary testID="fam-save" label={t('life.save')} onPress={save} /> : null}
         <ActionPill label={t('backup.cancel')} onPress={reset} />

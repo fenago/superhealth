@@ -3,7 +3,7 @@
  * (ages grow with the years), the AI profile line, and family rows that the screening rules and chat facts read.
  * Run: bun scripts/life-basics-selftest.ts
  */
-import { familyRow, ILLNESSES, illnessLabel, shownRow } from '@/lib/family-history';
+import { familyPlans, familyRow, ILLNESSES, illnessLabel, shownRow } from '@/lib/family-history';
 import { familyFlags, familySteps } from '@/lib/family-screening';
 import { hasLife, lifeFacts, lifeFromFacts, lifeLine, type Life } from '@/lib/life-basics';
 
@@ -44,6 +44,15 @@ const mom = familyRow({ relative: 'mother', illness: { text: '  lupus ' } });
 ok('typed illness: no code, no age', mom?.label === 'Mother: lupus' && mom.code === null && mom.onset_age === null, mom);
 ok('nothing picked: nothing saved', familyRow({ relative: 'sister', illness: { text: ' ' } }) === null);
 ok('a silly age is dropped', familyRow({ relative: 'sister', illness: { id: 'f_heart' }, age: 400 })?.onset_age === null);
+// Several at once (owner, 2026-12-18: "diabetes: mother, father, sister, grandparents" let me pick only one).
+const many = familyPlans(['mother', 'father', 'sister', 'grandmother', 'grandfather'], [{ id: 'f_sugar' }], { age: 50 });
+ok('five relatives with diabetes: five rows', many.length === 5 && new Set(many.map((p) => p.label)).size === 5 && many.every((p) => p.code === 'f_sugar'), many);
+ok('several picked: no age guessed for all of them', many.every((p) => p.onset_age === null), many);
+const two = familyPlans(['mother', 'father'], [{ id: 'f_sugar' }, { id: 'f_bp' }]);
+ok('two relatives x two illnesses: four rows', two.length === 4, two);
+ok('already saved pairs are skipped', familyPlans(['mother', 'father'], [{ id: 'f_sugar' }], { saved: [many[0].label] }).length === 1);
+ok('one relative, one illness keeps the age', familyPlans(['father'], [{ id: 'f_colon' }], { age: 52 })[0]?.onset_age === 52);
+ok('the same pick twice is one row', familyPlans(['mother', 'mother'], [{ id: 'f_sugar' }]).length === 1);
 ok('Mom and Dad with the same illness are two rows (labels differ)', familyRow({ relative: 'mother', illness: { id: 'f_heart' } })?.label !== familyRow({ relative: 'father', illness: { id: 'f_heart' } })?.label);
 ok('the interview boxes are all here', ['f_sugar', 'f_heart', 'f_bp', 'f_chol', 'f_colon', 'f_breast', 'f_prostate', 'f_bone'].every((id) => ILLNESSES.some((i) => i.id === id)));
 ok('Spanish and Creole names', illnessLabel('f_heart', 'es').startsWith('Enfermedad del corazón') && illnessLabel('f_colon', 'ht') === 'Kansè kolon');

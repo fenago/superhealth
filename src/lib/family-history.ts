@@ -57,6 +57,28 @@ export function familyRow(i: FamilyInput): FamilyRowPlan | null {
   return { label: `${REL_EN[i.relative]}: ${what}`, code: known?.id ?? null, relative: i.relative, onset_age: age };
 }
 
+/**
+ * Several relatives and several illnesses picked at once ("diabetes: mother, father, sister"): one row per pair.
+ * A pair already saved (same label) is left out, and an age is kept only for one relative with one illness.
+ */
+export function familyPlans(
+  who: RelKey[],
+  what: { id?: string; text?: string }[],
+  opts: { age?: number; saved?: Iterable<string> } = {},
+): FamilyRowPlan[] {
+  const seen = new Set([...(opts.saved ?? [])].map((l) => l.toLowerCase()));
+  const age = who.length === 1 && what.length === 1 ? opts.age : undefined;
+  const out: FamilyRowPlan[] = [];
+  for (const relative of who)
+    for (const illness of what) {
+      const plan = familyRow({ relative, illness, age });
+      if (!plan || seen.has(plan.label.toLowerCase())) continue;
+      seen.add(plan.label.toLowerCase());
+      out.push(plan);
+    }
+  return out;
+}
+
 /** A saved row, said plainly: what, who (or "a relative" for an interview box), and the age. */
 export type FamilyShown = { id: string; what: string; relative: string | null; age: number | null; needsWho: boolean };
 export function shownRow(r: { id: string; label: string; code?: string | null; relative?: string | null; onset_age?: number | null }, lang: Lang): FamilyShown {
