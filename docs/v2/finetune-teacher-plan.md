@@ -341,6 +341,22 @@ no result. Fixed by the main session in b965dc9 (`src/lib/kb/vocab.ts`).
 262k-token vocabulary. Logits are now kept only for the answer tokens (`logits_to_keep`); the run fits beside the other
 jobs on this Mac at about 15 s per example (E2B, bf16, LoRA r16, MPS).
 
+**Smoke run (2026-12-18, `runs/smoke2`)**: 239 rows (200 teacher + 39 replay of base Gemma), 1 epoch, LoRA r16 on all
+attention, MLP and per-layer-input projections (26.2M trainable), 56 min. Dev loss 2.358 → 0.765 on 30 held-out rows.
+bf16 check on 74 unseen dev prompts (people not in training, 6 per kind), graded with `grade.ts`:
+
+| | Pass | Mean answer | Mean seconds (bf16, Mac) |
+|---|---|---|---|
+| Stock E2B | 62/74 (83.8%) | 422 chars | 6.6 |
+| Smoke-tuned | 64/74 (86.5%) | 731 chars | 14.8 (unmerged adapter) |
+
+Gains: med-stopped 4→6, lab-latest 5→6, edge 4→5. Losses: allergy-no 5→4, redose 4→3. Two rows on 74 is within noise;
+the smoke run proves the mechanics, not the gain.
+**Finding that changes the full run**: the student copied the teacher's length (train answers average 630 chars). On the
+phone, time grows with answer length, so 1.7× longer answers would break the "≤10% slower" gate even at equal speed per
+token. Before the full run, teacher answers get a length cap at about the stock length (≈60–110 words, the system
+prompt's own limit), and the speed gate is measured as time to the whole answer, not tokens a second.
+
 **Export contract (from LearnGemma, re-checked here)**: Google's E2B decoder is a further-trained (QAT-like) checkpoint,
 not the public bf16 weights; our export omits the logit softcap (30) and uses an f32 KV cache, so it is slower. The
 ×16 per-layer-embedding scale sits in our `per_layer_embedder` but inside Google's decoder, so a tuned file takes our
