@@ -20,6 +20,8 @@ import { healthName } from '@/lib/platform-words';
 import { doneFromWords, rxFromText } from '@/lib/dental-eye';
 import { saveDentalEyeVisit } from '@/lib/dental-eye-store';
 import { addFacts, applyProfile, memoryContext } from '@/lib/memory';
+import { bottleFound } from '@/lib/found-plan';
+import { saveFound } from '@/lib/you';
 import { activeId } from '@/lib/people';
 import { cleanMedName } from '@/lib/med-name';
 import { chatSystem } from '@/lib/persona';
@@ -40,6 +42,9 @@ type Snap = {
     directions?: string;
     refills?: number | string;
     patient?: string;
+    /** pill_bottle: the doctor and the pharmacy as printed on the label. */
+    prescriber?: string;
+    pharmacy?: string;
     provider?: string;
     total?: number | string;
     you_owe?: number | string;
@@ -150,7 +155,7 @@ const READ_PROMPT = `Look at this photo. Decide what it is and read what matters
 {"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"eye_rx"|"dental"|"menu"|"fridge"|"plate"|"other",
  "title": "a short name for what this is, like 'Metformin 500 mg' or 'Hospital bill from St. Mary's'",
  "data": {
-   pill_bottle: "name" (the medicine only, never the patient's name), "strength", "directions", "refills", "patient" (the patient's name as printed)
+   pill_bottle: "name" (the medicine only, never the patient's name), "strength", "directions", "refills", "patient" (the patient's name as printed), "prescriber" (the doctor's name as printed), "pharmacy" (the pharmacy's name as printed)
    bill: "provider", "total" (number), "you_owe" (number), "due"
    lab_report: nothing more (another screen reads it)
    insurance_card: "insurer", "plan", "plan_type" (HMO/PPO/Medicaid/Medicare…) — never copy member or group ID numbers
@@ -179,6 +184,14 @@ async function act(s: Snap): Promise<Did[]> {
     await applyProfile({ meds: [withStrength] });
     // "Name 40 mg: directions" (the colon splits the directions off when it is saved).
     await addFacts([{ kind: 'med', text: d.directions ? `${withStrength}: ${d.directions}` : withStrength }], 'scan');
+    // The label's doctor and pharmacy: saved as contacts and linked to the medicine ("prescribed by", "filled at").
+    if (d.prescriber || d.pharmacy)
+      await saveFound(activeId(), bottleFound({ drug: name, strength: d.strength, directions: d.directions, prescriber: d.prescriber, pharmacy: d.pharmacy }), {
+        source: 'photo',
+        ref: 'snap',
+        label: 'Pill bottle photo',
+        insurance: (n) => n ?? '',
+      }).catch((e) => console.warn('snap contacts failed', e));
     did.push({ key: 'toolsc.snapDidMed', vars: { name } });
   } else if (s.type === 'bill') {
     const owe = num(d.you_owe) ?? num(d.total);

@@ -7,6 +7,7 @@ import { isSensitiveName } from '@/lib/sensitive';
 import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { phoneWindow } from '@/lib/ai-context';
 import { partialDate } from '@/lib/partial-date';
+import { clinicalByRules } from '@/lib/reader/clinical';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -97,6 +98,10 @@ export type Found = {
   flag?: string;
   /** Medicines and labs: who prescribed or ordered it, as written. */
   by?: string;
+  /** Medicines: what it is for, as written ("high blood pressure"). */
+  for?: string;
+  /** Medicines: the pharmacy that filled it, as printed on the label. */
+  at?: string;
   /** The exact words of the document this came from (kept as its source, so it can be checked). */
   said?: string;
   /** Two readers (rules and AI, reader/said.ts) read this differently: the other reading, to check. */
@@ -347,8 +352,12 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   if (NO_MEDS.test(text)) out.push({ type: 'none', name: '', none: 'meds' });
   if (NO_CONDITIONS.test(text)) out.push({ type: 'none', name: '', none: 'conditions' });
   for (const m of text.matchAll(/\b(?:allergic to|allergy to|allergies?:)\s+([^.;\n]+)/gi)) {
-    for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80)))
-      if (a.length > 1 && !/^(none|no|nothing|anything)$/i.test(a)) out.push({ type: 'allergy', name: a });
+    for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80))) {
+      if (a.length <= 1 || /^(none|no|nothing|anything)$/i.test(a)) continue;
+      // "Sulfa (rash)": the substance, and the reaction in brackets.
+      const r = /^(.+?)\s*\(([^)]{2,40})\)\s*$/.exec(a);
+      out.push(r ? { type: 'allergy', name: r[1], detail: r[2] } : { type: 'allergy', name: a });
+    }
   }
   for (const m of text.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
     out.push({ type: 'vital', name: 'Blood pressure', value: m[1].replace(/\s+/g, ''), detail: 'mmHg' });
@@ -357,6 +366,8 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   out.push(...labsByRules(text));
   out.push(...contactsByRules(text));
   out.push(...visitsByRules(text));
+  // A doctor's note or a records summary: its medicines (started, stopped, kept), conditions and doctor.
+  out.push(...clinicalByRules(text));
   // Every other sentence that says something is offered as a loose fact (the person picks).
   const caught = out.length;
   const sentences = protect(text)
@@ -391,8 +402,10 @@ function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
     const k = keyOf(it);
     const had = map.get(k);
     if (had) {
-      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email', 'range', 'flag', 'by', 'said'] as const) if (!had[f] && it[f]) had[f] = it[f];
-      if (!had.status && it.status) had.status = it.status;
+      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email', 'range', 'flag', 'by', 'for', 'said'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      // "Stop warfarin" said anywhere in the text wins over the same medicine named in passing.
+      if (it.status === 'stopped' && had.status !== 'stopped') Object.assign(had, { status: 'stopped', ...(it.date ? { date: it.date } : {}) });
+      else if (!had.status && it.status) had.status = it.status;
       continue;
     }
     map.set(k, { ...it, key: `${map.size}-${k}`.slice(0, 120), on: true });

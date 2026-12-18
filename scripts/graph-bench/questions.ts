@@ -13,6 +13,8 @@ import { LEO, ROSA } from '../kb-testset/generate';
 import { NINA, WALT } from '../kb-testset/people2';
 
 export type Cat =
+  | 'conv' // a conversation: the last turn leans on the earlier ones (questions2.ts)
+  | 'health' // a health question answered from the person's records (questions2.ts)
   | 'lookup' // one fact: a phone number, who prescribed, what for
   | 'latest' // the newest value of something measured
   | 'at-time' // a value or a person at a past time

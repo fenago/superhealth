@@ -18,7 +18,8 @@ function lastMonth(month: number): string {
 }
 const A1C = ['a1c', 'hba1c', 'hemoglobin a1c'];
 const lab = (name: string, fields: Record<string, string>, aliases?: string[]): Want => ({ kind: 'lab', name, aliases, fields });
-const med = (name: string, dose: string, aliases?: string[]): Want => ({ kind: 'med', name, aliases, fields: { dose }, aiOnly: true });
+// The rules read medicines too now (reader/clinical.ts): a medicine said with its dose must be found without the AI.
+const med = (name: string, dose: string, aliases?: string[]): Want => ({ kind: 'med', name, aliases, fields: { dose } });
 
 export const SAID_CASES: SaidCase[] = [
   { id: 'said: A1c with a month', text: 'My A1c was 7.2 in March.', want: [lab('A1c', { value: '7.2', unit: '%', date: lastMonth(3) }, A1C)] },

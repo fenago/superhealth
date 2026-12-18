@@ -20,6 +20,7 @@ import { resultMeta } from '@/lib/lab-interpret';
 import { isSensitiveName } from '@/lib/sensitive';
 import { db, uuid } from '@/lib/repo/base';
 import { normOrg, roleFromText } from '@/lib/care-team';
+import { doctorName, sameDoctor } from '@/lib/found-plan';
 
 export type Source = { uri: string; name?: string; mime?: string | null; kind: 'photo' | 'pdf' | 'docx'; text?: string };
 
@@ -98,7 +99,8 @@ const PREV_REF = 'prev:report:';
  * doctor by NPI, else by name; fills in what is missing and never overwrites what the person typed.
  */
 async function saveDoctor(personId: string, p: ReportProvider, add: boolean, source: 'photo' | 'other' | 'typed', ref: string): Promise<SaveResult['doctor']> {
-  const name = p.name.trim().slice(0, 120);
+  // "PATEL, ANITA" or "A PATEL" as printed: a readable name, matched to the doctor already saved (found-plan.ts).
+  const name = (doctorName(p.name) || p.name.trim()).slice(0, 120);
   if (!name) return null;
   // The practice goes in its own columns (care team), not in notes.
   const practice = p.practice.trim().slice(0, 160) || null;
@@ -116,7 +118,14 @@ async function saveDoctor(personId: string, p: ReportProvider, add: boolean, sou
     name.toLowerCase(),
     fields.npi ?? '',
   );
-  if (hit) {
+  const same =
+    hit ??
+    (await db()
+      .getAllAsync<CareContactRow>(`SELECT * FROM care_contacts WHERE person_id = ? AND deleted_at IS NULL AND kind = 'doctor'`, personId)
+      .then((rs) => rs.find((r) => sameDoctor(r.name, name)) ?? null)
+      .catch(() => null));
+  if (same) {
+    const hit = same;
     const patch: Partial<CareContactRow> = {};
     if (!hit.npi && fields.npi) patch.npi = fields.npi;
     if (!hit.phone && fields.phone) patch.phone = fields.phone;

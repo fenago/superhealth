@@ -34,6 +34,13 @@ bun scripts/graph-bench/links.ts --show   # checks 1-2: the graph against the ha
 bun scripts/graph-bench/person.ts         # check 5: know the person
 bun scripts/graph-change-selftest.ts      # check 6: stay right as records change
 bun scripts/graph-bench/run.ts --regrade docs/benchmarks/graph-bench/results/mine-full.json
+bun scripts/graph-bench/run.ts --set conv --find          # 30 conversations: the last turn leans on the earlier ones
+bun scripts/graph-bench/run.ts --set health --find        # 30 health questions answered from the records
+# Free text only: wipe every record except the documents, read them as the app does, then test that graph.
+BENCH_NOTES_ONLY=1 bun scripts/graph-bench/read-docs.ts /tmp/read.json [--ai] [--old]
+BENCH_NOTES_ONLY=1 BENCH_READ_FILE=/tmp/read.json bun scripts/graph-bench/links.ts
+BENCH_NOTES_ONLY=1 BENCH_READ_FILE=/tmp/read.json bun scripts/graph-bench/run.ts --text-answerable --modes full
+bun scripts/clinical-rules-selftest.ts    # the note, bottle and report rules, on made-up notes
 ```
 
 Modes (`src/lib/bench-switches.ts` turns parts off; the app never changes them):
@@ -113,6 +120,41 @@ questions, so round 2 is not a held-out score: the held-out rewordings in the ta
 
 Time: about 10 minutes a mode on a Mac, the first time. The model server keeps every answer, so a rerun asks the
 model again only where a prompt changed.
+
+## Free text into the graph (2026-12-17)
+
+Most people will talk, paste or take a photo rather than fill in forms. So this test throws away every record
+and keeps only the 315 documents (visit notes, voice notes, pill bottles, lab reports, bills, cards). It reads
+them the way the app does (paste and talk go through `extractChecked`; Magic Snap reads bottles; the lab importer
+reads reports), builds the graph from what was read, and measures that graph. Everything below is rules only, with
+no AI, so it is the floor a phone with no model still gets.
+
+| What was read from the documents | Links found (of 212) | Precision | Links the notes state (of 126) | Things (of 78) | Right current or past |
+|---|---|---|---|---|---|
+| Nothing (documents only, the search still reads them) | 0 | — | 0 | 20 | 4 |
+| The app before this work | 1 | — | 1 | 20 | 10 |
+| + clinical note rules (`reader/clinical.ts`) and the save plan (`found-plan.ts`) | 58 | 88% | 58 | 55 | 51 |
+| + bottle prescriber and pharmacy, report lab and doctor as contacts | 99 | 93% | 68 | 60 | 55 |
+
+By link: ordered by 34 of 42 (100% precise), tested at 30 of 54 (91%), prescribed by 14 of 28 (93%), works at
+10 of 11 (91%), filled at 8 of 27 (100%). Still near zero: "for" and "treats" (notes rarely say why in the same
+sentence), "covered by" (insurance cards are not read into coverage yet), allergies 1 of 3.
+
+Real answers, notes only, 108 questions whose answer is in the documents (`--text-answerable`), on-device Gemma:
+
+| Graph built from | Right answers |
+|---|---|
+| Documents only (plain word search) | 63 |
+| Documents only (plain meaning search) | 71 |
+| Documents only (the app's search with graph) | 79 |
+| What the reader found in them (this work) | 88 |
+
+New question sets, what reaches the model (`--find`), full records:
+
+| Set | full | plain meaning | plain words |
+|---|---|---|---|
+| conv: 30 multi-turn conversations | 28 | 26 | 21 |
+| health: 30 health questions | 23 | 21 | 22 |
 
 ## What the failures taught
 

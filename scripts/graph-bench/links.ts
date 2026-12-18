@@ -49,6 +49,8 @@ const extra: string[] = [];
 const sugg: string[] = [];
 const wrongDates: string[] = [];
 let things = 0;
+let textTruth = 0;
+let textFound = 0;
 let thingsFound = 0;
 let stateRight = 0;
 const wrongState: string[] = [];
@@ -89,6 +91,14 @@ for (const p of people) {
     if (t.until !== undefined && (g.until === undefined || (g.until && (!t.until || t.until > g.until)))) g.until = t.until;
     span.set(e, g);
   }
+  // Which true links free text states: both ends named in one of their documents (a doctor by surname). Reported
+  // apart (row "in their notes"), the fair recall for a graph built from notes alone (BENCH_NOTES_ONLY=1).
+  const docs = (await sql.all<R>(`SELECT extracted_text FROM documents WHERE person_id = ? AND extracted_text IS NOT NULL`, p).catch(() => [] as R[])).map((d) => ` ${norm(String(d.extracted_text))} `);
+  const named = (kind: string, name: string) => {
+    const k = norm(name);
+    const keys = [k, ...(['doctor'].includes(kind) ? [k.split(' ').pop() ?? k] : [])].filter((x) => x.length >= 3);
+    return (d: string) => keys.some((x) => d.includes(` ${x} `));
+  };
   for (const t0 of TRUTH_LINKS.filter((l) => l.who === p)) {
     let t = t0;
     const s = S(t.rel);
@@ -96,6 +106,12 @@ for (const p of people) {
     const A = find(t.a.kind, t.a.name);
     const B = find(t.b.kind, t.b.name);
     const hit = edges.filter((e) => e.rel === t.rel && A.includes(e.a) && B.includes(e.b));
+    const na = named(t.a.kind, t.a.name);
+    const nb = named(t.b.kind, t.b.name);
+    if (docs.some((d) => na(d) && nb(d))) {
+      textTruth++;
+      if (hit.length) textFound++;
+    }
     if (!hit.length) {
       missed.push(`${p}: ${t.a.kind}:${t.a.name} -${t.rel}-> ${t.b.kind}:${t.b.name}${A.length ? '' : ' [no thing for a]'}${B.length ? '' : ' [no thing for b]'}  (${t.why})`);
       continue;
@@ -155,6 +171,7 @@ for (const [rel, s] of Object.entries(stat).sort()) {
   console.log(`| ${rel} | ${s.truth} | ${s.found} (${pct(s.found, s.truth)}) | ${s.graph} | ${s.right} (${pct(s.right, s.graph)}) | ${s.datesRight}/${s.dates} |`);
 }
 console.log(`| **all** | **${tot.truth}** | **${tot.found} (${pct(tot.found, tot.truth)})** | **${tot.graph}** | **${tot.right} (${pct(tot.right, tot.graph)})** | **${tot.datesRight}/${tot.dates}** |`);
+console.log(`\ntrue links their notes state (both ends named in one document): ${textTruth}, found ${textFound} (${textTruth ? Math.round((100 * textFound) / textTruth) : 0}%)`);
 console.log(`\nsuggested links (not counted above; the person confirms them): ${sugg.length}, ${sugg.filter((x) => x.endsWith('(true)')).length} of them true`);
 console.log(`\nthings: ${thingsFound}/${things} in the graph, ${stateRight}/${things} with the right current/former state`);
 if (show) {

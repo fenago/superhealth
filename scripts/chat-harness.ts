@@ -33,6 +33,21 @@ export function setMe(id: string) {
   meds = medsOf(id);
 }
 
+/**
+ * BENCH_NOTES_ONLY=1: each person keeps only their documents and chat summaries (free text); every structured row
+ * (medicines, conditions, results, doctors, visits…) is left out, as if nothing had been read into rows yet.
+ * graph-bench uses it to measure what the graph makes of free text alone.
+ */
+export const NOTES_ONLY = !!(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BENCH_NOTES_ONLY;
+if (NOTES_ONLY) for (const t of Object.keys(KB)) if (!['documents', 'chat_summaries'].includes(t) && Array.isArray((KB as Record<string, unknown>)[t])) (KB as Record<string, unknown[]>)[t] = [];
+
+// BENCH_READ_FILE: rows read out of the notes' own words by scripts/graph-bench/read-docs.ts (what talk, paste
+// and Magic Snap would save), added before the graph is built.
+const READ_FILE = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BENCH_READ_FILE;
+if (READ_FILE) {
+  const read = JSON.parse(require('fs').readFileSync(READ_FILE, 'utf8')) as Record<string, Record<string, unknown>[]>;
+  for (const [t, rows] of Object.entries(read)) ((KB as Record<string, unknown[]>)[t] ??= []).push(...rows);
+}
 export const sql = bunSql();
 // Every made-up person in one database, as one phone holding several profiles would.
 for (const p of [ROSA, LEO, WALT, JOAN, NINA]) await writeKb(sql, buildKb(KB, p));

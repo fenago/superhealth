@@ -136,7 +136,8 @@ const ACTION: Record<string, Def> = {
 };
 
 const CAMERA: Record<string, Def> = {
-  snap: { reads: ['person'], writes: ['document', 'medicine', 'supplement', 'lab_result', 'bill', 'coverage', 'visit_summary', 'procedure', 'vital'] },
+  // A pill bottle's prescriber and pharmacy become contacts linked to the medicine (found-plan.ts bottleFound).
+  snap: { reads: ['person', 'doctor', 'pharmacy'], writes: ['document', 'medicine', 'supplement', 'lab_result', 'bill', 'coverage', 'visit_summary', 'procedure', 'vital', 'doctor', 'pharmacy'] },
   scan: { reads: ['medicine', 'supplement'], writes: ['medicine', 'supplement', 'document'] },
   label: { reads: ['medicine'], writes: ['medicine', 'prescription', 'document'] },
   pillscan: { reads: ['medicine', 'pharmacy', 'doctor'], writes: ['medicine', 'prescription', 'pharmacy', 'doctor', 'document'] },

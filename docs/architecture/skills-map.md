@@ -97,7 +97,7 @@ A photo goes in; suggested points and links come out through the builder.
 
 | Skill | Promise | Reads | Writes | Confirm | Tools |
 |---|---|---|---|---|---|
-| **snap**: Magic Snap | extra | person | document, medicine, supplement, lab_result, bill, coverage, visit_summary, procedure, vital | yes | — |
+| **snap**: Magic Snap | extra | person, doctor, pharmacy | document, medicine, supplement, lab_result, bill, coverage, visit_summary, procedure, vital, doctor, pharmacy | yes | — |
 | **scan**: Scan a medicine box | medicine | medicine, supplement | medicine, supplement, document | yes | — |
 | **label**: Read a pill bottle | medicine | medicine | medicine, prescription, document | yes | — |
 | **pillscan**: Pill bottle scanner | medicine | medicine, pharmacy, doctor | medicine, prescription, pharmacy, doctor, document | yes | — |

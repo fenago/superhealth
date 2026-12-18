@@ -76,6 +76,16 @@ export function parseQuest(text: string): ParsedReport | null {
   for (const m of siteText.matchAll(/\b([A-Z]{2,4}) (QUEST DIAGNOSTICS[^,]*),\s*(.+?)\s*Laboratory Director:\s*([^,]+)/g))
     if (!labs.some((l) => l.code === m[1])) labs.push({ code: m[1], name: m[2].trim(), address: m[3].trim(), director: m[4].trim(), phone: '' });
   if (labs.length) details.performingLabs = labs;
+  // "ORDERING PHYSICIAN: PATEL, ANITA" (or "Ordering Provider"), and the practice and address on the next line.
+  const ordering = all.findIndex((l) => /^ORDERING (PHYSICIAN|PROVIDER|CLINICIAN)\s*:/i.test(l));
+  let doctor = '';
+  if (ordering >= 0) {
+    doctor = all[ordering].replace(/^[^:]+:\s*/, '').replace(/\s+NPI\b.*$/i, '').trim();
+    const next = all[ordering + 1] ?? '';
+    const [practice, ...rest] = /^Test Name\b/i.test(next) || !/,/.test(next) ? [''] : next.split(/,\s*/);
+    const npi = /\bNPI:?\s*(\d{10})\b/i.exec(all[ordering])?.[1] ?? '';
+    if (doctor) details.provider = { name: doctor, practice: practice ?? '', address: rest.join(', '), phone: '', npi };
+  }
   const comments = /COMMENTS:[ \t]*(.+)/i.exec(text)?.[1]?.trim();
   if (comments && !/^FASTING:/i.test(comments)) details.comments = comments.slice(0, 300);
 
@@ -190,7 +200,7 @@ export function parseQuest(text: string): ParsedReport | null {
   const meta = {
     collected: toISODate(collected) ?? '',
     lab: 'Quest Diagnostics',
-    doctor: '',
+    doctor,
     details,
   };
   for (const k of Object.keys(details) as (keyof ReportDetails)[]) if (details[k] === undefined) delete details[k];

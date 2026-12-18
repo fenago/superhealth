@@ -1023,7 +1023,7 @@ export async function doctorsNamed(rt: GraphRuntime, scope: string, question: st
   const q = plainQ(question);
   const all = await rt.sql.all<Row>("SELECT * FROM care_contacts WHERE person_id = ? AND kind = 'doctor' AND deleted_at IS NULL", scope).catch(() => [] as Row[]);
   const lastName = (c: Row) => plainQ(String(c.name ?? '')).replace(/\b(dr|md|do|np|pa|rn)\b/g, ' ').trim().split(' ').pop() ?? '';
-  const role = (c: Row) => `${c.relation ?? ''} ${c.notes ?? ''}`.toLowerCase();
+  const role = (c: Row) => `${c.relation ?? ''} ${c.role ?? ''} ${c.specialty ?? ''} ${c.notes ?? ''}`.toLowerCase();
   const hits = all.filter((c) => {
     const ln = lastName(c);
     // "Dr. Patel's phone" reads "patels" once the apostrophe is gone.

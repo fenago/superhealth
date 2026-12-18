@@ -1,8 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-import { isSensitiveName } from "@/lib/sensitive";
 import { isUnconfirmed } from "@/lib/condition-status";
-import { isGenericMed, niceMedName, rangeOf } from "@/lib/said-rules";
-import { looksLikeMedicine } from "@/lib/med-name";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,16 +7,12 @@ import { dbAvailable } from "@/lib/db";
 import {
   clearDoseSchedule,
   loadDoseSchedules,
-  saysAsNeeded,
   setDoseSchedule,
   syncDoseSchedules,
   type DoseSchedule,
 } from "@/lib/dose-times";
-import { classifyLooseFact, doctorLinks, isLooseCategory, roleFromText } from "@/lib/care-parse";
-import { labKeyOrSlug, matchLabTest } from "@/lib/lab-name";
-import { clinicalDate } from "@/lib/partial-date";
 import { startQuote } from "@/lib/med-start-input";
-import { newVisitDay, savedVisitDays } from "@/lib/visit-days";
+import { planFound, samePlace, sameDoctor } from "@/lib/found-plan";
 import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
@@ -221,7 +214,7 @@ const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   labs: ["flag", "name", "ref_text", "catalog_id", "source_detail", "sensitive"],
   documents: ["extracted_text", "mime", "subkind", "origin", "title", "sender_name", "sender_email", "received_at", "extract_state"],
   visits: ["follow_up", "follow_up_on"],
-  meds: ["kind"],
+  meds: ["kind", "prescriber_id", "pharmacy_id", "stopped_on"],
   loose: ["category"],
   // Check-ins and Home skip private facts and facts about the person (category 'about'), use-care.ts.
   conditions: ["category", "sensitive"],
@@ -1031,207 +1024,75 @@ export async function saveFound(
   },
 ): Promise<number> {
   // Clinical dates are partial ISO, resolved against when it was said ("last July" → 2026-07).
-  const saidAt = new Date();
-  const keep = items.filter((x) => x.on).map((f) => (f.date ? { ...f, date: clinicalDate(f.date, saidAt) ?? undefined } : f));
-  if (!keep.length) return 0;
   const cur = await loadYou(personId).catch(() => EMPTY);
-  const known = (kind: YouKind, title: string) =>
-    cur[kind].some((r) => loose(r.title) === loose(title) || loose(r.values.name) === loose(title));
-  const base0 = { source: opts.source, source_ref: opts.ref.slice(0, 120) };
-  const visitDays = savedVisitDays(cur.visits);
+  const today0 = today();
+  // What to save is planned in found-plan.ts (pure, also measured on the test people by
+  // scripts/graph-bench/read-docs.ts); here each step is done.
+  const planRows = (k: YouKind) =>
+    cur[k].map((r) => ({
+      id: r.id,
+      title: r.title,
+      values: {
+        ...r.values,
+        ...(k === "contacts" ? { kind: r.contactKind ?? "" } : {}),
+        ...(k === "meds" ? { prescriber: r.values.prescriber_id ?? "", pharmacy: r.values.pharmacy_id ?? "", stopped_on: r.stoppedOn ?? r.values.stopped_on ?? "" } : {}),
+      },
+    }));
+  const plan = planFound(
+    items,
+    { meds: planRows("meds"), conditions: planRows("conditions"), allergies: planRows("allergies"), labs: planRows("labs"), contacts: planRows("contacts"), procedures: planRows("procedures"), vaccines: planRows("vaccines"), vitals: planRows("vitals"), loose: planRows("loose"), notes: planRows("notes"), visits: planRows("visits") },
+    { source: opts.source, ref: opts.ref, label: opts.label, today: today0 },
+  );
+  // The ids of the rows this plan adds (a later step can point at them), and the contacts by name.
+  const ids = new Map<string, string>();
+  const contactId = async (kind: "doctor" | "pharmacy", name: string): Promise<string | null> => {
+    const all = (await loadYou(personId).catch(() => EMPTY)).contacts;
+    const hit = all.find((r) => (r.contactKind ?? "doctor") === kind && (kind === "doctor" ? sameDoctor(r.title, name) : samePlace(r.title, name)));
+    return hit?.id ?? null;
+  };
   let n = 0;
-  for (let f of keep) {
-    // Provenance keeps what the source said; a person's fix (FactEditor) is marked as theirs.
-    // The source keeps the document's own words when the AI gave them, so every fact can be checked.
-    const base = { ...base0, ...(f.quote ? { quote: f.quote, extractor: "edited-by-person" } : { quote: f.said || f.name }) };
+  for (const op of plan) {
     try {
-      switch (f.type) {
-        case "none":
-          if (f.none) await setNone(personId, f.none, true, true);
-          n++;
-          break;
-        case "condition":
-          if (known("conditions", f.name)) break;
-          await addRow("conditions", personId, { label: f.name, since: f.date ?? "" }, { ...base, category: "condition", ...(f.resolved ? { clinical_status: "resolved" } : {}) }, true);
-          n++;
-          break;
-        case "family":
-          await addRow(
-            "conditions",
-            personId,
-            { label: f.relation ? `${f.name} (${f.relation})` : f.name },
-            { ...base, category: "family_history" },
-            true,
-          );
-          n++;
-          break;
-        case "medication": {
-          // A list word ("medicines") is not a medicine; "OZEMPIC" is saved as "Ozempic".
-          if (isGenericMed(f.name) || !looksLikeMedicine(f.name)) break;
-          f = { ...f, name: niceMedName(f.name) };
-          const name = [f.name, f.detail].filter(Boolean).join(" ");
-          if (known("meds", name) || known("meds", f.name)) break;
-          // A discontinued or expired medicine is history, not something they take now (no reminders).
-          const id = await addRow(
-            "meds",
-            personId,
-            { raw_text: name, dose_text: [f.how, f.by ? `prescribed by ${f.by}` : ""].filter(Boolean).join("; ") },
-            { ...base, ...(f.date ? { started_on: f.date } : {}), ...(f.status === "stopped" ? { stopped_on: f.date ?? today() } : {}) },
-            true,
-          );
-          if (f.status === "stopped") {
-            n++;
-            break;
-          }
-          // "As needed" is said, so no reminder; any other times are asked on the medicine itself.
-          if (id && saysAsNeeded(f.how)) await setDoseSchedule(personId, id, name, { mode: "as_needed", times: [] });
-          n++;
-          break;
+      if (op.t === "none") {
+        await setNone(personId, op.none, true, true);
+        n++;
+      } else if (op.t === "visit") {
+        await saveVisit(personId, { summary: op.summary, visitedOn: op.visitedOn, doctor: op.doctor, found: [], medChanges: [], tests: [], raw: "", docId: opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null });
+        n++;
+      } else if (op.t === "add") {
+        const links = {
+          ...(op.prescriber ? { prescriber_id: await contactId("doctor", op.prescriber) } : {}),
+          ...(op.pharmacy ? { pharmacy_id: await contactId("pharmacy", op.pharmacy) } : {}),
+        };
+        const id = await addRow(op.kind as YouKind, personId, op.values, { ...op.extra, ...links }, true);
+        if (id) ids.set(op.ref, id);
+        if (id && op.asNeeded) await setDoseSchedule(personId, id, op.asNeeded, { mode: "as_needed", times: [] });
+        n++;
+      } else if (op.t === "stop") {
+        const id = ids.get(op.id) ?? op.id;
+        await editRow("meds", id, {}, { stopped_on: op.on, taking: "no" });
+        await clearDoseSchedule(id).catch(() => {});
+        n++;
+      } else if (op.t === "update") {
+        const id = ids.get(op.id) ?? op.id;
+        const links = {
+          ...(op.prescriber ? { prescriber_id: await contactId("doctor", op.prescriber) } : {}),
+          ...(op.pharmacy ? { pharmacy_id: await contactId("pharmacy", op.pharmacy) } : {}),
+        };
+        await editRow(op.kind as YouKind, id, {}, { ...op.values, ...Object.fromEntries(Object.entries(links).filter(([, v]) => v)) });
+        n++;
+      } else if (op.t === "insurance") {
+        const none = /^(none|no|no insurance|uninsured|ninguno|ninguna|okenn)$/i.test(op.name.trim());
+        const text = opts.insurance(none ? null : op.name);
+        if (!cur.notes.some((r) => loose(r.title) === loose(text))) await addRow("notes", personId, { text }, { source: opts.source, source_ref: opts.ref.slice(0, 120), kind: "insurance", promise: "doctor" }, true);
+        if (dbAvailable && !cur.person?.insurance) {
+          const kind = none ? "none" : /medicaid|medi-cal/i.test(op.name) ? "medicaid" : /medicare/i.test(op.name) ? "medicare" : /marketplace|obamacare|healthcare\.gov|aca/i.test(op.name) ? "marketplace" : null;
+          if (kind) await repo.people.update(personId, { insurance: kind });
         }
-        case "allergy":
-          if (known("allergies", f.name)) break;
-          await addRow("allergies", personId, { substance: f.name, reaction: f.detail ?? "" }, base, true);
-          n++;
-          break;
-        case "visit": {
-          // A pasted visit note ("Date of Service: 11/20/2026") is a visit: My Care's last-visit cue reads it.
-          const day = newVisitDay(f.date, visitDays, today());
-          if (!day) break;
-          await saveVisit(personId, {
-            summary: f.name || "Doctor visit",
-            visitedOn: day,
-            doctor: f.detail || undefined,
-            found: [],
-            medChanges: [],
-            tests: [],
-            raw: "",
-            docId: opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null,
-          });
-          n++;
-          break;
-        }
-        case "procedure":
-          if (known("procedures", f.name)) break;
-          await addRow("procedures", personId, { name: f.name, done_on: f.date ?? "" }, base, true);
-          n++;
-          break;
-        case "vaccine":
-          if (cur.vaccines.some((r) => loose(r.title) === loose(f.name) && (r.values.given_on ?? "") === (f.date ?? ""))) break;
-          await addRow("vaccines", personId, { name: f.name, given_on: f.date ?? "" }, base, true);
-          n++;
-          break;
-        case "vital":
-          await addRow(
-            "vitals",
-            personId,
-            { name: f.name, value_text: f.value ?? "", unit: f.detail ?? "", measured_on: f.date ?? "" },
-            base,
-            true,
-          );
-          n++;
-          break;
-        case "provider":
-          if (known("contacts", f.name)) break;
-          await addRow(
-            "contacts",
-            personId,
-            { name: f.name, phone: f.phone ?? "", specialty: f.detail ?? "" },
-            {
-              ...base,
-              kind: contactKindOf(f.name, f.detail),
-              role: roleFromText(f.detail),
-              links: JSON.stringify(doctorLinks({ name: f.name, practice: "", address: "", npi: "", specialty: f.detail ?? "" })),
-            },
-            true,
-          );
-          n++;
-          break;
-        case "lab": {
-          // Said or pasted ("my A1c was 7.0 last July", "hep C negative"): the name as said, matched to a test.
-          if (!f.value) break;
-          const test = labKeyOrSlug(f.name);
-          if (cur.labs.some((r) => r.values.test_key === test && (r.values.value_text ?? "") === f.value && (r.values.observed_on ?? "") === (f.date ?? ""))) break;
-          await addRow(
-            "labs",
-            personId,
-            { test_key: test, value_text: f.value, unit: f.detail ?? "", observed_on: f.date ?? "" },
-            // Said, not read from a report: the channel stays in `source` (a CHECK value) and the finer
-            // kind goes in source_detail (schema.ts checkedValue). source_ref keeps the doc:/chat: link.
-            {
-              ...base,
-              source_detail: "said",
-              name: f.name.slice(0, 120),
-              catalog_id: f.testId || (matchLabTest(f.name)?.id ?? null),
-              // The flag and usual range as printed ("H", "70-99"), so a result is read against its own range.
-              ...(f.flag ? { flag: f.flag.slice(0, 12) } : {}),
-              ...(f.range ? { ref_text: f.range.slice(0, 40), ...rangeOf(f.range) } : {}),
-              // An STD, HIV, pregnancy or drug test: private (no Home card, no notification, never to a cloud AI).
-              sensitive: matchLabTest(f.name)?.sensitive || isSensitiveName(f.name) ? 1 : 0,
-            },
-            true,
-          );
-          n++;
-          break;
-        }
-        case "contact": {
-          if (cur.contacts.some((r) => loose(r.values.name) === loose(f.name) && loose(r.values.organization) === loose(f.org))) break;
-          const s2 = `${f.org ?? ""} ${f.detail ?? ""}`;
-          await addRow(
-            "contacts",
-            personId,
-            { name: f.name, phone: f.phone ?? "", email: f.email ?? "", specialty: f.detail ?? "", notes: opts.label },
-            {
-              ...base,
-              kind: /pharmac|cvs|walgreens/i.test(s2) ? "pharmacy" : /\blab|quest|labcorp/i.test(s2) ? "lab" : /clinic|cl[ií]nica/i.test(s2) ? "clinic" : "other",
-              role: "staff",
-              organization: f.org ?? null,
-              department: f.dept ?? null,
-              phone_ext: f.ext ?? null,
-              related_ref: opts.ref.startsWith("doc:") ? opts.ref : null,
-            },
-            true,
-          );
-          n++;
-          break;
-        }
-        case "insurance": {
-          const none = /^(none|no|no insurance|uninsured|ninguno|ninguna|okenn)$/i.test(f.name.trim());
-          const text = opts.insurance(none ? null : f.name);
-          if (!known("notes", text))
-            await addRow("notes", personId, { text }, { ...base, kind: "insurance", promise: "doctor" }, true);
-          if (dbAvailable && !cur.person?.insurance) {
-            const kind = none
-              ? "none"
-              : /medicaid|medi-cal/i.test(f.name)
-                ? "medicaid"
-                : /medicare/i.test(f.name)
-                  ? "medicare"
-                  : /marketplace|obamacare|healthcare\.gov|aca/i.test(f.name)
-                    ? "marketplace"
-                    : null;
-            if (kind) await repo.people.update(personId, { insurance: kind });
-          }
-          n++;
-          break;
-        }
-        case "fact":
-          if (known("loose", f.name)) break;
-          await addRow(
-            "loose",
-            personId,
-            { text: f.name, happened_on: f.date ?? "" },
-            {
-              ...base,
-              source_label: opts.label.slice(0, 120),
-              category: isLooseCategory(f.detail) ? f.detail : classifyLooseFact(f.name),
-            },
-            true,
-          );
-          n++;
-          break;
+        n++;
       }
     } catch (e) {
-      console.warn("saveFound item failed", f.type, e);
+      console.warn("saveFound step failed", op.t, e);
     }
   }
   emit();

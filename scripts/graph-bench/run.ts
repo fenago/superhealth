@@ -19,7 +19,8 @@
  * Results go to docs/benchmarks/graph-bench/results/ (one JSON per mode, with every answer, for regrading).
  */
 import { benchSwitches } from '@/lib/bench-switches';
-import { chat, harness, setMe, sql, TODAY } from '../chat-harness';
+import { chat, harness, NOTES_ONLY, setMe, sql, TODAY } from '../chat-harness';
+import { KB } from '../kb-testset/generate';
 import { JOAN } from '../kb-testset/people2';
 import { BENCH, LEO, NO, NOT_FOUND, type BenchQ } from './questions';
 
@@ -37,10 +38,17 @@ export const grade = (a: string, x: BenchQ) => x.ok.every((r) => r.test(a)) && !
 
 // ---------- what the app gives the model ----------
 let captured = { system: '', prompt: '' };
-harness.model = async (system, prompt) => {
+const capture = async (system: string, prompt: string) => {
   captured = { system, prompt };
   return 'OK';
 };
+harness.model = capture;
+
+/** The question set: the main 126 (default), or --set conv | health from questions2.ts. */
+const SET_NAME = Bun.argv.includes('--set') ? Bun.argv[Bun.argv.indexOf('--set') + 1] : '';
+const SET: BenchQ[] = SET_NAME ? ((await import('./questions2')) as { SETS: Record<string, BenchQ[]> }).SETS[SET_NAME] : BENCH;
+if (!SET) throw new Error(`Unknown --set ${SET_NAME}`);
+const label = (base: string) => (SET_NAME ? `${base}-${SET_NAME}` : base) + (NOTES_ONLY ? '-notes' : '');
 
 const STOP = new Set('a an the i my me is am are was were do does did what when where who why how which of to for in on at and or it its about any have has had with this that be been from now still last latest anything'.split(' '));
 let embed: ((t: string[]) => Promise<number[][]>) | null = null;
@@ -94,8 +102,16 @@ async function appContext(x: BenchQ, mode: Mode): Promise<{ system: string; prom
   benchSwitches.helpers = mode !== 'no-helpers';
   benchSwitches.cards = mode !== 'no-cards';
   chat.newChat();
+  // A conversation ("a || b || c"): the earlier turns get real answers, so the last one is asked as in a real chat.
+  const turns = x.q.split(' || ');
+  const lang = (t: string) => (/^[¿¡]/.test(t) || /\b(qu[eé]|cu[aá]ndo|mis?|tengo)\b/i.test(t) ? 'es' : 'en');
+  for (const t of turns.slice(0, -1)) {
+    harness.model = async (sy, p) => (await gemma(sy, p)).text;
+    await chat.sendChat(t, { lang: lang(t) });
+  }
+  harness.model = capture;
   captured = { system: '', prompt: '' };
-  await chat.sendChat(x.q, { lang: /^[¿¡]/.test(x.q) ? 'es' : 'en' });
+  await chat.sendChat(turns[turns.length - 1], { lang: lang(turns[turns.length - 1]) });
   const st = chat.chatState();
   const last = st.msgs[st.msgs.length - 1];
   if (captured.system) baseSystem = captured.system;
@@ -109,7 +125,14 @@ async function runOne(x: BenchQ, mode: Mode, find: boolean): Promise<Result> {
   if (mode === 'plain-words' || mode === 'plain-meaning') {
     if (!baseSystem) await appContext({ ...x, q: 'what is my health situation' }, 'full');
     system = baseSystem;
-    prompt = plainPrompt(x.q, await plainPassages(x, mode));
+    // A conversation, the usual plain way: each turn searched with the questions so far, earlier answers kept.
+    const turns = x.q.split(' || ');
+    let hist = '';
+    for (let i = 0; i < turns.length; i++) {
+      const asked = turns.slice(0, i + 1).join(' ');
+      prompt = `${hist ? `Earlier in this chat:\n${hist}\n` : ''}${plainPrompt(turns[i], await plainPassages({ ...x, q: asked }, mode))}`;
+      if (i < turns.length - 1) hist += `They asked: ${turns[i]}\nYou answered: ${(await gemma(system, prompt)).text.slice(0, 600)}\n`;
+    }
   } else ({ system, prompt, own } = await appContext(x, mode));
   // What the prompt must hold: `find`, else `ok` without the patterns about wording only.
   const need = x.find ?? x.ok.filter((r) => r !== NO && r !== NOT_FOUND && !/^\\b\(?yes/.test(r.source));
@@ -121,12 +144,12 @@ async function runOne(x: BenchQ, mode: Mode, find: boolean): Promise<Result> {
 
 function summary(rs: Result[], what: 'ok' | 'found') {
   const modes = [...new Set(rs.map((r) => r.mode))];
-  const cats = [...new Set(BENCH.map((q) => q.cat))];
+  const cats = [...new Set(SET.map((q) => q.cat))];
   const pct = (xs: Result[]) => (xs.length ? `${xs.filter((r) => r[what]).length}/${xs.length}` : '-');
   const lines = [`| ${what === 'ok' ? 'right answers' : 'needed facts reached the model'} | ${modes.join(' | ')} |`, `|---|${modes.map(() => '---').join('|')}|`];
   lines.push(`| **all** | ${modes.map((m) => `**${pct(rs.filter((r) => r.mode === m))}**`).join(' | ')} |`);
   lines.push(`| held-out rewording | ${modes.map((m) => pct(rs.filter((r) => r.mode === m && r.held))).join(' | ')} |`);
-  for (const w of [...new Set(BENCH.map((q) => q.who))]) lines.push(`| ${w} | ${modes.map((m) => pct(rs.filter((r) => r.mode === m && r.who === w))).join(' | ')} |`);
+  for (const w of [...new Set(SET.map((q) => q.who))]) lines.push(`| ${w} | ${modes.map((m) => pct(rs.filter((r) => r.mode === m && r.who === w))).join(' | ')} |`);
   for (const c of cats) lines.push(`| ${c} | ${modes.map((m) => pct(rs.filter((r) => r.mode === m && r.cat === c))).join(' | ')} |`);
   const chars = modes.map((m) => Math.round(rs.filter((r) => r.mode === m).reduce((s, r) => s + r.promptChars, 0) / Math.max(1, rs.filter((r) => r.mode === m).length)));
   lines.push(`| prompt size (chars, avg) | ${chars.join(' | ')} |`);
@@ -137,7 +160,7 @@ function summary(rs: Result[], what: 'ok' | 'found') {
 if (arg('--regrade')) {
   const rs = JSON.parse(await Bun.file(arg('--regrade')!).text()) as Result[];
   for (const r of rs) {
-    const x = BENCH.find((b) => b.id === r.id && b.q === r.q);
+    const x = SET.find((b) => b.id === r.id && b.q === r.q);
     if (x && r.answer) r.ok = grade(r.answer, x);
   }
   console.log(summary(rs, 'ok'));
@@ -154,7 +177,11 @@ if (modes.includes('plain-meaning')) {
   embed = async (t) => (await e.embed(t)).map((v) => Array.from(v));
 }
 const find = args.includes('--find');
-const qs = BENCH.filter((x) => (!arg('--who') || x.who === arg('--who')) && (!arg('--cat') || x.cat === arg('--cat')) && (!arg('--id') || x.id === arg('--id')));
+// --text-answerable: only questions whose needed facts are all written in that person's documents (the fair set
+// for BENCH_NOTES_ONLY: free text has to hold the answer).
+const docText = (who: string) => ((KB as unknown as { documents?: { person_id: string; extracted_text?: string; title?: string }[] }).documents ?? []).filter((d) => d.person_id === who).map((d) => `${d.title ?? ''}\n${d.extracted_text ?? ''}`).join('\n');
+const inText = (x: BenchQ) => (x.find ?? x.ok.filter((r) => r !== NO && r !== NOT_FOUND && !/^\\b\(?yes/.test(r.source))).every((r) => r.source.startsWith('^') || r.test(docText(scopeOf(x))));
+const qs = SET.filter((x) => (!arg('--who') || x.who === arg('--who')) && (!arg('--cat') || x.cat === arg('--cat')) && (!arg('--id') || x.id === arg('--id')) && (!args.includes('--text-answerable') || inText(x)));
 const all: Result[] = [];
 for (const mode of modes) {
   const rs: Result[] = [];
@@ -165,7 +192,7 @@ for (const mode of modes) {
     if (!find) console.error(`${r.ok ? 'ok  ' : 'MISS'} ${mode.padEnd(16)} ${x.id.padEnd(8)} ${x.q}`);
   }
   all.push(...rs);
-  if (!find) await Bun.write(`${OUT}/${arg('--label') ?? TODAY}-${mode}.json`, JSON.stringify(rs, null, 1));
+  if (!find) await Bun.write(`${OUT}/${label(arg('--label') ?? TODAY)}-${mode}.json`, JSON.stringify(rs, null, 1));
 }
 benchSwitches.graphSearch = benchSwitches.recordFacts = benchSwitches.helpers = benchSwitches.cards = true;
 console.log(`\n${qs.length} questions, ${find ? 'what reached the model (no answers written)' : 'answers graded'}\n`);
