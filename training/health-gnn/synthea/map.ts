@@ -29,7 +29,7 @@ export type SyntheaRefs = {
 };
 
 export type GoldLink = {
-  rel: 'for' | 'visit for';
+  rel: 'for' | 'visit for' | 'test for';
   /** Record refs (`table:id`) as derive names record nodes. */
   a: string;
   b: string;
@@ -239,7 +239,7 @@ export function mapPerson(p: SyntheaPerson, refs: SyntheaRefs): Mapped {
   };
 
   // ---- Encounters → visits (and the contacts they name).
-  const encounter = new Map<string, { ev: string; doc: string | null; clinic: string | null; date: string }>();
+  const encounter = new Map<string, { ev: string; doc: string | null; clinic: string | null; date: string; reasonCode: string; reasonDesc: string }>();
   for (const e of F('encounters')) {
     const doc = e.PROVIDER ? doctor(e.PROVIDER) : null;
     const cl = e.ORGANIZATION ? clinic(e.ORGANIZATION) : null;
@@ -258,7 +258,7 @@ export function mapPerson(p: SyntheaPerson, refs: SyntheaRefs): Mapped {
       reason: e.REASONDESCRIPTION ? cleanDesc(e.REASONDESCRIPTION) : null,
       state: 'done',
     });
-    encounter.set(e.Id, { ev, doc, clinic: cl, date: day(e.START)! });
+    encounter.set(e.Id, { ev, doc, clinic: cl, date: day(e.START)!, reasonCode: e.REASONCODE || '', reasonDesc: e.REASONDESCRIPTION || '' });
     reasonLink('visit for', `contact_events:${ev}`, e.REASONCODE, e.REASONDESCRIPTION);
   }
 
@@ -342,8 +342,11 @@ export function mapPerson(p: SyntheaPerson, refs: SyntheaRefs): Mapped {
       }
       r.result_count = Number(r.result_count) + 1;
       const num = o.TYPE === 'numeric' && o.VALUE !== '' && Number.isFinite(Number(o.VALUE));
+      // v51 'test for': a lab drawn at a visit for a condition watches that condition (weak: the visit's reason).
+      const labId = id('lab');
+      if (enc?.reasonCode) reasonLink('test for', `lab_results:${labId}`, enc.reasonCode, enc.reasonDesc);
       add('lab_results', {
-        id: id('lab'),
+        id: labId,
         ...base(ms(o.DATE)),
         test_key: matchTest(o.DESCRIPTION)?.id ?? slug(o.DESCRIPTION),
         name: o.DESCRIPTION,

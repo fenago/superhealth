@@ -35,7 +35,7 @@ from rapidfuzz.distance import Levenshtein
 import tasks as T
 
 # ---- contract with the converter (refuse anything else, §5) -------------------------------------------------
-SCHEMA_REV = 'h1-yeim2c:9pu'
+SCHEMA_REV = 'h1-w8f76s:apx'  # v51: + treats, works at, family member, fulfils, corrects, tracks, matters for
 CONVERTER_PREFIX = 'synthea-convert/'
 TODAY = date(2026, 12, 15).toordinal()  # the converter's TODAY / NOW
 
@@ -45,13 +45,14 @@ KINDS = ['person', 'condition', 'symptom', 'family_history', 'allergy', 'medicin
          'visit_summary', 'lab_report', 'lab_result', 'coverage', 'bill', 'order', 'document', 'fact',
          'chat_summary', 'series', 'lab_test', 'lab_panel', 'insurance', 'seller', 'device', 'substance',
          'relative', 'topic', 'drug_group', 'place', 'group']
-RELS = ['is', 'came from', 'mentions', 'mentioned with', 'about', 'same as', 'in group', 'prescribed by',
-        'written by', 'filled at', 'prescription for', 'with', 'summary of', 'tested at', 'in report', 'ordered by',
-        'sent to', 'from visit', 'billed by', 'for visit', 'under coverage', 'card photo', 'billed to', 'done by',
+RELS = ['is', 'came from', 'mentions', 'mentioned with', 'about', 'same as', 'in group', 'prescribed by', 'written by',
+        'filled at', 'prescription for', 'with', 'summary of', 'tested at', 'in report', 'ordered by', 'sent to',
+        'from visit', 'billed by', 'for visit', 'under coverage', 'card photo', 'billed to', 'done by', 'treats', 'works at',
         'given at', 'price of', 'price at', 'part of', 'allergic to', 'family member has', 'is person', 'covered by',
-        'earlier result', 'doses of', 'can use', 'follow up for', 'for', 'test for', 'visit for', 'referral for',
-        'started at', 'stopped at', 'stopped because', 'ordered', 'referred to', 'side effect of', 'switched to',
-        'monitors', 'can affect test', 'interacts with', 'contraindicated with', 'cross reacts with',
+        'family member', 'fulfils', 'corrects', 'tracks', 'earlier result', 'doses of', 'can use', 'follow up for',
+        'for', 'test for', 'visit for', 'referral for', 'started at', 'stopped at', 'stopped because', 'ordered',
+        'referred to', 'side effect of', 'switched to', 'monitors', 'can affect test', 'interacts with',
+        'contraindicated with', 'cross reacts with', 'matters for',
         # negative evidence (v2): the person's own "Different" / "No" answers, as typed message edges (never counted in
         # the degree features). rejected_same: a -> b the person said are different things; rejected_link: a -> b a
         # suggested link the person said No to.
@@ -69,7 +70,10 @@ FAMILIES = {
     'from visit': 1, 'for visit': 1, 'doses of': 1, 'prescription for': 1,
     'for': 2, 'test for': 2, 'visit for': 2, 'referral for': 2, 'follow up for': 2, 'stopped because': 2,
     'side effect of': 2,
-    'prescribed by': 3, 'written by': 3, 'ordered by': 3, 'with': 3, 'tested at': 3, 'done by': 3, 'given at': 3,
+    'treats': 2, 'matters for': 2,
+    'prescribed by': 3, 'written by': 3, 'ordered by': 3, 'works at': 3, 'fulfils': 1, 'corrects': 1, 'tracks': 1,
+    'family member': 5,
+    'with': 3, 'tested at': 3, 'done by': 3, 'given at': 3,
     'filled at': 3, 'sent to': 3, 'referred to': 3, 'started at': 3, 'stopped at': 3, 'ordered': 3,
     'about': 4, 'mentions': 4, 'mentioned with': 4,
     'allergic to': 5, 'family member has': 5, 'is person': 5,
@@ -79,12 +83,15 @@ FAMILIES = {
 
 # Link head rels. §7b allows nine; the converter labels only 'for' and 'visit for'. 'prescribed by' is scored for
 # the oddity head only (seller written down as the prescriber); it is never suggested (LINK_SUGGEST).
-LINK_RELS = ['for', 'visit for', 'prescribed by']
-LINK_SUGGEST = {'for': True, 'visit for': True, 'prescribed by': False}
+# v51 'test for': a lab result to the condition it watches (gold: the reason of the visit it was drawn at).
+LINK_RELS = ['for', 'visit for', 'prescribed by', 'test for']
+LINK_SUGGEST = {'for': True, 'visit for': True, 'prescribed by': False, 'test for': True}
 LINK_SRC = {'for': {'medicine', 'supplement', 'prescription', 'device'},
             'visit for': {'visit', 'visit_summary', 'procedure'},
-            'prescribed by': {'medicine', 'supplement'}}
-LINK_DST_BY = {'for': {'condition', 'symptom'}, 'visit for': {'condition', 'symptom'}, 'prescribed by': {'doctor'}}
+            'prescribed by': {'medicine', 'supplement'},
+            'test for': {'lab_result'}}
+LINK_DST_BY = {'for': {'condition', 'symptom'}, 'visit for': {'condition', 'symptom'}, 'prescribed by': {'doctor'},
+               'test for': {'condition', 'symptom'}}
 LINK_DST = {'condition', 'symptom'}
 # Code-hash embedding (encoder input): the identity of a medicine, condition, test… as the phone keys it.
 HASH_BUCKETS = 4096
@@ -104,7 +111,10 @@ FEAT_NAMES = (['layer:record', 'layer:thing', 'layer:source', 'layer:other', 'st
               # negative evidence (v2): the person said "none" (no allergies / medicines / conditions); person nodes only
               + ['none:allergies', 'none:medicines', 'none:conditions'])
 NONE_FACTS = ['allergies', 'medicines', 'conditions']
-LINK_FACTS = ['comention', 'days_apart', 'days_missing', 'shared_doctor_visit', 'name_cos', 'has_name_cos']
+LINK_FACTS = ['comention', 'days_apart', 'days_missing', 'shared_doctor_visit', 'name_cos', 'has_name_cos', 'prior']
+# v51 `prior`: the two names usually go together for this link (kg/treats-pairs.json for 'for'); the phone computes
+# the same from names (LearnerOpts.prior, src/lib/health-graph/treats-prior.ts). Knowledge only, never a link alone.
+PRIOR_RELS = {'for'}
 SAME_FACTS = ['folded_equal', 'edit_sim', 'token_jaccard', 'same_code', 'same_npi', 'same_address', 'name_cos',
               'has_name_cos']
 N_FEAT = len(FEAT_NAMES)
@@ -156,6 +166,39 @@ def lg(days: float) -> float:
 def fold(s: str) -> str:
     s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
     return ' '.join(''.join(c if c.isalnum() else ' ' for c in s).split())
+
+
+@functools.lru_cache(maxsize=1)
+def _treats() -> list[tuple[set[str], list[set[str]]]]:
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'kg', 'treats-pairs.json')
+    pairs = json.load(open(p))['pairs']
+    return [(set(k.split()), [set(d.split()) for d in v]) for k, v in pairs.items()]
+
+
+@functools.lru_cache(maxsize=200_000)
+def treats_prior(med: str, cond: str) -> float:
+    """1 when a medicine named like `med` treats or eases a disease named like `cond` (every word of the medicine key
+    in the medicine's name, every word of a disease name in the condition's). Same rule as treats-prior.ts."""
+    mw, cw = set(fold(med).split()), set(fold(cond).split())
+    if not mw or not cw:
+        return 0.0
+    for key, ds in _treats():
+        if key <= mw and any(d <= cw for d in ds):
+            return 1.0
+    return 0.0
+
+
+NAME_FORM_SHARE = 0.2  # v51: doctors' names as reports and labels print them
+
+
+def name_form(name: str, rng) -> str:
+    """One printed form of a person's name: "PATEL, ANITA", "A PATEL", "DR. ANITA PATEL", "Patel" (the label and
+    report forms the notes-only test found, docs/benchmarks/graph-bench/README.md)."""
+    w = [x for x in re.sub(r'\b(dr|md|do|np|pa)\b\.?', ' ', name, flags=re.I).split() if x.strip(',.')]
+    if len(w) < 2:
+        return name
+    first, last = w[0].strip(','), w[-1].strip(',')
+    return rng.choice([f'{last.upper()}, {first.upper()}', f'{first[0].upper()} {last.upper()}', f'DR. {first.upper()} {last.upper()}', last])
 
 
 def trigrams(f: str) -> set[str]:
@@ -633,7 +676,8 @@ def build_person(g: dict, lab: dict, mode: str, rng: random.Random, vecs: NameVe
             da, db = day(nodes[a][N_FIRST]), day(nodes[b][N_FIRST])
             c, hc = cos(a, b)
             lf.append([1.0 if pa & pb else 0.0, lg(abs(da - db)) if da and db else 0.0, 0.0 if da and db else 1.0,
-                       float(np.log1p(len(sa & sb))), c, hc])
+                       float(np.log1p(len(sa & sb))), c, hc,
+                       treats_prior(nodes[a][N_NAME] or '', nodes[b][N_NAME] or '') if r in PRIOR_RELS else 0.0])
             la.append(a); lb.append(b); lr.append(r_i); ly.append(y)
             lrule.append(1.0 if (nodes[a][0], r, nodes[b][0]) in rule else 0.0)
 
@@ -653,6 +697,8 @@ def build_person(g: dict, lab: dict, mode: str, rng: random.Random, vecs: NameVe
                 nm = nodes[i][N_NAME] or ''
                 if mode == 'train' and rng.random() < 0.08:  # typo augmentation (noise.ts v2 for older shards)
                     nm = misspell(nm, rng)
+                if mode == 'train' and k == 'doctor' and rng.random() < NAME_FORM_SHARE:
+                    nm = name_form(nm, rng)
                 f = fold(nm)
                 fo[i] = (f, set(f.split()), trigrams(f))
         cand: list[tuple[int, int, float]] = []
@@ -784,10 +830,12 @@ EMPTY_LAB = {'labels': [], 'pairs': [], 'odd': []}
 RR_K = 12          # candidates per search
 RR_QUERIES = 3     # searches per person
 RR_POOL = 160      # names scored per search (a random sample on big graphs)
-RERANK_FEATURES = ['fusion', 'words', 'vector', 'hops', 'recency']
+RERANK_FEATURES = ['fusion', 'words', 'vector', 'hops', 'recency', 'focus']
 RERANK_RECIPE = ('fusion = 1 - rank / n over the n candidates in today\'s fused order; words = token Jaccard of the '
                  'folded question and node name; vector = cosine of question and name vectors (0 if none); hops = '
-                 'min(hops from the person node, 3) / 3; recency = log1p(days since last_on, else first_on) / 10')
+                 'min(hops from the person node, 3) / 3; recency = log1p(days since last_on, else first_on) / 10; '
+                 'focus = 1 if the conversation named the node in its last few turns, else 0')
+FOCUS_P = 0.35    # v51: share of synthetic searches that follow up on something just talked about
 
 
 def rerank_groups(nodes, src, dst, kind, rng, today) -> dict:
@@ -847,12 +895,16 @@ def rerank_groups(nodes, src, dst, kind, rng, today) -> dict:
             sc[-1] = t
         # today's fused order is imperfect (vector and word lists disagree): jitter the lexical order
         sc.sort(key=lambda i: -(jacc(qt, tok[i]) + jacc(q3, tri[i]) + rng.gauss(0, 0.35)))
+        # a conversation names a few things; a follow-up question often means one of them ("is that one safe?")
+        talked = set(rng.sample(sc, min(len(sc), rng.randrange(0, 3))))
+        if rng.random() < FOCUS_P:
+            talked.add(t)
         for r, i in enumerate(sc):
             n = nodes[i]
             dd = day(n[N_LAST]) or day(n[N_FIRST])
             ids.append(i); gs.append(q); ys.append(1.0 if i == t else 0.0)
             xs.append([1 - r / len(sc), jacc(qt, tok[i]), 0.0, min(hop.get(i, 3), 3) / 3,
-                       lg(today - dd) if dd is not None else 1.0])
+                       lg(today - dd) if dd is not None else 1.0, float(i in talked)])
     return dict(rq_ids=np.array(ids, np.int64), rq_x=np.array(xs, np.float32), rq_y=np.array(ys, np.float32),
                 rq_g=np.array(gs, np.int64))
 

@@ -281,6 +281,19 @@ export class HeadFacts {
         const rows = [...this.sideEffectRows()].flat();
         return rows.length ? rows : null;
       }
+      case 'still_current': {
+        // tasks.py §18: medicines and conditions with no end written, first seen 30+ days ago. Never an end date as input.
+        const rows: HeadRow[] = [];
+        for (const i of [...this.meds, ...this.conds]) {
+          const v = x.nodes[i];
+          if (v.ended || /^(resolved|inactive)$/.test(String((v.props as Record<string, unknown> | undefined)?.clinical_status ?? ''))) continue;
+          const f0 = dayNum(v.first_on);
+          const l0 = dayNum(v.last_on);
+          if (f0 == null || this.today - f0 < 30) continue;
+          rows.push({ a: i, facts: [Math.log1p(this.today - f0) / 8, l0 != null ? Math.log1p(Math.max(0, this.today - l0)) / 6 : 0, l0 != null ? 1 : 0, Math.log1p(new Set([...(x.passagesOf.get(x.ids[i]) ?? []), ...(x.tid[i] !== i ? (x.passagesOf.get(x.ids[x.tid[i]]) ?? []) : [])]).size) / 3, v.kind === 'medicine' ? 1 : 0] });
+        }
+        return rows.length ? rows : null;
+      }
       case 'repeat_too_soon': {
         const seen = new Map<string, number[]>();
         const rows: HeadRow[] = [];

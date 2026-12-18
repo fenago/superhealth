@@ -49,7 +49,7 @@ const join = (...xs: string[]) => xs.join('/').replace(/\/+/g, '/');
 
 let shared: ReturnType<typeof freshDb>['db'] | null = null;
 
-export const CONVERTER_VERSION = 'synthea-convert/1.0.0';
+export const CONVERTER_VERSION = 'synthea-convert/1.1.0'; // 1.1: 'test for' gold links (v51)
 const TODAY = '2026-12-15';
 
 /** Per-person Synthea files and their patient column. claims_transactions is never read. */

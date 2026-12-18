@@ -35,6 +35,11 @@ export type LearnerOpts = {
   rels?: readonly string[];
   /** Kinds whose shared neighbor makes two records a candidate pair (the trainer's list); used when the header has none. */
   sharedKinds?: readonly string[];
+  /**
+   * What the app knows about two names before the person says anything: 1 when they usually go together for this
+   * link (a model whose header lists the `prior` link fact reads it), else 0. Knowledge only: never a link by itself.
+   */
+  prior?: (aName: string, bName: string, rel: string) => number;
   /** The code system that names one real-world thing (the same-thing head's same_id fact). */
   idSystem?: string;
   /** Name vectors for nodes (by id), from the app's embedder store. */
@@ -280,6 +285,12 @@ export class GraphLearner {
     }
   }
 
+  /** The `prior` link fact when this model reads one (header.features.link_pair lists it), else nothing. */
+  private priorOf(x: ModelInput, a: number, b: number, rel: string): number | undefined {
+    if (!(this.w.header.features.link_pair ?? []).includes('prior')) return undefined;
+    return this.o.prior ? this.o.prior(x.nodes[a].name, x.nodes[b].name, rel) : 0;
+  }
+
   private threshold(kind: 'link' | 'same' | 'odd', rel?: string): number {
     const dflt = this.o.defaultThreshold ?? 0.95;
     const th = this.w.header.thresholds as Record<string, unknown> | null | undefined;
@@ -358,7 +369,7 @@ export class GraphLearner {
       if (!s.link) {
         const found = await linkCandidates(this.w, x, text, { rels: askRels, sharedKinds, tick: rest });
         await rest?.();
-        s.link = { cands: found, lg: linkLogits(this.w, H, found.map((c) => ({ a: c.a, b: c.b, r: c.r, facts: linkFacts(x, c.a, c.b, sharedKinds) }))) };
+        s.link = { cands: found, lg: linkLogits(this.w, H, found.map((c) => ({ a: c.a, b: c.b, r: c.r, facts: linkFacts(x, c.a, c.b, sharedKinds, this.priorOf(x, c.a, c.b, c.rel)) }))) };
         await rest?.();
       }
       const { cands, lg } = s.link;
@@ -389,7 +400,7 @@ export class GraphLearner {
       const os = { x: enc.x, H: lastLayer(enc) };
       if (!s.oddLinks) {
         const found = oddCandidates(this.w, os.x, s.graph.edges.filter((e) => !e.sensitive && rels.includes(e.rel)));
-        s.oddLinks = { cands: found, lg: linkLogits(this.w, os.H, found.map((c) => ({ a: c.a, b: c.b, r: c.r, facts: linkFacts(os.x, c.a, c.b, sharedKinds) }))) };
+        s.oddLinks = { cands: found, lg: linkLogits(this.w, os.H, found.map((c) => ({ a: c.a, b: c.b, r: c.r, facts: linkFacts(os.x, c.a, c.b, sharedKinds, this.priorOf(os.x, c.a, c.b, c.rel)) }))) };
       }
       const { cands, lg } = s.oddLinks;
       cands.forEach((c, i) => {
@@ -407,9 +418,11 @@ export class GraphLearner {
    * The re-rank head's five extra inputs (header.features.rerank_recipe) for candidates in today's fused order:
    * fusion = 1 - rank / n; words = token Jaccard of the folded question and the node name; vector = 0 (the head was
    * trained without name vectors); hops = min(hops from the person node, 3) / 3; recency = log1p(days since last_on,
-   * else first_on) / 10, 1 when the node has no date or is unknown.
+   * else first_on) / 10, 1 when the node has no date or is unknown; and, for models whose header lists `focus`,
+   * focus = 1 when the conversation named the node in its last few turns (`focus`, node ids), else 0.
    */
-  rerankInputs(x: ModelInput, words: string, idx: number[]): number[][] {
+  rerankInputs(x: ModelInput, words: string, idx: number[], focus?: ReadonlySet<string>): number[][] {
+    const withFocus = ((this.w.header.features.rerank as string[] | undefined) ?? []).includes('focus');
     const me = personIndex(x.nodes);
     const hop = new Map<number, number>();
     if (me >= 0) {
@@ -429,10 +442,16 @@ export class GraphLearner {
     const qt = new Set(fold(words).split(' ').filter(Boolean));
     const today = todayOf(this.w.header, { today: this.day() });
     return idx.map((i, r) => {
-      if (i < 0) return [1 - r / idx.length, 0, 0, 1, 1];
-      const n = x.nodes[i];
-      const dd = dayNum(n.last_on) ?? dayNum(n.first_on);
-      return [1 - r / idx.length, jacc(qt, new Set(fold(n.name).split(' ').filter(Boolean))), 0, Math.min(hop.get(i) ?? 3, 3) / 3, dd != null ? lg(today - dd) : 1];
+      const row =
+        i < 0
+          ? [1 - r / idx.length, 0, 0, 1, 1]
+          : (() => {
+              const n = x.nodes[i];
+              const dd = dayNum(n.last_on) ?? dayNum(n.first_on);
+              return [1 - r / idx.length, jacc(qt, new Set(fold(n.name).split(' ').filter(Boolean))), 0, Math.min(hop.get(i) ?? 3, 3) / 3, dd != null ? lg(today - dd) : 1];
+            })();
+      if (withFocus) row.push(i >= 0 && focus?.has(x.ids[i]) ? 1 : 0);
+      return row;
     });
   }
 
@@ -440,11 +459,11 @@ export class GraphLearner {
    * Re-order search candidates (node ids, in today's fused order). Unchanged order when the head is untrained.
    * The question-vector term is left at zero, as in training.
    */
-  async rerank(scope: string, q: { vector: Float32Array | null; words: string }, ids: string[], extra?: number[][]): Promise<string[]> {
+  async rerank(scope: string, q: { vector: Float32Array | null; words: string; focus?: ReadonlySet<string> }, ids: string[], extra?: number[][]): Promise<string[]> {
     if (!this.w.graphHeads.rerank || !ids.length) return ids;
     const s = await this.ready(scope);
     const idx = ids.map((id) => s.x.idx.get(id) ?? -1);
-    const sc = rerankScores(this.w, s.H, null, idx, extra ?? this.rerankInputs(s.x, q.words, idx));
+    const sc = rerankScores(this.w, s.H, null, idx, extra ?? this.rerankInputs(s.x, q.words, idx, q.focus));
     return ids
       .map((id, i) => ({ id, s: sc[i], i }))
       .sort((a, b) => b.s - a.s || a.i - b.i)
@@ -581,7 +600,7 @@ export class GraphLearner {
       else {
         const r = relIdx.get(l.rel);
         if (r == null || !this.w.graphHeads.link) continue;
-        const lg = linkLogits(this.w, s.H, [{ a, b, r, facts: linkFacts(s.x, a, b, sharedKinds) }])[0];
+        const lg = linkLogits(this.w, s.H, [{ a, b, r, facts: linkFacts(s.x, a, b, sharedKinds, this.priorOf(s.x, a, b, l.rel)) }])[0];
         l0 = l.head === 'odd' ? logit(1 - sigmoid(lg)) : lg;
       }
       const key = `${l.head}|${l.rel}`;

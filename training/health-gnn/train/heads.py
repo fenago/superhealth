@@ -1,4 +1,4 @@
-"""Losses for the fourteen prediction heads (tasks.HEADS), per row, so `next_question` can measure how much each
+"""Losses for the prediction heads (tasks.HEADS), per row, so `next_question` can measure how much each
 fact helps (value of information = rise in the other heads' loss when that fact is hidden)."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def row_loss(name: str, out: torch.Tensor, r: dict) -> torch.Tensor:
         return bce(out, y[:, :K]).mean(1)
     if name == 'early_risk_3y':
         return (bce(out, y) * w).sum(1) / w.sum(1).clamp(min=1)
-    if name in ('er_visit_12m', 'side_effect', 'repeat_too_soon', 'helped_reach_goal'):
+    if name in ('er_visit_12m', 'side_effect', 'repeat_too_soon', 'helped_reach_goal', 'still_current'):
         return bce(out[:, 0], y[:, 0]) * w[:, 0]
     if name in ('lab_trajectory', 'cost_of_care'):
         return gauss(out[:, 0], out[:, 1], y[:, 0])

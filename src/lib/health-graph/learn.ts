@@ -14,6 +14,7 @@
  *
  * The phone parts (database, model file) are loaded lazily, so bun self-tests can pass their own (`setLearnSource`).
  */
+import { healthPrior } from '@/lib/health-graph/treats-prior';
 import type { ReviewItem } from '@/lib/graph-tools/types';
 import type { DecisionBody } from '@/lib/pocket-graph/core/decisions';
 import type { Sql } from '@/lib/pocket-graph/core/sql';
@@ -276,7 +277,7 @@ export async function healthLearner(): Promise<GraphLearner | null> {
   const src = source ?? phoneSource();
   const sql = src.sql();
   if (!w || !sql) return null;
-  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, today: realToday, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', allow: (s, x) => allowSuggestion(s, x), tick: src.tick, saveLater: src.saveLater });
+  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, today: realToday, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', prior: healthPrior, allow: (s, x) => allowSuggestion(s, x), tick: src.tick, saveLater: src.saveLater });
   return learner;
 }
 
@@ -450,6 +451,8 @@ const EN: Record<string, string> = {
   'learn.costOfCare': 'People in a similar spot often pay about ${lo} to ${hi} out of pocket for {what}. This is an estimate, not a bill.',
   'learn.nextQuestion': 'One question that would help: {question}',
   'learn.repeatTooSoon': 'Ask if you need the {test} again so soon.',
+  'learn.stillTaking': 'Still taking {medicine}?',
+  'learn.stillHave': 'Is {condition} still going on?',
   'learn.oopYear': 'People in a similar spot often pay about ${lo} to ${hi} out of pocket in a year. This is an estimate.',
   'learn.deductibleMonth': 'Your deductible may be met around {month}.',
   'learn.helpedGoal': 'People with your pattern often found this helped: {action}.',
@@ -530,7 +533,7 @@ export async function doctorRows(personId: string): Promise<{ edge: { a: string;
 }
 
 /** Search re-rank (node ids from today's fusion search). Null without a model; the same order when the head is untrained. */
-export async function rerankSearch(personId: string, q: { vector: Float32Array | null; words: string }, ids: string[], extra?: number[][]): Promise<string[] | null> {
+export async function rerankSearch(personId: string, q: { vector: Float32Array | null; words: string; focus?: ReadonlySet<string> }, ids: string[], extra?: number[][]): Promise<string[] | null> {
   const l = await healthLearner();
   if (!l) return null;
   // on the phone the search never waits for a pass: today's order stays until the model is ready
@@ -566,6 +569,7 @@ export const HEAD_NAMES: Record<string, string[]> = {
   costOfCare: ['cost_of_care'],
   nextQuestion: ['next_question'],
   repeatTooSoon: ['repeat_too_soon'],
+  stillCurrent: ['still_current'],
   oopYear: ['oop_year'],
   helpedGoal: ['helped_reach_goal'],
   whereToGo: ['where_to_go'],
@@ -996,6 +1000,28 @@ export async function repeatTooSoon(personId: string, o: { surface?: Surface } =
   // Once per test: rows come oldest first, so the newest wins.
   const rows = [...new Map(close.map((r) => [thingName(r.node_id), r] as const)).values()];
   return stamp(h, personId, surface, rows, (r) => ({ test: thingName(r.node_id), group: h.facts.labRows.find((x) => h.facts.x.ids[x.i] === r.node_id)?.grp ?? '', node_id: r.node_id!, say: say('learn.repeatTooSoon', { test: thingName(r.node_id) }) }));
+}
+
+/**
+ * Medicines and conditions the model thinks may have ended though nothing says so (v51 still_current): a question for
+ * the person, never a change to the record. Rows whose chance of still being current is below the head's bar.
+ */
+const ENDED_MAX = 0.2;
+export async function maybeEnded(personId: string, o: { max?: number } = {}): Promise<({ node_id: string; name: string; kind: string; say: Say } & Stamped)[] | null> {
+  const h = await runFor('stillCurrent', personId);
+  if (!h) return null;
+  const nm = nameIn(h);
+  // calibrated chance it is still current at most ENDED_MAX: about four in five of these really ended
+  const rows = h.rows
+    .filter((r) => r.node_id && pOf(h.spec, r) <= ENDED_MAX)
+    .sort((a, b) => pOf(h.spec, a) - pOf(h.spec, b))
+    .slice(0, o.max ?? 2);
+  return stamp(h, personId, 'home', rows, (r) => {
+    const i = h.facts.x.idx.get(r.node_id!);
+    const kind = i == null ? '' : h.facts.x.nodes[i].kind;
+    const name = nm(r.node_id);
+    return { node_id: r.node_id!, name, kind, say: kind === 'medicine' ? say('learn.stillTaking', { medicine: name }) : say('learn.stillHave', { condition: name }) };
+  });
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

@@ -392,8 +392,12 @@ export function nameCos(x: ModelInput, i: number, j: number): [number, number] {
   return [ab / (Math.sqrt(aa) * Math.sqrt(bb) + 1e-9), 1];
 }
 
-/** The 6 link pair facts (header.features.link_pair order): comention, days_apart, days_missing, shared, name_cos, has_name_cos. */
-export function linkFacts(x: ModelInput, a: number, b: number, sharedKinds: ReadonlySet<string>): number[] {
+/**
+ * The link pair facts in header.features.link_pair order: comention, days_apart, days_missing, shared, name_cos,
+ * has_name_cos, and (models that list it) `prior`: the app's own knowledge that the two names go together for this
+ * link (`LearnerOpts.prior`; 0 when the app has none). A model without `prior` gets the first six, as before.
+ */
+export function linkFacts(x: ModelInput, a: number, b: number, sharedKinds: ReadonlySet<string>, prior?: number): number[] {
   const pa = passageSet(x, a);
   const pb = passageSet(x, b);
   let co = 0;
@@ -409,7 +413,9 @@ export function linkFacts(x: ModelInput, a: number, b: number, sharedKinds: Read
   const da = dayNum(x.nodes[a].first_on);
   const db = dayNum(x.nodes[b].first_on);
   const [c, hc] = nameCos(x, a, b);
-  return [co, da && db ? lg(Math.abs(da - db)) : 0, da && db ? 0 : 1, Math.log1p(sh), c, hc];
+  const out = [co, da && db ? lg(Math.abs(da - db)) : 0, da && db ? 0 : 1, Math.log1p(sh), c, hc];
+  if (prior !== undefined) out.push(prior);
+  return out;
 }
 
 /**

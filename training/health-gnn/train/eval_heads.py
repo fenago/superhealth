@@ -87,7 +87,7 @@ def binary_cells(name, d):
         return [(it, o[:, k], y[:, k], np.ones(len(o))) for k, it in enumerate(T.CARE_NAMES)]
     if name == 'early_risk_3y':
         return [(it, o[:, k], y[:, k], w[:, k]) for k, it in enumerate(T.RISK_ITEMS)]
-    if name in ('er_visit_12m', 'side_effect', 'repeat_too_soon'):
+    if name in ('er_visit_12m', 'side_effect', 'repeat_too_soon', 'still_current'):
         return [(None, o[:, 0], y[:, 0], w[:, 0])]
     if name == 'helped_reach_goal':
         return [(it, o[d['item'] == k, 0], y[d['item'] == k, 0], np.ones(int((d['item'] == k).sum())))
@@ -174,7 +174,7 @@ def report(name: str, d: dict, cf: dict, train_pop: dict | None = None) -> dict:
                      'direction_accuracy': R(np.mean(dir_true == dir_pred)), 'unit_note': f'{m} in canonical units'}
         rep['by_measure'] = by
     if name in ('er_visit_12m', 'early_risk_3y', 'side_effect', 'repeat_too_soon', 'helped_reach_goal', 'refill_gap',
-                'medicine_savings'):
+                'medicine_savings', 'still_current'):
         cells = {}
         for key, z, yy, ww in binary_cells(name, d):
             if len(z):
@@ -193,6 +193,10 @@ def report(name: str, d: dict, cf: dict, train_pop: dict | None = None) -> dict:
     if name == 'side_effect':
         rep['baseline_timing_only_auc'] = R(roc_auc(y[:, 0], -np.abs(f[:, 0] - math.log1p(30) / 6)))
         rep['label_note'] = 'labels are timing + exclusions (Synthea has no adverse-event model; SIDER is blocked by the license filter)'
+    if name == 'still_current':
+        # The rule a phone would use without the model: mentioned in the last year means current.
+        rep['baseline_seen_last_year_auc'] = R(roc_auc(y[:, 0], np.where(f[:, 2] > 0, -f[:, 1], -10.0)))
+        rep['baseline_seen_last_year_precision'] = R(y[(f[:, 2] > 0) & (f[:, 1] <= math.log1p(365) / 6), 0].mean())
     if name == 'repeat_too_soon':
         rep['baseline_view_gap_auc'] = R(roc_auc(y[:, 0], np.where(f[:, 1] > 0, -f[:, 0], -10.0)))
     if name == 'medicine_savings':

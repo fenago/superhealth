@@ -311,12 +311,14 @@ def reference_views(model, dirs, seed, specs: list[dict], k=8, scan=400):
         end = T.History(x).end
         R = T.person_tasks(g, x, random.Random(1), lambda gv, t: D.build_person(gv, D.EMPTY_LAB, 'view', rng, None, today=t), D.day)
         for vi, (pv0, Rv, _) in enumerate(R or []):
-          cut = end - (T.YEAR if vi == 0 else 3 * T.YEAR)
           A = T.rows_to_arrays(Rv)
+          state = len(A['still_current']['a']) > 0  # the blanked view (tasks.py §18) at the one-year cut
+          cut = end - (3 * T.YEAR if len(A['early_risk_3y']['a']) else T.YEAR)
           new = {h for h in T.HEADS if len(A[h]['a'])} - covered
           if not new and len(out) >= 2:
               continue
-          gv = shift_view(T.view(g, cut, D.day), D.TODAY - cut)
+          v0 = T.view(g, cut, D.day)
+          gv = shift_view(T.state_view(v0) if state else v0, D.TODAY - cut)
           pv = D.build_person(gv, D.EMPTY_LAB, 'view', rng, None)
           if pv['ids'] != pv0['ids'] or np.abs(pv['feat'] - pv0['feat']).max() > 1e-5:
               continue  # a feature that is not relative to today: skip this person (reported by the count)

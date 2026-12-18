@@ -201,6 +201,12 @@ HEADS: dict[str, dict] = {
                         items=WHERE_ITEMS, item_emb=False, facts=PCTX, outputs=[OUT_LOGIT], norm='softmax',
                         phrasing='911 / emergency rules are hard-coded in the app and always win; this only orders '
                                  'non-emergency options'),
+    # v51: is a medicine or condition still current, when the record never wrote an end? Free text rarely says "I
+    # stopped"; the input view has every end date blanked (the answer), so the head reads it from timing and context.
+    'still_current': dict(type='binary', on='node', kinds=['medicine', 'condition', 'symptom'], input=['h', 'person', 'facts'],
+                          facts=['log_days_since_first', 'log_days_since_last', 'has_last', 'log_mentions', 'is_medicine'],
+                          outputs=[OUT_LOGIT],
+                          phrasing='a question to the person ("Still taking this?"), never a change to the record'),
 }
 HEAD_NAMES = list(HEADS)
 
@@ -216,7 +222,8 @@ def n_targets(name) -> int:
     K = len(s.get('items') or [])
     return {'missing_labs': 2 * K, 'lab_trajectory': 2, 'next_care_step': 2 * K, 'er_visit_12m': 2,
             'early_risk_3y': K, 'medicine_savings': 2, 'refill_gap': 3, 'side_effect': 1, 'cost_of_care': 1,
-            'next_question': 1, 'repeat_too_soon': 1, 'oop_year': 3, 'helped_reach_goal': 1, 'where_to_go': K}[name]
+            'next_question': 1, 'repeat_too_soon': 1, 'oop_year': 3, 'helped_reach_goal': 1, 'where_to_go': K,
+            'still_current': 1}[name]
 
 
 def n_weights(name) -> int:
@@ -283,6 +290,30 @@ def view(g: dict, cut: int, day) -> dict:
     pk = {p[0] for p in passages}
     return {'person': g['person'], 'nodes': nodes, 'edges': edges, 'proofs': [],
             'passages': passages, 'mentions': [m for m in g['mentions'] if m[1] in pk and m[0] in keep]}
+
+
+STATE_SHARE = 0.5  # people who also get the blanked view (one more build each)
+
+
+def state_view(gv: dict) -> dict:
+    """A view with the answer taken out: no end dates, no resolved status, no link end dates on medicines and
+    conditions. What is left is what a phone holding only notes has: when a thing was first and last mentioned."""
+    nodes, hide = [], set()
+    for n in gv['nodes']:
+        if n[2] in ('medicine', 'condition'):
+            n = list(n)
+            n[9] = None
+            if isinstance(n[12], dict) and n[12].get('clinical_status') in ('resolved', 'inactive'):
+                n[12] = {**n[12], 'clinical_status': 'active'}
+            hide.add(n[0])
+        nodes.append(n)
+    edges = []
+    for e in gv['edges']:
+        if (e[1] in hide or e[3] in hide) and len(e) > 8 and e[8] is not None:
+            e = list(e)
+            e[8] = None
+        edges.append(e)
+    return {**gv, 'nodes': nodes, 'edges': edges}
 
 
 # ---- per-person facts the phone has --------------------------------------------------------------------------------
@@ -721,6 +752,51 @@ def person_tasks(g: dict, x: dict, rng, build, day, max_rows: int = 32) -> list[
                 add('where_to_go', a=i, f=vi.pctx, y=[v / s for v in u], w=[min(1.0, s / 3)])
                 n17 += 1
     out.append((p, R, fg))
+
+    # 18. still current (v51): the C1 view with every end blanked, so nothing in the input says "ended"
+    if rng.random() < STATE_SHARE:
+        sv = state_view(gv)
+        ps = build(sv, C1)
+        if ps is not None:
+            vs = ViewInfo(sv, ps, C1, H.birth, H.sex, day)
+            RS = {h: {k: [] for k in ('a', 'b', 'item', 'f', 'y', 'w')} for h in HEADS}
+            rs = RS['still_current']
+            # notes that name the thing (or are the record's own text): the same as the phone's passagesOf of the
+            # record and of its thing (learn-facts.ts still_current)
+            sens = {pp[0] for pp in sv['passages'] if len(pp) > 5 and pp[5]}
+            nm: dict = {}
+            for pp in sv['passages']:
+                if pp[0] not in sens:
+                    nm.setdefault(pp[1], set()).add(pp[0])
+            for mm in sv['mentions']:
+                if mm[1] not in sens:
+                    nm.setdefault(mm[0], set()).add(mm[1])
+            thing = {e[1]: e[3] for e in sv['edges'] if e[2] == 'is'}
+            rows = []
+            for i in vs.meds + vs.conds:
+                n = vs.nodes[i]
+                f0, l0 = day(n[7]), day(n[8])
+                if not f0 or C1 - f0 < 30:
+                    continue
+                if n[2] == 'medicine':
+                    code = vs.med_code(i)
+                    if not code:
+                        continue
+                    y = any(m[2] == code and m[0] <= C1 and (m[1] is None or m[1] > C1) for m in H.med)
+                else:
+                    k = fold(n[4])
+                    hit = [c for c in H.cond if fold(c[2]) == k and c[0] <= C1]
+                    if not hit:
+                        continue
+                    y = any(c[1] is None or c[1] > C1 for c in hit)
+                rows.append((i, [math.log1p(C1 - f0) / 8, math.log1p(max(0, C1 - l0)) / 6 if l0 else 0.0, float(bool(l0)),
+                                 math.log1p(len(nm.get(n[0], set()) | nm.get(thing.get(n[0]), set()))) / 3, float(n[2] == 'medicine')], float(y)))
+            rng.shuffle(rows)
+            for i, f, y in rows[:max_rows]:
+                rs['a'].append(i); rs['b'].append(-1); rs['item'].append(-1); rs['f'].append(f); rs['y'].append([y])
+                rs['w'].append([1.0])
+            if rows:
+                out.append((ps, RS, np.full(ps['n'], -1, np.int64)))
 
     # 5. early risk (C3 view)
     C3 = H.end - 3 * YEAR

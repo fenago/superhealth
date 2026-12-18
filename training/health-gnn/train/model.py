@@ -23,7 +23,7 @@ import data as D
 import tasks as T
 
 MAX_PARAMS = 250_000  # §4d: 150k-250k numbers -> 0.3-0.5 MB at float16 (hard cap 2 MB)
-RERANK_IN = 6
+RERANK_IN = 1 + len(D.RERANK_FEATURES)  # question . node, then the extras
 HASH_DIM = 16
 ITEM_DIM = 8
 HEAD_HIDDEN = 32
@@ -213,5 +213,5 @@ if __name__ == '__main__':
         for ch in (False, True):
             m = HealthGNN(d, code_hash=ch, edge_time=ch)
             heads = sum(p.numel() for n, p in m.named_parameters() if n.startswith('heads.'))
-            print(f'd={d} code_hash=edge_time={ch}: {m.n_params():,} params ({heads:,} in the 14 prediction heads), '
+            print(f'd={d} code_hash=edge_time={ch}: {m.n_params():,} params ({heads:,} in the {len(T.HEADS)} prediction heads), '
                   f'{m.n_params() * 2 / 1e6:.3f} MB at float16')

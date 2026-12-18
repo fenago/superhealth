@@ -26,7 +26,17 @@ def test_contract_shape():
         assert ('item' in sp['input']) == bool(sp.get('item_emb')), name
         assert T.n_out(sp) >= 1
         assert sp.get('phrasing') or sp.get('note'), f'{name}: needs app phrasing or a note'
-    assert len(T.HEADS) == 14
+    assert len(T.HEADS) == 15
+
+
+def test_still_current_view_hides_the_answer():
+    g = {'nodes': [['m1', 'record', 'medicine', 0, 'metformin', 0, 0, '2020-01-01', '2021-01-01', '2021-06-01', 0, 0,
+                    {'clinical_status': 'resolved'}]],
+         'edges': [['e1', 'p', 'takes', 'm1', 1, 1, 0, '2020-01-01', '2021-06-01', 0, 'record']], 'mentions': []}
+    v = T.state_view(g)
+    assert v['nodes'][0][9] is None and v['nodes'][0][12]['clinical_status'] == 'active'
+    assert v['edges'][0][8] is None
+    assert g['nodes'][0][9] == '2021-06-01'  # the original is untouched
 
 
 def test_budget():
