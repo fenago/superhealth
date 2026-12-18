@@ -34,6 +34,7 @@ const REL_BY_KINDS: Record<string, string> = {
   'doctor|insurance': 'billed to',
   'clinic|insurance': 'billed to',
   'procedure|doctor': 'done by',
+  'procedure|clinic': 'done by',
   'vaccine|pharmacy': 'given at',
   'vaccine|clinic': 'given at',
 };
@@ -44,6 +45,13 @@ const relFor = (a: string, b: string): [string, boolean] | null => {
   if (REL_BY_KINDS[`${b}|${a}`]) return [REL_BY_KINDS[`${b}|${a}`], true];
   return null;
 };
+/** The schema lets `rel` run from kind a to kind b ('*' = any kind). */
+const relAllows = (rel: string, a: string, b: string): boolean => {
+  const d = HEALTH_SCHEMA.rels[rel];
+  const ok = (k: RelEnd, x: string) => k === '*' || (k as readonly string[]).includes(x);
+  return !!d && ok(d.from, a) && ok(d.to, b);
+};
+type RelEnd = (typeof HEALTH_SCHEMA.rels)[string]['from'];
 /** Record → record rels left out of the graph: approved pages are not the person's, and things merge same rows. */
 const SKIP_RECORD_RELS = new Set(['same as', 'about', 'can use', 'doses of']);
 /** Rels whose proof is the words of the row that states them. */
@@ -179,6 +187,9 @@ export function* healthEdgeSteps(c: DeriveCtx<Snapshot>): Generator<void, EdgeIn
         // without its suite number, two stages of a disease): thing identity is the key's job, not a link's.
         if (!r && edge && SKIP_RECORD_RELS.has(edge.rel)) continue;
         const rel = r ? r[0] : (edge?.rel ?? 'with');
+        // A pair the schema has no link for (a procedure reached through its visit's clinic) is left out: one odd
+        // row must never stop the whole graph from building.
+        if (!r && !relAllows(rel, ak, bk)) continue;
         // "For" comes only from the row's own reason ("for" edge), never from a kind pair alone.
         if (NEVER_JOINED.has(rel) && edge?.rel !== rel) continue;
         // The record link's own end (a plan's end_on) first: it was lost here, so ended insurance stayed current.
