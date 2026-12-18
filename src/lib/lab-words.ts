@@ -6,6 +6,7 @@ import {
   healthfinderKey,
   healthfinderUrl,
   isFresh,
+  isSensitiveCode,
   medlineKey,
   medlineUrl,
   pageLang,
@@ -74,6 +75,8 @@ export async function explainCode(code: Code, lang: string): Promise<MedlineResu
   if (!c) return null;
   const saved = await explainCached(c, lang);
   if (saved) return saved;
+  // A private code (HIV, STDs, hepatitis, pregnancy, drug use) is never put in a web address, from any screen or AI.
+  if (isSensitiveCode(c)) return null;
   const url = medlineUrl(c, lang);
   if (!url) return null;
   const now = Date.now();

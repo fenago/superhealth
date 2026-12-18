@@ -123,6 +123,8 @@ export function FactEditor({
         value={v[k] ?? ""}
         onChangeText={(x) => set(k, x)}
         multiline={opts.multiline}
+        autoCorrect={!!opts.multiline}
+        spellCheck={!!opts.multiline}
         keyboardType={
           opts.numeric
             ? "decimal-pad"
@@ -133,7 +135,6 @@ export function FactEditor({
                 : "default"
         }
         autoCapitalize={opts.email ? "none" : "sentences"}
-        autoCorrect={!opts.email}
         placeholderTextColor={c.textSecondary}
         style={[
           box,
@@ -213,6 +214,7 @@ export function FactEditor({
             <>
               <TextInput
                 testID="fe-test-search"
+                autoCorrect={false}
                 accessibilityLabel={t("learn.f_testSearch")}
                 placeholder={t("learn.f_testSearch")}
                 placeholderTextColor={c.textSecondary}

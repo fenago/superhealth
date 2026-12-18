@@ -2,8 +2,9 @@ import AsyncStorage from '@/lib/store';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { translate } from '@/i18n';
-import { loadGraph } from '@/lib/graph';
+import { translate, type MessageKey } from '@/i18n';
+import { loadDueChecks } from '@/lib/due-checks-load';
+import { liveGraph } from '@/lib/graph-ui/use-graph';
 import { healthAvailable, healthTrends } from '@/lib/health';
 import { savedLang } from '@/lib/i18n';
 import { HEALTH_LINKED_KEY, INTERVIEW_KEY, loadFacts } from '@/lib/memory';
@@ -11,6 +12,8 @@ import { notifyKey, tuneAll, worthNotifying, type OfficialAlert } from '@/lib/of
 import { activeId } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
 import { loadReadings } from '@/lib/readings';
+import { openFollowUps } from '@/lib/visit-store';
+import { loadRefills, refillDaysLeft } from '@/lib/refills';
 import { riskGroups } from '@/lib/triggers';
 import { isSensitiveName } from '@/lib/sensitive';
 import { aqiBand, conditions, heatBand, type Conditions } from '@/lib/weather';
@@ -75,7 +78,8 @@ async function heatAirNudges(person: string): Promise<Nudge[]> {
   const f = await loadForm(person).catch(() => null);
   const facts = await loadFacts(person).catch(() => []);
   const age = parseInt(f?.age ?? '', 10);
-  const tuned = tuneAll(official, riskGroups(f?.on ?? [], facts.map((x) => x.text), Number.isFinite(age) ? age : null)).filter(worthNotifying);
+  // A condition that is only possible (condition-status.ts) doesn't tune alerts as if it were a diagnosis.
+  const tuned = tuneAll(official, riskGroups(f?.on ?? [], facts.filter((x) => !x.unconfirmed).map((x) => x.text), Number.isFinite(age) ? age : null)).filter(worthNotifying);
   const lang = await savedLang().catch(() => 'en');
   // Official alerts first; they replace the app's own heat or air nudge of the same kind (no double nudge).
   const officialNudges: Nudge[] = tuned.slice(0, 2).map((x) => ({
@@ -143,10 +147,9 @@ export async function findNudges(): Promise<Nudge[]> {
   // Heat and air, personal to their medicines and conditions.
   out.push(...(await heatAirNudges(person).catch(() => [])));
 
-  // Refills running out.
-  type Refill = { id: string; name: string; count: number; perDay: number; filled: number };
-  for (const r of await json<Refill[]>('hsl-refills', [])) {
-    const left = Math.ceil((r.filled + Math.floor(r.count / Math.max(r.perDay, 0.01)) * DAY - now) / DAY);
+  // Refills running out (the person's prescriptions, lib/refills.ts).
+  for (const r of await loadRefills(person).catch(() => [])) {
+    const left = refillDaysLeft(r, now);
     if (left <= 5)
       out.push({
         id: `refill-${r.id}-${r.filled}`,
@@ -161,7 +164,8 @@ export async function findNudges(): Promise<Nudge[]> {
   }
 
   // Blood pressure trend from saved readings.
-  const bp = (await loadReadings().catch(() => [])).filter((r) => r.kind === 'bp' && r.sys);
+  // loadReadings gives the newest first; here the newest is last.
+  const bp = (await loadReadings(person).catch(() => [])).filter((r) => r.kind === 'bp' && r.sys).sort((a, b) => a.t - b.t);
   if (bp.length >= 4) {
     const recent = bp.slice(-3);
     const before = bp.slice(-8, -3);
@@ -175,36 +179,36 @@ export async function findNudges(): Promise<Nudge[]> {
         label: 'What can I do?',
         route: chat('My blood pressure readings have been going up lately. What could be causing it and what should I do?'),
       });
-    if ((recent.at(-1)?.sys ?? 0) >= 180)
-      out.unshift({
-        id: `bp-very-${bp.at(-1)!.t}`,
-        emoji: '🚨',
-        title: 'Your last blood pressure was very high',
-        body: 'Call your doctor today. If you have chest pain, trouble breathing, weakness or trouble speaking, call 911.',
-        label: 'Where should I go?',
-        route: '/tools/triage',
-        urgent: true,
-      });
   }
 
-  // Follow-ups from visit notes.
-  type Visit = { date: number; summary: { follow_up?: { what: string; when_days?: number }[] } };
-  for (const v of await json<Visit[]>('hsl-visits', [])) {
-    for (const f of v.summary.follow_up ?? []) {
-      if (!f.when_days) continue;
-      const due = v.date + f.when_days * DAY;
-      const d = Math.round((due - now) / DAY);
-      if (d <= 7 && d >= -21)
-        out.push({
-          id: `fu-${v.date}-${f.what.slice(0, 20)}`,
-          emoji: '🗓️',
-          title: d < 0 ? `Follow-up overdue: ${f.what}` : `Follow-up ${d === 0 ? 'today' : `in ${d} days`}: ${f.what}`,
-          body: 'From your doctor visit notes. Have you booked it? If cost is the worry, ask about a sliding-scale clinic.',
-          label: 'Help me book it',
-          route: '/tools/call',
-          urgent: d < 0,
-        });
-    }
+  // Very high, even when it's the only reading saved: same numbers as readings.ts. A week later it's old news.
+  const last = bp.at(-1);
+  if (last && now - last.t < 7 * DAY && ((last.sys ?? 0) >= 180 || (last.dia ?? 0) >= 120))
+    out.unshift({
+      id: `bp-very-${last.t}`,
+      emoji: '🚨',
+      title: 'Your last blood pressure was very high',
+      body: 'Call your doctor today. If you have chest pain, trouble breathing, weakness or trouble speaking, call 911.',
+      label: 'Where should I go?',
+      route: '/tools/triage',
+      urgent: true,
+    });
+
+  // Follow-ups from visit notes: open follow-up orders in the person's record (visit-store.ts), not yet booked.
+  for (const f of await openFollowUps(person).catch(() => [])) {
+    const due = Date.parse(`${f.due}T12:00:00`);
+    if (isNaN(due)) continue;
+    const d = Math.round((due - now) / DAY);
+    if (d <= 7 && d >= -21)
+      out.push({
+        id: `fu-${f.key}`,
+        emoji: '🗓️',
+        title: d < 0 ? `Follow-up overdue: ${f.what}` : `Follow-up ${d === 0 ? 'today' : `in ${d} days`}: ${f.what}`,
+        body: 'From your doctor visit notes. Have you booked it? If cost is the worry, ask about a sliding-scale clinic.',
+        label: 'Help me book it',
+        route: '/tools/call',
+        urgent: d < 0,
+      });
   }
 
   // Bills that are still sitting there.
@@ -219,10 +223,13 @@ export async function findNudges(): Promise<Nudge[]> {
       route: '/tools/aid',
     });
 
-  // New medicines worth checking in on (from the knowledge graph or saved facts).
-  const g = await loadGraph(person).catch(() => null);
+  // New medicines worth checking in on (from the health graph or saved facts). Read as a cloud AI would
+  // (audience 'cloud'): a private medicine never shows on Home.
+  const rt = await liveGraph(person, 1500).catch(() => null);
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const meds = rt ? await rt.query.nodes({ layer: 'thing', kind: 'medicine', state: ['current'], limit: 200 }, { scope: person, audience: 'cloud' }).catch(() => []) : [];
   const newMeds = [
-    ...(g?.nodes.filter((n) => n.type === 'medicine' && now - n.t > 3 * DAY && now - n.t < 21 * DAY).map((n) => ({ id: n.id, name: n.name })) ?? []),
+    ...meds.filter((n) => !!n.first_on && n.first_on.length === 10 && n.first_on <= day(now - 3 * DAY) && n.first_on > day(now - 21 * DAY)).map((n) => ({ id: n.id, name: n.name })),
     ...facts.filter((x) => x.kind === 'med' && now - x.at > 3 * DAY && now - x.at < 21 * DAY).map((x) => ({ id: x.id, name: x.text.split(/[·,(]/)[0].trim() })),
   ];
   const med = newMeds[0];
@@ -255,6 +262,21 @@ export async function findNudges(): Promise<Nudge[]> {
   // Walk test every month.
   const walk = facts.filter((x) => x.text.startsWith('6-minute walk test')).at(-1);
   if (walk && now - walk.at > 30 * DAY) out.push({ id: `walk-${Math.floor(walk.at / DAY)}`, emoji: '🚶', title: 'Time to repeat your walk test', body: 'It’s been a month. See if your distance went up.', label: 'Start the walk test', route: '/tools/walk-test' });
+
+  // Weight, pulse and the checks they already use, when it has been a while: after everything above.
+  const check = (await loadDueChecks(person).catch(() => []))[0];
+  if (check) {
+    const lang = await savedLang();
+    const tr = (k: MessageKey, v?: Record<string, string>) => translate(k, lang, v);
+    out.push({
+      id: `check-${check.id}-${check.last ?? 'never'}`,
+      emoji: '📋',
+      title: ['weight', 'pulse', 'bp'].includes(check.id) ? tr(`home.due_${check.id}` as MessageKey) : tr('home.dueAgain', { name: tr(`tools.n_${check.id}` as MessageKey) }),
+      body: tr('home.dueSub'),
+      label: tr('home.dueGo'),
+      route: check.route,
+    });
+  }
 
   // Getting set up.
   if ((await AsyncStorage.getItem(INTERVIEW_KEY)) !== '1')

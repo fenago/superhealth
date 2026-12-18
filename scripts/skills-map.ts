@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Writes docs/architecture/skills-map.md from src/lib/skills.ts. Run: bun scripts/skills-map.ts
-import { NOT_SKILLS, SKILLS, type SkillKind } from '../src/lib/skills';
+import { NOT_SKILLS, SETTING_FACTS, SKILLS, type SkillKind } from '../src/lib/skills';
 
 const fs: { writeFileSync(p: string, s: string): void } = require('node:fs');
 
@@ -10,8 +10,9 @@ const KIND: Record<SkillKind, [string, string]> = {
   camera: ['Camera skills', 'A photo goes in; suggested points and links come out through the builder.'],
   measure: ['Measurement skills', 'Run a check on the phone; the result is saved as a dated reading.'],
   session: ['Live sessions', 'Stay screens; their transcript or photos feed the builder.'],
+  setting: ['Screen settings', 'Change how a screen is laid out (never health data). The person taps to confirm.'],
 };
-const order: SkillKind[] = ['action', 'answer', 'camera', 'measure', 'session'];
+const order: SkillKind[] = ['action', 'answer', 'camera', 'measure', 'session', 'setting'];
 
 let md = `# Skills map
 
@@ -35,6 +36,9 @@ for (const k of order) {
   for (const s of SKILLS.filter((x) => x.kind === k))
     md += `| **${s.id}**: ${s.title}${s.parked ? ' (parked)' : ''}${s.drafts ? ' (drafts, never sends)' : ''} | ${s.promise} | ${s.reads.join(', ')} | ${s.writes.join(', ') || '—'} | ${s.confirm ? 'yes' : 'no'} | ${(s.tools ?? []).join(', ') || '—'} |\n`;
 }
+
+md += `\n## Settings the AI can read (never change)\n\nFacts the model is told so it can say what it can and can't see. Only the person's tap on the screen changes them.\n\n| Setting | Screen | Default | AI can change |\n|---|---|---|---|\n`;
+for (const f of SETTING_FACTS) md += `| **${f.id}**: ${f.title} | ${f.screen} | ${f.defaultOn ? 'on' : 'off'} | no |\n`;
 
 md += `\n## Settings and displays (not skills)\n\n${NOT_SKILLS.join(', ')}. The Deep memory screen (graph) becomes the health map in Phase 7.\n
 ## Build order

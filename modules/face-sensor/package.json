@@ -1,0 +1,10 @@
+{
+  "name": "face-sensor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Front-camera face checks: face landmarks (Apple Vision on iPhone, Google ML Kit on Android), face color for pulse, pupil size, and photo colors. Nothing is recorded or sent.",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Super Health",
+  "homepage": "https://github.com/fenago/superhealth"
+}

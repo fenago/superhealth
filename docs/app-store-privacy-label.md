@@ -6,7 +6,7 @@ Review before each release; a human enters this in App Store Connect.
 
 ## Tracking
 
-**No.** The app does not track people across other companies' apps or websites. No ads, no analytics SDKs.
+**No.** The app does not track people across other companies' apps or websites. No ads. One diagnostics SDK (Expo Observe, see below).
 Manifest: `NSPrivacyTracking: false`, no tracking domains.
 
 ## Data linked to you
@@ -21,10 +21,24 @@ Collected only if the person chooses to sign in. All are used for **App Function
 
 In App Store Connect, mark each as: linked to the user's identity, not used for tracking, purpose App Functionality.
 
+## Data not linked to you
+
+Error reports through Expo Observe (`src/lib/error-report.ts`), on unless the person turns off More → Send error reports.
+Purpose: **App Functionality**. Not used for tracking. The only identifier is a random number for the installation.
+
+| Category | Data type | What | Manifest key |
+|---|---|---|---|
+| Diagnostics | Crash Data | Crash reports, with the error text cleaned on the phone | `NSPrivacyCollectedDataTypeCrashData` |
+| Diagnostics | Performance Data | How fast the app starts | `NSPrivacyCollectedDataTypePerformanceData` |
+| Diagnostics | Other Diagnostic Data | Errors the app recovered from, cleaned on the phone | `NSPrivacyCollectedDataTypeOtherDiagnosticData` |
+
+"Report a problem" is sent by the person from their own email or share sheet. If a support address is set
+(`app.json` → `extra.supportEmail`), also declare User Content → Customer Support.
+
 ## Data not collected
 
 Answer "not collected" for: Health and Fitness, Location, Photos or Videos, Audio, Contacts, User Content,
-Browsing and Search History, Usage Data, Diagnostics, Financial Info, Sensitive Info, Other Data.
+Browsing and Search History, Usage Data, Financial Info, Sensitive Info, Other Data.
 
 Why this is accurate:
 - Health data, My list, memory, history, readings, photos, audio transcripts and calendar stay on the phone.

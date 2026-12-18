@@ -7,7 +7,7 @@ import { Button, Card, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { parseJSON, runAI, type Part } from '@/lib/ai';
+import { parseJSON, runAI, type Part, type RunOpts } from '@/lib/ai';
 import { success } from '@/lib/haptics';
 import { savePDF, textToHTML } from '@/lib/pdf';
 import { aiLanguageName } from '@/lib/languages';
@@ -18,6 +18,9 @@ export function Field(props: React.ComponentProps<typeof TextInput>) {
   return (
     <TextInput
       placeholderTextColor={c.textSecondary}
+      // Short boxes hold names, doses and numbers: autocorrect turned "Losartan" into "Lisa Ryan".
+      autoCorrect={!!props.multiline}
+      spellCheck={!!props.multiline}
       {...props}
       style={[
         { backgroundColor: c.glassFill, borderColor: c.glassStroke, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 16, paddingVertical: 13, fontSize: 15.5, color: c.text },
@@ -105,13 +108,14 @@ export function useAIJson<T>() {
   const [raw, setRaw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const run = async (parts: Part[], check: (d: T) => boolean = () => true, failMsg?: string) => {
+  /** `opts`: e.g. { photos: 'scene' } for a picture that is not a document (photo-guard.ts). */
+  const run = async (parts: Part[], check: (d: T) => boolean = () => true, failMsg?: string, opts?: RunOpts) => {
     setData(null);
     setRaw('');
     setErr('');
     setBusy(true);
     try {
-      const out = await runAI(parts, setRaw);
+      const out = await runAI(parts, setRaw, undefined, undefined, opts);
       const j = parseJSON<T>(out);
       if (j && check(j)) {
         setData(j);

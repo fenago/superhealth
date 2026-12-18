@@ -15,8 +15,10 @@
  * Private things (HIV, STD, pregnancy, drug screens) stay off the map unless the person chooses to
  * show them. Pure: scripts/graph-map-selftest.ts checks it with bun. Positions are 0..1, scaled by the screen.
  */
+import { thingOf } from '@/lib/kb/build';
 import type { Edge } from '@/lib/graph/links';
 import { SERIES_NAMES, type Point } from '@/lib/graph/points';
+import { isGenericMed, niceMedName } from '@/lib/said-rules';
 
 export type MapGroup = 'health' | 'medicines' | 'tests' | 'readings' | 'care' | 'money';
 export type Badge = 'overdue' | 'due' | 'costly' | 'check';
@@ -39,8 +41,15 @@ export type MapNode = {
   detail?: BadgeDetail;
   sensitive: boolean;
   suggested: boolean;
+  /** A condition only suspected (clinical status 'suspected'): shown as "Possible — not confirmed", never as a diagnosis. */
+  possible?: boolean;
 };
-export type MapLink = { a: string; b: string; rel: string };
+/**
+ * A line on the map. direct: a link between two drawn things ("for", "prescribed by"). shared: two
+ * drawn things linked to the same thing that isn't drawn (the same report, doctor or health-library
+ * page): `via` names it ("VA Blue Button report", "Diabetes").
+ */
+export type MapLink = { a: string; b: string; rel: string; kind?: 'direct' | 'shared'; via?: string };
 export type HealthMap = {
   nodes: MapNode[];
   links: MapLink[];
@@ -70,9 +79,14 @@ const KIND_GROUP: Record<string, MapGroup> = {
   pharmacy: 'care',
   lab: 'care',
   clinic: 'care',
+  // A visit note (a dental visit, an eye exam, a checkup) sits with the care team.
+  visit_summary: 'care',
   bill: 'money',
   coverage: 'money',
 };
+/** The map group a kind of thing belongs to (null: not drawn on the map, like documents and notes). */
+export const groupOfKind = (kind: string): MapGroup | null => KIND_GROUP[kind] ?? null;
+
 /** Most things a group draws; the rest are counted ("+3 more"), badged ones first. */
 export const PER_GROUP = 7;
 
@@ -92,7 +106,7 @@ function dated(date: string | null, today: string, what: string): Why | null {
 
 const clip = (t: string, n = 22) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 /** A few words for a dot. */
-export function shortOf(p: Point): string {
+export function shortOf(p: Point, personNames: string[] = []): string {
   const r = (p.row ?? {}) as Record<string, any>;
   if (p.kind === 'person') return clip(String(r.name ?? p.label.split(',')[0]), 16);
   if (p.kind === 'series') {
@@ -103,7 +117,7 @@ export function shortOf(p: Point): string {
   if (p.kind === 'vital') return clip(`${r.name} ${r.value_text ?? ''}`.trim());
   const name = String(r.display ?? r.name ?? r.label ?? r.substance ?? r.what ?? r.from_text ?? r.plan_name ?? p.label);
   const first = name.split(/, | \(|:/)[0].trim() || p.label;
-  return clip(p.kind === 'allergy' ? `Allergy: ${first}` : p.kind === 'medicine' || p.kind === 'supplement' ? first.replace(/\s+\d[\d,.]*\s*(mg|mcg|iu|ml|g|units?)\b.*$/i, '') : first);
+  return clip(p.kind === 'allergy' ? `Allergy: ${first}` : p.kind === 'medicine' || p.kind === 'supplement' ? niceMedName(first.replace(/\s+\d[\d,.]*\s*(mg|mcg|iu|ml|g|units?)\b.*$/i, ''), personNames) : first);
 }
 
 /** The badge for one thing, from its own row and its links (prices). */
@@ -140,9 +154,10 @@ export function badgeOf(p: Point, today: string, prices: Point[] = []): Why | nu
 /**
  * Lay out one person's map. `points` and `edges` are the whole graph (store.ts loadGraph); only the
  * person's own points are drawn. A medicine's prescription folds into the medicine (its refill date
- * badges the medicine), and only each test's newest result is drawn.
+ * badges the medicine), and only each test's newest result is drawn. `first`: a thing that must be drawn, even when
+ * its group has more than fit (the reading someone just saved and asked to see).
  */
-export function buildMap(input: { person: string; points: Point[]; edges: Edge[]; today: string; showPrivate?: boolean }): HealthMap {
+export function buildMap(input: { person: string; points: Point[]; edges: Edge[]; today: string; showPrivate?: boolean; first?: string | null }): HealthMap {
   const { person, today } = input;
   const mine = input.points.filter((p) => p.person === person && (p.kind === 'person' || KIND_GROUP[p.kind]));
   const hiddenPrivate = input.showPrivate ? 0 : mine.filter((p) => p.sensitive).length;
@@ -167,7 +182,19 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
     }
   const folded = new Set([...rxOf.values()].map((p) => p.ref));
 
-  const shown = mine.filter(
+  const meP = mine.find((p) => p.kind === 'person');
+  const personNames = meP ? [String(meP.row?.name ?? meP.label.split(',')[0])] : [];
+  // One dot per medicine: "ozempic" and "Ozempic" (or a list word like "medicines") aren't two things.
+  const medSeen = new Set<string>();
+  const sameMed = (p: Point) => {
+    if (p.kind !== 'medicine' && p.kind !== 'supplement') return false;
+    const n = shortOf(p, personNames).toLowerCase();
+    if (isGenericMed(n)) return true;
+    if (medSeen.has(n)) return true;
+    medSeen.add(n);
+    return false;
+  };
+  let shown = mine.filter(
     (p) =>
       p.kind !== 'person' &&
       (input.showPrivate || !p.sensitive) &&
@@ -175,8 +202,26 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
       !(p.kind === 'lab_result' && newest.get(String(p.row?.test_key ?? p.label)) !== p) &&
       !p.row?.stopped_on &&
       !(p.kind === 'order' && (p.row?.state === 'done' || p.row?.state === 'cancelled')) &&
-      !(p.kind === 'bill' && (p.row?.state === 'paid' || p.row?.state === 'closed')),
+      !(p.kind === 'bill' && (p.row?.state === 'paid' || p.row?.state === 'closed')) &&
+      !sameMed(p),
   );
+
+  // One dot per real thing (kb/build.ts thingOf): "Dr. Anita Patel" and "Anita Patel MD", Glucophage and
+  // metformin, two rows of the same test are one dot; the newest confirmed row stands for it.
+  const byThing = new Map<string, Point>();
+  const loose: Point[] = [];
+  for (const p of shown) {
+    const k = p.kind === 'lab_result' || p.kind === 'medicine' || p.kind === 'supplement' || p.kind === 'doctor' || p.kind === 'pharmacy' || p.kind === 'lab' || p.kind === 'clinic' || p.kind === 'condition' ? thingOf(p)?.key : undefined;
+    if (!k) {
+      loose.push(p);
+      continue;
+    }
+    const cur = byThing.get(k);
+    const better = !cur || (cur.suggested && !p.suggested) || (cur.suggested === p.suggested && String(p.date ?? '') > String(cur.date ?? ''));
+    if (better) byThing.set(k, p);
+  }
+  const single = new Set([...loose, ...byThing.values()]);
+  shown = shown.filter((p) => single.has(p));
 
   const badged = shown.map((p) => {
     const prices = (adj.get(p.ref) ?? []).filter((e) => e.rel === 'price of').map((e) => byRef.get(other(e, p.ref))).filter((x): x is Point => !!x);
@@ -201,7 +246,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
     const gy = center.y + 0.27 * Math.sin(ang);
     const all = badged
       .filter((x) => KIND_GROUP[x.p.kind] === g)
-      .sort((a, z) => (a.b ? RANK[a.b.badge] : 9) - (z.b ? RANK[z.b.badge] : 9) || String(z.p.date ?? '').localeCompare(String(a.p.date ?? '')) || a.p.label.localeCompare(z.p.label));
+      .sort((a, z) => Number(z.p.ref === input.first) - Number(a.p.ref === input.first) || (a.b ? RANK[a.b.badge] : 9) - (z.b ? RANK[z.b.badge] : 9) || String(z.p.date ?? '').localeCompare(String(a.p.date ?? '')) || a.p.label.localeCompare(z.p.label));
     const draw = all.slice(0, PER_GROUP);
     groups.push({ group: g, x: gx, y: gy, count: all.length, more: all.length - draw.length });
     // Things fan out on an arc beyond their group, away from the person.
@@ -217,7 +262,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
       nodes.push({
         ref: p.ref,
         label: p.label,
-        short: shortOf(p),
+        short: shortOf(p, personNames),
         kind: p.kind,
         group: g,
         x: Math.min(0.97, Math.max(0.03, center.x + rad * Math.cos(a2))),
@@ -227,6 +272,7 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
         detail: b?.detail,
         sensitive: p.sensitive,
         suggested: p.suggested,
+        possible: p.kind === 'condition' && String((p.row as Record<string, unknown> | undefined)?.clinical_status ?? '').toLowerCase() === 'suspected' ? true : undefined,
       });
     });
   });
@@ -247,7 +293,39 @@ export function buildMap(input: { person: string; points: Point[]; edges: Edge[]
     const k = [a, b].sort().join('|');
     if (seen.has(k)) continue;
     seen.add(k);
-    links.push({ a, b, rel: e.rel });
+    links.push({ a, b, rel: e.rel, kind: 'direct' });
+  }
+
+  // Shared: things linked through something not drawn (the report they came from, the doctor who
+  // ordered them, the library page that says a medicine treats a condition). Without these most
+  // maps have almost no lines, because most links go to things that aren't dots.
+  const through = new Map<string, Set<string>>();
+  for (const e of input.edges)
+    for (const [hub, end] of [
+      [e.a, e.b],
+      [e.b, e.a],
+    ]) {
+      if (drawn.has(hub)) continue;
+      const d = asDrawn(end);
+      if (!d || d === nodes[0].ref) continue;
+      (through.get(hub) ?? through.set(hub, new Set()).get(hub)!).add(d);
+    }
+  for (const [hub, set] of through) {
+    const hp = byRef.get(hub);
+    // Never through another person's things, or a private thing that is hidden.
+    if (!hp || (hp.person && hp.person !== person) || hp.kind === 'person' || (hp.sensitive && !input.showPrivate)) continue;
+    const ends = [...set];
+    // Two to 12 things: one hub joining everything (a big report) would only make a hairball.
+    if (ends.length < 2 || ends.length > 12) continue;
+    const via = shortOf(hp);
+    // A star from the first (the newest drawn) keeps it to n-1 lines instead of every pair.
+    for (const b of ends.slice(1)) {
+      const a = ends[0];
+      const k = [a, b].sort().join('|');
+      if (seen.has(k)) continue;
+      seen.add(k);
+      links.push({ a, b, rel: `both linked to ${via}`, kind: 'shared', via });
+    }
   }
 
   const attention = nodes.filter((n) => n.badge).sort((a, z) => RANK[a.badge!] - RANK[z.badge!]);

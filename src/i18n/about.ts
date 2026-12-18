@@ -7,7 +7,7 @@
  */
 const en = {
   rowTitle: 'About Super Health',
-  rowSub: 'What it does, why it matters, and what makes it different',
+  rowSub: 'Private by design, environmentally conscious, and bridging the digital divide',
   title: 'About Super Health',
 
   heroTitle: 'Care you can afford. Answers you understand. Information that stays yours.',
@@ -41,8 +41,8 @@ const en = {
   saveNote: 'Atorvastatin 20 mg, 30 pills. An example: the app shows today’s real prices for your medicines.',
 
   // Profile hub
-  knowsTitle: 'Built around you',
-  hubYou: 'Your profile',
+  knowsTitle: 'Your health map: yours alone',
+  hubYou: 'You',
   hubMeds: 'Medicines',
   hubLabs: 'Lab results',
   hubConds: 'Conditions',
@@ -73,7 +73,7 @@ const en = {
   noSelling: 'Nothing sold',
 
   // Planet comparison
-  planetTitle: 'Lighter on the planet',
+  planetTitle: 'Environmentally conscious',
   cloudLabel: 'Most AI apps',
   cloudLine: 'Each question travels to a data center that uses power and cooling water.',
   phoneAiLabel: 'Super Health',
@@ -88,11 +88,31 @@ const en = {
   closing: 'One app for your doctor, your medicine and your lab tests, built around you, and kept on your phone.',
   privacyLink: 'Read the full privacy policy',
   aboutUsLink: 'Our founders and how we rate things',
+  mapOwn1: 'You decide what goes in. Nothing is added without your yes.',
+  mapOwn2: 'It lives on your phone, encrypted. Private results stay locked.',
+  mapOwn3: 'It makes every answer, price and lab test about you, not people in general.',
+  mapOwn4: 'Share it with a doctor when you choose. Fix or delete anything, anytime.',
+  mapSee: 'See your health map',
+
+  // The three things this app stands for (owner, from myml.app/about)
+  standTitle: 'What we stand for',
+  standPrivate: 'Your health information stays on your phone, encrypted.',
+  standPlanet: 'The AI runs on your phone, not in a big data center.',
+  divideTitle: 'Bridging the digital divide',
+  standDivide: 'Good health help for everyone, whatever you earn and wherever you live.',
+  divMoney: 'Money is tight',
+  divMoneyFix: 'Free. No account needed.',
+  divNet: 'Weak or no internet',
+  divNetFix: 'After one download, the AI works offline.',
+  divLang: 'English isn’t your language',
+  divLangFix: 'Use it in 55 languages.',
+  divRead: 'Reading or typing is hard',
+  divReadFix: 'Talk to it, or make the text bigger.',
 };
 
 const es: Partial<typeof en> = {
   rowTitle: 'Acerca de Super Health',
-  rowSub: 'Qué hace, por qué importa y qué la hace diferente',
+  rowSub: 'Privada desde el diseño, consciente del medio ambiente y cerrando la brecha digital',
   title: 'Acerca de Super Health',
   heroTitle: 'Atención que puede pagar. Respuestas que entiende. Información que sigue siendo suya.',
   heroSub: 'Para quien no tiene seguro, o tiene muy poco. Gratis y sin cuenta.',
@@ -117,8 +137,8 @@ const es: Partial<typeof en> = {
   saveRetail: 'Precio en efectivo en farmacia (ejemplo)',
   saveCostPlus: 'Cost Plus Drugs',
   saveNote: 'Atorvastatina 20 mg, 30 pastillas. Es un ejemplo: la app muestra los precios reales de hoy para sus medicinas.',
-  knowsTitle: 'Hecha para usted',
-  hubYou: 'Su perfil',
+  knowsTitle: 'Su mapa de salud: solo suyo',
+  hubYou: 'Usted',
   hubMeds: 'Medicinas',
   hubLabs: 'Resultados',
   hubConds: 'Condiciones',
@@ -143,7 +163,7 @@ const es: Partial<typeof en> = {
   noAds: 'Sin anuncios',
   noTracking: 'Sin rastreo',
   noSelling: 'No vendemos nada',
-  planetTitle: 'Más ligera para el planeta',
+  planetTitle: 'Consciente del medio ambiente',
   cloudLabel: 'La mayoría de las apps de IA',
   cloudLine: 'Cada pregunta viaja a un centro de datos que gasta energía y agua de enfriamiento.',
   phoneAiLabel: 'Super Health',
@@ -155,11 +175,31 @@ const es: Partial<typeof en> = {
   closing: 'Una sola app para su médico, sus medicinas y sus análisis, hecha para usted y guardada en su teléfono.',
   privacyLink: 'Leer la política de privacidad completa',
   aboutUsLink: 'Nuestros fundadores y cómo calificamos',
+  mapOwn1: 'Usted decide qué entra. No se agrega nada sin su sí.',
+  mapOwn2: 'Vive en su teléfono, cifrado. Los resultados privados quedan bajo llave.',
+  mapOwn3: 'Hace que cada respuesta, precio y análisis sea sobre usted, no sobre la gente en general.',
+  mapOwn4: 'Compártalo con un médico cuando usted quiera. Corrija o borre lo que sea, cuando quiera.',
+  mapSee: 'Ver su mapa de salud',
+
+  // The three things this app stands for (owner, from myml.app/about)
+  standTitle: 'Lo que defendemos',
+  standPrivate: 'Su información de salud se queda en su teléfono, cifrada.',
+  standPlanet: 'La IA funciona en su teléfono, no en un gran centro de datos.',
+  divideTitle: 'Cerrando la brecha digital',
+  standDivide: 'Buena ayuda de salud para todos, gane lo que gane y viva donde viva.',
+  divMoney: 'El dinero no alcanza',
+  divMoneyFix: 'Gratis. No necesita cuenta.',
+  divNet: 'Poco o nada de internet',
+  divNetFix: 'Después de una descarga, la IA funciona sin internet.',
+  divLang: 'El inglés no es su idioma',
+  divLangFix: 'Úsela en 55 idiomas.',
+  divRead: 'Le cuesta leer o escribir',
+  divReadFix: 'Háblele, o agrande la letra.',
 };
 
 const ht: Partial<typeof en> = {
   rowTitle: 'Konsènan Super Health',
-  rowSub: 'Sa li fè, poukisa li enpòtan, ak sa ki fè l diferan',
+  rowSub: 'Prive depi nan konsepsyon, konsyan pou anviwònman an, epi k ap redui inegalite dijital la',
   title: 'Konsènan Super Health',
   heroTitle: 'Swen ou ka peye. Repons ou konprann. Enfòmasyon ki rete pou ou.',
   heroSub: 'Pou nenpòt moun ki pa gen asirans, oswa ki gen twò piti. Gratis, san kont.',
@@ -184,8 +224,8 @@ const ht: Partial<typeof en> = {
   saveRetail: 'Pri lajan kach nan famasi (egzanp)',
   saveCostPlus: 'Cost Plus Drugs',
   saveNote: 'Atòvastatin 20 mg, 30 grenn. Se yon egzanp: aplikasyon an montre pri reyèl jodi a pou medikaman w.',
-  knowsTitle: 'Fèt pou ou',
-  hubYou: 'Pwofil ou',
+  knowsTitle: 'Kat sante ou: se pou ou sèl',
+  hubYou: 'Ou',
   hubMeds: 'Medikaman',
   hubLabs: 'Rezilta laboratwa',
   hubConds: 'Kondisyon',
@@ -210,7 +250,7 @@ const ht: Partial<typeof en> = {
   noAds: 'Pa gen piblisite',
   noTracking: 'Pa gen swivi',
   noSelling: 'Nou pa vann anyen',
-  planetTitle: 'Pi lejè pou planèt la',
+  planetTitle: 'Konsyan pou anviwònman an',
   cloudLabel: 'Pifò aplikasyon AI',
   cloudLine: 'Chak kesyon vwayaje nan yon sant done ki itilize kouran ak dlo pou refwadi.',
   phoneAiLabel: 'Super Health',
@@ -222,6 +262,26 @@ const ht: Partial<typeof en> = {
   closing: 'Yon sèl aplikasyon pou doktè w, medikaman w ak tès laboratwa w, fèt pou ou, epi sere sou telefòn ou.',
   privacyLink: 'Li tout règleman konfidansyalite a',
   aboutUsLink: 'Fondatè nou yo ak kijan nou evalye bagay',
+  mapOwn1: 'Se ou ki deside sa k antre. Anyen pa ajoute san ou di wi.',
+  mapOwn2: 'Li rete sou telefòn ou, ankripte. Rezilta prive yo rete fèmen.',
+  mapOwn3: 'Li fè chak repons, pri ak tès laboratwa pale sou ou, pa sou moun an jeneral.',
+  mapOwn4: 'Pataje l ak yon doktè lè ou vle. Korije oswa efase nenpòt bagay, nenpòt lè.',
+  mapSee: 'Wè kat sante ou',
+
+  // The three things this app stands for (owner, from myml.app/about)
+  standTitle: 'Sa nou kwè ladan l',
+  standPrivate: 'Enfòmasyon sante w rete sou telefòn ou, chifre.',
+  standPlanet: 'AI a mache sou telefòn ou, pa nan yon gwo sant done.',
+  divideTitle: 'Redui inegalite dijital la',
+  standDivide: 'Bon èd sante pou tout moun, kèlkeswa kòb ou fè ak kote w rete.',
+  divMoney: 'Lajan pa ase',
+  divMoneyFix: 'Gratis. Ou pa bezwen kont.',
+  divNet: 'Entènèt fèb oswa pa gen entènèt',
+  divNetFix: 'Apre yon sèl telechajman, AI a mache san entènèt.',
+  divLang: 'Angle se pa lang ou',
+  divLangFix: 'Sèvi avè l nan 55 lang.',
+  divRead: 'Li oswa ekri difisil pou ou',
+  divReadFix: 'Pale avè l, oswa fè lèt yo pi gwo.',
 };
 
 export default { en, es, ht };

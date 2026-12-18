@@ -1,5 +1,7 @@
 import { textHash } from '@/lib/repo/backfill';
-import { db, makeRepo, now, uuid, write, type RowBase, type WithStatus } from '@/lib/repo/base';
+import { facilityOf } from '@/lib/health-graph/facility';
+import { db, makeRepo, now, transaction, uuid, write, type RowBase, type WithStatus } from '@/lib/repo/base';
+import { documentFullText, documentTextParts, fillFullTexts, partsOf, partText, saveParted, type DocPart, type PartInfo, type PartsSql } from '@/lib/repo/doc-parts';
 import { checkedValue } from '@/lib/repo/schema';
 
 /**
@@ -78,6 +80,9 @@ export type SaveDocInput = {
  * extracted from it, so nothing is lost if extraction fails or is wrong. Text-only documents use
  * file_path ''. The same text twice (normalized) returns the first document: `existed` is true.
  */
+/** Keep the whole document (a VA Blue Button report can be hundreds of pages): search and the graph read all of it. */
+export const MAX_DOC_TEXT = 1_500_000;
+
 export async function saveSourceDocument(personId: string, d: SaveDocInput): Promise<{ id: string; existed: boolean }> {
   const text = (d.text ?? '').trim();
   const hash = text && !d.filePath ? textHash(text) : null;
@@ -89,9 +94,15 @@ export async function saveSourceDocument(personId: string, d: SaveDocInput): Pro
     );
     if (hit) return { id: hit.id, existed: true };
   }
+  const id = uuid();
+  await insertDocument(id, personId, d, text, hash);
+  return { id, existed: false };
+}
+
+/** The documents row (text up to MAX_DOC_TEXT; a longer one goes through saveLongDocument). */
+async function insertDocument(id: string, personId: string, d: SaveDocInput, text: string, hash: string | null, cap = MAX_DOC_TEXT): Promise<void> {
   const email = d.subkind === 'email' && text ? emailParts(text) : null;
   const src = checkedValue('source', d.source ?? (d.origin === 'camera' ? 'photo' : d.origin === 'chat' ? 'chat' : 'typed'));
-  const id = uuid();
   const t = now();
   await write(() =>
     db().runAsync(
@@ -103,7 +114,7 @@ export async function saveSourceDocument(personId: string, d: SaveDocInput): Pro
       KIND_OF[d.subkind] ?? 'other',
       d.filePath ?? '',
       d.mime ?? (d.subkind === 'email' ? 'message/rfc822' : d.filePath ? null : 'text/plain'),
-      text ? text.slice(0, 20000) : null,
+      text ? text.slice(0, cap) : null,
       d.keepFile === false || !d.filePath ? 0 : 1,
       src.value,
       src.detail,
@@ -111,7 +122,8 @@ export async function saveSourceDocument(personId: string, d: SaveDocInput): Pro
       d.subkind,
       d.origin,
       (d.title ?? email?.subject ?? null)?.slice(0, 160) ?? null,
-      d.senderName ?? email?.senderName ?? null,
+      // A VA export names its clinic in the header: the clinic its lab results were done at (graph-db-v3 §11 B3).
+      d.senderName ?? email?.senderName ?? (facilityOf(text ?? '') || null),
       d.senderEmail ?? email?.senderEmail ?? null,
       d.receivedAt ?? email?.sentAt ?? null,
       hash,
@@ -122,8 +134,60 @@ export async function saveSourceDocument(personId: string, d: SaveDocInput): Pro
       t,
     ),
   );
-  return { id, existed: false };
 }
+
+/* ---------------- one document, words in parts (repo/doc-parts.ts) ---------------- */
+
+/** The app database as doc-parts' Sql: writes through the one write queue, tx as one transaction. */
+const partsSql: PartsSql = {
+  all: <T>(q: string, ...p: (string | number | null)[]) => db().getAllAsync<T>(q, ...p),
+  run: async (q, ...p) => void (await write(() => db().runAsync(q, ...p))),
+  tx: (f) => transaction(f),
+};
+
+/**
+ * Save a long file as ONE document whose words come in parts (each at most about MAX_DOC_TEXT
+ * characters, read one at a time from `parts`). A file with a single part is saved exactly like
+ * saveSourceDocument. The same parts saved before (the same file again) return the first document.
+ */
+export async function saveLongDocument(
+  personId: string,
+  d: Omit<SaveDocInput, 'text'>,
+  parts: AsyncIterable<DocPart>,
+): Promise<{ id: string; existed: boolean; parts: number }> {
+  const it = parts[Symbol.asyncIterator]();
+  let first = await it.next();
+  while (!first.done && !first.value.text) first = await it.next();
+  if (first.done) return { ...(await saveSourceDocument(personId, { ...d, text: '' })), parts: 1 };
+  let second = await it.next();
+  while (!second.done && !second.value.text) second = await it.next();
+  if (second.done) return { ...(await saveSourceDocument(personId, { ...d, text: first.value.text })), parts: 1 };
+  const pending = second.value;
+  let gave = false;
+  const rest: AsyncIterator<DocPart> = {
+    next: async () => {
+      if (!gave) {
+        gave = true;
+        return { done: false, value: pending };
+      }
+      return it.next();
+    },
+  };
+  const id = uuid();
+  return saveParted(partsSql, { id, personId, insert: (t) => insertDocument(id, personId, { ...d, text: t }, t, null, Infinity), hash: textHash }, first.value, rest);
+}
+
+/** Where each part of a document sits (part 0 is the documents row). One entry when it isn't split. */
+export const documentParts = (docId: string): Promise<PartInfo[]> => partsOf(partsSql, docId);
+/** One part's words (null when there is none). */
+export const documentPart = (docId: string, no: number): Promise<string | null> => partText(partsSql, docId, no);
+/** A document's words one part at a time, in order (for share/export: never all parts in memory). */
+export const documentTextPieces = (docId: string): AsyncGenerator<string> => documentTextParts(partsSql, docId);
+/** A document's whole text (part 0 + every part). Null when it doesn't exist. */
+export const documentText = (docId: string): Promise<string | null> => documentFullText(partsSql, docId);
+/** For the knowledge base: put the whole text on each of a person's documents rows that has parts (in place). */
+export const fullDocumentTexts = (personId: string, rows: { id?: unknown; extracted_text?: unknown }[]): Promise<number> => fillFullTexts(partsSql, personId, rows);
+export type { DocPart, PartInfo };
 
 /** Extraction finished (done), failed, or was not run (skipped: learning is off). */
 export async function setExtractState(docId: string | null | undefined, state: ExtractState, text?: string): Promise<void> {
@@ -332,11 +396,13 @@ export type CareOrderRow = RowBase &
     done_ref: string | null; // report:<id> | event:<id>
     visit_summary_id: string | null;
     document_id: string | null;
+    /** Why it was ordered, as written ("for diabetes"); null when the note does not say. */
+    reason?: string | null;
   };
 const ordersBase = makeRepo<CareOrderRow>({
   table: 'care_orders',
   cols: [
-    'kind', 'what', 'from_contact_id', 'to_contact_id', 'to_text', 'ordered_on', 'due_by', 'state', 'auth_number', 'done_ref', 'visit_summary_id', 'document_id',
+    'kind', 'what', 'from_contact_id', 'to_contact_id', 'to_text', 'ordered_on', 'due_by', 'state', 'auth_number', 'done_ref', 'visit_summary_id', 'document_id', 'reason',
     'status', 'source', 'source_detail', 'source_ref',
   ],
   hasStatus: true,

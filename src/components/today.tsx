@@ -53,7 +53,7 @@ async function sensorContext(cloud: boolean): Promise<string> {
       if (h.weight) out.push(`Weight: ${h.weight.value.toFixed(1)} ${h.weight.unit}.`);
     }
   }
-  const rs = health ? (await loadReadings().catch(() => [])).slice(-6) : [];
+  const rs = health ? (await loadReadings().catch(() => [])).slice(0, 6) : [];
   for (const r of rs) {
     const d = new Date(r.t).toDateString();
     if (r.kind === 'bp') out.push(`Saved blood pressure ${r.sys}/${r.dia} on ${d}.`);

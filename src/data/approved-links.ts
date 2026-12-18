@@ -24,6 +24,9 @@ export const TOPICS: ApprovedThing[] = [
   { id: 'anemia', name: 'Anemia and iron', words: ['anemia', 'iron', 'low blood'] },
   { id: 'asthma', name: 'Asthma and breathing', words: ['asthma', 'wheeze', 'inhaler', 'breathing'] },
   { id: 'joints', name: 'Joint and muscle pain', words: ['knee', 'joint', 'arthritis', 'back pain', 'muscle'] },
+  // Teeth and eyes (dental-eye.ts): dental visits and eye exams, their work and readings, link here.
+  { id: 'teeth', name: 'Teeth and gums', words: ['teeth', 'tooth', 'dental', 'dentist', 'gums', 'gum disease', 'cavity', 'cavities', 'periodontal'] },
+  { id: 'eyes', name: 'Eyes and vision', words: ['vision', 'eye care', 'glaucoma', 'cataract'] },
 ];
 
 export const SUPPLEMENTS: ApprovedThing[] = [
@@ -46,9 +49,13 @@ export const DRUG_GROUPS: ApprovedThing[] = [
   { id: 'statin', name: 'Statins', words: ['atorvastatin', 'rosuvastatin', 'simvastatin', 'pravastatin', 'lipitor', 'crestor'] },
   { id: 'warfarin', name: 'Warfarin', words: ['warfarin', 'coumadin', 'jantoven'] },
   { id: 'levothyroxine', name: 'Thyroid hormone', words: ['levothyroxine', 'synthroid', 'euthyrox'] },
+  // Medicines a dentist or eye doctor needs to know about (dental-eye.ts reads the same names).
+  { id: 'blood-thinner', name: 'Blood thinners', words: ['apixaban', 'eliquis', 'rivaroxaban', 'xarelto', 'dabigatran', 'pradaxa', 'edoxaban', 'savaysa', 'clopidogrel', 'plavix', 'ticagrelor', 'brilinta', 'prasugrel', 'effient'] },
+  { id: 'bone-medicine', name: 'Bone-strengthening medicines', words: ['alendronate', 'fosamax', 'risedronate', 'actonel', 'ibandronate', 'boniva', 'zoledronic', 'reclast', 'denosumab', 'prolia', 'xgeva'] },
+  { id: 'hydroxychloroquine', name: 'Hydroxychloroquine', words: ['hydroxychloroquine', 'plaquenil'] },
 ];
 
-export type ApprovedLink = { a: string; rel: 'monitors' | 'can affect test' | 'interacts with'; b: string; note: string; source: string };
+export type ApprovedLink = { a: string; rel: 'monitors' | 'can affect test' | 'interacts with' | 'matters for'; b: string; note: string; source: string };
 
 export const APPROVED_LINKS: ApprovedLink[] = [
   { a: 'lab:hemoglobin-a1c', rel: 'monitors', b: 'topic:diabetes', note: 'A1c shows average blood sugar over about 3 months.', source: 'MedlinePlus' },
@@ -74,4 +81,11 @@ export const APPROVED_LINKS: ApprovedLink[] = [
   { a: 'supp:st-johns-wort', rel: 'interacts with', b: 'drug:warfarin', note: "St. John's wort can change how warfarin works. Ask a pharmacist first.", source: 'NCCIH' },
   { a: 'supp:calcium', rel: 'interacts with', b: 'drug:levothyroxine', note: 'Calcium and iron can block thyroid pills if taken at the same time. Ask a pharmacist about spacing them.', source: 'FDA label (levothyroxine)' },
   { a: 'supp:iron', rel: 'interacts with', b: 'drug:levothyroxine', note: 'Iron can block thyroid pills if taken at the same time. Ask a pharmacist about spacing them.', source: 'FDA label (levothyroxine)' },
+  // Teeth and eyes: what a dentist or eye doctor should know, and why some people go more often.
+  { a: 'drug:warfarin', rel: 'matters for', b: 'topic:teeth', note: 'Warfarin raises bleeding. Tell your dentist you take it before any dental work.', source: 'MedlinePlus (warfarin)' },
+  { a: 'drug:blood-thinner', rel: 'matters for', b: 'topic:teeth', note: 'Blood thinners raise bleeding. Tell your dentist you take one before any dental work.', source: 'MedlinePlus (apixaban, clopidogrel)' },
+  { a: 'drug:bone-medicine', rel: 'matters for', b: 'topic:teeth', note: 'Rarely, these medicines lead to jaw bone problems after dental work. Tell your dentist you take one.', source: 'FDA labels (alendronate, denosumab)' },
+  { a: 'drug:hydroxychloroquine', rel: 'matters for', b: 'topic:eyes', note: 'Over years it can affect the retina, so regular eye exams are recommended while taking it.', source: 'American Academy of Ophthalmology screening guidance (2016)' },
+  { a: 'topic:diabetes', rel: 'matters for', b: 'topic:eyes', note: 'Diabetes can harm the eyes without symptoms. A dilated eye exam every year is recommended.', source: 'National Eye Institute; ADA Standards of Care' },
+  { a: 'topic:diabetes', rel: 'matters for', b: 'topic:teeth', note: 'Diabetes raises the chance of gum disease, and gum disease can make blood sugar harder to control.', source: 'NIDDK (diabetes, gum and tooth problems)' },
 ];

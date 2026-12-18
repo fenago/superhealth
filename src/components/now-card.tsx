@@ -1,3 +1,4 @@
+import { activeId } from '@/lib/people';
 import AsyncStorage from '@/lib/store';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -10,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import Engine from '@/lib/engine';
 import { success } from '@/lib/haptics';
-import { findNudges } from '@/lib/proactive';
+import { findNudges, scheduleMorning, type Nudge } from '@/lib/proactive';
 import { loadForm } from '@/lib/profile';
 import { upcomingVisits, type Appt } from '@/lib/visit-prep';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
@@ -32,6 +33,7 @@ const NUDGE_SF: Record<string, string> = {
   '🙂': 'pills',
   '🚨': 'cross.case.fill',
   '🚶': 'figure.walk',
+  '📋': 'checklist',
   '🧾': 'doc.text.magnifyingglass',
 };
 
@@ -42,7 +44,7 @@ export const Panel = CalmCard;
  * The one thing that matters right now. By time of day: a visit coming up, morning pills, the evening
  * check-in. Otherwise the most important heads-up (a refill, a heat warning…). Nothing to do: nothing shown.
  */
-export function NowCard({ scene }: { scene?: boolean } = {}) {
+export function NowCard({ scene, skip = '' }: { scene?: boolean; /** Starts of the ids of heads-ups another card on the page already shows, joined with "|". */ skip?: string } = {}) {
   const c = useTheme();
   const k = useCalm();
   const t = useT();
@@ -50,12 +52,34 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
   const [n, setN] = useState(0);
 
   const load = useCallback(async () => {
+    const noticing = findNudges().catch(() => [] as Nudge[]);
+    const here = (xs: Nudge[]) => xs.filter((n) => !skip || !skip.split('|').some((id) => n.id.startsWith(id)));
+    const show = (top: Nudge, all: Nudge[]) =>
+      setNow({
+        sf: NUDGE_SF[top.emoji] ?? 'bell',
+        emoji: top.emoji,
+        kicker: top.urgent ? t('home.nowImportant') : t('home.nowHeadsUp'),
+        important: !!top.urgent,
+        title: top.title,
+        body: top.body,
+        action: top.label,
+        onPress: () => router.push(top.route as never),
+        more: all.length - 1,
+      });
+    // Something urgent (a very high blood pressure) takes the card, even over a visit, the morning pills or the
+    // evening check-in. Those show first, since noticing can take a moment.
+    const urgentOver = async () => {
+      const all = await noticing;
+      scheduleMorning(all).catch(() => {});
+      const u = here(all).find((x) => x.urgent);
+      if (u) show(u, here(all));
+    };
     const h = new Date().getHours();
     const [visits, form, taken, checkins] = await Promise.all([
       upcomingVisits(2).catch(() => [] as Appt[]),
       loadForm().catch(() => null),
       pillsTakenToday().catch(() => 0),
-      AsyncStorage.getItem('hsl-checkins').catch(() => null),
+      AsyncStorage.getItem(activeId() === 'me' ? 'hsl-checkins' : `hsl-checkins-${activeId()}`).catch(() => null),
     ]);
     const meds = form?.meds ? Engine.matchMeds(form.meds).found.length || form.meds.split(/[,;\n]/).filter((s) => s.trim()).length : 0;
     const visit = visits.find((v) => v.start - Date.now() < 30 * 3_600_000);
@@ -64,7 +88,7 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
     if (visit) {
       const isToday = new Date(visit.start).toDateString() === new Date().toDateString();
       const soon = visit.start - Date.now() < 45 * 60_000;
-      return setNow({
+      setNow({
         sf: 'stethoscope',
         emoji: '🩺',
         kicker: isToday ? t('home.nowToday') : t('home.nowTomorrow'),
@@ -73,9 +97,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         action: soon ? t('home.nowTakeNotes') : t('home.nowPrepare'),
         onPress: () => router.push(soon ? '/tools/visit' : { pathname: '/tools/visit-prep', params: { id: visit.id } }),
       });
+      return urgentOver();
     }
-    if (h >= 5 && h < 12 && meds && !taken)
-      return setNow({
+    if (h >= 5 && h < 12 && meds && !taken) {
+      setNow({
         sf: 'pills.fill',
         emoji: '💊',
         kicker: t('home.nowMorning'),
@@ -88,8 +113,10 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
           setN((x) => x + 1);
         },
       });
-    if (h >= 18 && !checkedIn)
-      return setNow({
+      return urgentOver();
+    }
+    if (h >= 18 && !checkedIn) {
+      setNow({
         sf: 'moon.stars',
         emoji: '🌙',
         kicker: t('home.nowEvening'),
@@ -98,22 +125,16 @@ export function NowCard({ scene }: { scene?: boolean } = {}) {
         action: t('home.nowCheckIn'),
         onPress: () => router.push('/tools/checkin' as never),
       });
-    const nudges = await findNudges().catch(() => []);
-    const top = nudges.find((x) => x.id !== 'interview');
-    if (top)
-      return setNow({
-        sf: NUDGE_SF[top.emoji] ?? 'bell',
-        emoji: top.emoji,
-        kicker: top.urgent ? t('home.nowImportant') : t('home.nowHeadsUp'),
-        important: !!top.urgent,
-        title: top.title,
-        body: top.body,
-        action: top.label,
-        onPress: () => router.push(top.route as never),
-        more: nudges.length - 1,
-      });
+      return urgentOver();
+    }
+    const nudges = await noticing;
+    // Set again at each visit to Home, so the morning notice keeps coming, with what matters now.
+    scheduleMorning(nudges).catch(() => {});
+    const mine = here(nudges);
+    const top = mine.find((x) => x.urgent) ?? mine.find((x) => x.id !== 'interview');
+    if (top) return show(top, mine);
     setNow(null);
-  }, [t]);
+  }, [t, skip]);
 
   useFocusEffect(
     useCallback(() => {

@@ -15,10 +15,12 @@ import { RANGES, type RangeKey } from '@/data/ranges';
 import { dbAvailable } from '@/lib/db';
 import { bloodTypeOf, cleanRow, previousRow, type ReportProvider, type ReviewMeta, type ReviewRow } from '@/lib/lab-import';
 import { careContacts, careOrders, documents, facts, labReports, labResults, people, transaction, writeProvenance, type CareContactRow, type DocumentRow, type LabReportRow, type LabResultRow } from '@/lib/repo';
+import { labKeyOrSlug } from '@/lib/lab-name';
 import { resultMeta } from '@/lib/lab-interpret';
 import { isSensitiveName } from '@/lib/sensitive';
 import { db, uuid } from '@/lib/repo/base';
 import { normOrg, roleFromText } from '@/lib/care-team';
+import { doctorName, sameDoctor } from '@/lib/found-plan';
 
 export type Source = { uri: string; name?: string; mime?: string | null; kind: 'photo' | 'pdf' | 'docx'; text?: string };
 
@@ -97,7 +99,8 @@ const PREV_REF = 'prev:report:';
  * doctor by NPI, else by name; fills in what is missing and never overwrites what the person typed.
  */
 async function saveDoctor(personId: string, p: ReportProvider, add: boolean, source: 'photo' | 'other' | 'typed', ref: string): Promise<SaveResult['doctor']> {
-  const name = p.name.trim().slice(0, 120);
+  // "PATEL, ANITA" or "A PATEL" as printed: a readable name, matched to the doctor already saved (found-plan.ts).
+  const name = (doctorName(p.name) || p.name.trim()).slice(0, 120);
   if (!name) return null;
   // The practice goes in its own columns (care team), not in notes.
   const practice = p.practice.trim().slice(0, 160) || null;
@@ -115,7 +118,14 @@ async function saveDoctor(personId: string, p: ReportProvider, add: boolean, sou
     name.toLowerCase(),
     fields.npi ?? '',
   );
-  if (hit) {
+  const same =
+    hit ??
+    (await db()
+      .getAllAsync<CareContactRow>(`SELECT * FROM care_contacts WHERE person_id = ? AND deleted_at IS NULL AND kind = 'doctor'`, personId)
+      .then((rs) => rs.find((r) => sameDoctor(r.name, name)) ?? null)
+      .catch(() => null));
+  if (same) {
+    const hit = same;
     const patch: Partial<CareContactRow> = {};
     if (!hit.npi && fields.npi) patch.npi = fields.npi;
     if (!hit.phone && fields.phone) patch.phone = fields.phone;
@@ -313,6 +323,8 @@ export async function saveLabReport(
   }
   // Open lab orders for these tests are done now (the doctor → labs loop).
   await careOrders.closeLabOrders(personId, reportId, clean.map((r) => r.name)).catch(() => 0);
+  // A lab-day plan (lab-plan.ts) with one of these tests is done too, linked to this report.
+  await import('@/lib/lab-plan').then((m) => m.closeLabDayOrders(personId, reportId, clean.map((r) => r.name))).catch(() => 0);
   // Patient details: only what the person switched on.
   const pt = meta.patient ?? {};
   const personPatch: { birth_year?: number; zip?: string; us_state?: string } = {};
@@ -401,7 +413,9 @@ export async function loadLabSeries(personId: string): Promise<LabSeries[]> {
   const gone = new Set(all.map((r) => r.supersedes_id).filter(Boolean));
   const rows = all.filter((r) => !gone.has(r.id));
   const by = new Map<string, LabResultRow[]>();
-  for (const r of rows) by.set(r.test_key, [...(by.get(r.test_key) ?? []), r]);
+  // Earlier builds filed a typed result under the words typed ("LDL"): read it with the rest of that test.
+  const keyOf = (r: LabResultRow) => (/[A-Z]/.test(r.test_key) ? labKeyOrSlug(r.test_key) : r.test_key);
+  for (const r of rows) by.set(keyOf(r), [...(by.get(keyOf(r)) ?? []), r]);
   const out: LabSeries[] = [];
   for (const [key, rs] of by) {
     const sorted = [...rs].sort((a, b) => (a.observed_on ?? '').localeCompare(b.observed_on ?? '') || a.created_at - b.created_at);

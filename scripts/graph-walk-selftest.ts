@@ -99,3 +99,20 @@ if (!hard) {
   okc(!points.some((p) => p.table === 'vitals' && p.row?.external_source), 'device readings are series points, not one point each');
   console.log('  cards and code facts: 8 checks passed');
 }
+
+// A word in many of their records still matches: someone with diabetes has an A1c every 3 months.
+{
+  const many = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(2023, i * 3, 10)).toISOString().slice(0, 10);
+    return { id: `a${i}`, person_id: 'rosa', test_key: 'a1c', name: i === 11 ? 'HbA1c' : 'Hemoglobin A1c', value: 7 + i / 10, unit: '%', observed_on: d };
+  });
+  const fx = { ...FIXTURE, lab_results: [...(FIXTURE.lab_results ?? []), ...many] };
+  const pts = buildPoints(fx);
+  const eds = buildEdges(fx, [...pts, ...approved]);
+  for (const q of ['What is my A1C?', 'a1c', 'my hba1c']) {
+    const r = walk({ question: q, person: 'rosa', points: pts, approved, edges: eds, today: TODAY, maxFacts: 20 });
+    const a1cs = r.facts.filter((f) => f.kind === 'lab_result' && /a1c/i.test(f.label));
+    if (!r.covered || a1cs.length < 5 || a1cs[0].ref !== 'lab_results:l1') (console.log('FAIL', `"${q}" with 14 A1c results: covered ${r.covered}, ${a1cs.length} A1c facts, first ${a1cs[0]?.ref}`), process.exit(1));
+  }
+  console.log('  common words (14 A1c results): 3 checks passed');
+}

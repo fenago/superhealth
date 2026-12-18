@@ -1,3 +1,4 @@
+import { loincOf } from '@/lib/graph/integrity';
 import { db, makeRepo, now, sameText, withStatus, write, type Bind, type RowBase, type WithStatus } from '@/lib/repo/base';
 import { deduped } from '@/lib/repo/dedupe';
 import { deleteHealthFiles } from '@/lib/repo/files';
@@ -431,11 +432,16 @@ const labBase = makeRepo<LabResultRow>({
   hasStatus: true,
   order: "test_key, COALESCE(observed_on, '') DESC, created_at DESC",
 });
+const labWithStatus = withStatus(labBase, (_p, i) => ({
+  where: "test_key = ? AND COALESCE(observed_on, '') = ? AND COALESCE(value_text, '') = ?",
+  params: [i.test_key ?? '', i.observed_on ?? '', i.value_text ?? (i.value != null ? String(i.value) : '')],
+}));
+/** Every saved result gets its LOINC code when the test is known (graph-core.md §0d: standard codes). */
+const withLoinc = <T extends object>(i: T): T => ((i as { loinc?: string | null }).loinc ? i : { ...i, loinc: loincOf(i as never) });
 export const labResults = {
-  ...withStatus(labBase, (_p, i) => ({
-    where: "test_key = ? AND COALESCE(observed_on, '') = ? AND COALESCE(value_text, '') = ?",
-    params: [i.test_key ?? '', i.observed_on ?? '', i.value_text ?? (i.value != null ? String(i.value) : '')],
-  })),
+  ...labWithStatus,
+  add: (personId: string, i: Parameters<typeof labBase.add>[1]) => labWithStatus.add(personId, withLoinc(i)),
+  suggest: (personId: string, i: Parameters<typeof labBase.add>[1]) => labWithStatus.suggest(personId, withLoinc(i)),
   /** The newest confirmed result for each test. */
   async latest(personId: string): Promise<LabResultRow[]> {
     const rows = await labBase.list(personId);

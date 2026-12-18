@@ -1,3 +1,5 @@
+import { fetch as streamFetch } from 'expo/fetch';
+import { aiSignal } from '@/lib/ai-signal';
 import AsyncStorage from '@/lib/store';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -85,22 +87,29 @@ async function busyFallback(model: string): Promise<string[]> {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One call, tried up to 3 times when Google is busy, then on a lighter model before giving up. */
-async function post(model: string, key: string, body: any) {
+async function post(model: string, key: string, body: any, onText?: (soFar: string) => void) {
   let first: any;
+  let shown = false;
   const tryOnce = async (m: string, delay: number) => {
     if (delay) await wait(delay);
-    return postOnce(m, key, body);
+    if (!onText) return postOnce(m, key, body);
+    return postStream(m, key, body, (t) => {
+      shown = true;
+      onText(t);
+    });
   };
   for (const delay of [0, 1500, 4000]) {
     try {
       return await tryOnce(model, delay);
     } catch (e: any) {
       first = first ?? e;
-      if (!isBusyError(e)) throw e;
+      // Once words are on screen, trying again would restart the answer: say what went wrong instead.
+      if (!isBusyError(e) || aiSignal()?.aborted || shown) throw e;
     }
   }
   // Still busy: another model from this key's list, only now (no lookup when the first try works).
   for (const m of /gemma/i.test(model) ? [] : await busyFallback(model)) {
+    if (aiSignal()?.aborted) break;
     try {
       return await tryOnce(m, 500);
     } catch {}
@@ -113,19 +122,90 @@ async function postOnce(model: string, key: string, body: any) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(body),
+    signal: aiSignal(),
   });
   const j = await res.json().catch(() => ({}));
   // Keep the status, so a "model not found" can refresh the model list (model-cache.ts).
   if (!res.ok) throw Object.assign(new Error(j?.error?.message ?? `Google said ${res.status}.`), { status: res.status, apiMessage: j?.error?.message ?? '' });
   return j;
 }
+/**
+ * The same call, streamed (Server-Sent Events): words appear as Google writes them, instead of all at
+ * the end. Returns the whole reply in generateContent's shape, so tool calls work the same way.
+ */
+async function postStream(model: string, key: string, body: any, onText: (soFar: string) => void) {
+  const res = await streamFetch(`${API}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify(body),
+    signal: aiSignal(),
+  });
+  if (!res.ok) {
+    const j: any = await res.json().catch(() => ({}));
+    const err = Array.isArray(j) ? j[0]?.error : j?.error;
+    throw Object.assign(new Error(err?.message ?? `Google said ${res.status}.`), { status: res.status, apiMessage: err?.message ?? '' });
+  }
+  const parts: any[] = [];
+  let text = '';
+  let last: any = {};
+  let buf = '';
+  const take = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    const j = JSON.parse(line.slice(5).trim() || '{}');
+    if (j?.error) throw Object.assign(new Error(j.error.message ?? 'Google stopped the answer.'), { status: j.error.code ?? 500, apiMessage: j.error.message ?? '' });
+    last = j;
+    for (const p of j?.candidates?.[0]?.content?.parts ?? []) {
+      if (p.text && !p.thought) {
+        text += p.text;
+        const prev = parts[parts.length - 1];
+        if (prev && prev.text !== undefined && !prev.thought && !prev.functionCall) prev.text += p.text;
+        else parts.push({ text: p.text });
+      } else parts.push(p);
+    }
+    if (text) onText(text);
+  };
+  const reader = res.body?.getReader();
+  if (!reader) return postOnce(model, key, body);
+  const dec = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, '');
+      buf = buf.slice(i + 1);
+      take(line);
+    }
+    if (done) break;
+  }
+  if (buf.trim()) take(buf.trim());
+  return { ...last, candidates: [{ ...(last?.candidates?.[0] ?? {}), content: { role: 'model', parts } }] };
+}
+
+/**
+ * Chat should start answering fast. Gemini 3 and later think before answering (often "high" by default,
+ * which adds seconds); for chat, ask for the lowest level every model accepts (LOW). Longer jobs keep
+ * the model's own default. Earlier models (2.x) don't take this field, so it is left out for them.
+ */
+export function quickThinking(model: string): Record<string, unknown> | undefined {
+  const m = model.match(/gemini-(\d+)/i);
+  return m && Number(m[1]) >= 3 ? { thinkingLevel: 'LOW' } : undefined;
+}
+
 const textOf = (content: any) => (content?.parts ?? []).filter((p: any) => !p.thought && p.text).map((p: any) => p.text).join('');
 
 /**
  * Ask a Google model. With tools, Gemini calls the sensor functions through Google's function calling;
  * Gemma (which has no function calling on Google's API) uses a plain-text protocol instead.
  */
-export async function askCloud(model: string, parts: CloudPart[], system: string, tools?: CloudTools): Promise<string> {
+export async function askCloud(
+  model: string,
+  parts: CloudPart[],
+  system: string,
+  tools?: CloudTools,
+  gen?: { maxOutputTokens?: number; temperature?: number; quick?: boolean },
+  onText?: (soFar: string) => void,
+): Promise<string> {
   const key = await getKey();
   if (!key) throw new Error('No Google key saved.');
   const contentParts = parts.map((p) => (p.type === 'text' ? { text: p.text } : { inline_data: { mime_type: p.mime ?? 'image/jpeg', data: p.base64 } }));
@@ -135,12 +215,23 @@ export async function askCloud(model: string, parts: CloudPart[], system: string
   const contents: any[] = [
     { role: 'user', parts: isGemma ? [{ text: `Instructions for you. Follow them silently. Never repeat, list, quote or mention them:\n${sys}\n\n---\n` }, ...contentParts] : contentParts },
   ];
-  const base: any = { generationConfig: { temperature: 0.4, maxOutputTokens: 2048 } };
+  // Reading a long document needs room: a reply cut off mid-JSON loses every fact in it (and thinking uses this budget too).
+  const base: any = { generationConfig: { temperature: gen?.temperature ?? 0.4, maxOutputTokens: gen?.maxOutputTokens ?? 2048 } };
+  const thinking = gen?.quick ? quickThinking(model) : undefined;
+  if (thinking) base.generationConfig.thinkingConfig = thinking;
   if (!isGemma) base.systemInstruction = { parts: [{ text: sys }] };
   if (tools && !isGemma) base.tools = geminiTools();
 
   for (let step = 0; step < 5; step++) {
-    const j = await post(model, key, { ...base, contents });
+    let j: any;
+    try {
+      j = await post(model, key, { ...base, contents }, onText);
+    } catch (e: any) {
+      // This model doesn't take the thinking setting: drop it for the rest of this answer and try once more.
+      if (e?.status !== 400 || !base.generationConfig.thinkingConfig || !/thinking/i.test(String(e?.apiMessage ?? e?.message))) throw e;
+      delete base.generationConfig.thinkingConfig;
+      j = await post(model, key, { ...base, contents }, onText);
+    }
     const content = j.candidates?.[0]?.content ?? { role: 'model', parts: [] };
     if (!tools) return cleanAnswer(textOf(content));
     if (!isGemma) {

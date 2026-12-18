@@ -1,9 +1,10 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert, Platform, Pressable, Switch, Text, View } from "react-native";
 
 import { FirstRun } from "@/components/first-run";
+import { GraphSettingsSection } from "@/components/graph-tools/settings-section";
 import { TopActions } from "@/components/snap-button";
 import { ShareButton } from "@/components/share-button";
 import { PressableScale } from "@/components/glass";
@@ -16,6 +17,7 @@ import {
   Muted,
   Screen,
 } from "@/components/ui";
+import { openReport, setReportFlag, useReportFlag } from "@/components/report-problem";
 import { Radius } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { t, useLang } from "@/lib/i18n";
@@ -24,6 +26,8 @@ import { useLock } from "@/lib/lock";
 import { eraseEverything, restartApp } from "@/lib/privacy";
 import { clearForm } from "@/lib/profile";
 import { useT } from "@/i18n";
+import { phoneFacts } from "@/lib/check-log";
+import { setErrorReports, useErrorReports } from "@/lib/error-report";
 import { setMotion, useMotion } from "@/lib/motion-pref";
 import { setVoicePrefs, useVoicePrefs } from "@/lib/voice-mode";
 import { setSimple, useSimple } from "@/lib/simple-mode";
@@ -77,9 +81,14 @@ export default function More() {
   const simple = useSimple();
   const motion = useMotion();
   const voice = useVoicePrefs();
+  const reports = useErrorReports();
+  const flag = useReportFlag();
   const { pref, setPref } = useThemePref();
   const [onboard, setOnboard] = useState<null | number>(null);
-  const [taps, setTaps] = useState(0);
+  // Taps on the version line: 7 opens the hidden graph test (made-up data only); in development builds,
+  // 5 and a pause opens the admin screen.
+  const taps = useRef(0);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { session } = useAuth();
   const tr = useT();
   const group = {
@@ -96,6 +105,7 @@ export default function More() {
     <Screen>
       <TopActions />
       <Hero title={tr("tools.tabMore")} subtitle={tr("tools.moreSub")} />
+      <Text testID="more-version" selectable style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>{tr("problem.version", { v: phoneFacts().app })}</Text>
       <View style={group}>
         <Row
           testID="more-account"
@@ -271,11 +281,17 @@ export default function More() {
           onPress={() => router.push("/you/web-research" as never)}
         />
       </View>
+      <View style={group}>
+        <Row testID="more-backup" title={tr('backup.title')} sub={tr('backup.rowSub')} onPress={() => router.push('/more/backup' as never)} />
+      </View>
+      <GraphSettingsSection />
       <View style={{ alignItems: 'flex-start' }}>
         <ShareButton kind="invite" variant="link" testID="more-invite" />
       </View>
       <View style={group}>
         <Row testID="more-about-app" title={tr('about.rowTitle')} sub={tr('about.rowSub')} onPress={() => router.push('/more/about-app' as never)} />
+        {sep}
+        <Row testID="more-how-it-works" title={tr('how.rowTitle')} sub={tr('how.rowSub')} onPress={() => router.push('/more/how-it-works' as never)} />
         {sep}
         <Row
           testID="more-about"
@@ -307,6 +323,21 @@ export default function More() {
           onPress={() => router.push("/more/report")}
         />
       </View>
+      <Card>
+        <Pressable testID="more-problem" accessibilityRole="button" onPress={() => openReport()} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={{ color: c.link, fontSize: 17, fontWeight: "700" }}>{tr("problem.button")}</Text>
+        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: "600", flex: 1 }}>{tr("problem.flagTitle")}</Text>
+          <Switch testID="more-report-button" accessibilityLabel={tr("problem.flagTitle")} value={flag} onValueChange={setReportFlag} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr("problem.flagSub")}</Muted>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <Text style={{ color: c.text, fontSize: 16, fontWeight: "600", flex: 1 }}>{tr("problem.autoTitle")}</Text>
+          <Switch testID="more-error-reports" accessibilityLabel={tr("problem.autoTitle")} value={reports} onValueChange={(v) => void setErrorReports(v)} />
+        </View>
+        <Muted style={{ fontSize: 13 }}>{tr("problem.autoSub")}</Muted>
+      </Card>
       <Card>
         <H level={3}>{tr("screens.moreYourPrivacy")}</H>
         <Muted>{tr("screens.moreYourPrivacyBody")}</Muted>
@@ -411,15 +442,20 @@ export default function More() {
       <Pressable
         testID="version-line"
         accessibilityLabel={tr("screens.moreVersionLabel")}
-        // The hidden admin screen exists only in development builds (App Review 2.3.1).
-        disabled={!__DEV__}
         onPress={() => {
-          if (!__DEV__) return;
-          const n = taps + 1;
-          if (n >= 5) {
-            setTaps(0);
-            router.push("/tools/admin" as never);
-          } else setTaps(n);
+          const n = taps.current + 1;
+          taps.current = n;
+          if (tapTimer.current) clearTimeout(tapTimer.current);
+          if (n >= 7) {
+            taps.current = 0;
+            router.push("/graph-test" as never);
+            return;
+          }
+          // The hidden admin screen exists only in development builds (App Review 2.3.1).
+          tapTimer.current = setTimeout(() => {
+            if (__DEV__ && taps.current === 5) router.push("/tools/admin" as never);
+            taps.current = 0;
+          }, 1200);
         }}
       >
         <Muted style={{ textAlign: "center", fontSize: 12.5 }}>

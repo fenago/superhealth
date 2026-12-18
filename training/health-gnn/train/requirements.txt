@@ -1,0 +1,7 @@
+# Build-50 graph model trainer. Python 3.12. CPU (Mac) and CUDA (Lambda Stack 24.04, 1x A10) both work.
+# On Lambda, torch is preinstalled: install the rest with `pip install -r requirements.txt --no-deps` only if the
+# preinstalled torch is >= 2.4 (see README); otherwise pip installs the pinned CUDA build below.
+torch==2.15.0
+numpy==2.5.5
+zstandard==0.26.0
+rapidfuzz==3.14.7

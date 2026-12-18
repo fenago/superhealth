@@ -5,6 +5,10 @@ export type OcrItem = { text: string; x: number; y: number; w: number; h: number
 
 type Native = {
   recognizePdf(uri: string, maxPages: number): Promise<OcrItem[][]>;
+  /** Page count of a PDF. Missing in builds from before page ranges were added. */
+  pdfPageCount?(uri: string): Promise<number>;
+  /** Pages from..to-1 (0-based, `to` exclusive, clamped to the page count): one item list per page, in order. */
+  recognizePdfPages?(uri: string, from: number, to: number): Promise<OcrItem[][]>;
   recognizeImage(uri: string): Promise<OcrItem[]>;
 };
 

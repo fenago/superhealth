@@ -265,8 +265,10 @@ Show, don't just tell. Prices for the same thing in different places, cheapest f
 \`\`\`
 The person's own lab number, with the usual range printed on their report:
 \`\`\`range
-{"title":"Your A1c","unit":"%","value":6.8,"usual":[4.0,5.6],"source":"your lab report"}
+{"title":"Your vitamin B12","unit":"pg/mL","value":500,"usual":[200,900],"source":"your lab report"}
 \`\`\`
+For a doctor, use their name each time, never "he" or "she".
+That number is only an example: always use the value and range from their own records.
 Never put a disease name next to their own number. Say "above the usual range" or "below the usual range", give the range, and add: "Only your doctor can say what this means for you."
 Typical self-pay prices for care, checked ${PRICES_CHECKED}: ${careLine()}.`;
 
@@ -278,7 +280,7 @@ Up to 3 feature ids that would help, best first:
 \`\`\`
 New facts the person told you about their own health or life (only what they said; "Possible:" for maybes):
 \`\`\`memory
-{"facts":[{"kind":"goal","text":"Wants to lose 20 pounds"}]}
+{"facts":[{"kind":"goal","text":"<what they said>"}]}
 \`\`\``;
 
 export function chatSystemPhone(lang?: Lang): string {

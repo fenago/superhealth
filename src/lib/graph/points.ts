@@ -4,6 +4,7 @@
  * per kind ('series:<kind>@<person>'). Pure: works on a Snapshot (rows by table), so the same code runs on
  * the phone (snapshot.ts loads it from SQLite) and in the test set (scripts/graph-testset).
  */
+import { isSensitiveName } from '@/lib/sensitive';
 import type { PointKind } from '@/lib/skills';
 
 export type Row = Record<string, any> & { id: string };
@@ -48,6 +49,59 @@ type Source = {
   more?: (r: Row, look: Lookup) => string;
 };
 
+/** What an allergies row is, in words: "Allergy", "Side effect", "Intolerance", "Sensitivity". */
+export const allergyWord = (type: unknown) => (type === 'side_effect' ? 'Side effect' : type === 'intolerance' ? 'Intolerance' : type === 'sensitivity' ? 'Sensitivity' : 'Allergy');
+
+/** "08:00" → "8:00 AM". */
+const clock = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
+  if (!m) return '';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+/** When a medicine is taken (a med_doses row), in words: "taken as needed", "taken at 8:00 AM and 9:00 PM". */
+export function doseWords(d: Row | undefined): string {
+  if (!d) return '';
+  if (d.mode === 'as_needed') return 'taken as needed';
+  let times: unknown = [];
+  try {
+    times = typeof d.times === 'string' ? JSON.parse(d.times) : d.times;
+  } catch {}
+  const ts = (Array.isArray(times) ? times : []).map((t) => clock(String(t))).filter(Boolean);
+  return ts.length ? `taken at ${ts.length > 1 ? `${ts.slice(0, -1).join(', ')} and ${ts[ts.length - 1]}` : ts[0]}` : '';
+}
+
+/** "None" answers (record_none, answered_none) as facts the answers can cite. */
+export const NONE_TEXT: Record<string, string> = {
+  allergies: 'No known allergies',
+  drug_allergies: 'No known drug allergies',
+  food_allergies: 'No known food allergies',
+  meds: 'Takes no medicines',
+  conditions: 'No known health conditions',
+  surgeries: 'No past surgeries',
+  hospitalizations: 'No past hospital stays',
+  family_history: 'No known family health history',
+  supplements: 'Takes no vitamins or supplements',
+  devices: 'No implanted or medical devices',
+  vaccines: 'No vaccines on record',
+};
+export const noneText = (what: unknown) => NONE_TEXT[String(what)] ?? (what ? `None: ${String(what).replace(/_/g, ' ')}` : '');
+
+/**
+ * A family history row in words that say who has it first: "Family history: mother has heart disease". A small
+ * model read "Family history: Heart disease (mother)" as the person's own record and answered "no".
+ */
+export function familyLabel(r: Row): string {
+  const rel = String(r.relative ?? '').trim().toLowerCase();
+  const label = String(r.label ?? '').trim();
+  if (!rel) return `Family history: ${label}`;
+  // The relative already written in the label ("Heart disease (mother)") is said once.
+  const what = label.replace(new RegExp(`\\s*[(,-]?\\s*(in |of )?(my |their |his |her )?${rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\)?$`, 'i'), '').trim() || label;
+  // "Heart disease" → "heart disease", but "COPD" stays.
+  const lower = /^[A-Z][a-z]/.test(what) ? what.charAt(0).toLowerCase() + what.slice(1) : what;
+  return `Family history: ${rel} has ${lower}`;
+}
+
 const CONTACT_KIND: Record<string, PointKind> = { doctor: 'doctor', pharmacy: 'pharmacy', lab: 'lab' };
 const CONDITION_KIND: Record<string, PointKind> = { symptom: 'symptom' };
 
@@ -58,14 +112,24 @@ export const POINT_SOURCES: Record<string, Source> = {
   },
   conditions: {
     kind: (r) => CONDITION_KIND[r.category] ?? 'condition',
-    label: (r) => (r.category === 'family_history' ? `Family history: ${r.label}` : r.label),
+    label: (r) => (r.category === 'family_history' ? familyLabel(r) : r.label),
     date: (r) => iso(r.since),
-    more: (r) => join(r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category, r.note),
+    // An unconfirmed diagnosis (FHIR verificationStatus provisional / differential) reads as one everywhere.
+    more: (r) =>
+      join(
+        String(r.clinical_status ?? '').toLowerCase() === 'suspected' ? 'possible, not confirmed' : '',
+        r.category === 'symptom' ? 'symptom' : r.category === 'condition' ? 'health condition' : r.category,
+        /^(resolved|remission|managed)$/i.test(String(r.clinical_status ?? '')) ? String(r.clinical_status).toLowerCase() : '',
+        r.resolved_on ? `resolved ${r.resolved_on}` : '',
+        r.onset_age != null && r.onset_age !== '' ? `started at age ${r.onset_age}` : '',
+        r.note,
+      ),
   },
   allergies: {
     kind: () => 'allergy',
-    label: (r) => `Allergy: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
-    more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : ''),
+    // A side effect or an intolerance is not an allergy, and never reads as one (graph-ontology-review §0).
+    label: (r) => `${allergyWord(r.type)}: ${r.substance}${r.reaction ? ` (${r.reaction})` : ''}`,
+    more: (r) => join(r.severity && r.severity !== 'unknown' ? `${r.severity} reaction` : '', r.category && r.category !== 'other' ? `${r.category} allergy` : '', r.verified === 'doctor' || r.verified === 'tested' ? `confirmed (${r.verified})` : '', r.note),
   },
   medications: {
     kind: (r) => (r.kind === 'supplement' || r.kind === 'herbal' ? 'supplement' : 'medicine'),
@@ -77,14 +141,18 @@ export const POINT_SOURCES: Record<string, Source> = {
         r.reason ? `for ${r.reason}` : '',
         r.prescriber_id ? `prescribed by ${nameOf(look, r.prescriber_id)}` : '',
         r.pharmacy_id ? `filled at ${nameOf(look, r.pharmacy_id)}` : '',
+        r.taking === 'no' || r.taking === 'never_started' ? 'not taking it now' : r.taking === 'sometimes' || r.taking === 'as_needed' ? 'takes it as needed' : '',
         r.stopped_on ? `stopped ${r.stopped_on}` : '',
+        r.stop_reason ? `stopped because: ${String(r.stop_reason).replace(/_/g, ' ')}` : '',
+        // When it is taken (med_doses, keyed by the medicine's id in the snapshot).
+        doseWords(look('med_doses', r.id)),
       ),
   },
   med_prices: {
     kind: () => 'price',
     label: (r, look) => join(`${look('medications', r.medication_id)?.display ?? 'Medicine'} at ${r.seller}`, money(r.price_cents), r.quantity_text),
     date: (r) => iso(r.checked_at),
-    more: () => 'price cost cash',
+    more: (r) => join(r.kind && r.kind !== 'other' ? String(r.kind).replace(/_/g, ' ') : '', 'price cost cash'),
   },
   prescriptions: {
     kind: () => 'prescription',
@@ -96,21 +164,24 @@ export const POINT_SOURCES: Record<string, Source> = {
         r.next_fill_on ? `next fill ${r.next_fill_on}` : '',
       ),
     date: (r) => iso(r.written_on ?? r.last_filled_on),
-    more: (r, look) => join(r.prescriber_id ? `written by ${nameOf(look, r.prescriber_id)}` : r.prescriber_text, r.pharmacy_id ? `at ${nameOf(look, r.pharmacy_id)}` : '', 'refill'),
+    more: (r, look) => join(r.prescriber_id ? `written by ${nameOf(look, r.prescriber_id)}` : r.prescriber_text, r.pharmacy_id ? `at ${nameOf(look, r.pharmacy_id)}` : '', r.quantity ? `quantity ${r.quantity}` : '', r.days_supply ? `${r.days_supply}-day supply` : '', r.expires_on ? `expires ${r.expires_on}` : '', 'refill'),
   },
   care_contacts: {
     kind: (r) => CONTACT_KIND[r.kind] ?? 'clinic',
     label: (r) => join(r.name, r.notes, r.kind_detail),
-    more: (r) => join(r.kind === 'chc' ? 'community health center, low cost' : r.kind, r.sliding_fee ? 'sliding fee by income' : '', r.is_primary ? 'main doctor' : ''),
+    more: (r) => join(r.kind === 'chc' ? 'community health center, low cost' : r.kind, r.specialty, r.role && r.role !== 'other' ? String(r.role).replace(/_/g, ' ') : '', r.credential, r.practice, r.sliding_fee ? 'sliding fee by income' : '', r.is_primary ? 'main doctor' : '', r.active === 0 ? `former${r.ended_on ? ` since ${r.ended_on}` : ''}${r.end_reason ? ` (${r.end_reason})` : ''}` : ''),
   },
   contact_events: {
     kind: () => 'visit',
     label: (r, look) => join(`${r.kind === 'lab_draw' ? 'Lab draw' : r.kind === 'fill' ? 'Pharmacy fill' : r.kind === 'er' ? 'ER visit' : r.kind === 'call' ? 'Call' : 'Visit'}${r.contact_id ? ` with ${nameOf(look, r.contact_id)}` : ''}`, iso(r.at), r.cost_cents ? `cost ${money(r.cost_cents)}` : ''),
     date: (r) => iso(r.at),
+    // Why, where and whether it happened: "for knee pain", "at Main St clinic", "cancelled".
+    more: (r) => join(r.reason ? `for ${r.reason}` : '', r.location ? `at ${r.location}` : '', r.state && r.state !== 'done' ? String(r.state).replace(/_/g, ' ') : '', r.kind_detail, r.notes),
   },
   visit_summaries: {
     kind: () => 'visit_summary',
-    label: (r) => join(`Visit notes${r.doctor ? ` (${r.doctor})` : ''}`, iso(r.visited_on)),
+    // Teeth and eyes keep their own name in the graph ("Dental visit: cleaning, X-rays"), dental-eye.ts.
+    label: (r) => join(`${/^(Dental visit|Eye exam)/.test(r.summary ?? '') ? String(r.summary).slice(0, 80) : 'Visit notes'}${r.doctor ? ` (${r.doctor})` : ''}`, iso(r.visited_on)),
     date: (r) => iso(r.visited_on),
     more: (r) => join(r.summary, r.found, r.med_changes, r.tests, r.follow_up, r.follow_up_on ? `follow up by ${r.follow_up_on}` : ''),
   },
@@ -118,21 +189,23 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'lab_report',
     label: (r) => join(`${r.lab_name ?? 'Lab'} report`, iso(r.collected_on)),
     date: (r) => iso(r.collected_on),
-    more: (r) => join(r.ordering_doctor ? `ordered by ${r.ordering_doctor}` : '', 'lab tests blood work'),
+    more: (r) => join(r.ordering_doctor || r.ordering_provider_name ? `ordered by ${r.ordering_doctor || r.ordering_provider_name}` : '', r.lab_company && r.lab_company !== r.lab_name ? `tested by ${r.lab_company}` : '', r.fasting === 'yes' ? 'fasting' : '', r.comments, 'lab tests blood work'),
   },
   lab_results: {
     kind: () => 'lab_result',
     label: (r) => join(`${r.name || r.test_key}: ${r.value ?? r.value_text ?? ''}${r.unit ? ` ${r.unit}` : ''}`, r.ref_text ? `report's range ${r.ref_text}` : '', r.flag_text || (r.flag === 'H' ? 'high' : r.flag === 'L' ? 'low' : ''), iso(r.observed_on)),
     date: (r) => iso(r.observed_on),
-    more: (r) => join('lab test result', r.panel, r.lab_note),
+    more: (r) => join('lab test result', r.panel, r.lab_note, r.supersedes_id ? 'corrected result' : '', r.loinc ? `LOINC ${r.loinc}` : ''),
   },
   vitals: {
     kind: () => 'vital',
-    label: (r) => join(`${r.name}: ${r.value_text}${r.unit ? ` ${r.unit}` : ''}`, iso(r.measured_on)),
+    label: (r) => join(`${r.name}: ${r.value_text}${r.unit ? ` ${r.unit}` : ''}${r._rolled ? ` (${r._sum ? 'total' : 'average'} for the month)` : ''}`, r._rolled ? String(iso(r.measured_on) ?? '').slice(0, 7) : iso(r.measured_on)),
     date: (r) => iso(r.measured_on),
+    // How it was taken, so an answer can say so ("resting, fingertip camera check", "camera estimate, not reliable").
+    more: (r) => join(r.context, r.device ? `taken with ${r.device}` : ''),
   },
-  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: () => 'shot' },
-  procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: () => 'procedure screening' },
+  vaccines: { kind: () => 'vaccine', label: (r) => join(`Vaccine: ${r.name}`, iso(r.given_on)), date: (r) => iso(r.given_on), more: (r) => join(r.dose_number ? `dose ${r.dose_number}${r.series_doses ? ` of ${r.series_doses}` : ''}` : '', r.next_due_on ? `next due ${r.next_due_on}` : '', r.place ? `given at ${r.place}` : '', 'shot') },
+  procedures: { kind: () => 'procedure', label: (r) => join(r.name, iso(r.done_on), r.notes), date: (r) => iso(r.done_on), more: (r) => join(r.facility ? `done by ${r.facility}` : '', r.reason ? `for ${r.reason}` : '', r.kind && r.kind !== 'procedure' ? r.kind : '', r.end_on ? `until ${r.end_on}` : '', 'procedure screening') },
   coverages: {
     kind: () => 'coverage',
     label: (r) => join(`Coverage: ${r.payer ?? r.kind}`, r.plan_name, r.end_on ? `ends ${r.end_on}` : ''),
@@ -143,27 +216,51 @@ export const POINT_SOURCES: Record<string, Source> = {
     kind: () => 'bill',
     label: (r, look) => join(`Bill from ${nameOf(look, r.from_contact_id) || r.from_text || 'a provider'}`, r.you_owe_cents != null ? `you owe ${money(r.you_owe_cents)}` : '', r.due_on ? `due ${r.due_on}` : '', r.state),
     date: (r) => iso(r.statement_on ?? r.service_on),
-    more: (r) => join('medical bill money', r.service_on ? `service on ${r.service_on}` : ''),
+    more: (r) => join('medical bill money', r.service_on ? `service on ${r.service_on}` : '', r.billed_cents != null ? `billed ${money(r.billed_cents)}` : '', r.insurance_paid_cents != null ? `insurance paid ${money(r.insurance_paid_cents)}` : '', r.paid_cents ? `paid ${money(r.paid_cents)}` : ''),
   },
   care_orders: {
     kind: () => 'order',
     label: (r, look) =>
       join(`${r.kind === 'referral' ? 'Referral' : r.kind === 'lab' ? 'Lab order' : 'Order'}: ${r.what}`, r.to_contact_id ? `to ${nameOf(look, r.to_contact_id)}` : r.to_text, r.due_by ? `due by ${r.due_by}` : '', r.state),
     date: (r) => iso(r.ordered_on),
-    more: (r, look) => join(r.from_contact_id ? `ordered by ${nameOf(look, r.from_contact_id)}` : '', 'to do next step'),
+    more: (r, look) => join(r.reason ? `for ${r.reason}` : '', r.from_contact_id ? `ordered by ${nameOf(look, r.from_contact_id)}` : '', 'to do next step'),
   },
   documents: {
     kind: () => 'document',
-    label: (r) => join(`${String(r.subkind || r.kind).replace('_', ' ')}`, iso(r.created_at)),
+    label: (r) => join(docName(r), iso(r.created_at)),
     date: (r) => iso(r.created_at),
     more: (r) => String(r.extracted_text ?? '').slice(0, 400),
   },
   facts: { kind: () => 'fact', label: (r) => r.text, more: (r) => r.kind },
   loose_facts: { kind: () => 'fact', label: (r) => r.text, date: (r) => iso(r.happened_on) },
   chat_summaries: { kind: () => 'chat_summary', label: (r) => `Chat, ${iso(r.period_end)}: ${r.summary}`, date: (r) => iso(r.period_end) },
+  // "No known allergies" and other "none" answers: a fact, so answers can say it and offers stop asking.
+  record_none: { kind: () => 'fact', label: (r) => noneText(r.what), date: (r) => iso(r.created_at), more: () => 'none known, the person said so' },
+  answered_none: { kind: () => 'fact', label: (r) => noneText(r.what), date: (r) => iso(r.answered_at ?? r.created_at), more: () => 'none known, the person said so' },
 };
 
 /** Names of logged-reading kinds (db.ts logInfo), for series points. */
+/** A document's name in words: its title ("VA Blue Button report"), or what kind it is ("Pasted text"). */
+const DOC_KIND: Record<string, string> = {
+  pasted_text: 'Pasted text',
+  email: 'Email',
+  visit_notes: 'Visit notes',
+  voice_note: 'Voice note',
+  chat: 'Chat',
+  lab_report: 'Lab report',
+  photo: 'Photo',
+  prescription: 'Prescription',
+  bill: 'Bill',
+  insurance_card: 'Insurance card',
+};
+export function docName(r: Row): string {
+  const title = String(r.title ?? '').trim();
+  // A chat's title is its id; any title that looks like an id is not a name.
+  const real = title && !/^[0-9a-f-]{16,}$/i.test(title) && r.subkind !== 'chat' ? title.replace(/,/g, ' ') : '';
+  const kind = String(r.subkind || r.kind || 'document');
+  return real || DOC_KIND[kind] || kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 export const SERIES_NAMES: Record<string, string> = {
   reading: 'Blood pressure and sugar readings',
   dose: 'Doses taken',
@@ -185,7 +282,8 @@ export const SERIES_NAMES: Record<string, string> = {
  * A reading typed by the person, or from a hospital record, stays its own point.
  */
 export const DEVICE_SOURCES = new Set(['healthkit', 'health_connect']);
-export const isDeviceVital = (r: Row) => DEVICE_SOURCES.has(String(r.external_source ?? '')) || DEVICE_SOURCES.has(String(r.source_detail ?? r.source ?? ''));
+/** `_one`: a row logged-readings.ts already chose to be a point of its own (a recent reading or a month's average). */
+export const isDeviceVital = (r: Row) => !r._one && (DEVICE_SOURCES.has(String(r.external_source ?? '')) || DEVICE_SOURCES.has(String(r.source_detail ?? r.source ?? '')));
 const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reading';
 function vitalRows(rows: Row[]): Row[] {
   return rows
@@ -258,10 +356,21 @@ export function makeLookup(snap: Snapshot): Lookup {
 
 /** Every point in a snapshot. */
 export function buildPoints(snap: Snapshot): Point[] {
+  const it = buildPointsSteps(snap);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** buildPoints in steps: yields every 500 rows, so a caller can give the thread back (a 30x export). */
+export function* buildPointsSteps(snap: Snapshot): Generator<void, Point[]> {
   const look = makeLookup(snap);
   const out: Point[] = [];
+  let n = 0;
   for (const [table, src] of Object.entries(POINT_SOURCES)) {
     for (const r of snap[table] ?? []) {
+      if (++n % 500 === 0) yield;
       if (!ACTIVE(r)) continue;
       if (table === 'vitals' && isDeviceVital(r)) continue;
       const kind = src.kind(r);
@@ -277,7 +386,8 @@ export function buildPoints(snap: Snapshot): Point[] {
         label,
         text: more ? `${label}. ${more}` : label,
         date: src.date?.(r) ?? null,
-        sensitive: !!r.sensitive,
+        // Private by flag, or by name (an STD or HIV result read from a pasted report has no flag yet).
+        sensitive: !!r.sensitive || (table !== 'documents' && table !== 'visit_summaries' && isSensitiveName(label)),
         suggested: r.status === 'suggested',
         row: r,
       });

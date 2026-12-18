@@ -6,6 +6,7 @@ import { Platform } from 'react-native';
 import type { LabTestId } from '@/data/lab-tests';
 import { translate, translateOr, type MessageKey, type Vars } from '@/i18n';
 import { careTeamOf } from '@/lib/care-team';
+import { isCameraEstimate } from '@/lib/camera-estimates';
 import { healthSource } from '@/lib/health-source';
 import { dbAvailable, getDB, serialWrite } from '@/lib/db';
 import Engine from '@/lib/engine';
@@ -15,6 +16,7 @@ import { peopleReady } from '@/lib/people';
 import { loadForm, toProfile } from '@/lib/profile';
 import { isDue, loadCheckIn } from '@/lib/profile-checkin';
 import { loadReadings } from '@/lib/readings';
+import { loadRefills, refillDaysLeft } from '@/lib/refills';
 import { isSensitiveName } from '@/lib/sensitive';
 import AsyncStorage from '@/lib/store';
 import { todayLocal } from '@/lib/use-care';
@@ -149,9 +151,9 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
   const [series, form, refillsRaw, winsRaw, readings, steps, checkIn, learnOn, hsSteps, hsBp] = await Promise.all([
     loadLabSeries(personId).catch(() => []),
     loadForm(personId).catch(() => null),
-    personId === 'me' ? AsyncStorage.getItem('hsl-refills').catch(() => null) : Promise.resolve(null),
+    loadRefills(personId).catch(() => []),
     personId === 'me' ? AsyncStorage.getItem('hsl-wins').catch(() => null) : Promise.resolve(null),
-    personId === 'me' ? loadReadings().catch(() => []) : Promise.resolve([]),
+    loadReadings(personId).catch(() => []),
     personId === 'me' ? (require('@/lib/progress') as typeof import('@/lib/progress')).refreshSteps().catch(() => ({})) : Promise.resolve({}),
     loadCheckIn(personId).catch(() => null),
     learnEnabled(),
@@ -203,7 +205,7 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
   for (const v of you.vitals) {
     const m = /(\d{2,3})\s*\/\s*(\d{2,3})/.exec(v.values.value_text ?? '');
     const when = Date.parse(`${v.values.measured_on ?? ''}T12:00:00`);
-    if (m && /blood pressure|presi[oó]n|tansyon|\bbp\b/i.test(v.title) && !isNaN(when)) bp.push({ t: when, sys: +m[1], dia: +m[2] });
+    if (m && /blood pressure|presi[oó]n|tansyon|\bbp\b/i.test(v.title) && !isCameraEstimate(v.title) && !isNaN(when)) bp.push({ t: when, sys: +m[1], dia: +m[2] });
   }
 
   let screeningsDue: LabTestId[] = [];
@@ -247,7 +249,8 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
       const d = doseOf(you, m);
       return { id: m.id, name: m.title, addedAt: m.createdAt, stoppedOn: m.stoppedOn ?? null, dose: d ? d.mode : null };
     }),
-    conditions: you.conditions.map((c) => ({ name: c.title, addedAt: c.createdAt })),
+    // "New condition" lines name only real diagnoses: not one the record lists as possible (condition-status.ts).
+    conditions: you.conditions.filter((c) => !c.unconfirmed).map((c) => ({ name: c.title, addedAt: c.createdAt })),
     visits: you.visits.map((v) => ({
       date: v.values.visited_on ?? '',
       doctor: v.values.doctor ?? '',
@@ -256,9 +259,7 @@ export async function loadWeeklyInput(personId: string, prev: StoredReview | nul
       followUp: v.values.follow_up ?? '',
     })),
     doctors: careTeamOf(you).map((d) => ({ id: d.id, name: d.name, phone: d.phone, isPrimary: d.isPrimary })),
-    refills: parseJSON<{ name: string; count: number; perDay: number; filled: number }[]>(refillsRaw, [])
-      .filter((r) => r.perDay > 0)
-      .map((r) => ({ name: r.name, daysLeft: Math.ceil((r.filled + Math.floor(r.count / r.perDay) * 86_400_000 - now) / 86_400_000) })),
+    refills: refillsRaw.map((r) => ({ name: r.name, daysLeft: refillDaysLeft(r, now) })),
     prices,
     bp,
     steps: stepsByDay,

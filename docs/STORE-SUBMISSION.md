@@ -11,7 +11,7 @@ Copy and paste these answers into App Store Connect and Google Play Console. The
 ## 2. Privacy
 
 - **Privacy policy URL:** `docs/privacy.html`. Host it with GitHub Pages (repo Settings → Pages → branch, `/docs`). The URL will be `https://fenago.github.io/superhealth/privacy.html`. The same text is in the app under More → Privacy policy.
-- **Apple App Privacy (nutrition label):** **Data Not Collected.** Nothing leaves the phone. No analytics, ads or tracking. No App Tracking Transparency prompt is needed.
+- **Apple App Privacy (nutrition label):** See `app-store-privacy-label.md` (sign-in data if the person signs in, and diagnostics not linked to the person). No ads or tracking. No App Tracking Transparency prompt is needed.
 - **Google Data safety:**
   - Does your app collect or share any of the required user data types? **No.**
   - Is all user data encrypted in transit? Answer **Yes** (only OTA updates use the network, over HTTPS).

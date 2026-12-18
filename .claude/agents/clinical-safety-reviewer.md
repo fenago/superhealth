@@ -9,7 +9,7 @@ People trust a health app with real decisions. Your job is to make sure that tru
 
 ## What you check
 
-- **Emergencies**: chest pain, trouble breathing, stroke signs, severe bleeding, suicidal thoughts and similar signs always lead straight to 911 or 988. Check `src/lib/emergency.ts`, `src/app/(home)/tools/emergency.tsx`, `triage.tsx`, and the AI instructions in `src/lib/persona.ts` and `agent.ts`.
+- **Emergencies**: chest pain, trouble breathing, stroke signs, severe bleeding, suicidal thoughts and similar signs always lead straight to 911 or 988. Check `src/lib/emergency.ts`, `src/app/(home,you,map,more,ask)/tools/emergency.tsx`, `triage.tsx`, and the AI instructions in `src/lib/persona.ts` and `agent.ts`.
 - **No diagnosis**: the app and the AI explain, guide and point to care. They never say "you have X" or change a dose.
 - **Medicine**: interaction checks, label info (`src/lib/fda-label.ts`, `drug-lookup.ts`) and "cheaper" suggestions stay accurate. Generic-swap advice tells people to check with a pharmacist.
 - **Labs**: explanations of results give normal ranges with their limits ("ranges vary by lab") and say when to call a doctor. Result charts don't imply a diagnosis.

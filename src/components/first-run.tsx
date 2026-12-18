@@ -59,6 +59,8 @@ import {
   usePickLanguage,
 } from "@/components/language-picker";
 import { langInfo } from "@/lib/languages";
+import { saveNoneAnswer } from "@/lib/onboarding";
+import { activeId } from "@/lib/people";
 import { fwd } from "@/lib/rtl";
 import { useWins } from "@/lib/wins";
 
@@ -829,6 +831,7 @@ function WelcomeSteps({
               {title("onboarding.healthTitle")}
               {row("heart.fill", "❤️", t("onboarding.healthWhat"), "human")}
               {row("sparkles", "✨", t("onboarding.healthWhy"))}
+              {Platform.OS === "ios" ? row("checkmark.circle", "✅", t("steps.hHow")) : null}
               <View style={{ flex: 1 }} />
               <GlassButton
                 testID="ob-health"
@@ -1068,10 +1071,13 @@ export function ProfileInvite() {
         : !!medText.trim();
   const save = () => {
     if (ask === "age") return finish(() => applyProfile({ age: String(ageN) }));
-    if (ask === "conditions")
+    if (ask === "conditions") {
+      // "None of these" is a none answer the graph keeps (answered_none), not just a skipped question.
+      if (conds.includes("none")) saveNoneAnswer("conditions", activeId()).catch(() => {});
       return finish(
         conds.includes("none") ? undefined : () => applyProfile({ on: conds }),
       );
+    }
     const name = med.current.trim();
     return finish(name ? () => applyProfile({ meds: [name] }) : undefined);
   };

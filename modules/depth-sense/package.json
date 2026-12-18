@@ -1,0 +1,10 @@
+{
+  "name": "depth-sense",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Depth-sensor body checks: LiDAR depth, ARKit body tracking and camera motion on iPhone (wound size, leg scan, breathing, joint range).",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Super Health",
+  "homepage": "https://github.com/fenago/superhealth"
+}

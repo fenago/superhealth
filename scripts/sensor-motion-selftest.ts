@@ -103,6 +103,15 @@ function synth(opts: { hz?: number; ampG?: number; rate?: number; secs?: number;
   check('tremor: shaky > steady', shaky.rmsMg > steady.rmsMg * 5, [steady.rmsMg, shaky.rmsMg]);
 }
 {
+  // One bump in 15 seconds must not become the shake level; shaking that comes and goes must stay in.
+  const still = synth({ hz: 6, ampG: 0.007, noise: 0.002 });
+  const base = analyzeTremor(still).rmsMg;
+  const bumped = analyzeTremor(still.map((p) => (p.t > 7000 && p.t < 7300 ? { ...p, x: p.x + (rand() - 0.5) * 1.2 } : p)));
+  check('tremor: one bump does not change the level', bumped.ok && near(bumped.rmsMg, base, 1), [base, bumped.rmsMg]);
+  const waves = still.map((p) => ({ ...p, x: p.x + (Math.floor(p.t / 2000) % 2 ? 0.1 * Math.sin((2 * Math.PI * 5 * p.t) / 1000) : 0) }));
+  check('tremor: shaking that comes and goes is kept', analyzeTremor(waves).rmsMg > 35, analyzeTremor(waves).rmsMg);
+}
+{
   const short = analyzeTremor(synth({ secs: 4 }));
   check('tremor: too short is refused', !short.ok && short.problem === 'short', short);
   const slow = analyzeTremor(synth({ rate: 5, secs: 15 }));

@@ -6,7 +6,8 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { findDoctor, findPharmacy, type NpiMatch } from '@/lib/npi';
+import * as Location from 'expo-location';
+import { findDoctor, findNear, findPharmacy, type NpiMatch } from '@/lib/npi';
 import { savedZip } from '@/lib/onboarding';
 
 /**
@@ -44,6 +45,39 @@ export function DoctorLookup({
   const [matches, setMatches] = useState<NpiMatch[] | null>(null);
   const [err, setErr] = useState('');
   const ran = useRef(false);
+
+  /** "Near me": the phone's location gives a ZIP (only the ZIP is searched); without permission, the ZIP they gave. */
+  const nearMe = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      let zip = /^\d{5}$/.test(city.trim()) ? city.trim() : '';
+      if (!zip) {
+        const perm = await Location.requestForegroundPermissionsAsync().catch(() => null);
+        if (perm?.granted) {
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+          const [a] = pos ? await Location.reverseGeocodeAsync(pos.coords).catch(() => []) : [];
+          zip = (a?.postalCode ?? '').slice(0, 5);
+          if (a?.city && !city.trim()) setCity(a.city);
+          if (a?.region && !state.trim() && a.region.length === 2) setState(a.region);
+        }
+      }
+      if (!zip) zip = savedZip() ?? '';
+      if (!/^\d{5}$/.test(zip)) {
+        setMatches(null);
+        setErr(t('care.nearNoZip'));
+        return;
+      }
+      const m = await findNear(pharmacy ? 'pharmacy' : 'doctor', zip, name);
+      setMatches(m);
+      if (!m.length) setErr(t('care.lookupNone'));
+    } catch {
+      setMatches(null);
+      setErr(t('care.lookupFail'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const search = async () => {
     if (!name.trim() || busy) return;
@@ -86,6 +120,8 @@ export function DoctorLookup({
 
   return (
     <View style={{ gap: 12 }} testID="doctor-lookup">
+      <GlassButton testID="lookup-near" title={t(pharmacy ? 'care.nearPharm' : 'care.nearDoctor')} icon="location.fill" loading={busy} onPress={nearMe} />
+      <Text style={[Type.footnote, { color: c.textSecondary, textAlign: 'center' }]}>{t('care.nearOr')}</Text>
       <TextInput testID="lookup-name" value={name} onChangeText={(v) => {
           setName(v);
           onName?.(v);

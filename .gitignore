@@ -47,3 +47,23 @@ example
 .expo-start.log
 .secrets/
 *.p8
+
+# Build-50 graph model training (gnn-build-50.md): no training data or model outputs in the repo.
+# Synthea output, Hetionet downloads and converted shards live outside the repo (../synthea-work/).
+training/**/out/
+training/**/runs/
+training/**/shards/
+training/**/synthea/output/
+training/**/data/
+*.jsonl.zst
+*.parquet
+*.pgw
+training/**/*.tflite
+training/**/*.pt
+training/**/__pycache__/
+training/**/.venv/
+# The one shipped model asset is the exception (L4 output path in gnn-build-50.md §9).
+!assets/models/health-gnn-50.pgw
+
+# Android build output of our own modules
+modules/*/android/build/

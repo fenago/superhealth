@@ -73,16 +73,19 @@ export async function loadHistory(): Promise<HistoryItem[]> {
     out.push({ t: r.t, kind: 'other', sf: 'eye', emoji: '👁️', title: 'Vision check', detail: marked ? `${marked} grid squares marked` : `Grid looked even${r.smallest ? ` · read the ${r.smallest} line` : ''}` });
   }
 
-  // These are kept for the main person only.
-  if (me) {
-    for (const c of await json<{ day: string; mood: number; energy: number; pain: number; note?: string }[]>('hsl-checkins', [])) {
+  // Each person's own check-ins and readings (they live in that person's record).
+  {
+    for (const c of await json<{ day: string; mood: number; energy: number; pain: number; note?: string }[]>(me ? 'hsl-checkins' : `hsl-checkins-${id}`, [])) {
       const parts = [c.mood && `mood ${c.mood}`, c.energy && `energy ${c.energy}`, c.pain && `pain ${c.pain}`].filter(Boolean).join(' · ');
       out.push({ t: noon(c.day) + 8 * 3_600_000, kind: 'mood', sf: 'moon.stars', emoji: '🌙', title: 'Evening check-in', detail: parts || c.note || 'Checked in' });
     }
-    for (const r of await loadReadings().catch(() => [])) {
+    for (const r of await loadReadings(id).catch(() => [])) {
       if (r.kind === 'bp') out.push({ t: r.t, kind: 'readings', sf: 'heart', emoji: '❤️', title: `Blood pressure ${r.sys}/${r.dia}`, detail: r.pulse ? `Pulse ${r.pulse}` : 'Reading' });
       else out.push({ t: r.t, kind: 'readings', sf: 'testtube.2', emoji: '🩸', title: `Blood sugar ${r.mgdl}`, detail: r.fasting ? 'Fasting' : 'After eating' });
     }
+  }
+  // Wins are kept for the main person only.
+  if (me) {
     for (const w of await json<{ t: number; text: string; saved?: number }[]>('hsl-wins', [])) {
       out.push({ t: w.t, kind: 'other', sf: 'rosette', emoji: '🏅', title: w.text, detail: w.saved ? `Saved $${Math.round(w.saved)}` : 'Win' });
     }

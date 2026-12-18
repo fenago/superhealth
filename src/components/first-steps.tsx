@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Fragment, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { AddToCalendar } from '@/components/add-to-calendar';
@@ -396,6 +396,7 @@ export function HealthCard() {
         <Text style={{ color: OnScene.soft, fontSize: 15, lineHeight: 21, ...sceneShadow }}>{t('steps.hWhat')}</Text>
         <HealthKinds />
         <Text style={{ color: OnScene.soft, fontSize: 13.5, lineHeight: 19, ...sceneShadow }}>{t('steps.hPrivate')}</Text>
+        {Platform.OS === 'ios' ? <Text style={{ color: OnScene.soft, fontSize: 13.5, lineHeight: 19, ...sceneShadow }}>{t('steps.hHow')}</Text> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <PressableScale
             testID="health-connect"

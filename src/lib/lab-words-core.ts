@@ -292,7 +292,8 @@ export const isFresh = (c: Cached<unknown> | null | undefined, now: number, ttl:
 
 /**
  * What a tool may hand the AI. A cloud AI (the person's own Google or Anthropic key) never gets a
- * private test's explanation or a private prevention topic.
+ * private test's explanation or a private prevention topic. `cloud` means "hide private items": callers
+ * pass hideSensitiveFor(toCloud) (sensitive-cloud.ts), so it is false when the person allowed them.
  */
 export function forAI<T extends { sensitive?: boolean }>(items: T[], cloud: boolean): T[] {
   return cloud ? items.filter((x) => !x.sensitive) : items;

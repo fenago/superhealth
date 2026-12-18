@@ -1,3 +1,4 @@
+import { LOG_CAP } from '@/lib/db';
 import AsyncStorage from '@/lib/store';
 import { requireOptionalNativeModule } from 'expo';
 
@@ -31,7 +32,11 @@ export type Night = {
   snoreSec: number;
   pauses: number;
   byHour: Record<number, { c: number; s: number }>;
+  /** Minutes of sound really heard. Missing in older nights. */
+  heard?: number;
 };
+/** Heard less than this: the counts say little about the night. */
+export const HEARD_LITTLE = 10;
 
 type Event = { start: number; frames: number; peak: number; zcr: number; peakAt: number };
 
@@ -40,6 +45,9 @@ export class NightDetector {
   snoreSec = 0;
   pauses = 0;
   byHour: Record<number, { c: number; s: number }> = {};
+  /** Milliseconds of real sound heard (a call or another app can silence the microphone), and when it was last heard. */
+  heardMs = 0;
+  lastHeard = 0;
   private floor: number | null = null;
   private ev: Event | null = null;
   private quiet = 0;
@@ -67,7 +75,10 @@ export class NightDetector {
       }
       const db = 20 * Math.log10(Math.sqrt(sum / n) + 1e-9);
       const t = now - (frames - i) * 50;
-      this.frame(db, zc / n, t);
+      if (db < -120) continue; // digital silence: the microphone was taken away, not a quiet room
+      this.heardMs += 50;
+      this.lastHeard = t;
+      this.frame(db, (zc / n) * (sampleRate / 16000), t); // the limits below are for 16 kHz
     }
     this.carry = buf.slice(frames * n);
   }
@@ -143,7 +154,7 @@ export class NightDetector {
   }
 
   summary(start: number, end = Date.now()): Night {
-    return { id: String(start), start, end, coughs: this.coughs, snoreSec: Math.round(this.snoreSec), pauses: this.pauses, byHour: this.byHour };
+    return { id: String(start), start, end, coughs: this.coughs, snoreSec: Math.round(this.snoreSec), pauses: this.pauses, byHour: this.byHour, heard: Math.round(this.heardMs / 60_000) };
   }
 }
 
@@ -157,7 +168,7 @@ export async function loadNights(): Promise<Night[]> {
 export async function saveNight(n: Night) {
   const list = (await loadNights()).filter((x) => x.id !== n.id);
   list.push(n);
-  await AsyncStorage.setItem(key(), JSON.stringify(list.slice(-60)));
+  await AsyncStorage.setItem(key(), JSON.stringify(list.slice(-LOG_CAP)));
   return list;
 }
 

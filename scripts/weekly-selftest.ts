@@ -108,7 +108,12 @@ check('first action: video visit about A1c (impact 5)', r.actions[0].id === 'vis
 check('ranked by impact', r.actions.every((a, i) => i === 0 || r.actions[i - 1].impact >= a.impact), r.actions.map((a) => [a.id, a.impact]));
 check('visit tip: evening slots for night work', r.actions[0].tip === 'weekly.tipNights', r.actions[0].tip);
 check('visit price from care-costs ($30–$90)', r.actions[0].vars.low === 30 && r.actions[0].vars.high === 90, r.actions[0].vars);
-check('visit opens the doctor hub', r.actions[0].route.startsWith('/need/doctor'));
+check('with a doctor saved, the visit opens that doctor (not generic telehealth)', r.actions[0].route === '/you/doctor/d1' && r.actions[0].button === 'weekly.bVisitOwn' && r.actions[0].vars.doctor === 'Dr. Patel', r.actions[0]);
+{
+  const noDoc = buildWeeklyReview({ ...rosa, doctors: [] });
+  const v = noDoc.actions.find((x) => x.id === 'visit:a1c');
+  check('with no doctor, the visit opens the video-visit hub', !!v && v.route.startsWith('/need/doctor') && v.button === 'weekly.bVisit', v);
+}
 check('refill run-out on the timeline (5 days)', r.coming.some((c) => c.kind === 'refill' && c.date === '2026-12-18'), r.coming);
 check('refill action (has a doctor) opens refills', r.actions.some((a) => a.route === '/tools/refills'), r.actions.map((a) => a.route));
 check('lipid test due on the timeline', r.coming.some((c) => c.id === 'test:lipid'), r.coming);

@@ -7,17 +7,17 @@ import { translate, translateOr, type MessageKey } from '@/i18n';
 import { askArrivalPermissions, defineArrivalTask, ensureChannel, geofenceSupported, isWatching, notifyNow, stopWatching, watchPlace, type ArrivalProblem } from '@/lib/geofence';
 import type { Lang } from '@/lib/i18n';
 import { arrivalShouldFire, arrivalText, fastingReminderAt, fastingText, labHint, type LabHint, type LabVisit } from '@/lib/lab-day';
+import { forgetPlan, loadPlan, savePlan } from '@/lib/lab-plan';
 import AsyncStorage from '@/lib/store';
 
 /**
  * Lab-day alerts, the phone side (rules are in lab-day.ts):
- * - saves the visit on this phone,
+ * - saves the visit in the person's record (lab-plan.ts: a lab order and a planned draw the graph reads),
  * - schedules the fasting reminder for the evening before (a local notification),
  * - watches for arriving at the lab (lib/geofence.ts) and shows "Bring your order and ID. Your price: $39."
  * Everything is in the person's language; nothing leaves the phone.
  */
 export const LAB_TASK = 'hsl-lab-arrival';
-const KEY = 'hsl-lab-visit';
 const LAST = 'hsl-lab-arrival-last';
 const FAST_ID = 'hsl-lab-fast-id';
 export const LAB_CHANNEL = 'arrivals';
@@ -29,14 +29,8 @@ async function lang(): Promise<Lang> {
 const trFor = (l: Lang) => (k: string, vars?: Record<string, string | number>) => translate(`labday.${k}` as MessageKey, l, vars);
 const testName = (l: Lang) => (id: LabTestId) => translateOr(`labs.t_${id}`, l, id.toUpperCase());
 
-export async function loadVisit(): Promise<LabVisit | null> {
-  const s = await AsyncStorage.getItem(KEY).catch(() => null);
-  try {
-    return s ? (JSON.parse(s) as LabVisit) : null;
-  } catch {
-    return null;
-  }
-}
+/** The saved plan (from the record; the arrival alert reads it too). */
+export const loadVisit = (): Promise<LabVisit | null> => loadPlan();
 
 /** Must run when the app's code loads (root layout), so the phone can wake the app on arrival. */
 export function defineLabDayTask() {
@@ -76,7 +70,7 @@ export type ArmResult = { problem: ArrivalProblem; reminderAt: number | null; wa
 
 /** Save the visit, schedule the fasting reminder, and watch the lab's place if one is set. */
 export async function armVisit(v: LabVisit, l: Lang): Promise<ArmResult> {
-  await AsyncStorage.setItem(KEY, JSON.stringify(v));
+  await savePlan(v);
   await AsyncStorage.removeItem(LAST).catch(() => {});
   let problem: ArrivalProblem = '';
   if (v.place) {
@@ -94,7 +88,7 @@ export async function armVisit(v: LabVisit, l: Lang): Promise<ArmResult> {
 }
 
 export async function forgetVisit() {
-  await AsyncStorage.removeItem(KEY);
+  await forgetPlan();
   await cancelFasting();
   await stopWatching(LAB_TASK);
 }

@@ -1,5 +1,5 @@
 /**
- * Web research (src/app/(you)/you/web-research.tsx): search, read a page, map a site, crawl, agent,
+ * Web research (src/app/(home,you,map,more,ask)/you/web-research.tsx): search, read a page, map a site, crawl, agent,
  * with the person's own Firecrawl key. es/ht need native-speaker review.
  */
 const en = {

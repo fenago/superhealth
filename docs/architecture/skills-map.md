@@ -7,15 +7,16 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-77 skills and 14 screens that stay as they are.
+109 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 28 |
-| Answer skills | 21 |
+| Action skills | 33 |
+| Answer skills | 26 |
 | Camera skills | 9 |
-| Measurement skills | 13 |
+| Measurement skills | 33 |
 | Live sessions | 6 |
+| Screen settings | 2 |
 | Settings and displays (not skills) | 14 |
 
 ## Action skills
@@ -27,7 +28,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **reminders**: Reminders | medicine | medicine, supplement, order | medicine | yes | get_reminders |
 | **refills**: Never run out of medicine | medicine | prescription, medicine, pharmacy | prescription | yes | get_medicines |
 | **cheaper**: Lower prices for the medicines you take | medicine | medicine, price, pharmacy, coverage, approved | price | yes | price_lookup, fair_price, cheaper_in_family |
-| **labtests**: Get lab tests | labs | lab_result, condition, order, approved | order | yes | — |
+| **labtests**: Get lab tests | labs | person, lab_result, condition, medicine, family_history, vital, price, order, approved | order | yes | lab_tests_for_me |
 | **labday**: Lab day | labs | order, lab, price | order | yes | — |
 | **telehealth**: See a doctor by video | doctor | coverage, condition, symptom, price | visit | yes | — |
 | **nearby**: Find care near me | doctor | person, coverage | clinic, pharmacy, doctor | yes | get_location, find_care_nearby, find_care |
@@ -41,9 +42,12 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **memory**: Your health memory | foundation | person, condition, medicine, supplement, allergy, fact | condition, medicine, supplement, allergy, fact | yes | — |
 | **interview**: Get-to-know-you questions | foundation | person | person, condition, medicine, supplement, allergy, coverage, fact | yes | — |
 | **profilecheck**: Quick questions | foundation | person, lab, medicine, condition, visit | person, condition, medicine, supplement, fact, doctor | yes | — |
-| **bodybasics**: Body basics | foundation | person | person, vital | yes | — |
+| **yourlife**: Your life | foundation | person, fact | fact | yes | — |
+| **familyhistory**: Family health history | foundation | person, family_history | family_history | yes | — |
+| **bodybasics**: Body basics | foundation | person, medicine, condition, doctor, visit_summary, procedure, vital, fact | person, vital, visit_summary, procedure, fact | yes | — |
 | **va**: For veterans (VA) | doctor | person, coverage, medicine, lab_result, price | coverage | yes | — |
-| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, fact | yes | — |
+| **addrecord**: Add a record | foundation | person | lab, lab_report, medicine, condition, doctor, visit_summary, fact, document | yes | — |
+| **importfiles**: Add many files | foundation | person, document | document, lab_result, medicine, condition, allergy, vaccine, procedure | yes | — |
 | **recentlearned**: Recently added | foundation | person, lab, lab_report, medicine, condition, doctor, fact | lab_report | yes | — |
 | **family**: Family profiles | foundation | person | person | yes | — |
 | **took**: Did I take it? | medicine | medicine | series | yes | — |
@@ -52,6 +56,8 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **requestlabs**: Request my lab results (drafts, never sends) | labs | doctor, lab, lab_report | order | yes | — |
 | **adddoctor**: Add my doctor | doctor | doctor | doctor | yes | find_doctor |
 | **health**: Connect Apple Health | foundation | person, series, vital | series, vital, lab_result, medicine, condition, allergy, vaccine, procedure | yes | get_health_trends |
+| **checkthese**: Check these | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, visit_summary, document | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result | yes | — |
+| **graphhistory**: Change history | foundation | document, visit_summary, medicine, condition, doctor, lab_result | medicine, condition, doctor, lab_result, document | yes | — |
 
 ## Answer skills
 
@@ -63,14 +69,14 @@ Read the graph and answer, often with a visual. They write nothing.
 | **explain**: Explain a letter or form | labs | document, coverage, bill, approved | — | no | health_topic |
 | **lookups**: Ask the FDA and NIH | extra | medicine, doctor | — | no | check_drug_recalls, lookup_medicine, find_doctor |
 | **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test |
-| **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, approved | — | no | recommended_screenings |
+| **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, family_history, approved | — | no | recommended_screenings, family_screenings, graph_model_hints |
 | **hometests**: Home tests from the drugstore | labs | condition, symptom, approved | — | no | — |
 | **labcorp**: Labcorp OnDemand tests | labs | condition, lab_result, price, approved | — | no | — |
 | **card**: Understand your insurance card | doctor | coverage, document | — | no | check_coverage |
 | **coverage**: See what coverage you can get | doctor | person, coverage | — | no | check_coverage |
 | **triage**: Where to go now | doctor | person, coverage, condition, symptom, clinic, doctor | — | no | get_location, find_care_nearby, find_care |
 | **weekly**: Weekly health review | foundation | medicine, prescription, lab_result, order, bill, series, fact | — | no | — |
-| **insights**: Your personal picks | labs | person, condition, medicine, supplement, lab_result, fact, approved | — | no | — |
+| **insights**: Your personal picks | labs | person, condition, medicine, supplement, lab_result, fact, vital, approved | — | no | graph_model_hints, phone_check_changes |
 | **brief**: Your daily brief | extra | medicine, order, series, fact | — | no | get_weather, get_steps, get_reminders |
 | **wins**: Wins and money saved | extra | price, bill, series, fact | — | no | — |
 | **history**: History | extra | series, document, visit | — | no | — |
@@ -79,7 +85,12 @@ Read the graph and answer, often with a visual. They write nothing.
 | **triggers**: Weather and how you feel | extra | series, symptom | — | no | get_weather, get_health_trends |
 | **careteam**: My care team | doctor | doctor, pharmacy, lab, clinic, visit | — | no | — |
 | **findspecialist**: Find a specialist | doctor | person, doctor | — | no | — |
+| **nextsteps**: Your next step | foundation | person, condition, medicine, prescription, lab_result, vital, doctor, pharmacy, order, visit, price, approved | — | no | — |
 | **webresearch**: Web research | foundation | person | — | no | — |
+| **fallrisk**: My fall risk signs | doctor | person, vital, medicine | — | no | — |
+| **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
+| **graphlayers**: My health map in rings | foundation | person, medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary, approved | — | no | — |
+| **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | — |
 
 ## Camera skills
 
@@ -87,7 +98,7 @@ A photo goes in; suggested points and links come out through the builder.
 
 | Skill | Promise | Reads | Writes | Confirm | Tools |
 |---|---|---|---|---|---|
-| **snap**: Magic Snap | extra | person | document, medicine, supplement, lab_result, bill, coverage | yes | — |
+| **snap**: Magic Snap | extra | person, doctor, pharmacy | document, medicine, supplement, lab_result, bill, coverage, visit_summary, procedure, vital, doctor, pharmacy | yes | — |
 | **scan**: Scan a medicine box | medicine | medicine, supplement | medicine, supplement, document | yes | — |
 | **label**: Read a pill bottle | medicine | medicine | medicine, prescription, document | yes | — |
 | **pillscan**: Pill bottle scanner | medicine | medicine, pharmacy, doctor | medicine, prescription, pharmacy, doctor, document | yes | — |
@@ -103,19 +114,39 @@ Run a check on the phone; the result is saved as a dated reading.
 
 | Skill | Promise | Reads | Writes | Confirm | Tools |
 |---|---|---|---|---|---|
-| **pulse**: Pulse check | extra | series | series | no | — |
+| **pulse**: Pulse check | extra | series, vital | series, vital | no | — |
+| **facepulse**: Pulse from your face | extra | series, vital | series, vital | no | — |
+| **pupil**: Pupil light check | extra | series, vital | series, vital | no | — |
+| **eyecolor**: Eye and skin color estimate | extra | series, vital, lab_result | series, vital | no | — |
 | **vitalskit**: Video visit vitals kit | doctor | series, visit | series, vital, document | no | — |
-| **walktest**: 6-minute walk test | extra | series | series | no | — |
+| **walktest**: 6-minute walk test | extra | series, vital | series | no | — |
+| **outdoors**: Outdoors and daylight | extra | series, vital | series, vital | no | — |
 | **steady**: Steadiness check | extra | series | series | no | — |
+| **tapping**: Finger tapping speed | extra | series | series | no | — |
+| **spiral**: Spiral drawing | extra | series | series | no | — |
+| **thinking**: Memory and thinking | extra | series | series | no | — |
+| **colorvision**: Color and contrast vision | extra | series | series | no | — |
+| **sitstand**: 30-second chair stand | extra | person, series | series | no | — |
+| **tug**: Timed Up and Go | extra | series | series | no | — |
+| **scg**: Heartbeat on your chest | extra | series | series | no | — |
+| **footfeel**: Foot feeling check | extra | series, condition | series | no | — |
+| **gait**: Walking speed and balance | extra | series, vital | series | no | — |
+| **reaction**: Reaction time | extra | series | series | no | — |
 | **hearing**: Hearing screen | extra | series | series | no | — |
 | **vision**: Vision check | extra | series | series | no | — |
 | **night**: Overnight cough and snore check | extra | series | series | no | — |
+| **voicecheck**: Voice check | extra | series | series | no | — |
+| **lung**: Lung check (estimate) | extra | series, person | series | no | — |
+| **sleepbreath**: Breathing during sleep | extra | series | series | no | — |
 | **mood**: Voice mood journal | extra | series | series | no | — |
-| **fast**: Stroke check (FAST) | foundation | person | series | no | — |
+| **fast**: Stroke check (FAST) | foundation | person, vital | series, vital | no | — |
 | **fall**: Fall check-in | foundation | person | series | no | get_motion |
-| **technique**: How to use your inhaler, pen or drops | medicine | medicine | series | no | — |
+| **technique**: How to use your inhaler, pen or drops | medicine | medicine | series, vital | no | — |
 | **steps**: Count my steps | extra | series | series | no | get_steps |
 | **checkin**: Evening check-in | extra | series, symptom | series | no | — |
+| **swelling**: Leg and ankle swelling | extra | series, vital, condition | series, vital | no | — |
+| **breathing**: Breathing rate | extra | series, vital | series, vital | no | — |
+| **range**: Joint range and posture | extra | series, vital | series, vital | no | — |
 
 ## Live sessions
 
@@ -125,10 +156,27 @@ Stay screens; their transcript or photos feed the builder.
 |---|---|---|---|---|---|
 | **visit**: Visit notetaker | doctor | doctor, condition, medicine | visit, visit_summary, order, document | yes | — |
 | **translate**: Talk with my doctor | doctor | person | document | yes | — |
-| **skin**: Skin and wound timeline | doctor | document | document, series | yes | — |
+| **skin**: Skin and wound timeline | doctor | document, symptom | document, series, vital | yes | — |
 | **journal**: Skin and healing journal | extra | document | document, series | yes | — |
 | **handsfree**: Hands-free voice | foundation | person | — | no | — |
 | **voice**: Talk instead of type | foundation | medicine | medicine, supplement | yes | — |
+
+## Screen settings
+
+Change how a screen is laid out (never health data). The person taps to confirm.
+
+| Skill | Promise | Reads | Writes | Confirm | Tools |
+|---|---|---|---|---|---|
+| **arrangecare**: Arrange My Care | foundation | person | — | yes | — |
+| **backup**: Back up my record | foundation | person, document | — | yes | — |
+
+## Settings the AI can read (never change)
+
+Facts the model is told so it can say what it can and can't see. Only the person's tap on the screen changes them.
+
+| Setting | Screen | Default | AI can change |
+|---|---|---|---|
+| **sensitiveToCloud**: Let my own cloud AI see sensitive results | aisettings | off | no |
 
 ## Settings and displays (not skills)
 

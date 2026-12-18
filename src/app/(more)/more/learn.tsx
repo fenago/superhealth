@@ -75,6 +75,8 @@ export default function LearnSettings() {
       </GlassCard>
 
       <GlassButton key="review" testID="learn-review" title={t('learn.review')} onPress={() => router.push('/more/learned' as never)} />
+      <GlassButton key="scores" testID="learn-scores" variant="glass" title={t('learn.scoreTitle')} onPress={() => router.push('/more/model-scores' as never)} />
+      <Muted key="scoresSub">{t('learn.scoreSub')}</Muted>
       <Muted key="still">{p.on ? t('learn.stillWorks') : `${t('learn.offNote')} ${t('learn.stillWorks')}`}</Muted>
     </Screen>
   );

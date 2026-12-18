@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { Platform } from "react-native";
 
-import { HeaderActions } from "@/components/snap-button";
+import { HeaderActions, HeaderTitle } from "@/components/snap-button";
 
 import { useTheme } from "@/hooks/use-theme";
 import { useThemePref } from "@/lib/theme-pref";
@@ -27,6 +27,8 @@ export function useStackOptions() {
         }
       : { headerStyle: { backgroundColor: c.meshBase } }),
     headerTitleStyle: { color: c.text },
+    // A long title (or big text) wraps to two lines and shrinks a little, and stays clear of the buttons.
+    headerTitle: ({ children }: { children: string }) => createElement(HeaderTitle, null, children),
     headerShadowVisible: false,
     headerBackButtonDisplayMode: "minimal" as const,
     headerRight: () => createElement(HeaderActions),

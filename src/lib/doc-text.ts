@@ -7,8 +7,10 @@ import { inflateSync, strFromU8, unzipSync } from 'fflate';
  *   table-cell boundaries so a results table stays one test per line.
  * - PDF: a small text-layer reader. It inflates FlateDecode streams (and object streams), follows
  *   the page tree, decodes fonts through their ToUnicode maps, and lays text out line by line
- *   from the text-positioning operators. It does not do OCR: a scanned PDF has no text layer, and
- *   the caller asks the person for screenshots instead (DocTextError 'no-text').
+ *   from the text-positioning operators. It does not do OCR: a scanned PDF has no text layer
+ *   (pdfText throws DocTextError 'no-text'). For big files read page by page with pdfOpen and
+ *   pdfPageText, and send pages that come back empty to OCR (ocrPdfPages in ocr.ts).
+ * - Big text files: splitUtf8Lines cuts pieces read from disk at line ends.
  *
  * Pure TypeScript plus fflate (pure JS), so it runs the same in Hermes, on web and in tests.
  */
@@ -157,30 +159,36 @@ const refList = (v: string | null) => (v ? [...v.matchAll(/(\d+)\s+\d+\s+R/g)].m
 
 class Pdf {
   objs = new Map<number, Obj>();
-  decoded = new Map<number, Uint8Array | null>();
+  /** Parsed ToUnicode maps by font object number: fonts are shared by many pages, page content is not kept. */
+  cmaps = new Map<number, CMap | null>();
+  encrypted = false;
 
-  constructor(private bytes: Uint8Array) {
-    const s = latin1(bytes);
-    if (/\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</.test(s.slice(-4096)) || /trailer[\s\S]{0,400}\/Encrypt/.test(s)) throw new DocTextError('encrypted');
-    const re = /(\d+)\s+(\d+)\s+obj\b/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(s))) {
-      const num = Number(m[1]);
-      const start = m.index + m[0].length;
-      const end = s.indexOf('endobj', start);
+  constructor(bytes: Uint8Array) {
+    // Works on the bytes, never on a whole-file string: a 100 MB scan would otherwise cost a 100 MB
+    // string (and a slow build of it in Hermes) just to find a few thousand small dictionaries.
+    const n = bytes.length;
+    const tail = latin1(bytes.subarray(Math.max(0, n - 4096)));
+    if (/\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</.test(tail)) this.encrypted = true;
+    for (let t = find(bytes, TRAILER, 0); t >= 0 && !this.encrypted; t = find(bytes, TRAILER, t + 1))
+      if (/^trailer[\s\S]{0,400}\/Encrypt/.test(latin1(bytes.subarray(t, t + 7 + 400 + 8)))) this.encrypted = true;
+    let from = 0;
+    for (;;) {
+      const h = objHeader(bytes, from);
+      if (!h) break;
+      const start = h.after;
+      const end = find(bytes, ENDOBJ, start);
       if (end < 0) break;
-      const body = s.slice(start, end);
-      const si = body.search(/\bstream\r?\n/);
-      if (si >= 0 && body.slice(0, si).includes('<<')) {
-        const dataStart = start + si + (body[si + 6] === '\r' ? 8 : 7);
-        let dataEnd = s.lastIndexOf('endstream', end);
+      const si = streamStart(bytes, start, end);
+      if (si >= 0 && find(bytes, DICT_OPEN, start, si) >= 0) {
+        const dataStart = si + (bytes[si + 6] === 13 ? 8 : 7);
+        let dataEnd = findBack(bytes, ENDSTREAM, end, dataStart);
         if (dataEnd < dataStart) dataEnd = end;
-        while (dataEnd > dataStart && (s[dataEnd - 1] === '\n' || s[dataEnd - 1] === '\r')) dataEnd--;
-        this.objs.set(num, { dict: body.slice(0, si), stream: bytes.subarray(dataStart, dataEnd) });
-      } else this.objs.set(num, { dict: body });
-      re.lastIndex = end;
+        while (dataEnd > dataStart && (bytes[dataEnd - 1] === 10 || bytes[dataEnd - 1] === 13)) dataEnd--;
+        this.objs.set(h.num, { dict: latin1(bytes.subarray(start, si)), stream: bytes.subarray(dataStart, dataEnd) });
+      } else this.objs.set(h.num, { dict: latin1(bytes.subarray(start, end)) });
+      from = end;
     }
-    for (const [, o] of this.objs) if (/\/Type\s*\/XRef\b/.test(o.dict) && /\/Encrypt\b/.test(o.dict)) throw new DocTextError('encrypted');
+    for (const [, o] of this.objs) if (/\/Type\s*\/XRef\b/.test(o.dict) && /\/Encrypt\b/.test(o.dict)) this.encrypted = true;
     // Objects packed inside object streams (PDF 1.5+): fonts and page dicts often live there.
     for (const [, o] of [...this.objs]) {
       if (!o.stream || !/\/Type\s*\/ObjStm/.test(o.dict)) continue;
@@ -218,28 +226,31 @@ class Pdf {
     }
   }
 
+  /** A stream's data, inflated. Not cached: page content is read once and dropped. */
   stream(num: number | null): Uint8Array | null {
     if (num == null) return null;
-    if (this.decoded.has(num)) return this.decoded.get(num)!;
     const o = this.objs.get(num);
-    const d = o ? this.decode(o) : null;
-    this.decoded.set(num, d);
-    return d;
+    return o ? this.decode(o) : null;
   }
 
-  pages(): string[] {
-    const out: string[] = [];
+  pages(): number[] {
+    const out: number[] = [];
     const seen = new Set<number>();
     const walk = (num: number | null, depth: number) => {
       if (num == null || seen.has(num) || depth > 30) return;
       seen.add(num);
       const d = this.objs.get(num)?.dict ?? '';
       if (/\/Type\s*\/Pages\b/.test(d)) for (const k of refList(dictGet(d, 'Kids'))) walk(k, depth + 1);
-      else if (/\/Type\s*\/Page\b/.test(d)) out.push(String(num));
+      else if (/\/Type\s*\/Page\b/.test(d)) out.push(num);
     };
-    const cat = [...this.objs.entries()].find(([, o]) => /\/Type\s*\/Catalog\b/.test(o.dict));
-    if (cat) walk(refNum(dictGet(cat[1].dict, 'Pages')), 0);
-    if (!out.length) for (const [n, o] of this.objs) if (/\/Type\s*\/Page\b/.test(o.dict)) out.push(String(n));
+    let cat: Obj | undefined;
+    for (const [, o] of this.objs)
+      if (/\/Type\s*\/Catalog\b/.test(o.dict)) {
+        cat = o;
+        break;
+      }
+    if (cat) walk(refNum(dictGet(cat.dict, 'Pages')), 0);
+    if (!out.length) for (const [n, o] of this.objs) if (/\/Type\s*\/Page\b/.test(o.dict)) out.push(n);
     return out;
   }
 
@@ -255,9 +266,13 @@ class Pdf {
     const fontDict = res ? this.get(dictGet(res, 'Font')) : null;
     if (!fontDict) return out;
     for (const m of fontDict.matchAll(/\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
-      const f = this.objs.get(Number(m[2]))?.dict ?? '';
-      const tu = this.stream(refNum(dictGet(f, 'ToUnicode')));
-      out.set(m[1], tu ? parseCMap(latin1(tu)) : null);
+      const fnum = Number(m[2]);
+      if (!this.cmaps.has(fnum)) {
+        const f = this.objs.get(fnum)?.dict ?? '';
+        const tu = this.stream(refNum(dictGet(f, 'ToUnicode')));
+        this.cmaps.set(fnum, tu ? parseCMap(latin1(tu)) : null);
+      }
+      out.set(m[1], this.cmaps.get(fnum)!);
     }
     return out;
   }
@@ -273,10 +288,95 @@ class Pdf {
   }
 }
 
+const ascii = (w: string) => {
+  const b = new Uint8Array(w.length);
+  for (let i = 0; i < w.length; i++) b[i] = w.charCodeAt(i);
+  return b;
+};
+const TRAILER = ascii('trailer');
+const ENDOBJ = ascii('endobj');
+const ENDSTREAM = ascii('endstream');
+const STREAM = ascii('stream');
+const OBJ = ascii('obj');
+const DICT_OPEN = ascii('<<');
+
+/** First index >= from (and < limit) where `pat` starts, or -1. */
+function find(b: Uint8Array, pat: Uint8Array, from: number, limit = b.length): number {
+  const first = pat[0];
+  const last = Math.min(limit, b.length - pat.length + 1);
+  for (let i = b.indexOf(first, from); i >= 0 && i < last; i = b.indexOf(first, i + 1)) {
+    let k = 1;
+    while (k < pat.length && b[i + k] === pat[k]) k++;
+    if (k === pat.length) return i;
+  }
+  return -1;
+}
+
+/** Last index <= from (and >= floor) where `pat` starts, or -1. */
+function findBack(b: Uint8Array, pat: Uint8Array, from: number, floor: number): number {
+  for (let i = Math.min(from, b.length - pat.length); i >= floor; i--) {
+    if (b[i] !== pat[0]) continue;
+    let k = 1;
+    while (k < pat.length && b[i + k] === pat[k]) k++;
+    if (k === pat.length) return i;
+  }
+  return -1;
+}
+
+/** JS \s within Latin-1 (what the old regex reader matched). */
+const isWs = (c: number) => c === 32 || (c >= 9 && c <= 13) || c === 160;
+const isDigit = (c: number) => c >= 48 && c <= 57;
+const isWord = (c: number) => isDigit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+/** The next "12 0 obj" header at or after `from`: its object number and where its body starts. */
+function objHeader(b: Uint8Array, from: number): { num: number; after: number } | null {
+  for (let k = find(b, OBJ, from); k >= 0; k = find(b, OBJ, k + 1)) {
+    if (k + 3 < b.length && isWord(b[k + 3])) continue;
+    let i = k - 1;
+    const ws1 = i;
+    while (i >= from && isWs(b[i])) i--;
+    if (i === ws1) continue;
+    const g = i;
+    while (i >= from && isDigit(b[i])) i--;
+    if (i === g) continue;
+    const ws2 = i;
+    while (i >= from && isWs(b[i])) i--;
+    if (i === ws2) continue;
+    const e = i;
+    while (i >= from && isDigit(b[i])) i--;
+    if (i === e) continue;
+    let num = 0;
+    for (let j = i + 1; j <= e; j++) num = num * 10 + (b[j] - 48);
+    return { num, after: k + 3 };
+  }
+  return null;
+}
+
+/** Index of the "stream" keyword (followed by a line end, not part of "endstream") in [start, end), or -1. */
+function streamStart(b: Uint8Array, start: number, end: number): number {
+  for (let i = find(b, STREAM, start, end); i >= 0; i = find(b, STREAM, i + 1, end)) {
+    if (i > 0 && isWord(b[i - 1])) continue;
+    const after = b[i + 6];
+    if (after === 10 || (after === 13 && b[i + 7] === 10)) return i;
+  }
+  return -1;
+}
+
+/** Hex digits to bytes, skipping anything else; an odd last digit is padded with 0 (PDF rule). */
 function hexBytes(h: string): number[] {
-  const s = h.replace(/[^0-9a-f]/gi, '');
   const out: number[] = [];
-  for (let i = 0; i < s.length; i += 2) out.push(parseInt((s[i] ?? '0') + (s[i + 1] ?? '0'), 16));
+  let hi = -1;
+  for (let i = 0; i < h.length; i++) {
+    const c = h.charCodeAt(i);
+    const v = c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : c >= 65 && c <= 70 ? c - 55 : -1;
+    if (v < 0) continue;
+    if (hi < 0) hi = v;
+    else {
+      out.push(hi * 16 + v);
+      hi = -1;
+    }
+  }
+  if (hi >= 0) out.push(hi * 16);
   return out;
 }
 const utf16 = (h: string) => {
@@ -315,7 +415,16 @@ type Tok = { t: 'num'; v: number } | { t: 'str'; v: number[] } | { t: 'name'; v:
 
 /** Lay out one content stream as text lines. */
 function pageText(src: string, fonts: Map<string, CMap | null>): string {
-  let out = '';
+  // Pieces plus the last character written: checking the end of a growing string (endsWith, a /\s$/
+  // test, out[out.length - 1]) flattens and rescans it in JS engines, which made dense pages quadratic.
+  const parts: string[] = [];
+  let last = '';
+  const add = (s: string) => {
+    if (s) {
+      parts.push(s);
+      last = s[s.length - 1];
+    }
+  };
   let font: CMap | null | undefined;
   let size = 12;
   let lastY: number | null = null;
@@ -323,22 +432,22 @@ function pageText(src: string, fonts: Map<string, CMap | null>): string {
   const arrays: Tok[][] = [];
   const push = (x: Tok) => (arrays.length ? arrays[arrays.length - 1].push(x) : stack.push(x));
   const nl = () => {
-    if (out && !out.endsWith('\n')) out += '\n';
+    if (last && last !== '\n') add('\n');
   };
   const sp = () => {
-    if (out && !/[\s]$/.test(out)) out += ' ';
+    if (last && !/\s/.test(last)) add(' ');
   };
   const show = (bytes: number[]) => {
     if (font) {
       for (let i = 0; i < bytes.length; i += font.bytes) {
         let code = 0;
         for (let k = 0; k < font.bytes; k++) code = (code << 8) | (bytes[i + k] ?? 0);
-        out += font.map.get(code) ?? '';
+        add(font.map.get(code) ?? '');
       }
     } else if (font === null) {
       // No ToUnicode map: single-byte fonts are usually close to Latin-1; two-byte CID fonts can't be read.
-      out += String.fromCharCode(...bytes.filter((b) => b >= 32));
-    } else out += String.fromCharCode(...bytes.filter((b) => b >= 32));
+      add(String.fromCharCode(...bytes.filter((b) => b >= 32)));
+    } else add(String.fromCharCode(...bytes.filter((b) => b >= 32)));
   };
   const n = src.length;
   let i = 0;
@@ -479,26 +588,155 @@ function pageText(src: string, fonts: Map<string, CMap | null>): string {
     }
     stack.length = 0;
   }
-  return out;
+  return parts.join('');
+}
+
+/**
+ * An opened PDF, for reading page by page (bulk import): pdfOpen parses the file's objects and page
+ * tree once; pdfPageText reads one page. Between pages the caller can yield to the UI, and pages with
+ * no text layer (scanned) come back '' so only those go to OCR (ocrPdfPages in ocr.ts).
+ *
+ * Memory: the doc keeps the file's bytes and each object's dictionary; a page's content streams are
+ * inflated when that page is read and dropped after. Fonts' ToUnicode maps are kept (pages share them).
+ */
+export type PdfDoc = {
+  /** Pages in reading order (the page tree). */
+  readonly pageCount: number;
+  /** Some text layer on the first few pages (false for a scanned PDF; a mixed PDF can still have empty pages later). */
+  readonly hasText: boolean;
+  /** Password-protected: pdfPageText throws DocTextError('encrypted'). */
+  readonly encrypted: boolean;
+};
+
+const PDF_STATE = new WeakMap<PdfDoc, { pdf: Pdf; pages: number[] }>();
+/** How many pages pdfOpen looks at for hasText. */
+const HAS_TEXT_PAGES = 3;
+
+/** Parse a PDF once. Throws DocTextError('unreadable') when it is not a PDF. Does not throw for an encrypted one: check `encrypted`. */
+export function pdfOpen(bytes: Uint8Array): PdfDoc {
+  if (latin1(bytes.subarray(0, 1024)).indexOf('%PDF') < 0) throw new DocTextError('unreadable');
+  const pdf = new Pdf(bytes);
+  const pages = pdf.encrypted ? [] : pdf.pages();
+  const doc: PdfDoc = { pageCount: pages.length, hasText: false, encrypted: pdf.encrypted };
+  PDF_STATE.set(doc, { pdf, pages });
+  let hasText = false;
+  for (let i = 0; i < Math.min(HAS_TEXT_PAGES, pages.length) && !hasText; i++) hasText = !pdfPageNeedsOcr(pdfPageText(doc, i));
+  (doc as { hasText: boolean }).hasText = hasText;
+  return doc;
+}
+
+/**
+ * The text of one page (0-based index), laid out like pdfText: pdfText is these pages, empty ones
+ * left out, joined with '\n'. '' for a page with no text layer. Throws DocTextError('encrypted') for a
+ * locked file and RangeError for an index outside 0..pageCount-1.
+ */
+export function pdfPageText(doc: PdfDoc, index: number): string {
+  const st = PDF_STATE.get(doc);
+  if (!st) throw new DocTextError('unreadable');
+  if (doc.encrypted) throw new DocTextError('encrypted');
+  if (!(index >= 0 && index < st.pages.length)) throw new RangeError(`page ${index} of ${st.pages.length}`);
+  const num = st.pages[index];
+  const fonts = st.pdf.fonts(num);
+  return tidy(
+    st.pdf
+      .contents(num)
+      .map((c) => pageText(latin1(c), fonts))
+      .join('\n'),
+  );
+}
+
+/**
+ * True when a page's text is too thin to be the page (a scanned page with only a stamped page number
+ * or header): send it to OCR. 20 letters or digits, the same bar pdfText uses (40) halved for one page.
+ */
+export function pdfPageNeedsOcr(text: string): boolean {
+  let n = 0;
+  for (let i = 0; i < text.length && n < 20; i++) {
+    const c = text.charCodeAt(i);
+    if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) n++;
+  }
+  return n < 20;
 }
 
 export function pdfText(bytes: Uint8Array): string {
-  if (latin1(bytes.subarray(0, 1024)).indexOf('%PDF') < 0) throw new DocTextError('unreadable');
-  const pdf = new Pdf(bytes);
-  const pages = pdf.pages();
+  const doc = pdfOpen(bytes);
+  if (doc.encrypted) throw new DocTextError('encrypted');
   const parts: string[] = [];
-  for (const p of pages) {
-    const num = Number(p);
-    const fonts = pdf.fonts(num);
-    const txt = pdf
-      .contents(num)
-      .map((c) => pageText(latin1(c), fonts))
-      .join('\n');
-    parts.push(txt);
+  for (let i = 0; i < doc.pageCount; i++) {
+    const t = pdfPageText(doc, i);
+    if (t) parts.push(t);
   }
-  const text = tidy(parts.join('\n\n'));
+  const text = parts.join('\n');
   if ((text.match(/[A-Za-z0-9]/g) ?? []).length < 40) throw new DocTextError('no-text');
   return text;
+}
+
+/* ------------------------------- Big text files ------------------------------- */
+
+/**
+ * One piece of a big text file, cut at the last line end so no line and no character is split.
+ *
+ * How the import queue reads a 50 MB .txt without holding it all (expo-file-system v58 FileHandle):
+ *
+ *   const h = new File(uri).open(FileMode.ReadOnly);
+ *   let carry: Uint8Array | undefined;
+ *   for (;;) {
+ *     const bytes = await h.readBytes(1 << 20);          // 1 MB; fewer at the end, empty when done
+ *     const r = splitUtf8Lines(bytes, carry, bytes.length === 0);
+ *     carry = r.carry;
+ *     if (r.text) await handle(r.text);                  // whole lines only
+ *     if (!bytes.length) break;
+ *     await new Promise((res) => setTimeout(res, 0));    // let the UI breathe
+ *   }
+ *   h.close();
+ *
+ * - `carry` is the unfinished last line; pass it back with the next bytes. With `final` it is decoded too.
+ * - A line end (byte 0x0A) never occurs inside a UTF-8 character, so cutting after it is always safe.
+ * - A "line" longer than `maxCarry` bytes (no line ends at all) is cut at a character boundary instead.
+ * - A UTF-8 byte-order mark at the very start is dropped. \r\n stays as it is (tidy and chunkText handle it).
+ * - Invalid bytes decode as U+FFFD, not an error. UTF-16 files are not handled (rare for exports).
+ */
+export function splitUtf8Lines(
+  bytes: Uint8Array,
+  carry?: Uint8Array | null,
+  final = false,
+  maxCarry = 1 << 20,
+): { text: string; carry: Uint8Array } {
+  let buf = bytes;
+  if (carry && carry.length) {
+    buf = new Uint8Array(carry.length + bytes.length);
+    buf.set(carry, 0);
+    buf.set(bytes, carry.length);
+  } else if (!carry && buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) buf = buf.subarray(3);
+  let cut: number;
+  if (final) cut = buf.length;
+  else {
+    cut = buf.lastIndexOf(10) + 1;
+    if (cut === 0 && buf.length > maxCarry) cut = utf8Boundary(buf, buf.length);
+  }
+  return { text: cut ? utf8(buf.subarray(0, cut)) : '', carry: buf.slice(cut) };
+}
+
+/** The largest cut <= end that does not split a UTF-8 character (so bytes [0, cut) decode whole). */
+export function utf8Boundary(b: Uint8Array, end: number): number {
+  end = Math.max(0, Math.min(end, b.length));
+  let j = end - 1;
+  // Step back over continuation bytes (10xxxxxx), at most 3, to the character's first byte.
+  for (let back = 0; j >= 0 && back < 3 && (b[j] & 0xc0) === 0x80; back++) j--;
+  if (j < 0) return end;
+  const lead = b[j];
+  const need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+  return end - j < need ? j : end;
+}
+
+const UTF8 = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
+function utf8(b: Uint8Array): string {
+  if (UTF8) return UTF8.decode(b);
+  try {
+    return strFromU8(b);
+  } catch {
+    return latin1(b);
+  }
 }
 
 /** Collapse runs of spaces, drop empty lines and control characters. */

@@ -1,15 +1,18 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DocumentPartsView } from '@/components/document-parts-view';
 import { PdfView, pdfSupported } from '@/components/pdf-view';
 import { ZoomImage } from '@/components/zoom-image';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import { loadViewDoc, type ViewDoc } from '@/lib/open-document';
+import { documentTextFile, loadViewDoc, type ViewDoc } from '@/lib/open-document';
+import { kbPassage } from '@/lib/kb/phone';
 
 type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; why: 'gone' | 'broken' | 'update' };
 
@@ -18,14 +21,27 @@ type Phase = { k: 'loading'; pct?: number } | { k: 'ready' } | { k: 'failed'; wh
  * photo (pinch, drag, double-tap), or the saved words (TXT, JSON, DOCX text, email). It reads only
  * from the phone. The share button in the header is optional (send or print a copy), never the way
  * to look at it. Always says what's happening: opening (with %), the page count, or why it failed.
+ * Opened from an answer's citation (`passage`), it shows the part the answer came from, highlighted,
+ * with its page; in saved words it scrolls to that part. Opened from Search (`fromSearch`), the same part
+ * is labeled "Where it says this".
  */
-export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: string; mime?: string; title?: string }) {
+export function DocumentViewer({ id, uri, mime, title, passage, fromSearch }: { id: string; uri?: string; mime?: string; title?: string; passage?: string; fromSearch?: boolean }) {
   const c = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
   const [doc, setDoc] = useState<ViewDoc | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'loading' });
   const [pages, setPages] = useState<{ page: number; total: number } | null>(null);
+  const [cited, setCited] = useState<{ text: string; page: number | null; start: number; end: number } | null>(null);
+  const scroller = useRef<{ scrollTo(o: { y: number; animated?: boolean }): void } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    if (passage) kbPassage(passage).then((p) => live && p && p.source === `documents:${id}` && setCited(p));
+    return () => {
+      live = false;
+    };
+  }, [passage, id]);
 
   useEffect(() => {
     let live = true;
@@ -60,6 +76,15 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
           return;
         }
       }
+      if (doc.parts && doc.text) {
+        // A long document: all of its words, as a text file written part by part.
+        const Sharing = require('expo-sharing') as typeof import('expo-sharing');
+        const file = await documentTextFile(id, name);
+        if (file && (await Sharing.isAvailableAsync())) {
+          await Sharing.shareAsync(file, { mimeType: 'text/plain', UTI: 'public.plain-text', dialogTitle: name });
+          return;
+        }
+      }
       if (doc.text) await Share.share({ message: doc.text, title: name });
     } catch (e) {
       console.warn('share document', e);
@@ -68,10 +93,13 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
 
   const failed = (why: 'gone' | 'broken' | 'update') => setPhase({ k: 'failed', why });
   const showFile = !!doc?.uri && phase.k !== 'failed' && (doc.shape === 'pdf' || doc.shape === 'image');
+  const headerHeight = useHeaderHeight();
   const showText = !!doc && !showFile && !!doc.text;
+  const parted = showText && !!doc?.parts;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background }} testID="document-viewer">
+    // The iOS header is see-through, so start below it; otherwise the top lines sit hidden under the title.
+    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: Platform.OS === 'ios' ? headerHeight : 0 }} testID="document-viewer">
       <Stack.Screen
         options={{
           title: name,
@@ -91,6 +119,20 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
             : () => null,
         }}
       />
+
+      {cited && !parted && !(showText && doc?.text?.slice(cited.start, cited.end) === cited.text) ? (
+        <View testID="document-cited" style={{ margin: 12, marginBottom: 0, padding: 12, borderRadius: 12, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4, maxHeight: 220 }}>
+          <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
+            {t(fromSearch ? 'share.foundPassage' : 'share.citedPassage')}
+            {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
+          </Text>
+          <ScrollView>
+            <Text selectable style={[Type.subheadline, { color: c.text }]}>
+              {cited.text.trim()}
+            </Text>
+          </ScrollView>
+        </View>
+      ) : null}
 
       {showFile && doc?.uri ? (
         <View style={{ flex: 1 }}>
@@ -113,12 +155,45 @@ export function DocumentViewer({ id, uri, mime, title }: { id: string; uri?: str
         </View>
       ) : null}
 
-      {showText ? (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
+      {parted && doc?.parts && doc.text ? (
+        <DocumentPartsView
+          id={id}
+          parts={doc.parts}
+          first={doc.text}
+          cited={cited}
+          fromSearch={fromSearch}
+          bottomInset={insets.bottom}
+          note={doc.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
+        />
+      ) : showText ? (
+        <ScrollView ref={scroller as never} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}>
           {doc?.shape !== 'text' ? <Text style={[Type.footnote, { color: c.textSecondary }]}>{doc?.missing ? t('share.docGone') + ' ' : ''}{t('share.docTextOnly')}</Text> : null}
-          <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
-            {doc?.text}
-          </Text>
+          {cited && doc?.text?.slice(cited.start, cited.end) === cited.text ? (
+            <>
+              <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
+                {doc.text.slice(0, cited.start).trimEnd()}
+              </Text>
+              <View
+                testID="document-cited"
+                onLayout={(e) => scroller.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 24), animated: true })}
+                style={{ padding: 10, borderRadius: 10, backgroundColor: c.backgroundElement, borderLeftWidth: 4, borderLeftColor: c.link, gap: 4 }}>
+                <Text style={[Type.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
+                  {t(fromSearch ? 'share.foundPassage' : 'share.citedPassage')}
+                  {cited.page ? ` · ${t('share.citedPage', { page: cited.page })}` : ''}
+                </Text>
+                <Text selectable style={[Type.body, { color: c.text }]}>
+                  {cited.text.trim()}
+                </Text>
+              </View>
+              <Text selectable style={[Type.body, { color: c.text }]}>
+                {doc.text.slice(cited.end).trimStart()}
+              </Text>
+            </>
+          ) : (
+            <Text testID="document-text" selectable style={[Type.body, { color: c.text }]}>
+              {doc?.text}
+            </Text>
+          )}
         </ScrollView>
       ) : null}
 

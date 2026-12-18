@@ -15,6 +15,10 @@ description: Step-by-step checklist for shipping a Super Health iOS build to Tes
 - [ ] Privacy: no new data collection without updating `docs/privacy.html` and the App Store label.
 - [ ] Release notes are written in plain words and grouped by the three promises.
 
+## Before any App Store or external TestFlight submission (Apple review)
+
+- [ ] **Camera estimates OFF.** Set `CAMERA_ESTIMATES = false` in `src/lib/camera-estimates.ts` (camera blood pressure, camera blood oxygen, yellow-eye and pale-skin estimates). Apple guideline 1.4.1 rejects apps that claim to measure blood pressure or blood oxygen with the phone's sensors alone. The owner decided (2026-12-15): ON for internal TestFlight only, OFF before anything goes to Apple review. `bun scripts/pulse-math-selftest.ts` prints a reminder while it's on.
+
 ## Choose how to build
 
 - **Cloud** (`eas build`): check the Expo plan's monthly iOS build limit first. If it's used up, say so, and offer a local build or waiting.
@@ -35,6 +39,7 @@ Approval covers that one run only.
 - [ ] Share the build link.
 - [ ] If it fails, read the logs (`build_logs` or `eas build:view`), find the root cause, and tell the user plainly that nothing reached TestFlight.
 - [ ] Only say "it's on TestFlight" once the submission has finished. Apple's processing takes 5–30 minutes more.
+- [ ] Right before `eas build`, run `bun scripts/next-version.ts`: build 54 is 2.0.0, and every build after adds one (2.0.1, 2.0.2…).
 - [ ] Note the build number and its contents in `docs/` or the commit message.
 
 ## Never

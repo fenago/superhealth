@@ -1,0 +1,19 @@
+# Open a bottom tab. iOS matches the tab's testID (works in any language); Android's tab bar
+# exposes only the label to Maestro, so it falls back to the English label.
+# Usage: - runFlow: { file: subflows/open-tab.yaml, env: { TAB_ID: tab-ask, TAB_TEXT: Ask } }
+appId: com.drlee.superhealth
+---
+- runFlow:
+    when:
+      visible:
+        id: ${TAB_ID}
+    commands:
+      - tapOn:
+          id: ${TAB_ID}
+- runFlow:
+    when:
+      notVisible:
+        id: ${TAB_ID}
+    commands:
+      - tapOn: ${TAB_TEXT}
+- waitForAnimationToEnd

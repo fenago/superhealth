@@ -2,12 +2,13 @@
   "expo": {
     "name": "Super Health",
     "slug": "superhealth",
-    "version": "1.0.0",
+    "version": "2.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "superhealth",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "buildNumber": "62",
       "bundleIdentifier": "com.drlee.superhealth",
       "supportsTablet": true,
       "infoPlist": {
@@ -35,6 +36,30 @@
         "NSPrivacyTracking": false,
         "NSPrivacyTrackingDomains": [],
         "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashData",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePerformanceData",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
           {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress",
             "NSPrivacyCollectedDataTypeLinked": true,
@@ -107,8 +132,13 @@
         "android.permission.health.READ_BLOOD_GLUCOSE",
         "android.permission.health.READ_OXYGEN_SATURATION",
         "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_FLOORS_CLIMBED",
+        "android.permission.health.READ_SKIN_TEMPERATURE",
         "android.permission.health.WRITE_BLOOD_PRESSURE",
         "android.permission.health.WRITE_BLOOD_GLUCOSE"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES"
       ],
       "intentFilters": [
         {
@@ -147,7 +177,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Super Health uses the camera to scan medicine barcodes and to take photos of medicine labels, meals, meters, bills and lab reports so the AI helper can read them, and as a live mirror in the inhaler coach. Pictures are not saved, and the mirror records nothing. They are read on your phone, or sent to Google only if you add your own Google AI key.",
+          "cameraPermission": "Super Health uses the camera to scan medicine barcodes and to take photos of medicine labels, meals, meters, bills and lab reports so the AI helper can read them, as a live mirror in the inhaler coach, and for the body checks that measure a wound's size, leg swelling, breathing rate and joint movement on the phone, plus the front-camera face checks: a face droop check in the stroke check, your pulse from your face, how your pupils react to light, and rough eye and skin color estimates. Pictures are not saved, and the mirror records nothing. They are read on your phone, or sent to Google only if you add your own Google AI key.",
           "microphonePermission": "Super Health uses the microphone when you tap the mic to speak instead of typing, for hands-free voice, for doctor visit notes, for the translator, for the overnight cough and snore check, and for the inhaler coach's breath check. Speech is turned into text; no audio is saved. Only if you add your own Google AI key, what you say to the AI is sent to Google to answer you.",
           "recordAudioAndroid": false
         }
@@ -155,7 +185,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. It is not tracked over time or sent to us.",
+          "locationWhenInUsePermission": "Super Health uses your location to find pharmacies, clinics and doctors near you, to warn you about heat, storms and bad air, and to save where your pharmacy is. Only if you turn on Outdoors, it also measures your outdoor walking speed and how far you get from home while the app is open; only daily totals are kept, on your phone. During a health check, your speed warns you if you’re in a moving car. Your location is never sent to us.",
           "locationAlwaysAndWhenInUsePermission": "If you turn on arrival notes, your phone notices when you arrive at the pharmacy or lab you saved and shows what to ask to pay less, or what to bring and your price. Your location is not tracked over time or sent to us.",
           "isAndroidBackgroundLocationEnabled": true
         }
@@ -183,7 +213,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Super Health reads steps, heart rate, sleep, blood pressure, weight and blood sugar to show your numbers and trends and, if you choose, add them to your list. Health data is never sent to us or used for advertising. It is sent to Google only if you add your own Google AI key and turn on sharing Apple Health.",
+          "NSHealthShareUsageDescription": "Super Health reads steps, flights climbed, heart rate (including from AirPods), sleep, blood pressure, weight, blood sugar and oxygen, and from an Apple Watch or AirPods: time in daylight, sleeping wrist temperature, breathing disturbances, sleep apnea and high blood pressure notifications, ECG results and hearing tests, to show your numbers and trends and add them to your health record on your phone. Health data is never sent to us or used for advertising. It is sent to Google only if you add your own Google AI key and turn on sharing Apple Health.",
           "NSHealthUpdateUsageDescription": "Super Health saves blood pressure and blood sugar readings you photograph from your meter to Apple Health, only when you tap Save.",
           "background": false
         }
@@ -275,15 +305,20 @@
         {
           "android": {
             "minSdkVersion": 26,
-            "extraMavenRepos": ["https://www.jitpack.io"]
+            "extraMavenRepos": [
+              "https://www.jitpack.io"
+            ]
           }
         }
       ],
       [
         "react-native-blob-util",
-        { "iosBackgroundSessions": false }
+        {
+          "iosBackgroundSessions": false
+        }
       ],
-      "@config-plugins/react-native-pdf"
+      "@config-plugins/react-native-pdf",
+      "expo-observe"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -63,6 +63,8 @@ export function rangeForMath(r: string): string {
 /** A unit as printed: "mg/dL", "%", "x10E3/uL", "Thousand/uL", "x10(9)/L", "/hpf". Not a word like "SEROLOGY". */
 export function isUnit(u: string): boolean {
   const t = u.trim();
+  // Quest prints A1c as "% of total Hgb" (4 words, so the word count below would refuse it).
+  if (/^% of total Hgb$/i.test(t)) return true;
   if (!t || t.length > 22 || t.split(' ').length > 3) return false;
   if (/^(%|fL|pg|mm\/hr|mmHg|sec|seconds|ratio|index|titer|copies\/mL|IU|U|mEq\/L|mOsm\/kg)$/i.test(t)) return true;
   if (!/^[\w%µ/.^*()×+-]+(?: [\w%µ/.^*()×+-]+){0,2}$/.test(t)) return false;

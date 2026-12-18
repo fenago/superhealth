@@ -22,6 +22,7 @@ import type { Lang } from '@/lib/i18n';
 import { loadLabSeries, positionWord, usualRange, type LabPoint, type LabSeries } from '@/lib/lab-store';
 import { isUrgentResult, urgentTag } from '@/lib/lab-urgent';
 import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { labReports, labResults, type LabReportRow } from '@/lib/repo';
 
 export type AnalysisPart = { text: string; engine: string; at: number };
@@ -95,7 +96,8 @@ export function line(s: LabSeries, p: LabPoint): string {
 
 /**
  * The report's results as short lines (this report's date only), plus how many sit outside their range.
- * `cloud`: leave out sensitive tests (HIV, STD, pregnancy, drug screen), which never go to a cloud AI.
+ * `cloud`: leave out sensitive tests (HIV, STD, pregnancy, drug screen). The caller passes hideSensitiveFor(toCloud)
+ * (sensitive-cloud.ts): true for a cloud AI unless the person let their own cloud AI see sensitive results.
  */
 export async function reportLines(personId: string, reportId: string, cloud = false): Promise<{ lines: string[]; outside: number; date: string | null }> {
   const rep = await labReports.get(reportId);
@@ -148,7 +150,7 @@ export async function analyzeReport(
   const slot = opts.deep ? 'deep' : 'basic';
   if (saved[slot] && !opts.force) return saved;
   const { runAI, aiState, cloudOnceAllowed, usingCloud } = require('@/lib/ai') as typeof import('@/lib/ai');
-  const { lines, date } = await reportLines(personId, reportId, !!opts.deep || usingCloud(aiState()));
+  const { lines, date } = await reportLines(personId, reportId, hideSensitiveFor(!!opts.deep || usingCloud(aiState())));
   if (!lines.length) throw new Error('no-results');
   let model: string | undefined;
   if (opts.deep) {
@@ -159,7 +161,7 @@ export async function analyzeReport(
   }
   const out = await runAI([{ type: 'text', text: analysisPrompt(lines, date, lang) }], undefined, undefined, ANALYSIS_SYSTEM, {
     tools: false,
-    // A cloud model gets the profile without private conditions and medicines (sensitive.ts).
+    // A cloud model gets the profile without private conditions and medicines (sensitive.ts), unless allowed (sensitive-cloud.ts).
     noSensitiveToCloud: true,
     ...(model && opts.deep ? { cloudOnce: { provider: opts.deep, model } } : {}),
   });

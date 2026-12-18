@@ -43,13 +43,29 @@ import cabinet from './cabinet';
 import receipt from './receipt';
 import you from './you';
 import about from './about';
+import backup from './backup';
 import hometests from './hometests';
 import wxalerts from './wxalerts';
 import rxprices from './rxprices';
 import labwords from './labwords';
 import labcorp from './labcorp';
+import labpick from './labpick';
+import problem from './problem';
 import va from './va';
 import webres from './webres';
+import imports from './imports';
+import graphui from './graphui';
+import graphtools from './graphtools';
+import how from './how';
+import depth from './depth';
+import search from './search';
+import fallrisk from './fallrisk';
+import numbers from './numbers';
+import nextstep from './nextstep';
+import rowlink from './rowlink';
+import eggs from './eggs';
+import teeth from './teeth';
+import life from './life';
 
 /**
  * The app's message catalog, one file per area so engineers working on different screens don't collide.
@@ -66,7 +82,7 @@ import webres from './webres';
  *   4. English.
  * - Coverage: `node scripts/i18n-coverage.mjs` (every locale). Top-ups: `bun scripts/i18n-export.ts`.
  */
-export const CATALOGS = { about, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, va, webres } as const;
+export const CATALOGS = { about, backup, ai, care, carefind, common, safety, doctor, medicine, labs, labres, learn, home, onboarding, profile, charts, celebrate, tools, you, steps, share, weekly, voice, coach, vitals, skin, cabinet, receipt, fast, labday, steady, triggers, language, toolsa, toolsb, toolsc, screens , hometests, wxalerts, rxprices, labwords, labcorp, labpick, problem, va, webres, imports, graphtools, graphui, how, depth, search, fallrisk, numbers, nextstep, rowlink, eggs, teeth, life } as const;
 
 type Catalogs = typeof CATALOGS;
 export type Area = keyof Catalogs;

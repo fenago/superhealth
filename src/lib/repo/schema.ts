@@ -181,6 +181,32 @@ export const HEALTH_TABLES = [
   'care_contacts',
 ] as const;
 
+/**
+ * The graph database v3 tables (docs/architecture/graph-db-v3.md §1a, §4, §5, §6). They hold health facts too,
+ * so "delete this person" removes them (forgetPersonData) and "delete all my data" removes the whole file.
+ * Keyed by `scope` (= person_id), with no person FK and no soft delete, so they are NOT in HEALTH_TABLES /
+ * SOFT_DELETE_TABLES (the purge there needs deleted_at). Children first. Each entry: table and its delete,
+ * one `?` = the person id. Tables that don't exist yet are skipped.
+ */
+export const GRAPH_TABLES: readonly [string, string][] = [
+  ['pg_proof', 'DELETE FROM pg_proof WHERE edge_id IN (SELECT id FROM pg_edges WHERE scope = ?)'],
+  ['pg_group_text', 'DELETE FROM pg_group_text WHERE group_id IN (SELECT id FROM pg_groups WHERE scope = ?)'],
+  ['pg_groups', 'DELETE FROM pg_groups WHERE scope = ?'],
+  ['pg_mentions', 'DELETE FROM pg_mentions WHERE scope = ?'],
+  ['pg_fts', 'DELETE FROM pg_fts WHERE scope = ?'],
+  ['pg_vectors', 'DELETE FROM pg_vectors WHERE scope = ?'],
+  ['pg_passages', 'DELETE FROM pg_passages WHERE scope = ?'],
+  ['pg_names', 'DELETE FROM pg_names WHERE scope = ?'],
+  ['pg_edges', 'DELETE FROM pg_edges WHERE scope = ?'],
+  ['pg_nodes', 'DELETE FROM pg_nodes WHERE scope = ?'],
+  ['pg_quarantine', 'DELETE FROM pg_quarantine WHERE scope = ?'],
+  ['pg_suggestions', 'DELETE FROM pg_suggestions WHERE scope = ?'],
+  ['pg_changes', 'DELETE FROM pg_changes WHERE scope = ?'],
+  ['pg_runs', 'DELETE FROM pg_runs WHERE scope = ?'],
+  ['pg_decisions', 'DELETE FROM pg_decisions WHERE scope = ?'],
+  ['pg_meta', 'DELETE FROM pg_meta WHERE scope = ?'],
+];
+
 /** Every form checkbox id → plain label, e.g. c_bp → "High blood pressure". */
 export const FORM_CHECKS: Record<string, string> = Object.fromEntries(
   (FORM as { groups: { checks: { id: string; label: string }[] }[] }).groups.flatMap((g) => g.checks.map((c) => [c.id, c.label])),
@@ -315,6 +341,16 @@ export function forgetPersonData(d: Conn, personId: string): string[] {
     : [];
   d.runSync(`DELETE FROM kv WHERE key LIKE 'hsl-%' AND (key LIKE ? OR key LIKE ?)`, `%-${personId}`, `%-${personId}-%`);
   d.runSync('DELETE FROM entries WHERE person = ?', personId);
+  // The graph (v3): every pg_* row of this person, the change log and decisions included.
+  for (const [t, del] of GRAPH_TABLES) {
+    if (!tableExists(d, t)) continue;
+    try {
+      d.runSync(del, personId);
+    } catch (e) {
+      // A table made by a newer layout with other columns: say so in development, never block the delete.
+      if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn(`forget ${t}`, e);
+    }
+  }
   return files;
 }
 
@@ -822,18 +858,46 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['device', 'TEXT'],
     SOURCE_DETAIL,
   ],
-  vaccines: [['dose_number', 'INTEGER'], ['series_doses', 'INTEGER'], ['next_due_on', 'TEXT'], SOURCE_DETAIL],
+  vaccines: [
+    ['dose_number', 'INTEGER'],
+    ['series_doses', 'INTEGER'],
+    ['next_due_on', 'TEXT'],
+    SOURCE_DETAIL,
+    ['place', 'TEXT'], // where it was given, as written ("CVS on Main St"): the graph's "given at"
+    ['place_id', 'TEXT'], // that pharmacy or clinic in care_contacts, once known
+  ],
   procedures: [
     ['kind', 'TEXT'], // surgery | procedure | hospitalization | er | imaging
     ['end_on', 'TEXT'], // discharge, partial ISO
     ['facility', 'TEXT'],
     ['reason', 'TEXT'],
     SOURCE_DETAIL,
+    ['doctor_id', 'TEXT'], // who did it, in care_contacts: the graph's "done by"
   ],
+  // Why it was ordered, when the note says ("A1c for diabetes"): the graph's "test for" / "referral for".
+  care_orders: [['reason', 'TEXT']],
   med_prices: [SOURCE_DETAIL],
   chat_summaries: [SOURCE_DETAIL],
   facts: [SOURCE_DETAIL],
   visit_summaries: [SOURCE_DETAIL],
+  // Time on links (graph-core.md §0d): when a link started and stopped being true. Partial ISO.
+  graph_links: [
+    ['valid_from', 'TEXT'],
+    ['valid_until', 'TEXT'],
+  ],
+  // Every meaning-number row says what it is, without a join (graph-core.md §0d): the record's kind,
+  // status, date, sensitive flag and where it came from. meta_hash: update these without re-embedding.
+  // The run that saved this fact (graph-db-v3.md §5): a reader or an import job (pg_runs.id). "Undo this
+  // file's additions" removes the rows of one run that the person never changed.
+  provenance: [['run_id', 'TEXT']],
+  graph_vectors: [
+    ['kind', 'TEXT'], // the point kind (lab_result, medicine, document…), 'approved', 'skill' or 'passage'
+    ['status', 'TEXT'], // confirmed | suggested
+    ['on_date', 'TEXT'], // the record's date, partial ISO
+    ['sensitive', 'INTEGER NOT NULL DEFAULT 0'],
+    ['source', 'TEXT'], // typed | photo | ai | healthkit | migrated … (the row's source / source_detail)
+    ['meta_hash', 'TEXT'],
+  ],
 };
 
 // No CHECK constraints in here, on purpose (rule 4). Enums are validated in TypeScript.
@@ -952,6 +1016,27 @@ export const NEW_TABLES_DDL = `
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (ref, part, model)
   );
+  -- A long document's words after the first part (repo/doc-parts.ts). The documents row keeps part 0 in
+  -- extracted_text; the whole text is part 0 + these in order. Hard-deleting the document deletes them.
+  CREATE TABLE IF NOT EXISTS document_parts (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    part_no INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    char_start INTEGER NOT NULL,
+    page_from INTEGER, page_to INTEGER,
+    PRIMARY KEY (document_id, part_no)
+  );
+  -- What the person did with each "next step" card (lib/next-steps/log.ts): shown, opened, done, auto_done, dismissed or
+  -- not_for_me. Step ids and numbers only, never a name or a health value. Stays on this phone: not in a backup, a
+  -- prompt or anything sent, and not read by the graph.
+  CREATE TABLE IF NOT EXISTS step_log (
+    id TEXT PRIMARY KEY NOT NULL, ${PERSON},
+    step_id TEXT NOT NULL, promise TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+    event TEXT NOT NULL,
+    surface TEXT NOT NULL, rank INTEGER, priority REAL, sig TEXT NOT NULL,
+    features TEXT,
+    at INTEGER NOT NULL
+  );
 `;
 
 /** Indexes, made after every table and column exists (some are on new columns). */
@@ -970,9 +1055,27 @@ export const INDEX_DDL = `
   CREATE INDEX IF NOT EXISTS orders_open ON care_orders (person_id, state, due_by) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS bills_open ON bills (person_id, state, due_on) WHERE deleted_at IS NULL;
   CREATE UNIQUE INDEX IF NOT EXISTS vitals_ext ON vitals (person_id, external_source, external_id) WHERE external_id IS NOT NULL;
-  CREATE INDEX IF NOT EXISTS gl_a ON graph_links (person_id, a_ref) WHERE deleted_at IS NULL;
-  CREATE INDEX IF NOT EXISTS gl_b ON graph_links (person_id, b_ref) WHERE deleted_at IS NULL;
+  -- Graph walks along stored links, both ways: (person, from, link type, to), live links only. Replaces gl_a / gl_b
+  -- (their columns are the start of these).
+  DROP INDEX IF EXISTS gl_a;
+  DROP INDEX IF EXISTS gl_b;
+  CREATE INDEX IF NOT EXISTS gl_a_rel ON graph_links (person_id, a_ref, rel, b_ref) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS gl_b_rel ON graph_links (person_id, b_ref, rel, a_ref) WHERE deleted_at IS NULL;
   CREATE INDEX IF NOT EXISTS gv_person ON graph_vectors (person_id, model);
+  CREATE INDEX IF NOT EXISTS prov_run ON provenance (run_id) WHERE run_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS step_log_person ON step_log (person_id, step_id, at);
+  -- The graph loads each table by person (graph/store.ts): these had no person index it could use.
+  CREATE INDEX IF NOT EXISTS prices_person ON med_prices (person_id) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS rx_person ON prescriptions (person_id) WHERE deleted_at IS NULL;
+  CREATE INDEX IF NOT EXISTS doses_person ON med_doses (person_id);
+  -- Links by id: walking a doctor's or a visit's records, and ON DELETE SET NULL when one is removed.
+  CREATE INDEX IF NOT EXISTS meds_prescriber ON medications (prescriber_id) WHERE prescriber_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS meds_pharmacy ON medications (pharmacy_id) WHERE pharmacy_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS events_contact ON contact_events (contact_id) WHERE contact_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS labs_report ON lab_results (report_id) WHERE report_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS visits_event ON visit_summaries (event_id) WHERE event_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS orders_visit ON care_orders (visit_summary_id) WHERE visit_summary_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS bills_event ON bills (event_id) WHERE event_id IS NOT NULL;
 `;
 
 /** The new soft-deletable tables (purged like HEALTH_TABLES). */
@@ -992,9 +1095,46 @@ export function stableHash(s: string): string {
   return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
 }
 
+/**
+ * Standard codes on records (v3, made by repo/tuning.ts migrateToV3, filled by repo/codes.ts): RxNorm, LOINC,
+ * ICD-10-CM, SNOMED CT, CVX and NPI, several per record. STRICT (new table). Not in the additive registry: the v3
+ * step owns it, so its stamp doesn't change when this does.
+ */
+export const RECORD_CODES_DDL = `
+  CREATE TABLE IF NOT EXISTS record_codes (
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    entity_table TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    system TEXT NOT NULL,
+    code TEXT NOT NULL,
+    display TEXT,
+    how TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (entity_table, entity_id, system, code)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS codes_person ON record_codes (person_id, system, code);
+`;
+
+/**
+ * Tables the graph reads (graph/store.ts loadSnapshot). Each keeps a write count in table_changes, bumped by
+ * triggers on every insert, update and delete, so a reload reads again only the tables that changed.
+ */
+export const CHANGE_TABLES = [
+  'people', 'conditions', 'allergies', 'medications', 'med_prices', 'prescriptions', 'care_contacts', 'contact_events',
+  'visit_summaries', 'lab_reports', 'lab_results', 'vitals', 'vaccines', 'procedures', 'coverages', 'bills', 'care_orders',
+  'documents', 'facts', 'loose_facts', 'chat_summaries', 'record_none', 'answered_none', 'provenance', 'graph_links',
+  'med_doses', 'record_codes', 'entries', 'symptom_days',
+] as const;
+export const CHANGE_DDL = `CREATE TABLE IF NOT EXISTS table_changes (name TEXT PRIMARY KEY NOT NULL, n INTEGER NOT NULL DEFAULT 0);`;
+/** The three triggers that count one table's writes. */
+export const changeTriggers = (t: string) =>
+  (['INSERT', 'UPDATE', 'DELETE'] as const)
+    .map((op) => `CREATE TRIGGER IF NOT EXISTS tc_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE table_changes SET n = n + 1 WHERE name = '${t}'; END;`)
+    .join('\n');
+
 export const SCHEMA_STAMP_KEY = 'schema-additive';
 /** The value of the run-once stamp for this build: changes whenever the registry or any DDL changes. */
-export const SCHEMA_STAMP = stableHash(JSON.stringify([LAB_REPORTS_DDL, YOU_DDL, NEW_TABLES_DDL, INDEX_DDL, ADD_COLUMNS]));
+export const SCHEMA_STAMP = stableHash(JSON.stringify([LAB_REPORTS_DDL, YOU_DDL, NEW_TABLES_DDL, INDEX_DDL, ADD_COLUMNS, CHANGE_DDL, CHANGE_TABLES, changeTriggers('t')]));
 
 /**
  * Bring the schema up to this build: every table (CREATE IF NOT EXISTS), every registry column (one
@@ -1023,6 +1163,13 @@ export function ensureSchema(d: Conn, opts: { force?: boolean } = {}): { ran: bo
     });
   }
   d.execSync(INDEX_DDL);
+  // Write counts per table (graph/store.ts reads again only what changed).
+  d.execSync(CHANGE_DDL);
+  for (const t of CHANGE_TABLES) {
+    if (!tableExists(d, t)) continue;
+    d.runSync('INSERT OR IGNORE INTO table_changes (name, n) VALUES (?, 0)', t);
+    d.execSync(changeTriggers(t));
+  }
   d.runSync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', SCHEMA_STAMP_KEY, SCHEMA_STAMP);
   return { ran: true, added };
 }

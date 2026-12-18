@@ -54,6 +54,7 @@ const en = {
   wPreventHomeSub: 'Recommended for your age by MyHealthfinder (HHS). You can do it at home with a kit from the drugstore.',
   wPreventBtn: 'See what’s recommended',
   wPreventHomeBtn: 'See home tests',
+  mlPrivateLocal: 'Private test: we don’t look it up online, so nothing about it leaves your phone.',
 };
 
 const es: Partial<Record<keyof typeof en, string>> = {
@@ -102,6 +103,7 @@ const es: Partial<Record<keyof typeof en, string>> = {
   wPreventHomeSub: 'Recomendado para su edad por MyHealthfinder (HHS). Puede hacerla en casa con un kit de la farmacia.',
   wPreventBtn: 'Ver lo recomendado',
   wPreventHomeBtn: 'Ver pruebas caseras',
+  mlPrivateLocal: 'Prueba privada: no la buscamos en internet, así que nada sobre ella sale de su teléfono.',
 };
 
 const ht: Partial<Record<keyof typeof en, string>> = {
@@ -150,6 +152,7 @@ const ht: Partial<Record<keyof typeof en, string>> = {
   wPreventHomeSub: 'MyHealthfinder (HHS) rekòmande l pou laj ou. Ou ka fè l lakay ak yon twous famasi.',
   wPreventBtn: 'Wè sa ki rekòmande',
   wPreventHomeBtn: 'Wè tès lakay yo',
+  mlPrivateLocal: 'Tès prive: nou pa chèche l sou entènèt, kidonk anyen sou li pa kite telefòn ou.',
 };
 
 export default { en, es, ht };

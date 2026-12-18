@@ -3,6 +3,7 @@
  * "my A1c was 7.0 last July", "cholesterol 237", "hep C test was negative", and a signature block in
  * a pasted email (name, job, company, phone with extension, email).
  */
+import { isSensitiveName } from '@/lib/sensitive';
 import type { Found } from '@/lib/extract';
 
 const LAB_NAMES =
@@ -22,9 +23,39 @@ function saidDate(s: string): string | undefined {
 }
 
 /** "my A1c was 7.0 last July", "cholesterol 237", "vitamin D is low", "hep C test was negative". */
+/**
+ * One row of a lab table, as portals and screenshots print it: "LDL Cholesterol 138 mg/dL (0-99) H".
+ * The whole name is kept ("LDL Cholesterol", not "Cholesterol"), with the range and the flag.
+ */
+const ROW = /^\s*([A-Za-z][A-Za-z0-9 ,'()/.+-]{1,48}?)[\s:]+(<|>)?\s*(\d{1,5}(?:\.\d{1,3})?)\s*(%|mg\/dl|mmol\/l|ng\/ml|ng\/dl|pg\/ml|miu\/l|uiu\/ml|meq\/l|u\/l|iu\/l|mg\/l|g\/dl|ml\/min(?:\/1\.73m2)?|x?10\^?\d\/[uµ]l|k\/[uµ]l|fl|pg|mcg\/dl|umol\/l|µmol\/l)\s*(\(?\s*(?:[<>]\s*\d[\d.]*|\d[\d.]*\s*[-–]\s*\d[\d.]*)\s*\)?)?\s*(H|L|HH|LL|High|Low|A|Abnormal)?\s*$/i;
+export function labRowsByRules(text: string): { found: Omit<Found, 'key' | 'on'>[]; rest: string } {
+  const found: Omit<Found, 'key' | 'on'>[] = [];
+  const rest = text
+    .split('\n')
+    .map((line) => {
+      const m = ROW.exec(line);
+      if (!m) return line;
+      // Said, not printed ("my vitamin d was 18 ng/ml"): the test is "vitamin d", not "my vitamin d was".
+      const name = m[1]
+        .replace(/[\s,:]+$/, '')
+        .replace(/^(?:my|mi|the|her|his|their)\s+/i, '')
+        .replace(/\s+(?:was|is|were|are|came back(?:\s+(?:at|as))?|fue|es|sali[oó])$/i, '')
+        .trim();
+      if (name.length < 2 || /^(page|date|collected|ordered|phone|fax|age)\b/i.test(name)) return line;
+      const range = m[5]?.replace(/[()\s]/g, '');
+      const flag = m[6] ? (/^h/i.test(m[6]) ? 'high' : /^l/i.test(m[6]) ? 'low' : 'abnormal') : undefined;
+      found.push({ type: 'lab', name, value: `${m[2] ?? ''}${m[3]}`, detail: m[4], ...(range ? { range } : {}), ...(flag ? { flag } : {}) } as Omit<Found, 'key' | 'on'>);
+      return '';
+    })
+    .join('\n');
+  return { found, rest };
+}
+
 export function labsByRules(text: string): Omit<Found, 'key' | 'on'>[] {
-  const out: Omit<Found, 'key' | 'on'>[] = [];
-  const num = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|number|test|result))?\\s*(?:was|is|were|came back|of|at|:|=|fue|es|sali[oó])?\\s*(?:about|around|like)?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(%|mg\\/dl|mmol\\/l|ng\\/ml|pg\\/ml|miu\\/l|uiu\\/ml|meq\\/l|u\\/l|mg\\/l)?`, 'gi');
+  const rows = labRowsByRules(text);
+  const out: Omit<Found, 'key' | 'on'>[] = [...rows.found];
+  text = rows.rest;
+  const num = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|number|test|result))?\\s*(?:was|is|were|came back(?:\\s+(?:at|as))?|of|at|:|=|fue|es|sali[oó])?\\s*(?:about|around|like)?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(%|mg\\/dl|mmol\\/l|ng\\/ml|pg\\/ml|miu\\/l|uiu\\/ml|meq\\/l|u\\/l|mg\\/l)?`, 'gi');
   for (const m of text.matchAll(num)) {
     const tail = text.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 40);
     out.push({ type: 'lab', name: m[1], value: m[2].replace(',', '.'), detail: m[3] || (/a1c/i.test(m[1]) ? '%' : undefined), date: saidDate(tail) });
@@ -82,4 +113,104 @@ export function withContext(sentences: string[]): string[] {
     else out.push(s);
   }
   return out;
+}
+
+const RESULT_WORD = /\b(not detected|detected|non-?reactive|reactive|negative|positive|indeterminate|equivocal|normal|abnormal)\b/i;
+
+/**
+ * Lab results written as report lines ("CHLAMYDIA TRACHOMATIS RNA ... NOT DETECTED", or the result
+ * on the next line), for lines that name a private test. Read here, on the phone, with no AI.
+ */
+export function privateLabLines(lines: string[]): Omit<Found, 'key' | 'on'>[] {
+  const out: Omit<Found, 'key' | 'on'>[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!isSensitiveName(line)) continue;
+    const here = RESULT_WORD.exec(line);
+    const next = here ? null : lines.slice(i + 1, i + 3).map((l) => RESULT_WORD.exec(l)).find(Boolean);
+    const m = here ?? next;
+    if (!m) continue;
+    const name = (here ? line.slice(0, here.index) : line)
+      .replace(/^\s*(test( name)?|lab( test)?|component)\s*:\s*/i, '')
+      .replace(/[:\-–|]+\s*$/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 80);
+    if (name.length < 3) continue;
+    const date = /\b(20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/20\d{2})\b/.exec(lines.slice(Math.max(0, i - 3), i + 3).join(' '))?.[1];
+    const iso = date && date.includes('/') ? (([mo, d, y]) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`)(date.split('/')) : date;
+    out.push({ type: 'lab', name, value: m[1].toLowerCase(), date: iso || undefined });
+  }
+  return out;
+}
+
+/**
+ * The items of the AI's JSON reply. A reply cut off mid-list (the model ran out of room) still gives
+ * every complete item before the cut, with cut: true so the caller reads that part again in halves.
+ */
+export function parseItems(out: string): { items: unknown[]; cut: boolean } | null {
+  const m = out.match(/\{[\s\S]*\}/);
+  try {
+    const whole = m ? (JSON.parse(m[0]) as { items?: unknown }) : null;
+    if (whole && Array.isArray(whole.items)) return { items: whole.items, cut: false };
+  } catch {}
+  const at = out.indexOf('"items"');
+  if (at < 0) return null;
+  const items: unknown[] = [];
+  // Flat objects one after another; nested braces don't occur in this format.
+  for (const m of out.slice(at).matchAll(/\{[^{}]*\}/g)) {
+    try {
+      items.push(JSON.parse(m[0]));
+    } catch {}
+  }
+  return { items, cut: true };
+}
+
+/** The last section heading in a piece of a report ("ACTIVE MEDICATIONS", "Lab results:"), for the next piece. */
+export function lastHeading(text: string): string | undefined {
+  const lines = text.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.length < 4 || l.length > 60) continue;
+    if ((/^[A-Z][A-Z0-9 /&(),-]+$/.test(l) && /[A-Z]{3}/.test(l)) || /^[A-Z][A-Za-z /&(),-]{2,50}:$/.test(l)) return l.replace(/:$/, '');
+  }
+  return undefined;
+}
+
+/** "70-99" → ref_low 70, ref_high 99; "<200" → ref_high 200; ">40" → ref_low 40. */
+export function rangeOf(r: string): { ref_low?: number; ref_high?: number } {
+  const t = r.replace(/,/g, "");
+  const both = /(-?\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(-?\d+(?:\.\d+)?)/.exec(t);
+  if (both) return { ref_low: Number(both[1]), ref_high: Number(both[2]) };
+  const lt = /(?:<|≤|under|below)\s*=?\s*(\d+(?:\.\d+)?)/i.exec(t);
+  if (lt) return { ref_high: Number(lt[1]) };
+  const gt = /(?:>|≥|over|above)\s*=?\s*(\d+(?:\.\d+)?)/i.exec(t);
+  return gt ? { ref_low: Number(gt[1]) } : {};
+}
+
+/** Words that name a list, not a medicine ("medicines", "my meds", "vitamins"): never saved or drawn as one. */
+const GENERIC_MED = /^(my\s+|the\s+|all\s+|other\s+)?(medicines?|medications?|meds|drugs?|pills?|prescriptions?|rx|vitamins?|supplements?|tablets?|capsules?)$/i;
+export const isGenericMed = (name: string): boolean => GENERIC_MED.test(name.trim().replace(/[.:;,]+$/, ''));
+
+/**
+ * A medicine's name as people write it: "ozempic" or "OZEMPIC" becomes "Ozempic" (a name with mixed
+ * case is kept as written, like "NovoLog"), and the person's own name, which pill-bottle labels print
+ * next to the drug ("ROSUVASTATIN LEE"), is taken off.
+ */
+export function niceMedName(name: string, personNames: string[] = []): string {
+  const drop = new Set(personNames.flatMap((n) => n.toLowerCase().split(/[\s,]+/)).filter((w) => w.length >= 2));
+  let words = name.trim().split(/\s+/);
+  if (drop.size) {
+    const kept = words.filter((w) => !drop.has(w.toLowerCase().replace(/[^a-z'-]/g, '')));
+    if (kept.length) words = kept;
+  }
+  const s = words.join(' ');
+  const letters = s.replace(/[^A-Za-z]/g, '');
+  const oneCase = letters === letters.toLowerCase() || letters === letters.toUpperCase();
+  if (!oneCase) return s;
+  // Units and short codes stay as they are written in dose text: mg, mcg, mL, IU, ER, XR.
+  return s
+    .split(' ')
+    .map((w) => (/^(mg|mcg|ml|iu|g|units?)$/i.test(w) ? w.toLowerCase().replace('ml', 'mL').replace('iu', 'IU') : /^(er|xr|sr|xl|dr|hcl|odt)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ');
 }

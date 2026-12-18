@@ -19,6 +19,7 @@ import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/th
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageRow } from '@/components/language-picker';
 import { fwd, rtl } from '@/lib/rtl';
+import { useFabSpace } from '@/lib/voice-mode';
 
 export function Screen({
   children,
@@ -30,6 +31,7 @@ export function Screen({
   ScrollViewProps & { noTopInset?: boolean; backdrop?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
+  const fab = useFabSpace();
   return (
     <View style={{ flex: 1, backgroundColor: c.meshBase }}>
     {backdrop ? <Scene dim /> : null}
@@ -38,9 +40,12 @@ export function Screen({
       style={{ flex: 1, backgroundColor: 'transparent' }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
+      // iPhone: the field being typed in scrolls above the keyboard (Android resizes the window itself).
+      automaticallyAdjustKeyboardInsets
       contentContainerStyle={{
         paddingTop: noTopInset ? Spacing.three : insets.top + Spacing.two,
-        paddingBottom: insets.bottom + BottomTabInset + Spacing.five,
+        // Room for the tab bar and the floating chat button, so the last card is never under it.
+        paddingBottom: insets.bottom + BottomTabInset + Spacing.five + fab,
         paddingHorizontal: Spacing.three,
         width: '100%',
         maxWidth: MaxContentWidth,
@@ -50,8 +55,20 @@ export function Screen({
       {...rest}>
       <Stagger>{children}</Stagger>
     </ScrollView>
+    {noTopInset ? null : <StatusBarBackdrop />}
     </View>
   );
+}
+
+/**
+ * A band behind the status bar (time, battery) on screens without a header. Android draws apps
+ * edge to edge, so without it the content scrolls under the clock with nothing behind it.
+ */
+export function StatusBarBackdrop({ color }: { color?: string }) {
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  if (!insets.top) return null;
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: color ?? c.meshBase, opacity: 0.92 }} />;
 }
 
 /** Page title in the calm style: large, quiet, no colored band. */

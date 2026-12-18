@@ -2,6 +2,7 @@ import { cleanDoctorName, doctorLinks, parseProfile, roleFromText, ROLES, type D
 import { dbAvailable } from '@/lib/db';
 import * as repo from '@/lib/repo';
 import { addRow, editRow, loadYou, type ContactKind, type YouData, type YouRow } from '@/lib/you';
+import { areaOf } from '@/lib/dental-eye';
 
 /**
  * The care team: every doctor (and clinic, pharmacy) a person sees, each with a role, the details
@@ -267,8 +268,10 @@ export async function doctorHistory(personId: string, m: CareMember, d?: YouData
 
 /** The newest visit summary for the person (any doctor). */
 export function lastVisit(d: YouData | null): { date: string; doctor: string; summary: string; followUp: string; followUpOn: string; id: string } | null {
-  if (!d?.visits.length) return null;
-  const v = [...d.visits].sort((a, b) => (b.values.visited_on || '').localeCompare(a.values.visited_on || '') || b.createdAt - a.createdAt)[0];
+  // A dental visit or eye exam is not a visit with their doctor (dental-eye.ts tracks those on their own).
+  const mine = d?.visits.filter((x) => !areaOf(`${x.title} ${x.values.doctor ?? ''}`)) ?? [];
+  if (!mine.length) return null;
+  const v = [...mine].sort((a, b) => (b.values.visited_on || '').localeCompare(a.values.visited_on || '') || b.createdAt - a.createdAt)[0];
   return {
     id: v.id,
     date: v.values.visited_on || new Date(v.createdAt).toISOString().slice(0, 10),

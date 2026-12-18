@@ -73,6 +73,30 @@ for (const bpm of [8, 12, 16, 20, 26, 34]) {
   check('breath: big movement → null', breathingRate(walking) === null);
 }
 {
+  // One slip must not spoil 30 seconds of good breathing: a cough, the hand letting go, two bumps.
+  const slip = (xs: Accel[], at: [number, number, number][]) =>
+    xs.map((p) => {
+      const t = p.t - 1000;
+      const hit = at.find(([from, len]) => t >= from && t < from + len);
+      return hit ? { ...p, x: p.x + hit[2] * (1 + rnd()), y: p.y + hit[2] * rnd(), z: p.z + hit[2] * (1 + rnd()) } : p;
+    });
+  for (const bpm of [10, 14, 20])
+    for (const [name, at] of [
+      ['a cough', [[14, 0.7, 0.15]]],
+      ['the hand letting go', [[0, 2.5, 0.5]]],
+      ['two bumps', [[6, 0.5, 0.1], [20, 1, 0.2]]],
+    ] as [string, [number, number, number][]][]) {
+      const r = breathingRate(slip(chest(bpm, { hz: 20 }), at));
+      check(`breath ${bpm}/min with ${name}`, r && Math.abs(r.rate - bpm) <= 1 && r.quality >= 0.5, r);
+    }
+  let made = 0;
+  for (let k = 0; k < 100; k++) {
+    const r = breathingRate(slip(chest(14, { hz: 20, amp: 0 }), [[14, 0.7, 0.15]]));
+    if (r && r.quality >= 0.5) made++;
+  }
+  check('breath: a cough and no breathing → no number', made === 0, made);
+}
+{
   // Band-pass keeps 0.25 Hz and removes 2 Hz.
   const fs = 50;
   const slow = Array.from({ length: 1500 }, (_, i) => Math.sin((2 * Math.PI * 0.25 * i) / fs));

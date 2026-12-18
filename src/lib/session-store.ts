@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
  * The one thing running right now (overnight check, walk test), so Home can show a docked bar
  * to get back to it. Lives in memory only: if the app is closed, the session is over anyway.
  */
-export type Session = { kind: 'night' | 'walk'; label: string; since: number; route: string };
+export type Session = { kind: 'night' | 'walk' | 'sleepbreath'; label: string; since: number; route: string };
 
 let current: Session | null = null;
 const subs = new Set<() => void>();

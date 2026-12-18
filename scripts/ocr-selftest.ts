@@ -49,6 +49,20 @@ check('raised Labcorp code read as °1', ocrClean('Specific Gravity °1') === 'S
 check('times sign', ocrClean('×10E3/uL') === 'x10E3/uL', ocrClean('×10E3/uL'));
 check('ulU/mL', ocrClean('2.100 ulU/mL') === '2.100 uIU/mL', ocrClean('2.100 ulU/mL'));
 check('Russian words untouched', ocrClean('Тест') === 'Тест', ocrClean('Тест'));
+// Misreads measured on synthetic lab photos (scripts/lab-photo-bench-selftest.ts).
+check('mg/aL → mg/dL', ocrClean('65-99 mg/aL') === '65-99 mg/dL', ocrClean('65-99 mg/aL'));
+check('mmoI/L → mmol/L', ocrClean('mmoI/L') === 'mmol/L' && ocrClean('mmoV/L') === 'mmol/L', [ocrClean('mmoI/L'), ocrClean('mmoV/L')]);
+check('TU/L → IU/L', ocrClean('48 TU/L') === '48 IU/L', ocrClean('48 TU/L'));
+check('stray letters after a number or unit', ocrClean('20-32ł') === '20-32' && ocrClean('mg/dłął') === 'mg/dL', [ocrClean('20-32ł'), ocrClean('mg/dłął')]);
+check('Polish words untouched', ocrClean('Łódź') === 'Łódź', ocrClean('Łódź'));
+{
+  // A page photographed at a tilt: each result stays on its own test's line.
+  const s = 0.05;
+  const box = (text: string, x: number, y: number, w = 0.08) => ({ text, x, y: y + s * (x + w / 2), w, h: 0.012 });
+  const tilted = ['GLUCOSE', 'SODIUM', 'POTASSIUM', 'CHLORIDE', 'CALCIUM'].flatMap((n, i) => [box(n, 0.1, 0.3 + i * 0.02, 0.12), box(String(90 + i), 0.45, 0.3 + i * 0.02, 0.03), box('65-99 mg/dL', 0.65, 0.3 + i * 0.02, 0.1)]);
+  const rows = ocrRows(tilted);
+  check('tilted page: rows kept together', rows.length === 5 && rows.every((r, i) => r.length === 3 && r[1].text === String(90 + i)), rows.map((r) => r.map((b) => b.text).join(' ')));
+}
 
 // The reader takes a name followed by values when OCR missed the lab code, without inventing one.
 const noCode = parseLabcorp(`TESTER, PAT DOB: 01/02/1970 Patient Report

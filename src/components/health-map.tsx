@@ -63,7 +63,7 @@ export function useDotLabel() {
   const t = useT();
   const why = useWhy();
   return (n: MapNode, me: boolean, used: boolean, read: boolean) =>
-    [me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : '']
+    [me ? n.label : `${t(GROUP_KEY[n.group as MapGroup])}: ${n.label}`, n.possible ? t('graphui.srcPossible') : '', used ? t('care.mapLitUsed') : read ? t('care.mapLitRead') : '', n.badge ? `${t(BADGE_KEY[n.badge])}. ${why(n)}` : '', n.suggested ? t('care.mapSuggested') : '']
       .filter(Boolean)
       .join('. ');
 }
@@ -113,6 +113,7 @@ export function HealthMapView({
   lit,
   view = 'groups',
   onTouching,
+  spokes = false,
 }: {
   map: HMap;
   selected: string | null;
@@ -123,6 +124,8 @@ export function HealthMapView({
   view?: MapView;
   /** True while two fingers (or a drag on a zoomed map) are on it, so the page doesn't scroll under them. */
   onTouching?: (on: boolean) => void;
+  /** Faint lines from the person to every thing (web view; groups already has its spokes). */
+  spokes?: boolean;
 }) {
   const c = useTheme();
   const t = useT();
@@ -240,7 +243,7 @@ export function HealthMapView({
             const prio = on ? 0 : lit?.used.has(n.ref) ? 1 : n.badge || linked.has(n.ref) ? 2 : names ? 3 : -1;
             const p = at(n);
             const ring = lit?.read.has(n.ref) || lit?.used.has(n.ref) ? 6 : 0;
-            return prio < 0 || !onMap(p) ? [] : [{ ref: n.ref, x: p.x, y: p.y, r: sizeOf(n) / 2 + ring, text: n.short, prio }];
+            return prio < 0 || !onMap(p) ? [] : [{ ref: n.ref, x: p.x, y: p.y, r: sizeOf(n) / 2 + ring, text: n.possible ? `${n.short} (${t('graphui.srcPossible')})` : n.short, prio }];
           }),
         { w, h },
         [...nodes.map((n) => ({ ref: n.ref, ...at(n), r: sizeOf(n) / 2 })), ...(radial ? map.groups.map((g) => ({ ref: `group:${g.group}`, ...at(g), r: 11 })) : [])],
@@ -270,6 +273,13 @@ export function HealthMapView({
                   const b = at(n);
                   return <Line key={`g-${n.ref}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} color={col.group[n.group]} width={1} opacity={0.25} />;
                 })}
+                {spokes && !radial && byRef.has(center.ref)
+                  ? map.nodes.slice(1).map((n) => {
+                      const a = at(center);
+                      const b = at(n);
+                      return <Line key={`y-${n.ref}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} color={col.group[n.group as MapGroup]} width={1} opacity={selected ? 0.05 : 0.18} />;
+                    })
+                  : null}
                 {/* Links between things: brighter for the one tapped. */}
                 {map.links.map((l) => {
                   const a = byRef.get(l.a);
@@ -278,15 +288,16 @@ export function HealthMapView({
                   const on = selected === l.a || selected === l.b;
                   const p = at(a);
                   const q = at(b);
-                  const color = on ? c.accent : c.textSecondary;
-                  const opacity = on ? 0.9 : selected ? 0.04 : radial ? 0.13 : 0.3;
+                  const shared = l.kind === 'shared';
+                  const color = on ? c.accent : shared ? c.link : c.textSecondary;
+                  const opacity = on ? 0.9 : selected ? 0.04 : shared ? 0.22 : radial ? 0.2 : 0.4;
                   // Web and layered show which way a link reads: from what a record builds on (b) to it (a).
                   const ang = Math.atan2(p.y - q.y, p.x - q.x);
                   const r = sizeOf(a) / 2 + 4;
                   return (
                     <View key={`l-${l.a}-${l.b}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
                       <Line x1={p.x} y1={p.y} x2={q.x} y2={q.y} color={color} width={on ? 2.5 : radial ? 1 : 1.3} opacity={opacity} />
-                      {radial ? null : <Arrow x={p.x - Math.cos(ang) * r} y={p.y - Math.sin(ang) * r} ang={ang} color={color} opacity={Math.min(1, opacity + 0.25)} />}
+                      {radial || shared ? null : <Arrow x={p.x - Math.cos(ang) * r} y={p.y - Math.sin(ang) * r} ang={ang} color={color} opacity={Math.min(1, opacity + 0.25)} />}
                     </View>
                   );
                 })}

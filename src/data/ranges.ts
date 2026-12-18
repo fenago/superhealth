@@ -187,7 +187,26 @@ export type LabEntry = { t: number; key: RangeKey; value: number };
 
 export const historyKey = (personId: string) => (personId === 'me' ? 'hsl-lab-history' : `hsl-lab-history-${personId}`);
 
-export async function loadLabHistory(personId: string): Promise<LabEntry[]> {
+/*
+ * Typed results live in the health record (lab_results), which the graph is built from; the kv list
+ * (historyKey) is only the web build's stand-in and the source of a one-time copy on upgrade
+ * (AGENTS.md: all personal data goes into the graph; docs/architecture/graph-coverage.md G3).
+ */
+const ymdOf = (t: number) => new Date(t).toLocaleDateString('en-CA');
+type Repo = typeof import('@/lib/repo');
+function recordRepo(): Repo | null {
+  try {
+    // Loaded here so the pure range math (and its bun selftests) never pull in the database.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { dbAvailable } = require('@/lib/db') as typeof import('@/lib/db');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return dbAvailable ? (require('@/lib/repo') as Repo) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadKvHistory(personId: string): Promise<LabEntry[]> {
   try {
     const all = JSON.parse((await AsyncStorage.getItem(historyKey(personId))) ?? '[]');
     return Array.isArray(all) ? all.filter((e) => e && typeof e.value === 'number' && e.key in RANGES) : [];
@@ -196,10 +215,50 @@ export async function loadLabHistory(personId: string): Promise<LabEntry[]> {
   }
 }
 
-/** Add results (stamped now; newest first) and return the whole list. Keeps the last 300. */
+/** One lab_results row for a typed result (test_key is the range key, as the lab import and the profile form use). */
+async function writeLabRow(repo: Repo, personId: string, e: LabEntry) {
+  await repo.labResults.add(personId, { test_key: e.key, value: e.value, value_text: String(e.value), unit: RANGES[e.key].unit, observed_on: ymdOf(e.t), source: 'typed', status: 'confirmed' } as never);
+}
+
+/** Once per person: results typed before they went into the record are copied in (skipping any already there). */
+async function syncLabHistoryOnce(repo: Repo, personId: string) {
+  const flag = `hsl-lab-history-graph-${personId}`;
+  if (await AsyncStorage.getItem(flag)) return;
+  const old = await loadKvHistory(personId);
+  if (old.length) {
+    const have = new Set((await repo.labResults.list(personId, { status: 'all' })).map((r) => `${r.test_key}|${r.value}|${r.observed_on ?? ''}`));
+    for (const e of [...old].reverse()) if (!have.has(`${e.key}|${e.value}|${ymdOf(e.t)}`)) await writeLabRow(repo, personId, e);
+  }
+  await AsyncStorage.setItem(flag, '1');
+}
+
+/** This person's results for the tests the ranges know, newest first, from the health record. */
+export async function loadLabHistory(personId: string): Promise<LabEntry[]> {
+  const repo = recordRepo();
+  if (!repo) return loadKvHistory(personId);
+  try {
+    await syncLabHistoryOnce(repo, personId);
+    const rows = await repo.labResults.list(personId);
+    return rows
+      .filter((r) => r.test_key in RANGES && typeof r.value === 'number')
+      .map((r) => ({ t: r.observed_on && r.observed_on !== ymdOf(r.created_at) ? Date.parse(`${r.observed_on}T12:00:00`) : r.created_at, key: r.test_key as RangeKey, value: r.value as number }))
+      .sort((a, b) => b.t - a.t)
+      .slice(0, 300);
+  } catch {
+    return loadKvHistory(personId);
+  }
+}
+
+/** Add results (stamped now) to the health record, so the graph, the heart score and answers see them; returns the history. */
 export async function addLabEntries(personId: string, entries: Omit<LabEntry, 't'>[]): Promise<LabEntry[]> {
   const t = Date.now();
-  const all = [...entries.map((e) => ({ ...e, t })), ...(await loadLabHistory(personId))].sort((a, b) => b.t - a.t).slice(0, 300);
+  const repo = recordRepo();
+  if (repo) {
+    await syncLabHistoryOnce(repo, personId).catch(() => {});
+    for (const e of entries) await writeLabRow(repo, personId, { ...e, t });
+    return loadLabHistory(personId);
+  }
+  const all = [...entries.map((e) => ({ ...e, t })), ...(await loadKvHistory(personId))].sort((a, b) => b.t - a.t).slice(0, 300);
   try {
     await AsyncStorage.setItem(historyKey(personId), JSON.stringify(all));
   } catch {}

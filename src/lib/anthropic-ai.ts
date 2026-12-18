@@ -1,3 +1,4 @@
+import { aiSignal } from '@/lib/ai-signal';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -63,6 +64,7 @@ async function post(key: string, body: Record<string, unknown>) {
     method: 'POST',
     headers: { ...headers(key), ...(body.fallbacks ? { 'anthropic-beta': FALLBACK_BETA } : {}) },
     body: JSON.stringify(body),
+    signal: aiSignal(),
   });
   const j = await res.json().catch(() => ({}));
   return { res, j };

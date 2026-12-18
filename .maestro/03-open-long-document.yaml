@@ -1,0 +1,49 @@
+# Open the long synthetic document from the Importing list and read to its end.
+appId: com.drlee.superhealth
+name: 03 Open a long document
+tags: [import, document]
+---
+- runFlow: subflows/launch.yaml
+- openLink: "superhealth://imports"
+- extendedWaitUntil:
+    visible:
+      id: imports-summary
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "maestro-long-visit-notes.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "import-open-.*"
+    below:
+      text: "maestro-long-visit-notes.*"
+- extendedWaitUntil:
+    visible:
+      id: document-viewer
+    timeout: 30000
+# Long documents are shown in parts (document-parts-view). Their long text blocks are not in the
+# accessibility tree on iOS 26 (see README), so check the viewer, its title and that nothing failed.
+- assertVisible: "maestro-long-visit-notes"
+- assertNotVisible:
+    id: document-failed
+- takeScreenshot: 03-a-document-top
+# Read to the end: scroll, and load the next part whenever the viewer offers it.
+- repeat:
+    times: 8
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: document-later
+          commands:
+            - tapOn:
+                id: document-later
+      - swipe:
+          direction: UP
+          duration: 250
+- assertVisible:
+    id: document-viewer
+- assertNotVisible:
+    id: document-failed
+- takeScreenshot: 03-b-document-end

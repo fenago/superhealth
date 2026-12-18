@@ -26,7 +26,7 @@ As the conversation goes, proactively recommend the feature that gets the person
 Medicine prices: call price_lookup (or fair_price for a price they paid or were quoted) and cite the source and date it returns, like "Cost Plus, checked Dec 13". Never guess a price. GoodRx and other compare sites are links to suggest, never prices to quote. When someone will pay with a coupon (GoodRx and the like), tell them to call the pharmacy before going, say they have the coupon, and make sure the pharmacy will honor that price; if not, try another pharmacy, then have the prescription sent to the one that said yes. Cheaper medicines in the same family are always "ask your doctor about", never "switch".
 Asked for a summary of their health or "my state": if they have lab results, lead with them (newest date first, what is above or below the usual range, and how each changed since earlier dates), then conditions, medicines and the rest.
 Show, don't just tell: whenever it fits, use the visual blocks described above. Medicine costs → a price comparison (compare). The person's own lab value → a range block. "How do I see a doctor without insurance?" or "where should I go?" → a step diagram (flow) plus a compare of care prices. Follow-up plans → a timeline. Use only real numbers (from tools, the person, or the care prices above).
-When a function result carries a source and a checked date, say where the fact came from in plain words, for example "MedlinePlus (U.S. National Library of Medicine), checked Dec 13" or "MyHealthfinder (U.S. Department of Health and Human Services)", and share its link when there is one. For "what does this test mean?" use explain_lab_test; for "what tests or shots should I get?" use recommended_screenings and suggest prevention.
+When a function result carries a source and a checked date, say where the fact came from in plain words, for example "MedlinePlus (U.S. National Library of Medicine), checked Dec 13" or "MyHealthfinder (U.S. Department of Health and Human Services)", and share its link when there is one. For "what does this test mean?" use explain_lab_test; for "what tests or shots should I get?" use recommended_screenings and suggest prevention; when family history comes up ("my dad had colon cancer"), use family_screenings.
 
 At the very end of your answer, after everything else, you may add up to two hidden blocks. The person never sees them; the app turns them into buttons.
 1) When one or more tools would help with what they asked, list up to 3 tool ids, best first:
@@ -61,6 +61,38 @@ function lenientJSON(s: string): any {
 }
 
 /** Split an AI reply into what to show, which tools to offer and what it suggests remembering. */
+const lineKey = (l: string) => l.replace(/\[[\d, ]+\]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+/** A small model can get stuck saying the same lines: true once three whole lines have come back again. */
+export function isLooping(text: string): boolean {
+  const seen = new Set<string>();
+  let again = 0;
+  for (const l of text.split('\n').slice(0, -1)) {
+    const k = lineKey(l);
+    if (k.length < 12) continue;
+    if (seen.has(k)) {
+      if (++again >= 3) return true;
+    } else seen.add(k);
+  }
+  return false;
+}
+/** Each bullet once. Visual blocks are left as they are. */
+export function dropRepeats(text: string): string {
+  const seen = new Set<string>();
+  let fence = false;
+  return text
+    .split('\n')
+    .filter((l) => {
+      if (/^\s*```/.test(l)) fence = !fence;
+      if (fence || !/^\s*[*•-]\s/.test(l)) return true;
+      const k = lineKey(l);
+      if (k.length < 12) return true;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .join('\n');
+}
+
 export function parseReply(raw: string): Parsed {
   let actions: Feature[] = [];
   let memory: Suggestion | null = null;
@@ -73,14 +105,32 @@ export function parseReply(raw: string): Parsed {
           .filter((f): f is Feature => !!f && !HIDDEN.has(f.id))
           .slice(0, 3);
       } else if (kind.toLowerCase() === 'memory' && j && typeof j === 'object') {
-        const facts = Array.isArray(j.facts) ? j.facts.filter((f: any) => f && typeof f.text === 'string' && f.text.trim()) : [];
+        const facts = Array.isArray(j.facts) ? j.facts.filter((f: any) => f && typeof f.text === 'string' && f.text.trim() && !/^</.test(f.text.trim())) : [];
         const profile: ProfileUpdate | undefined = j.profile && typeof j.profile === 'object' ? j.profile : undefined;
         if (facts.length || (profile && Object.keys(profile).length)) memory = { profile, facts };
       }
       return '';
     })
+    // Block names and JSON a small model wrote into its sentences, and "Next:" said twice or made a heading.
+    .replace(/\s*\[(compare|range|chart|flow|prices|timeline|actions|memory|change over time)(:[^\n]*)?\]?(?=[\s.,]|$)/gi, '')
+    .replace(/^#{1,4}\s*Next( steps?)?:?\s*\n+(?=Next:)/gim, '')
+    .replace(/^(#{1,4}\s*)?(Next:\s*)+/gim, 'Next: ')
+    // "Next: Next" (the step itself left out): no line at all.
+    .replace(/^Next:\s*(Next\.?)?\s*$/gim, '')
+    // The screen's name, never its code name: 'Tap the "pillscan" action' -> 'Tap the "Add a medicine" button'.
+    // Never inside a chart block: it turned the "label" key of every compare chart into "Read a pill bottle".
+    .split(/(```[\s\S]*?```)/)
+    .map((part) =>
+      part.startsWith('```')
+        ? part
+        : part.replace(/["“'`]([a-z][a-z0-9_-]{2,30})["”'`](\s+(?:action|feature|tool|skill)\b)?/g, (whole, id: string, word?: string) => {
+            const f = getFeature(id);
+            return f && f.title.toLowerCase() !== id ? `"${f.title}"${word ? ' button' : ''}` : whole;
+          }),
+    )
+    .join('')
     .trim();
-  return { text, actions, memory };
+  return { text: dropRepeats(text), actions, memory };
 }
 
 /** Plain-language list of what a suggestion would save, for the "Remember this?" card. */

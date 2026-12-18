@@ -10,7 +10,7 @@ import { draftLabRequest } from '@/lib/lab-request';
 import { labKeyOrSlug, matchLabName } from '@/lib/lab-name';
 import { parseNppes } from '@/lib/npi';
 import { contactsByRules, labsByRules, withContext } from '@/lib/said-rules';
-import { bmi, bodyLine, parseHeight, parseWeight, weightChange, withWeight } from '@/lib/body-basics';
+import { bmi, bodyLine, bodyRecords, parseHeight, parseWeight, weightChange, withWeight } from '@/lib/body-basics';
 import { recentlyAdded } from '@/lib/graph/recent';
 import { fromAI } from '@/lib/checkin-ai-parse';
 import { buildCandidates, isDue, pickQuestions } from '@/lib/profile-checkin';
@@ -73,6 +73,29 @@ const base: CueInput = { today: '2026-12-13', doctors: [], hasPharmacy: false, l
 const cues = buildCues(base).map((c) => c.id);
 check('no doctor → telehealth cue', cues.includes('noDoctor'), cues);
 check('no pharmacy → cue', cues.includes('pharmacy'), cues);
+{
+  // Their own doctor first: once a doctor is saved, visit cues open that doctor, never generic telehealth.
+  const withDoc = { ...base, doctors: [{ id: 'd7', name: 'Dr. Rivera', isPrimary: true }], lastVisitOn: '2025-01-02', followUps: [{ on: '2026-11-01', what: 'A1c recheck', doctor: '' }], labsOut: [{ test: 'A1c', date: '2026-12-01' }] } as CueInput;
+  const cs = buildCues(withDoc);
+  const fu = cs.find((c) => c.id === 'followUp');
+  const lab = cs.find((c) => c.id === 'lab');
+  check('own doctor: follow-up opens that doctor', fu?.route === '/you/doctor/d7' && fu.vars.doctor === 'Dr. Rivera', fu);
+  check('own doctor: lab cue asks that doctor', lab?.route === '/you/doctor/d7' && lab.action === 'care.cue_lab_a2', lab);
+  check('own doctor: no cue sends to generic telehealth', cs.every((c) => !c.route.startsWith('/need/doctor')), cs.map((c) => c.route));
+  const old = buildCues({ ...withDoc, followUps: [], labsOut: [] }).find((c) => c.id === 'oldVisit');
+  check('own doctor: yearly check-up names them', old?.route === '/you/doctor/d7' && old.sub === 'care.cue_oldVisit_s2', old);
+  // "In case it was wrong": the visit cue offers "I had a visit" (quick log); no doctor offers "Add my doctor".
+  check('old visit: "I had a visit" opens the quick log', old?.alt?.action === 'care.cue_hadVisit_a' && old.alt.route === '/you/visit?quick=1', old?.alt);
+  const none = buildCues({ ...withDoc, lastVisitOn: null, followUps: [], labsOut: [] }).find((c) => c.id === 'oldVisit');
+  check('no visit saved: same second choice', none?.title === 'care.cue_noVisit_t' && none.alt?.route === '/you/visit?quick=1', none);
+  const recentVisit = buildCues({ ...withDoc, lastVisitOn: '2026-10-15', followUps: [], labsOut: [] });
+  check('a visit 2 months ago: no visit cue', !recentVisit.some((c) => c.id === 'oldVisit'), recentVisit.map((c) => c.id));
+}
+{
+  const nd = buildCues(base).find((c) => c.id === 'noDoctor');
+  check('no doctor: "Add my doctor" next to the video visit', nd?.alt?.action === 'care.cue_addDoctor_a' && nd.alt.route === '/you/doctor-add', nd?.alt);
+  check('other cues: one action only', buildCues(base).filter((c) => c.id !== 'noDoctor' && c.id !== 'oldVisit').every((c) => !c.alt));
+}
 
 // Check-in: 2 to 6 questions, what's new first, never the same ones back to back
 const NOW = Date.parse('2026-12-13T12:00:00');
@@ -255,5 +278,40 @@ check('editor: condition resolved', cond.resolved === true && cond.date === '201
 if (fails) {
   console.log(`\n${fails} failed`);
   process.exit(1);
+}
+
+{
+  // Body basics go into the graph's records: vitals with standard names, one lifestyle fact per topic.
+  const first = bodyRecords({}, { heightIn: 70, weights: [{ at: Date.parse('2026-12-15T12:00:00'), lb: 170 }], waistIn: 34, smoke: 'never', drink: 'some', activeDays: 3 }, '2026-12-15');
+  check('body → records: height, weight, waist, BMI as vitals', ['Height', 'Waist', 'Weight', 'BMI'].every((n) => first.vitals.some((v) => v.name === n)) && first.vitals.find((v) => v.name === 'Weight')?.value_text === '170' && first.vitals.find((v) => v.name === 'BMI')?.value_text === '24.4', first.vitals);
+  check('body → records: smoking, alcohol, activity as facts', first.facts.length === 3 && first.facts.some((f) => f.tag === 'body:smoke' && /never/.test(f.text)), first.facts);
+  const prev = { heightIn: 70, weights: [{ at: Date.parse('2026-12-15T12:00:00'), lb: 170 }], waistIn: 34, smoke: 'never' as const, drink: 'some' as const, activeDays: 3 };
+  const same = bodyRecords(prev, prev, '2026-12-16');
+  check('body → records: nothing changed, nothing written', !same.vitals.length && !same.facts.length && !same.clear.length, same);
+  const changed = bodyRecords(prev, { ...prev, weights: [...prev.weights, { at: Date.parse('2026-12-20T12:00:00'), lb: 165 }], smoke: 'current' }, '2026-12-20');
+  check('body → records: a new weight and a changed habit update the graph', changed.vitals.some((v) => v.name === 'Weight' && v.value_text === '165' && v.measured_on === '2026-12-20') && changed.vitals.some((v) => v.name === 'BMI') && changed.facts.some((f) => f.tag === 'body:smoke' && /now/.test(f.text)) && !changed.vitals.some((v) => v.name === 'Height'), changed);
+  const cleared = bodyRecords(prev, { ...prev, drink: undefined }, '2026-12-20');
+  check('body → records: a cleared answer clears its fact', cleared.clear.includes('body:drink'), cleared);
+}
+
+{
+  // Readings go into each person's record as vitals rows, and come back the same.
+  const { readingRows, rowsToReadings } = await import('@/lib/reading-rows');
+  const t = Date.parse('2026-12-15T08:00:00');
+  const bp = readingRows({ t, kind: 'bp', sys: 132, dia: 84, pulse: 71 });
+  check('reading → rows: pressure and the cuff pulse', bp.length === 2 && bp[0].name === 'Blood pressure' && bp[0].value_text === '132/84' && bp[1].name === 'Heart rate', bp);
+  const sugar = readingRows({ t, kind: 'glucose', mgdl: 104.4, fasting: true });
+  check('reading → rows: fasting sugar', sugar.length === 1 && sugar[0].value_text === '104' && sugar[0].context === 'fasting', sugar);
+  const back = rowsToReadings([...bp, ...sugar].map((r, i) => ({ ...r, measured_at: t, measured_on: '2026-12-15', created_at: t + i })));
+  check('rows → readings: pulse joins its pressure; fasting kept', back.length === 2 && back.some((r) => r.kind === 'bp' && r.sys === 132 && r.pulse === 71) && back.some((r) => r.kind === 'glucose' && r.fasting === true), back);
+  check('reading → rows: an empty reading writes nothing', readingRows({ t, kind: 'bp' }).length === 0);
+}
+// Chat "learned" facts: a question the person asked is never proposed as a medicine (owner report, Dec 15).
+{
+  const { parseSummary, factsFromMemoryBlock } = await import('@/lib/ai-summary');
+  const fromChat = parseSummary(JSON.stringify({ summary: ['Asked about health'], facts: [{ kind: 'med', text: "What's going on with my overall health" }, { kind: 'med', text: 'Ozempic 0.25 mg' }] }));
+  check('chat facts: the question is not a medicine; Ozempic is', !!fromChat && fromChat.facts.map((f) => f.text).join() === 'Ozempic 0.25 mg', fromChat?.facts);
+  const block = factsFromMemoryBlock({ profile: { meds: ["What's going on with my overall health", 'vitamin D'] }, facts: [] });
+  check('chat memory block: only real medicines', block.map((f) => f.text).join() === 'vitamin D', block);
 }
 console.log('\nAll care checks passed');

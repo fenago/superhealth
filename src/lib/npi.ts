@@ -96,7 +96,7 @@ export function parseNppes(json: unknown): { matches: NpiMatch[]; error: string 
   return { matches, error: null };
 }
 
-export type NpiQuery = { npi?: string; first?: string; last?: string; org?: string; city?: string; state?: string; zip?: string; limit?: number };
+export type NpiQuery = { npi?: string; first?: string; last?: string; org?: string; city?: string; state?: string; zip?: string; limit?: number; skip?: number; /** A kind of care ("Pharmacy", "Family Medicine"), for "near me" with no name. */ taxonomy?: string };
 
 /** Split "Maria Ruiz" / "Dr. Ruiz" into first and last name for the registry. */
 export function nameParts(full: string): { first: string; last: string } {
@@ -106,7 +106,7 @@ export function nameParts(full: string): { first: string; last: string } {
 }
 
 export function nppesUrl(qy: NpiQuery): string {
-  const p = new URLSearchParams({ version: '2.1', limit: String(Math.min(Math.max(qy.limit ?? 10, 1), 50)) });
+  const p = new URLSearchParams({ version: '2.1', limit: String(Math.min(Math.max(qy.limit ?? 10, 1), 200)) });
   if (qy.npi) p.set('number', qy.npi.replace(/\D/g, ''));
   else {
     if (qy.org) p.set('organization_name', `${qy.org.trim()}*`);
@@ -115,13 +115,15 @@ export function nppesUrl(qy: NpiQuery): string {
     if (qy.city) p.set('city', qy.city.trim());
     if (qy.state) p.set('state', qy.state.trim().toUpperCase());
     if (qy.zip) p.set('postal_code', `${qy.zip.trim().slice(0, 5)}*`);
+    if (qy.taxonomy) p.set('taxonomy_description', qy.taxonomy);
+    if (qy.skip) p.set('skip', String(Math.min(qy.skip, 1000)));
   }
   return `${API}?${p.toString()}`;
 }
 
 /** Look someone up. Throws on network errors; returns the registry's own error text when the query is too loose. */
 export async function lookupNpi(qy: NpiQuery): Promise<{ matches: NpiMatch[]; error: string | null }> {
-  if (!qy.npi && !qy.last && !qy.org) return { matches: [], error: 'name' };
+  if (!qy.npi && !qy.last && !qy.org && !(qy.taxonomy && qy.zip)) return { matches: [], error: 'name' };
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15_000);
   try {
@@ -176,31 +178,124 @@ export function pharmacyOrgNames(typed: string): string[] {
 }
 const isPharmacy = (m: NpiMatch) => m.org && /pharm/i.test(m.specialty);
 
-/** Find a pharmacy (a store, not a person) near a ZIP, city or state. Stores with a pharmacy listing come first. */
+/** Street words people may type after the store name ("Walgreens on Stirling Road" → ["stirling"]). */
+export function streetWords(typed: string): string[] {
+  const hit = CHAINS.find(([re]) => re.test(typed));
+  let rest = hit ? typed.replace(hit[0], ' ') : (typed.split(/\s+(?:on|at|en|sou)\s+/i)[1] ?? '');
+  rest = rest.replace(/\b(my|the|pharmacy|farmacia|famasi|on|at|en|sou|road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|way|hwy|highway|pkwy|parkway|n|s|e|w|north|south|east|west|store)\b/gi, ' ');
+  return rest.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+}
+
+/** Close spellings count ("Sterling" finds "Stirling"): one letter off for words of 5+ letters. */
+function near(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (/^\d+$/.test(a) || a.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, x) => [x, ...Array(b.length).fill(0)]);
+  for (let y = 1; y <= b.length; y++) d[0][y] = y;
+  for (let x = 1; x <= a.length; x++)
+    for (let y = 1; y <= b.length; y++) d[x][y] = Math.min(d[x - 1][y] + 1, d[x][y - 1] + 1, d[x - 1][y - 1] + (a[x - 1] === b[y - 1] ? 0 : 1));
+  return d[a.length][b.length] <= 1;
+}
+const zipOfAddress = (m: NpiMatch) => (m.address.match(/\b(\d{5})(?:-\d{4})?\s*$/) ?? m.address.match(/\b(\d{5})(?:-\d{4})?\b/) ?? [])[1] ?? '';
+
+/**
+ * Find a pharmacy (a store, not a person) near a ZIP, city or state. The registry often files a store under the
+ * next town over (a Hollywood, FL store listed as Fort Lauderdale), so after the city it also searches the area
+ * around it (the ZIPs that share their first 3 digits). A street they typed puts that store first, even spelled
+ * a little differently. Stores with a pharmacy listing come before others.
+ */
 export async function findPharmacy(typed: string, where: { city?: string; state?: string; zip?: string } = {}): Promise<NpiMatch[]> {
   const digits = typed.replace(/\D/g, '');
   if (digits.length === 10) return (await lookupNpi({ npi: digits })).matches;
   const out: NpiMatch[] = [];
-  for (const org of pharmacyOrgNames(typed)) {
-    // Closest first: the ZIP, then the city, then the state.
-    const tries: NpiQuery[] = [];
-    if (where.zip) tries.push({ org, zip: where.zip, limit: 50 });
-    if (where.city || where.state) tries.push({ org, city: where.city, state: where.state, limit: 50 });
-    if (where.zip && where.zip.length >= 3) tries.push({ org, zip: where.zip.slice(0, 3), limit: 50 });
-    if (!tries.length) tries.push({ org, limit: 50 });
-    for (const q of tries) {
-      const r = await lookupNpi(q).catch(() => ({ matches: [] as NpiMatch[], error: null }));
-      if (r.matches.length) {
-        out.push(...r.matches);
-        break;
-      }
+  const hit = CHAINS.find(([re]) => re.test(typed));
+  const orgs = hit ? hit[1] : pharmacyOrgNames(typed.split(/\s+(?:on|at|en|sou)\s+/i)[0]);
+  const street = streetWords(typed);
+  const onStreet = (m: NpiMatch) => {
+    const words = m.address.toLowerCase().split(/[^a-z0-9]+/);
+    return street.length > 0 && street.every((w) => words.some((x) => near(w, x)));
+  };
+  const get = (q: NpiQuery) => lookupNpi(q).then((r) => r.matches).catch(() => [] as NpiMatch[]);
+  for (const org of orgs) {
+    const local: NpiMatch[] = [];
+    if (where.zip) local.push(...(await get({ org, zip: where.zip, limit: 50 })));
+    if (where.city || where.state) local.push(...(await get({ org, city: where.city, state: where.state, limit: 50 })));
+    // The area around it: from the ZIP they gave, else from the ZIPs of the stores the city search found.
+    const areas = new Set<string>();
+    if (where.zip && where.zip.length >= 3) areas.add(where.zip.slice(0, 3));
+    if (where.city) for (const m of local) if (zipOfAddress(m)) areas.add(zipOfAddress(m).slice(0, 3));
+    for (const a of [...areas].slice(0, 3)) local.push(...(await get({ org, zip: a, state: where.state, limit: 200 })));
+    if (!local.length && !where.zip && !where.city && !where.state) local.push(...(await get({ org, limit: 50 })));
+    out.push(...local);
+    // A street they named that isn't in that area (a long road crosses into the next ZIP area): look wider,
+    // the ZIPs sharing the first 2 digits, a few pages, and keep only the stores on that street.
+    if (street.length && !local.some(onStreet)) {
+      const wide = new Set<string>();
+      if (where.zip) wide.add(where.zip.slice(0, 2));
+      for (const m of local) if (zipOfAddress(m)) wide.add(zipOfAddress(m).slice(0, 2));
+      for (const w of [...wide].slice(0, 2))
+        for (let skip = 0; skip <= 800; skip += 200) {
+          const page = await lookupNpi({ org, zip: w, state: where.state, limit: 200, skip }).then((r) => r.matches).catch(() => [] as NpiMatch[]);
+          out.push(...page.filter(onStreet));
+          if (page.length < 200) break;
+        }
     }
   }
   const seen = new Set<string>();
-  // The name people know ("Walgreens", not "Walgreen Co"); the legal name stays as the practice.
-  const brand = CHAINS.find(([re]) => re.test(typed))?.[2];
+  const brand = hit?.[2];
+  const city = (where.city ?? '').trim().toLowerCase();
+  const rank = (m: NpiMatch) =>
+    (onStreet(m) ? 8 : 0) + (where.zip && zipOfAddress(m) === where.zip ? 4 : 0) + (city && m.city.toLowerCase() === city ? 2 : 0) + (isPharmacy(m) ? 1 : 0);
   return out
-    .filter((m) => (seen.has(m.npi) ? false : (seen.add(m.npi), true)))
+    .sort((a, b) => rank(b) - rank(a))
+    // One row per store: a store can have two registry numbers at the same address (the higher-ranked one stays).
+    .filter((m) => {
+      const k = `${m.npi}`;
+      const a = m.address.toLowerCase().replace(/-\d{4}\b/, '').replace(/\s+/g, ' ');
+      if (seen.has(k) || seen.has(a)) return false;
+      seen.add(k);
+      seen.add(a);
+      return true;
+    })
     .map((m) => (brand ? { ...m, practice: m.name, name: brand } : m))
-    .sort((a, b) => Number(isPharmacy(b)) - Number(isPharmacy(a)));
+    .slice(0, 40);
+}
+
+/**
+ * "Near me": pharmacies, or primary care doctors, in the person's ZIP (then the nearby ZIPs that share
+ * its first 3 digits). A typed name narrows it ("Walgreens"). Only the ZIP and the kind of care are sent.
+ */
+export async function findNear(kind: 'pharmacy' | 'doctor', zip: string, name = ''): Promise<NpiMatch[]> {
+  const z = zip.replace(/\D/g, '').slice(0, 5);
+  if (z.length !== 5) return [];
+  if (name.trim()) {
+    if (kind === 'pharmacy') return findPharmacy(name.trim(), { zip: z });
+    const { first, last } = nameParts(name);
+    const r = await lookupNpi({ first, last, zip: z, limit: 20 }).catch(() => ({ matches: [] as NpiMatch[] }));
+    if (r.matches.length) return r.matches;
+    return (await lookupNpi({ first, last, zip: z.slice(0, 3), limit: 20 }).catch(() => ({ matches: [] as NpiMatch[] }))).matches;
+  }
+  const kinds = kind === 'pharmacy' ? ['Pharmacy'] : ['Family Medicine', 'Internal Medicine'];
+  for (const zz of [z, z.slice(0, 3)]) {
+    const out: NpiMatch[] = [];
+    for (const taxonomy of kinds) {
+      const r = await lookupNpi({ taxonomy, zip: zz, limit: 50 }).catch(() => ({ matches: [] as NpiMatch[] }));
+      out.push(...r.matches);
+    }
+    const seen = new Set<string>();
+    const uniq = out.filter((m) => (seen.has(m.npi) ? false : (seen.add(m.npi), true)));
+    if (uniq.length) {
+      // Same ZIP first; for pharmacies, real stores before anything else the registry calls a pharmacy.
+      const zipOf = (m: NpiMatch) => (m.address.match(/\b(\d{5})(?:-\d{4})?\b/) ?? [])[1] ?? '';
+      return uniq
+        .sort((a, b) => Number(zipOf(b) === z) - Number(zipOf(a) === z) || (kind === 'pharmacy' ? Number(isPharmacy(b)) - Number(isPharmacy(a)) : 0))
+        .slice(0, 25)
+        .map((m) => {
+          // "WALGREEN CO" / "CVS ALBANY LLC" → the name people know; the legal name stays as the practice.
+          const brand = kind === 'pharmacy' ? CHAINS.find(([re]) => re.test(m.name))?.[2] : undefined;
+          return brand ? { ...m, practice: m.name, name: brand } : m;
+        });
+    }
+  }
+  return [];
 }

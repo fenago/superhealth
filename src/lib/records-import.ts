@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 
-import { readFhir, type FhirItem } from '@/lib/graph/fhir';
+import { readFhir, type FhirItem, type FhirNone } from '@/lib/graph/fhir';
 import { cleanRow } from '@/lib/lab-import';
 import * as repo from '@/lib/repo';
 
@@ -34,10 +34,15 @@ async function save(personId: string, it: FhirItem): Promise<boolean> {
       await repo.vitals.add(personId, { ...it.data, status: 'suggested', external_source: SOURCE, external_id: it.ref, ...base } as never);
       return true;
     }
-    case 'medications':
-      return !!(await repo.medications.suggest(personId, { ...it.data, kind: 'rx', sensitive: it.sensitive ? 1 : 0, ...base } as never));
+    case 'medications': {
+      const { start_stated, ...d } = it.data;
+      // the record's own start goes into the words kept with it, so the graph knows this date is a real start
+      const quote = start_stated ? { quote: `${d.raw_text}. Start: ${d.started_on}` } : {};
+      return !!(await repo.medications.suggest(personId, { ...d, ...quote, kind: 'rx', sensitive: it.sensitive ? 1 : 0, ...base } as never));
+    }
     case 'conditions':
-      return !!(await repo.conditions.suggest(personId, { ...it.data, category: 'condition', sensitive: it.sensitive ? 1 : 0, ...base } as never));
+      // category 'about': a fact about the person (smoking, a private screening score), not a diagnosis.
+      return !!(await repo.conditions.suggest(personId, { ...it.data, category: it.data.category ?? 'condition', sensitive: it.sensitive ? 1 : 0, ...base } as never));
     case 'allergies':
       return !!(await repo.allergies.suggest(personId, { ...it.data, rxcui: null, verified: 'doctor', ...base } as never));
     case 'vaccines':
@@ -45,6 +50,27 @@ async function save(personId: string, it: FhirItem): Promise<boolean> {
     case 'procedures':
       return !!(await repo.procedures.suggest(personId, { ...it.data, ...base } as never));
   }
+}
+
+/**
+ * A hospital's "No known allergies / problems / medicines" (fhir.ts F1), saved as the person's "none"
+ * answer, but only when their own list has nothing of that kind: a real allergy always wins.
+ */
+async function saveNone(personId: string, what: FhirNone): Promise<boolean> {
+  const live: repo.ListOptions = { status: ['suggested', 'confirmed'] };
+  if (what === 'allergies' || what === 'drug_allergies' || what === 'food_allergies') {
+    if ((await repo.allergies.list(personId, live)).length) return false;
+  } else if (what === 'meds') {
+    if ((await repo.medications.list(personId, live)).some((m) => m.taking !== 'no')) return false;
+  } else if ((await repo.conditions.list(personId, live)).some((c) => c.category === 'condition')) return false;
+  if (what === 'allergies' || what === 'meds' || what === 'conditions') {
+    if ((await repo.recordNone.list(personId)).includes(what)) return false;
+    await repo.recordNone.set(personId, what, true);
+  } else {
+    if ((await repo.answeredNone.list(personId)).includes(what)) return false;
+    await repo.answeredNone.set(personId, what, true);
+  }
+  return true;
 }
 
 /** Save records already read (from a file, or from the phone's health records later). */
@@ -55,6 +81,14 @@ export async function importRecords(personId: string, input: unknown): Promise<R
   for (const it of r.items) {
     try {
       if (await save(personId, it)) added++;
+      else known++;
+    } catch {
+      known++;
+    }
+  }
+  for (const w of r.none) {
+    try {
+      if (await saveNone(personId, w)) added++;
       else known++;
     } catch {
       known++;
@@ -73,6 +107,7 @@ export async function pickRecordsFile(personId: string): Promise<RecordsResult |
   } catch {
     return 'unreadable';
   }
-  if (!readFhir(json).items.length) return 'unreadable';
+  const read = readFhir(json);
+  if (!read.items.length && !read.none.length) return 'unreadable';
   return importRecords(personId, json);
 }

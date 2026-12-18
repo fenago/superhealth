@@ -8,9 +8,9 @@ import { useDotLabel, useMapColors } from '@/components/health-map';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
-import type { HealthMap as HMap, MapNode } from '@/lib/graph/map';
+import { GROUPS, type HealthMap as HMap, type MapGroup, type MapNode } from '@/lib/graph/map';
 import { placeLabels } from '@/lib/graph/label-place';
-import { web3dLayout, type XYZ } from '@/lib/graph/map-layout';
+import { groups3dLayout, layered3dLayout, layeredLayout, web3dLayout, type XYZ } from '@/lib/graph/map-layout';
 import { useMotion } from '@/lib/motion-pref';
 
 /**
@@ -48,7 +48,7 @@ function Rim({ v, color }: { v: View3; color: string }) {
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -d / 2, top: -d / 2, width: d, height: d, borderRadius: d / 2, borderWidth: 1, borderColor: color, opacity: 0.22 }, style]} />;
 }
 
-function Line3({ a, b, v, color, on, dimmed }: { a: XYZ; b: XYZ; v: View3; color: string; on: boolean; dimmed: boolean }) {
+function Line3({ a, b, v, color, on, dimmed, faint = false }: { a: XYZ; b: XYZ; v: View3; color: string; on: boolean; dimmed: boolean; faint?: boolean }) {
   const style = useAnimatedStyle(() => {
     const p = project(a, v.yaw.get(), v.pitch.get());
     const q = project(b, v.yaw.get(), v.pitch.get());
@@ -60,7 +60,7 @@ function Line3({ a, b, v, color, on, dimmed }: { a: XYZ; b: XYZ; v: View3; color
     const len = Math.max(0.01, Math.hypot(x2 - x1, y2 - y1));
     const depth = (p.z + q.z) / 2; // -1 back .. 1 front
     return {
-      opacity: (on ? 0.95 : dimmed ? 0.06 : 0.55) * clamp(0.45 + depth * 0.35, 0.15, 1),
+      opacity: (on ? 0.95 : faint ? (dimmed ? 0.12 : 0.35) : dimmed ? 0.06 : 0.55) * clamp(0.45 + depth * 0.35, 0.15, 1),
       zIndex: Math.round((depth + 1) * 1000),
       transform: [{ translateX: (x1 + x2) / 2 }, { translateY: (y1 + y2) / 2 }, { rotate: `${Math.atan2(y2 - y1, x2 - x1)}rad` }, { scaleX: len / 100 }],
     };
@@ -115,6 +115,8 @@ export function HealthMap3D({
   names,
   lit,
   onTouching,
+  layout = 'web',
+  spokes = false,
 }: {
   map: HMap;
   selected: string | null;
@@ -123,6 +125,10 @@ export function HealthMap3D({
   lit?: { used: Set<string>; read: Set<string> } | null;
   /** True while a finger is on the map, so the page doesn't scroll under it. */
   onTouching?: (on: boolean) => void;
+  /** How the ball is arranged: a force web (default), group clusters, or the layered columns as slabs. */
+  layout?: 'web' | 'groups' | 'layered';
+  /** Faint lines from the person to every thing. */
+  spokes?: boolean;
 }) {
   const c = useTheme();
   const t = useT();
@@ -138,7 +144,14 @@ export function HealthMap3D({
   const zoom = useSharedValue(1);
   const zoomAtStart = useSharedValue(1);
   const center = map.nodes[0];
-  const pos = useMemo(() => web3dLayout(map.nodes.map((n) => n.ref), map.links, { pinned: center?.ref }), [map, center]);
+  const pos = useMemo(() => {
+    if (layout === 'groups' && center) return groups3dLayout(center.ref, map.nodes.slice(1).map((n) => ({ ref: n.ref, group: n.group })), GROUPS);
+    if (layout === 'layered' && center) {
+      const g = new Map(map.nodes.map((n) => [n.ref, GROUPS.indexOf(n.group as MapGroup)]));
+      return layered3dLayout(layeredLayout(map.nodes.slice(1).map((n) => n.ref), map.links, { order: (r) => g.get(r) ?? 0 }).pos, center.ref);
+    }
+    return web3dLayout(map.nodes.map((n) => n.ref), map.links, { pinned: center?.ref });
+  }, [map, center, layout]);
   const v: View3 = { yaw, pitch, zoom, R: w * 0.38, cx: w / 2, cy: h / 2 };
   const linked = new Set(selected ? map.links.filter((l) => l.a === selected || l.b === selected).flatMap((l) => [l.a, l.b]) : []);
 
@@ -249,12 +262,20 @@ export function HealthMap3D({
             {w > 0 ? (
               <>
                 <Rim v={v} color={c.textSecondary} />
+                {spokes && center
+                  ? map.nodes.slice(1).map((n) => {
+                      const a = pos.get(center.ref);
+                      const b = pos.get(n.ref);
+                      if (!a || !b) return null;
+                      return <Line3 key={`y-${n.ref}`} a={a} b={b} v={v} color={col.group[n.group as MapGroup] ?? c.textSecondary} on={false} dimmed faint />;
+                    })
+                  : null}
                 {map.links.map((l) => {
                   const a = pos.get(l.a);
                   const b = pos.get(l.b);
                   if (!a || !b) return null;
                   const on = selected === l.a || selected === l.b;
-                  return <Line3 key={`l-${l.a}-${l.b}`} a={a} b={b} v={v} color={on ? c.accent : c.textSecondary} on={on} dimmed={!!selected && !on} />;
+                  return <Line3 key={`l-${l.a}-${l.b}`} a={a} b={b} v={v} color={on ? c.accent : l.kind === 'shared' ? c.link : c.textSecondary} on={on} dimmed={!!selected && !on} faint={l.kind === 'shared' && !on} />;
                 })}
                 {map.nodes.map((n) => {
                   const p = pos.get(n.ref);

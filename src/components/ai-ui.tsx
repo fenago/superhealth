@@ -10,8 +10,9 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { Button, Card, H, Muted } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { closeVoiceMode } from '@/lib/voice-mode';
 import { useT } from '@/i18n';
-import { aiDownloaded, aiReady, clearSwitchNote, deviceRamGB, modelOnPhone, needRamGB, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
+import { aiDownloaded, aiReady, clearSwitchNote, deviceRamGB, modelOnPhone, needRamGB, aiSupported, chooseDeviceModel, cloudProvider, deviceFits, downloadOnCellular, MODEL, startAI, stopAI, stopWaiting, useAI, waitForWifi } from '@/lib/ai';
 import { polishAnswer } from '@/lib/ai-format';
 import { PLACE_NAME } from '@/lib/care-costs';
 import { loadProfileSnapshot } from '@/lib/ai-profile';
@@ -35,10 +36,11 @@ export function AIGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // If the model was downloaded before, load it straight away (no big download).
-    if (supported && ai.status === 'off') aiDownloaded().then((d) => {
+    // Not after a refusal (hold: no free memory): starting again at once would loop forever.
+    if (supported && ai.status === 'off' && ai.hold === 'none') aiDownloaded().then((d) => {
       if (d) startAI();
     });
-  }, [supported, ai.status]);
+  }, [supported, ai.status, ai.hold]);
 
   // Ready, but the app had to change something (a smaller model on this phone): say so once, until dismissed.
   if (aiReady(ai))
@@ -69,7 +71,7 @@ export function AIGate({ children }: { children: ReactNode }) {
         <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{t('ai.usePrivate')}</Text>
         {supported ? (
           <>
-            <Muted style={{ fontSize: 14 }}>{t('ai.usePrivateSub', { size })}</Muted>
+            <Muted style={{ fontSize: 14 }}>{onPhone || ai.status === 'loading' ? t('ai.onPhoneSub') : t('ai.usePrivateSub', { size })}</Muted>
             {ai.status === 'downloading' ? (
               <View style={{ gap: 6 }}>
                 <View
@@ -175,14 +177,24 @@ export function DownloadPrecautions() {
 /**
  * An AI answer, clearly labeled, with a way to report a bad answer. When the answer is complete,
  * code adds the visuals the model forgot and the safety lines it left out (lib/ai-format.ts).
+ * While it is being written: how many seconds so far, and a Stop button (stopAI, or the screen's own onStop).
  */
-export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?: boolean; title?: string; emergency?: boolean }) {
+export function AIAnswer({ text, busy, title, emergency, onStop, stage, noStop }: { text: string; busy?: boolean; title?: string; emergency?: boolean; onStop?: () => void; /** The screen has its own Stop button. */ noStop?: boolean; stage?: string }) {
   const c = useTheme();
   const t = useT();
   const who = cloudProvider(useAI());
   // After a few seconds with nothing yet, say that's normal (cloud models can take a while to start).
   const [slow, setSlow] = useState(false);
   const waiting = !!busy && !text;
+  // Seconds since it started, so a long wait shows it is still working.
+  const [tick, setTick] = useState({ start: 0, now: 0 });
+  useEffect(() => {
+    if (!busy) return;
+    const start = Date.now();
+    const id = setInterval(() => setTick({ start, now: Date.now() }), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+  const secs = tick.start ? Math.max(0, Math.round((tick.now - tick.start) / 1000)) : 0;
   useEffect(() => {
     if (!waiting) return;
     const id = setTimeout(() => setSlow(true), 6000);
@@ -212,8 +224,27 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
         <CopyTap text={shown} longOnly testID="ai-reply-copy">
           <Markdown text={shown} busy={busy} />
         </CopyTap>
-      ) : shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{t('screens.aiThinking')}</Text>}
+      ) : shown ? <Markdown text={shown} busy={busy} /> : <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{stage || t('screens.aiThinking')}</Text>}
       {!shown && busy && slow ? <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>{t(who ? 'ai.aiSlowCloud' : 'ai.aiSlowPhone')}</Text> : null}
+      {busy ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text accessibilityLiveRegion="none" style={{ color: c.textSecondary, fontSize: 13 }}>
+            {t('ai.elapsed', { s: secs })}
+          </Text>
+          {noStop ? null : <Pressable
+            testID="ai-stop"
+            accessibilityRole="button"
+            accessibilityHint={t('ai.stopHint')}
+            onPress={() => {
+              press();
+              (onStop ?? stopAI)();
+            }}
+            hitSlop={8}
+            style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: Radius.pill, justifyContent: 'center', borderWidth: 1, borderColor: c.danger }}>
+            <Text style={{ color: c.danger, fontSize: 15, fontWeight: '700' }}>■ {t('ai.stop')}</Text>
+          </Pressable>}
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <Text style={{ color: c.textSecondary, fontSize: 12 }}>
           ✨ {by} · {t('ai.aiNotAdvice')}
@@ -223,7 +254,10 @@ export function AIAnswer({ text, busy, title, emergency }: { text: string; busy?
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
-            onPress={() => router.push({ pathname: '/more/report', params: { where: t('screens.aiWhereAnswer'), what: text.slice(0, 600) } })}>
+            onPress={() => {
+              closeVoiceMode();
+              router.push({ pathname: '/more/report', params: { where: t('screens.aiWhereAnswer'), what: text.slice(0, 600) } });
+            }}>
             <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>{t('screens.aiReport')}</Text>
           </Pressable>
         ) : null}
@@ -308,6 +342,7 @@ export function FeatureChips({ features }: { features: Feature[] }) {
             hitSlop={4}
             onPress={() => {
               press();
+              closeVoiceMode(); // the chat over a page closes, so the screen that opens is what you see
               router.push(f.route as never);
             }}
             style={({ pressed }) => ({

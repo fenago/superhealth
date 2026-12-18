@@ -1,0 +1,47 @@
+# Ask about the synthetic notes and get an answer that cites them.
+# Needs an AI on the device: Gemma 4 downloaded on the phone, or the person's own Google key.
+appId: com.drlee.superhealth
+name: 05 Ask a question and see a cited answer
+tags: [ask, ai]
+---
+- runFlow: subflows/launch.yaml
+- runFlow:
+    file: subflows/open-tab.yaml
+    env:
+      TAB_ID: tab-ask
+      TAB_TEXT: Ask
+# With no AI set up, the Ask tab shows "Turn on your AI helper" (ai-setup) instead of the chat box.
+# Set one up first (download Gemma 4, or add your own Google key in AI settings).
+- extendedWaitUntil:
+    visible:
+      id: "chat-input|ai-setup"
+    timeout: 20000
+- takeScreenshot: 05-0-ask-tab
+- assertNotVisible:
+    id: ai-setup
+- tapOn:
+    id: chat-input
+- inputText: "What did my visit notes say about the marigoldine allergy test?"
+- tapOn:
+    id: chat-send
+- takeScreenshot: 05-a-asked
+# The answer streams in; sources show as chips under it. With no AI set up, the chat shows ai-setup.
+- extendedWaitUntil:
+    visible:
+      id: "cite-chips|ai-setup|chat-stopped"
+    timeout: 240000
+- takeScreenshot: 05-b-answer
+- assertNotVisible:
+    id: ai-setup
+- assertNotVisible:
+    id: chat-stopped
+- assertVisible:
+    id: cite-chips
+# Wait for the answer to finish (Stop goes away), then check the chips are still there.
+- extendedWaitUntil:
+    notVisible:
+      id: chat-stop
+    timeout: 240000
+- assertVisible:
+    id: cite-chips
+- takeScreenshot: 05-c-cited-answer

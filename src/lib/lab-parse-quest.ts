@@ -16,7 +16,9 @@ import { flagOf, labelled, makeRow, parseTail, sellerOf, specimenOf, splitNameVa
 const HEADER = /(?:^|\s)(?:Test\s*)?Name\s+In Range\s+Out Of Range/i;
 
 export function isQuest(text: string): boolean {
-  return /Quest\s*Diagnostics|\bQuest\b/i.test(text) && /In Range/i.test(text) && /Out Of Range/i.test(text);
+  if (!/In Range/i.test(text) || !/Out Of Range/i.test(text)) return false;
+  // The name, or (a photo cut off above the logo, a seller's Quest-format report) the table header itself.
+  return /Quest\s*Diagnostics|\bQuest\b/i.test(text) || (HEADER.test(text) && /Reference Range/i.test(text));
 }
 
 // Lines that are page furniture, not results.
@@ -49,7 +51,8 @@ function nameLike(l: string): boolean {
 export function parseQuest(text: string): ParsedReport | null {
   if (!isQuest(text)) return null;
   const all = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const details: ReportDetails = { labCompany: 'Quest Diagnostics', format: 'quest' };
+  // The company only when printed: the header alone says the layout, not who ran the test.
+  const details: ReportDetails = { labCompany: /Quest\s*Diagnostics|\bQuest\b/i.test(text) ? 'Quest Diagnostics' : '', format: 'quest' };
   const seller = sellerOf(text);
   if (seller) details.seller = seller;
   const collected = labelled(all, 'Collected');
@@ -73,6 +76,16 @@ export function parseQuest(text: string): ParsedReport | null {
   for (const m of siteText.matchAll(/\b([A-Z]{2,4}) (QUEST DIAGNOSTICS[^,]*),\s*(.+?)\s*Laboratory Director:\s*([^,]+)/g))
     if (!labs.some((l) => l.code === m[1])) labs.push({ code: m[1], name: m[2].trim(), address: m[3].trim(), director: m[4].trim(), phone: '' });
   if (labs.length) details.performingLabs = labs;
+  // "ORDERING PHYSICIAN: PATEL, ANITA" (or "Ordering Provider"), and the practice and address on the next line.
+  const ordering = all.findIndex((l) => /^ORDERING (PHYSICIAN|PROVIDER|CLINICIAN)\s*:/i.test(l));
+  let doctor = '';
+  if (ordering >= 0) {
+    doctor = all[ordering].replace(/^[^:]+:\s*/, '').replace(/\s+NPI\b.*$/i, '').trim();
+    const next = all[ordering + 1] ?? '';
+    const [practice, ...rest] = /^Test Name\b/i.test(next) || !/,/.test(next) ? [''] : next.split(/,\s*/);
+    const npi = /\bNPI:?\s*(\d{10})\b/i.exec(all[ordering])?.[1] ?? '';
+    if (doctor) details.provider = { name: doctor, practice: practice ?? '', address: rest.join(', '), phone: '', npi };
+  }
   const comments = /COMMENTS:[ \t]*(.+)/i.exec(text)?.[1]?.trim();
   if (comments && !/^FASTING:/i.test(comments)) details.comments = comments.slice(0, 300);
 
@@ -187,7 +200,7 @@ export function parseQuest(text: string): ParsedReport | null {
   const meta = {
     collected: toISODate(collected) ?? '',
     lab: 'Quest Diagnostics',
-    doctor: '',
+    doctor,
     details,
   };
   for (const k of Object.keys(details) as (keyof ReportDetails)[]) if (details[k] === undefined) delete details[k];

@@ -1,4 +1,5 @@
 import { dbAvailable, getDB, serialWrite, type DB } from '@/lib/db';
+import { steadyVital } from '@/lib/profile-graph-rows';
 import AsyncStorage from '@/lib/store';
 import type { DayLog, DayWeather, Symptom } from '@/lib/triggers';
 import type { Mode, SteadyCheck } from '@/lib/tremor';
@@ -58,10 +59,11 @@ export async function addSteadyCheck(personId: string, c: SteadyCheck & { rateHz
     const xs = await webGet<SteadyCheck[]>(STEADY_WEB(personId), []);
     return webSet(STEADY_WEB(personId), [...xs, { at: c.at, mode: c.mode, rmsMg: c.rmsMg, freqHz: c.freqHz }].slice(-500));
   }
+  const rowId = id();
   await serialWrite(() =>
     getDB()!.runAsync(
       'INSERT INTO steady_checks (id, person_id, created_at, mode, rms_mg, freq_hz, rate_hz, gyro_dps) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      id(),
+      rowId,
       personId,
       c.at,
       c.mode,
@@ -71,10 +73,34 @@ export async function addSteadyCheck(personId: string, c: SteadyCheck & { rateHz
       c.gyroDps,
     ),
   );
+  // Also a Steadiness vital, so the tremor trend is in the graph (the table keeps the sensor detail).
+  await steadyToVitals(personId, [{ id: rowId, at: c.at, mode: c.mode, rmsMg: c.rmsMg, freqHz: c.freqHz }]).catch((e) => console.warn('steady → vitals', e));
+}
+
+/** Write checks as Steadiness vitals (once each: the external id is the check's id). Not inside serialWrite: the repo queues its own writes. */
+async function steadyToVitals(personId: string, checks: { id: string; at: number; mode: string; rmsMg: number; freqHz: number | null }[]) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+  for (const c of checks) await repo.vitals.add(personId, { ...steadyVital(c), status: 'confirmed', source: 'other', source_detail: 'steady-check' });
+}
+
+const STEADY_MOVED = 'hsl-steady-graph';
+/** Once: checks saved before they went into the graph are copied as Steadiness vitals, for everyone on the phone. */
+async function steadyMoveOnce() {
+  if (await AsyncStorage.getItem(STEADY_MOVED)) return;
+  const rows = await getDB()!.getAllAsync<SteadyRow & { id: string; person_id: string }>('SELECT id, person_id, created_at, mode, rms_mg, freq_hz FROM steady_checks ORDER BY created_at');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { people } = require('@/lib/repo') as typeof import('@/lib/repo');
+  const live = new Set((await people.list()).map((p) => p.id));
+  const by = new Map<string, { id: string; at: number; mode: string; rmsMg: number; freqHz: number | null }[]>();
+  for (const r of rows) if (live.has(r.person_id)) by.set(r.person_id, [...(by.get(r.person_id) ?? []), { id: r.id, at: r.created_at, mode: r.mode, rmsMg: r.rms_mg, freqHz: r.freq_hz }]);
+  for (const [pid, checks] of by) await steadyToVitals(pid, checks);
+  await AsyncStorage.setItem(STEADY_MOVED, '1');
 }
 
 export async function listSteadyChecks(personId: string, sinceMs = 0): Promise<SteadyCheck[]> {
   if (!dbAvailable) return (await webGet<SteadyCheck[]>(STEADY_WEB(personId), [])).filter((c) => c.at >= sinceMs);
+  await steadyMoveOnce().catch((e) => console.warn('steady → vitals (copy)', e));
   const rows = await getDB()!.getAllAsync<SteadyRow>(
     'SELECT created_at, mode, rms_mg, freq_hz FROM steady_checks WHERE person_id = ? AND created_at >= ? ORDER BY created_at',
     personId,

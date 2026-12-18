@@ -1,0 +1,66 @@
+# My Care opens; the made-up person's medicine is listed; a saved document record opens.
+# The record lists are reached by deep link (superhealth://you/<kind>) so the flow does not depend on
+# the My Care layout, which is changing (health map on top).
+appId: com.drlee.superhealth
+name: 06 Open a record
+tags: [records]
+---
+- runFlow: subflows/launch.yaml
+- runFlow:
+    file: subflows/open-tab.yaml
+    env:
+      TAB_ID: tab-care
+      TAB_TEXT: My Care
+- takeScreenshot: 06-a-my-care
+# Medicines: metformin came from the first-run answers.
+- openLink: "superhealth://you/meds"
+- extendedWaitUntil:
+    visible:
+      id: you-list-meds
+    timeout: 20000
+- assertVisible: "(?s).*[Mm]etformin.*"
+- takeScreenshot: 06-b-medicines
+# Documents: open the A1C report saved by the bulk import.
+- openLink: "superhealth://you/documents"
+- extendedWaitUntil:
+    visible:
+      id: you-list-documents
+    timeout: 20000
+# Imported files are listed under the generic title "Document", so find the row by its first words.
+- scrollUntilVisible:
+    element:
+      text: "(?s)Synthetic lab report.*"
+    direction: DOWN
+    timeout: 20000
+# iOS keeps each row as one container; Android flattens it, so there the lab report's Open button is
+# found as the first one under the long notes row.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "you-doc-open-.*"
+          childOf:
+            id: "you-row-.*"
+            containsDescendants:
+              - text: "(?s)Synthetic lab report.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "you-doc-open-.*"
+          below:
+            text: "(?s)Synthetic long visit notes.*"
+- extendedWaitUntil:
+    visible:
+      id: document-viewer
+    timeout: 30000
+- assertNotVisible:
+    id: document-failed
+- extendedWaitUntil:
+    visible:
+      id: document-text
+    timeout: 20000
+- assertVisible: "(?s).*Synthetic lab report.*"
+- takeScreenshot: 06-c-record

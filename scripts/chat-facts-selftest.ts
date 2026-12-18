@@ -1,0 +1,98 @@
+/**
+ * The facts the app works out in code before the AI answers, checked on Rosa's test records (from the
+ * 100-question real-answer run): stopped medicines, dose changes and why, family history, vaccine series,
+ * colon screening, bills, goals, doctors, allergy clashes, low sugar, follow-ups. Run: bun scripts/chat-facts-selftest.ts
+ */
+import { KB, KB_TODAY, ROSA } from './kb-testset/generate';
+import { bunSql } from './kb/bun-sql';
+import type { AllergyRow } from '@/lib/allergy-check';
+import type { GraphRuntime } from '@/lib/health-graph/runtime';
+
+// No phone here: the app modules that reach for React Native get stand-ins, then load.
+const { mock } = require('bun:test') as { mock: { module: (id: string, f: () => unknown) => void } };
+mock.module('react-native', () => ({ Linking: { openURL: async () => {} }, Platform: { OS: 'ios', select: (o: { ios?: unknown }) => o.ios }, AccessibilityInfo: {} }));
+mock.module('expo-router', () => ({ router: { push: () => {} } }));
+mock.module('@/lib/store', () => ({ default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiGet: async () => [] } }));
+mock.module('@/lib/consent', () => ({ cloudAllows: () => false }));
+const { allergyClash } = await import('@/lib/allergy-check');
+const { answerNotes, isLowSugar } = await import('@/lib/answer-notes');
+const { aboutEarlier } = await import('@/lib/follow-up');
+const { coverageLine, colonScreening, conditionsNamed, doctorsNamed, goalChecks, medsNamed, owed, vaccinesNamed } = await import('@/lib/health-graph/facts');
+const { voiceIntent } = await import('@/lib/voice-intent');
+
+let bad = 0;
+const ok = (name: string, pass: boolean, got?: unknown) => {
+  if (!pass) bad++;
+  console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${pass ? '' : `\n     got: ${String(got).slice(0, 400)}`}`);
+};
+
+const sql = bunSql();
+for (const [table, rows] of Object.entries(KB as unknown as Record<string, unknown>)) {
+  if (!Array.isArray(rows) || !rows.length || typeof rows[0] !== 'object') continue;
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r as object)).concat('deleted_at'))];
+  await sql.exec(`CREATE TABLE IF NOT EXISTS "${table}" (${cols.map((c) => `"${c}"`).join(', ')})`);
+  for (const r of rows as Record<string, unknown>[])
+    await sql.run(`INSERT INTO "${table}" VALUES (${cols.map(() => '?').join(', ')})`, ...cols.map((c) => { const v = r[c]; return v == null ? null : typeof v === 'object' ? JSON.stringify(v) : typeof v === 'boolean' ? Number(v) : (v as string | number); }));
+}
+const rt = { sql } as unknown as GraphRuntime;
+
+// Medicines: the old strength is STOPPED, the new one taken now; dose changes carry their reason.
+const glu = await medsNamed(rt, ROSA, 'Am I still taking Glucophage 500?');
+ok('Glucophage 500 stopped, 1000 taken now', /STOPPED/.test(glu) && /TAKING NOW/.test(glu), glu);
+const ins = await medsNamed(rt, ROSA, 'Tell me about my insulin Has the dose changed? Why?');
+ok('insulin change says why (low sugar)', /14 to 12/.test(ins) && /why: .*low blood sugar/i.test(ins), ins);
+
+// Conditions and family history.
+const dm = await conditionsNamed(rt, ROSA, 'How long have I had diabetes?', KB_TODAY);
+ok('diabetes since 2021: 5 years and 9 months', /5 years and 9 months/.test(dm), dm);
+const cough = await conditionsNamed(rt, ROSA, 'Did my cough go away?', KB_TODAY);
+ok('cough went away', /WENT AWAY/.test(cough), cough);
+const heart = await conditionsNamed(rt, ROSA, 'Does anyone in my family have heart disease?', KB_TODAY);
+ok('family heart disease: yes', /^.*YES, their family history lists heart disease/m.test(heart), heart);
+const dmFam = await conditionsNamed(rt, ROSA, 'Does diabetes run in my family?', KB_TODAY);
+ok('family diabetes: not listed', /does NOT list/.test(dmFam) && !/YES/.test(dmFam), dmFam);
+
+const eyes = await conditionsNamed(rt, ROSA, '¿Tengo problemas de los ojos por la diabetes?', KB_TODAY);
+ok('Spanish "do I have eye problems": YES in code', /answer is YES \(Mild diabetic retinopathy/.test(eyes), eyes);
+const cov = await coverageLine(rt, ROSA, KB_TODAY);
+ok('insured now: Harborview, never "no insurance"', /Harborview/.test(cov) && /Never say they have no insurance/.test(cov) && !/Seabright/.test(cov), cov);
+ok('metformin + kidneys: label note', /does not damage the kidneys/.test(answerNotes('Does metformin hurt the kidneys?', null, false)));
+ok('metformin + alcohol: label note', /lactic acidosis/.test(answerNotes('Can I drink alcohol with metformin?', null, false)));
+
+// Vaccines, colon screening, bills, goals, doctors.
+const shing = await vaccinesNamed(rt, ROSA, 'Did I get both Shingrix doses?');
+ok('Shingrix series complete', /ALL 2 doses done/.test(shing), shing);
+const flu = await vaccinesNamed(rt, ROSA, '¿Cuándo fue mi última vacuna de la gripe?');
+ok('latest flu shot Nov 10, 2026 (Spanish question)', /LATEST on Nov 10, 2026/.test(flu), flu);
+const colon = await colonScreening(rt, ROSA, KB_TODAY);
+ok('colon: two FIT tests, no colonoscopy', /FIT\) on Jun 30, 2025/.test(colon) && /No colonoscopy is saved/.test(colon), colon);
+const bills = await owed(rt, ROSA, KB_TODAY);
+ok('owes $0', /\$0/.test(bills), bills);
+const goal = await goalChecks(rt, ROSA, 'Am I close to my A1c goal?');
+ok('A1c 6.8 meets the goal of under 7', /MEETS/.test(goal) && /REACHED/.test(goal), goal);
+const patel = await doctorsNamed(rt, ROSA, "What is Dr. Patel's phone number?", KB_TODAY);
+ok("Dr. Patel's phone", /\(561\) 555-0188/.test(patel), patel);
+const ruiz = await doctorsNamed(rt, ROSA, 'What happened to Dr. Ruiz?', KB_TODAY);
+ok('Dr. Ruiz no longer their doctor', /NO LONGER/.test(ruiz), ruiz);
+
+// Plain code: allergy clashes, low sugar, follow-ups, routes, the reply cleanup.
+const allergies: AllergyRow[] = [
+  { substance: 'Sulfa drugs (sulfamethoxazole)', reaction: 'rash', kind: 'allergy' } as AllergyRow,
+  { substance: 'Lisinopril', reaction: 'dry cough', kind: 'side_effect' } as AllergyRow,
+];
+ok('Bactrim clashes with sulfa', allergyClash('Can I take Bactrim?', allergies).length === 1);
+ok('Tylenol: no clash', allergyClash('Can I take Tylenol?', allergies).length === 0);
+ok('"why did I stop lisinopril": no clash', allergyClash('Why did I stop lisinopril?', allergies).length === 0);
+ok('sugar 52 is low', isLowSugar('I feel shaky and sweaty and my sugar is 52'));
+ok('under 70 is low', isLowSugar('What do I do if my sugar is under 70?'));
+ok('sugar 120 is not low', !isLowSugar('my sugar is 120 today'));
+const hist = [
+  { role: 'me' as const, text: 'Tell me about my insulin' },
+  { role: 'ai' as const, text: '…' },
+  { role: 'me' as const, text: 'Has the dose changed?' },
+  { role: 'ai' as const, text: '…' },
+];
+ok('"Why?" carries the insulin question too', /insulin/.test(aboutEarlier('Why?', hist) ?? ''), aboutEarlier('Why?', hist));
+ok('"Show me my A1c over the years" is answered, not routed', voiceIntent('Show me my A1c over the years').kind !== 'route', voiceIntent('Show me my A1c over the years').kind);
+console.log(bad ? `\n${bad} FAILED` : '\nall passed');
+process.exit(bad ? 1 : 0);

@@ -1,7 +1,7 @@
 /**
  * First run (src/components/first-run.tsx): the welcome card on Home, the "See the welcome screens again"
  * steps from More, the one-question profile invitations after a first win, and the get-to-know-you
- * interview (src/app/(home)/tools/interview.tsx).
+ * interview (src/app/(home,you,map,more,ask)/tools/interview.tsx).
  * Source: docs/audits/2026-12-12/words.md ("Onboarding") and imagineer.md §2 ("The first 60 seconds").
  */
 const en = {
@@ -18,7 +18,7 @@ const en = {
   aboutTitle: 'Tell us about you — 2 minutes',
   aboutWhy: 'Makes prices and answers fit you.',
   aboutHint: 'Opens a few short questions. Skip any you like.',
-  aboutLaterHint: 'Hides this for now. You can answer any time in the You tab.',
+  aboutLaterHint: 'Hides this for now. You can answer any time in My Care.',
 
   // Welcome steps (More > See the welcome screens again)
   welcomeTitle: 'Welcome to Super Health',
@@ -178,7 +178,7 @@ const en = {
 
   // "Let's make Super Health yours" (src/app/(home)/start.tsx)
   stKicker: 'Let’s make Super Health yours',
-  stIntroBody: 'Six quick questions, about a minute. Each answer changes what you see: your prices, your doctors, your tests.',
+  stIntroBody: '{n} quick questions, about a minute. Each answer changes what you see: your prices, your doctors, your tests.',
   stLangQ: 'First, which language feels best?',
   stGo: 'Let’s go',
   stSkipAll: 'Skip for now',
@@ -259,7 +259,7 @@ const es: Partial<typeof en> = {
   aboutTitle: 'Cuéntenos de usted — 2 minutos',
   aboutWhy: 'Así los precios y las respuestas le quedan a usted.',
   aboutHint: 'Abre unas preguntas cortas. Puede saltar las que quiera.',
-  aboutLaterHint: 'Lo oculta por ahora. Puede contestar cuando quiera en la pestaña Usted.',
+  aboutLaterHint: 'Lo oculta por ahora. Puede contestar cuando quiera en Mi cuidado.',
 
   welcomeTitle: 'Bienvenido a Super Health',
   welcome: 'Ayuda con médicos, medicinas y análisis. Primero, elija su idioma.',
@@ -414,7 +414,7 @@ const es: Partial<typeof en> = {
   ivSeeAll: 'Ver todo lo que sé',
 
   stKicker: 'Hagamos que Super Health sea suyo',
-  stIntroBody: 'Seis preguntas rápidas, como un minuto. Cada respuesta cambia lo que ve: sus precios, sus médicos, sus análisis.',
+  stIntroBody: '{n} preguntas rápidas, como un minuto. Cada respuesta cambia lo que ve: sus precios, sus médicos, sus análisis.',
   stLangQ: 'Primero, ¿en qué idioma se siente mejor?',
   stGo: 'Empecemos',
   stSkipAll: 'Ahora no',
@@ -495,7 +495,7 @@ const ht: Partial<typeof en> = {
   aboutTitle: 'Pale nou de ou — 2 minit',
   aboutWhy: 'Konsa pri yo ak repons yo ap fèt pou ou.',
   aboutHint: 'Li louvri kèk ti kesyon. Ou ka sote sa ou vle.',
-  aboutLaterHint: 'Li kache l pou kounye a. Ou ka reponn nenpòt lè nan onglè Ou a.',
+  aboutLaterHint: 'Li kache l pou kounye a. Ou ka reponn nenpòt lè nan Swen mwen.',
 
   welcomeTitle: 'Byenveni nan Super Health',
   welcome: 'Èd pou doktè, medikaman ak tès laboratwa. Anvan, chwazi lang ou.',
@@ -650,7 +650,7 @@ const ht: Partial<typeof en> = {
   ivSeeAll: 'Wè tout sa m konnen',
 
   stKicker: 'Ann fè Super Health vin pou ou',
-  stIntroBody: 'Sis ti kesyon rapid, anviwon yon minit. Chak repons chanje sa w wè: pri ou, doktè ou, tès ou.',
+  stIntroBody: '{n} ti kesyon rapid, anviwon yon minit. Chak repons chanje sa w wè: pri ou, doktè ou, tès ou.',
   stLangQ: 'Anvan, ki lang ki pi bon pou ou?',
   stGo: 'Ann kòmanse',
   stSkipAll: 'Pa kounye a',

@@ -1,5 +1,6 @@
 import { db, now, transaction, write, writeHistory, writeProvenance, type Bind, type Source } from '@/lib/repo/base';
 import { stableHash } from '@/lib/repo/schema';
+import { looksLikeMedicine, medKey, medRest, tidyMedText } from '@/lib/med-name';
 
 /**
  * One row per real thing. The same medicine typed once and photographed twice used to be three
@@ -33,89 +34,7 @@ const plain = (t: unknown) =>
     .replace(/^possible:\s*/, '');
 const words = (t: string) => t.replace(/[^a-z0-9.]+/g, ' ').trim();
 
-/** Words dropped from a medicine name after the first word (salts and dosage forms, not release forms). */
-const MED_DROP = new Set(
-  (
-    'calcium sodium potassium magnesium hydrochloride hcl hydrobromide hbr maleate succinate tartrate besylate mesylate ' +
-    'fumarate sulfate citrate acetate phosphate bromide chloride monohydrate dihydrate trihydrate anhydrous ' +
-    // Pharmacy-label short forms ("ROSUVASTATIN CA 10MG TAB", "LOSARTAN POT", "METOPROLOL SUCC").
-    'ca calc na sod pot mag succ tart dihyd ' +
-    'tablet tablets tab tabs capsule capsules cap caps pill pills oral pen pens injection injectable solution ' +
-    'suspension syrup liquid drops cream ointment gel patch inhaler spray mg mcg ml units unit generic brand film coated fc'
-  ).split(' '),
-);
-/** Words that can come before the name on a label or in speech ("Take rosuvastatin", "Rx: Lipitor"). */
-const MED_LEAD = new Set('take taking rx generic brand tab tabs cap caps the my a an'.split(' '));
-
-/**
- * Brand names people type or say, mapped to the generic (ingredient) name, so "Crestor" and
- * "rosuvastatin" are one medicine. Single-ingredient brands only: a combination brand
- * (Hyzaar = losartan + HCTZ) must never merge with one of its parts.
- */
-const BRAND_TO_GENERIC: Record<string, string> = {
-  crestor: 'rosuvastatin', lipitor: 'atorvastatin', zocor: 'simvastatin', pravachol: 'pravastatin', livalo: 'pitavastatin',
-  mevacor: 'lovastatin', zetia: 'ezetimibe', tricor: 'fenofibrate', glucophage: 'metformin', zestril: 'lisinopril',
-  prinivil: 'lisinopril', norvasc: 'amlodipine', synthroid: 'levothyroxine', levoxyl: 'levothyroxine', unithroid: 'levothyroxine',
-  euthyrox: 'levothyroxine', lasix: 'furosemide', coumadin: 'warfarin', jantoven: 'warfarin', eliquis: 'apixaban',
-  xarelto: 'rivaroxaban', plavix: 'clopidogrel', toprol: 'metoprolol', lopressor: 'metoprolol', tenormin: 'atenolol',
-  coreg: 'carvedilol', cozaar: 'losartan', diovan: 'valsartan', benicar: 'olmesartan', avapro: 'irbesartan',
-  microzide: 'hydrochlorothiazide', aldactone: 'spironolactone', prilosec: 'omeprazole', nexium: 'esomeprazole',
-  protonix: 'pantoprazole', pepcid: 'famotidine', zoloft: 'sertraline', lexapro: 'escitalopram', celexa: 'citalopram',
-  prozac: 'fluoxetine', paxil: 'paroxetine', wellbutrin: 'bupropion', desyrel: 'trazodone', cymbalta: 'duloxetine',
-  effexor: 'venlafaxine', neurontin: 'gabapentin', lyrica: 'pregabalin', ultram: 'tramadol', motrin: 'ibuprofen',
-  advil: 'ibuprofen', aleve: 'naproxen', naprosyn: 'naproxen', tylenol: 'acetaminophen', proventil: 'albuterol',
-  ventolin: 'albuterol', proair: 'albuterol', singulair: 'montelukast', zyrtec: 'cetirizine', claritin: 'loratadine',
-  allegra: 'fexofenadine', flonase: 'fluticasone', januvia: 'sitagliptin', jardiance: 'empagliflozin', farxiga: 'dapagliflozin',
-  ozempic: 'semaglutide', wegovy: 'semaglutide', rybelsus: 'semaglutide', mounjaro: 'tirzepatide', zepbound: 'tirzepatide',
-  trulicity: 'dulaglutide', victoza: 'liraglutide', glucotrol: 'glipizide', amaryl: 'glimepiride', lantus: 'insulin glargine',
-  basaglar: 'insulin glargine', toujeo: 'insulin glargine', semglee: 'insulin glargine', humalog: 'insulin lispro',
-  admelog: 'insulin lispro', novolog: 'insulin aspart', levemir: 'insulin detemir', tresiba: 'insulin degludec',
-  flomax: 'tamsulosin', proscar: 'finasteride', viagra: 'sildenafil', cialis: 'tadalafil', xanax: 'alprazolam',
-  ativan: 'lorazepam', klonopin: 'clonazepam', ambien: 'zolpidem', keppra: 'levetiracetam', lamictal: 'lamotrigine',
-  depakote: 'divalproex', seroquel: 'quetiapine', abilify: 'aripiprazole', zyloprim: 'allopurinol', deltasone: 'prednisone',
-  xyzal: 'levocetirizine', benadryl: 'diphenhydramine', imitrex: 'sumatriptan', valtrex: 'valacyclovir', bactrim: 'sulfamethoxazole',
-  augmentin: 'amoxicillin clavulanate', amoxil: 'amoxicillin', zithromax: 'azithromycin', cipro: 'ciprofloxacin', keflex: 'cephalexin',
-  diflucan: 'fluconazole', fosamax: 'alendronate', premarin: 'conjugated estrogens', estrace: 'estradiol', aricept: 'donepezil',
-  namenda: 'memantine', requip: 'ropinirole', mirapex: 'pramipexole', flexeril: 'cyclobenzaprine', robaxin: 'methocarbamol',
-  zanaflex: 'tizanidine', mobic: 'meloxicam', celebrex: 'celecoxib', colcrys: 'colchicine', uloric: 'febuxostat',
-  entresto: 'sacubitril valsartan', brilinta: 'ticagrelor', pradaxa: 'dabigatran', lanoxin: 'digoxin', cordarone: 'amiodarone',
-  pacerone: 'amiodarone', imdur: 'isosorbide mononitrate', nitrostat: 'nitroglycerin', catapres: 'clonidine', apresoline: 'hydralazine',
-};
-
-/** Release forms: "Metformin ER" and "Metformin" stay two rows. */
-const RELEASE = /^(er|xr|xl|sr|dr|la|cr|ir|odt|cd|xt|ec)$/;
-
-/**
- * The generic name a medicine row is about, for matching: lower case, strength and form removed,
- * brand turned into the generic. "Rosuvastatin Calcium 10 mg: take 1 daily", "ROSUVASTATIN CA 10MG TAB",
- * "Crestor (rosuvastatin)" and "rosuvastatin10mg" all give "rosuvastatin". Empty when there is no name.
- */
-export function medKey(text: unknown): string {
-  const head = plain(text)
-    .replace(/^\s*(rx|med|medicine|medication)\s*[:#-]\s*/, '')
-    .split(/[:(\[;,]| - | — | – /)[0]
-    // "rosuvastatin10mg" → "rosuvastatin 10mg"
-    .replace(/([a-z])(\d)/g, '$1 $2');
-  const raw = words(head).split(' ').filter(Boolean);
-  while (raw.length > 1 && MED_LEAD.has(raw[0])) raw.shift();
-  const out: string[] = [];
-  for (const w of raw) {
-    if (/^\d/.test(w)) break; // strength starts here
-    out.push(w.replace(/\./g, ''));
-  }
-  const kept = out.filter((w, i) => w && (i === 0 || !MED_DROP.has(w)));
-  return kept
-    .map((w) => (RELEASE.test(w) ? w : BRAND_TO_GENERIC[w] ?? w))
-    .join(' ')
-    .trim();
-}
-
-/** What follows the name: "Rosuvastatin 10 mg: take 1 daily" → "10 mg: take 1 daily". */
-export function medRest(text: unknown): string {
-  const s = String(text ?? '').trim();
-  const m = s.match(/(?:^|\s)(\d[\s\S]*)$/) ?? s.match(/:([\s\S]*)$/);
-  return m ? m[1].replace(/^[:\s]+/, '').trim() : '';
-}
+export { medKey, medRest };
 
 /** Plain-language names that mean the same condition. Only clear, everyday synonyms. */
 const COND_SYN: Record<string, string> = {};
@@ -350,6 +269,32 @@ async function findSame(table: DedupeTable, personId: string, input: Record<stri
 }
 
 /**
+ * Every medicine write goes through here (forms, Tell me, chat, voice, photos, readers, check-ins):
+ * - a question, greeting or sentence is never saved as a medicine (null: nothing written);
+ * - the person's own name and label noise come off the name, and "Name · 40mg · Take 1…" is saved as
+ *   "Name 40mg" with the directions in dose_text (the original words stay in provenance as the quote),
+ *   so the same drug matches the row it already has instead of adding a second one.
+ */
+async function medInput(personId: string, input: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const text = String(input.raw_text ?? '');
+  if (!looksLikeMedicine(text)) {
+    console.warn('medications: not a medicine, not saved');
+    return null;
+  }
+  const p = await db()
+    .getFirstAsync<{ name: string | null }>('SELECT name FROM people WHERE id = ?', personId)
+    .catch(() => null);
+  const t = tidyMedText(text, p?.name ? [p.name] : []);
+  if (!t.changed) return input;
+  return {
+    ...input,
+    raw_text: t.raw_text,
+    ...(t.directions && empty(input.dose_text) ? { dose_text: t.directions.slice(0, 200) } : {}),
+    ...(input.quote ? {} : { quote: text }),
+  };
+}
+
+/**
  * Wrap a repository so add() and suggest() never create a second row for the same thing.
  * add(): folds into the existing row (fills empty details; a person's own add turns a waiting
  * suggestion into confirmed). suggest(): skipped when the thing is known in any status, including
@@ -358,7 +303,9 @@ async function findSame(table: DedupeTable, personId: string, input: Record<stri
 export function deduped<X extends Addable>(table: DedupeTable, repo: X): X {
   return {
     ...repo,
-    async add(personId: string, input: Record<string, unknown>) {
+    async add(personId: string, given: Record<string, unknown>) {
+      const input = table === 'medications' ? await medInput(personId, given) : given;
+      if (!input) return null;
       const hit = await findSame(table, personId, input, false);
       if (!hit) {
         const row = await repo.add(personId, input);
@@ -383,7 +330,9 @@ export function deduped<X extends Addable>(table: DedupeTable, repo: X): X {
       await recordConflicts(table, { ...hit, ...patch } as Row, input, provId);
       return repo.get(hit.id);
     },
-    async suggest(personId: string, input: Record<string, unknown>) {
+    async suggest(personId: string, given: Record<string, unknown>) {
+      const input = table === 'medications' ? await medInput(personId, given) : given;
+      if (!input) return null;
       if (await findSame(table, personId, input, true)) return null;
       const row = await repo.suggest(personId, input);
       if (row) scheduleMerge(personId);

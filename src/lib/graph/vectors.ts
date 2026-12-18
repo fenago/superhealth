@@ -76,9 +76,16 @@ export type Hit = { ref: string; score: number };
 /** In-memory vectors for one person plus the approved layer. Search is a plain dot product. */
 export class VectorIndex {
   private vecs = new Map<string, Float32Array>();
+  private private_ = new Set<string>();
   constructor(readonly model: string) {}
-  set(ref: string, v: Float32Array) {
+  set(ref: string, v: Float32Array, meta?: { sensitive?: boolean }) {
     this.vecs.set(ref, v);
+    if (meta?.sensitive) this.private_.add(ref);
+    else this.private_.delete(ref);
+  }
+  /** The row was stored as sensitive (graph_vectors.sensitive): never matched for a cloud AI. */
+  isSensitive(ref: string) {
+    return this.private_.has(ref);
   }
   has(ref: string) {
     return this.vecs.has(ref);

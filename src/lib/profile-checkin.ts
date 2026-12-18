@@ -17,7 +17,7 @@ import { learningAllowed, learningAllowedNow, learnPrefs } from '@/lib/learn-pre
  * records (checkin-ai.ts), still with tap answers and still within the 6.
  *
  * This part is pure (scripts/care-selftest.ts): buildCandidates + pickQuestions. It works with no AI.
- * The screen (src/app/(you)/you/checkin.tsx) saves answers through a confirm list (nothing saved
+ * The screen (src/app/(home,you,map,more,ask)/you/checkin.tsx) saves answers through a confirm list (nothing saved
  * until the person says yes).
  */
 export type QKind = 'text' | 'phone' | 'yesno' | 'doctor' | 'blood' | 'role' | 'choice' | 'yesmore' | 'talk';

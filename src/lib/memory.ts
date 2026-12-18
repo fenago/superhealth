@@ -12,6 +12,9 @@ import { EMPTY_FORM, loadForm, saveForm, toProfile, type FormState } from '@/lib
 import * as repo from '@/lib/repo';
 import type { Source } from '@/lib/repo';
 import { FORM_CHECKS } from '@/lib/repo/schema';
+import { conditionForAI, isUnconfirmed } from '@/lib/condition-status';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 
 /**
  * Health memory: everything Super Health knows about a person, beyond the checklist form.
@@ -24,7 +27,8 @@ import { FORM_CHECKS } from '@/lib/repo/schema';
  * list. A fact's id is its row id. Web keeps the v1 kv blob.
  */
 export type FactKind = 'condition' | 'med' | 'allergy' | 'goal' | 'insurance' | 'money' | 'care' | 'life' | 'symptom' | 'other';
-export type Fact = { id: string; kind: FactKind; text: string; at: number; source: 'you' | 'ai' | 'interview' | 'scan'; sensitive?: boolean };
+/** `unconfirmed`: a condition the record lists as possible (condition-status.ts); never a diagnosis. */
+export type Fact = { id: string; kind: FactKind; text: string; at: number; source: 'you' | 'ai' | 'interview' | 'scan'; sensitive?: boolean; unconfirmed?: boolean };
 
 export const KINDS: { id: FactKind; label: string; emoji: string }[] = [
   { id: 'condition', label: 'Health conditions', emoji: '🩺' },
@@ -87,7 +91,7 @@ export async function loadFacts(id = activeId()): Promise<Fact[]> {
       ...alls.map((r) => ({ id: r.id, kind: 'allergy' as const, text: r.substance, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
       ...conds
         .filter((r) => !r.code || !FORM_CHECKS[r.code])
-        .map((r) => ({ id: r.id, kind: 'condition' as const, text: r.label, at: r.created_at, source: fromSource(r.source, r.source_ref), sensitive: r.sensitive === 1 })),
+        .map((r) => ({ id: r.id, kind: 'condition' as const, text: r.label, at: r.created_at, source: fromSource(r.source, r.source_ref), sensitive: r.sensitive === 1, ...(isUnconfirmed(r) ? { unconfirmed: true } : {}) })),
       ...care
         .filter((r) => r.kind !== 'emergency')
         .map((r) => ({ id: r.id, kind: 'care' as const, text: r.name, at: r.created_at, source: fromSource(r.source, r.source_ref) })),
@@ -281,9 +285,12 @@ export function completeness(s: State = state): { score: number; missing: string
 export async function memoryContext(id = activeId()): Promise<string> {
   await peopleReady;
   const [f, all, myName] = await Promise.all([loadForm(id), loadFacts(id), myNameNow()]);
-  // Things marked sensitive never go to a cloud AI (they stay in on-phone answers).
+  // Sensitive things (HIV, STD, pregnancy, drug screens) stay out of what a cloud AI (own key) reads, unless
+  // the person turned on "Let my own cloud AI see sensitive results" (sensitive-cloud.ts). On the phone: everything.
   const { aiState, usingCloud } = await import('@/lib/ai');
-  const facts = usingCloud(aiState()) ? all.filter((x) => !x.sensitive) : all;
+  const hide = hideSensitiveFor(usingCloud(aiState()));
+  const ok = (s: string) => !hide || !isSensitiveName(s);
+  const facts = hide ? all.filter((x) => !x.sensitive && ok(x.text)) : all;
   const p = activePerson();
   const who = p.id === 'me' ? `the person chatting${myName ? ` (${myName})` : ''}` : `${p.name}, the person chatting's ${p.relation}`;
   const lines: string[] = [`This is about ${who}.`];
@@ -291,12 +298,14 @@ export async function memoryContext(id = activeId()): Promise<string> {
     const prof = toProfile(f);
     const plan = Engine.plan(prof);
     if (f.age) lines.push(`Age ${f.age}${f.sex ? `, ${f.sex === 'F' ? 'female' : 'male'}` : ''}.`);
-    const ticked = f.on.map((x) => CHECKS[x]).filter(Boolean);
+    const ticked = f.on.map((x) => CHECKS[x]).filter((x) => x && ok(x));
     if (ticked.length) lines.push(`From their health form: ${ticked.join('; ')}.`);
-    if (f.meds) lines.push(`Medicines: ${f.meds}.`);
+    const meds = hide ? f.meds.split(/[,;\n]+/).map((m) => m.trim()).filter((m) => m && ok(m)).join(', ') : f.meds;
+    if (meds) lines.push(`Medicines: ${meds}.`);
     if (f.allergy) lines.push(`Allergies: ${f.allergy}.`);
-    if (plan.labs.length) lines.push(`Lab results: ${plan.labs.map((l) => `${l.name} ${l.val} (${l.label})`).join('; ')}.`);
-    const top = Engine.top5(plan, prof).map((x) => x.r[1]);
+    const labs = plan.labs.filter((l) => ok(l.name));
+    if (labs.length) lines.push(`Lab results: ${labs.map((l) => `${l.name} ${l.val} (${l.label})`).join('; ')}.`);
+    const top = Engine.top5(plan, prof).map((x) => x.r[1]).filter(ok);
     if (top.length) lines.push(`Their top things to ask a clinician about: ${top.join('; ')}.`);
   }
   if (p.id === 'me') {
@@ -312,7 +321,8 @@ export async function memoryContext(id = activeId()): Promise<string> {
   const shared: FactKind[] = dbAvailable && f ? ['med', 'allergy'] : [];
   for (const k of KINDS) {
     if (shared.includes(k.id)) continue;
-    const xs = facts.filter((x) => x.kind === k.id).map((x) => x.text);
+    // A condition the record lists as possible is written as possible, never as a diagnosis.
+    const xs = facts.filter((x) => x.kind === k.id).map((x) => conditionForAI(x.text, x.unconfirmed));
     if (xs.length) lines.push(`${k.label}: ${xs.join('; ')}.`);
   }
   if (lines.length === 1) lines.push('Nothing saved yet.');

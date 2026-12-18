@@ -3,6 +3,189 @@
 Status: Phase 0 design, December 13, 2026. This document comes first; Phase 1 code follows it.
 Read with: [docs/v2-plan.md](../v2-plan.md), [skills-map.md](skills-map.md), the test set in [scripts/graph-testset/](../../scripts/graph-testset/).
 
+## 0. In plain words (start here)
+
+Written for the owner, December 15, 2026. The diagrams are Mermaid: GitHub and most Markdown viewers draw them as pictures.
+
+### 0a. Where the graph lives
+
+The graph is **one encrypted SQLite database on the phone**. Nothing of it lives on a Super Health server. It has three parts:
+
+| Part | What it is | Where |
+|---|---|---|
+| **Records** (the dots) | Medicines, lab results, doctors, conditions, documents, visits, bills, notes. About 25 tables. | `medications`, `lab_results`, `care_contacts`, ... (`src/lib/repo/schema.ts`) |
+| **Links** (the lines) | "Prescribed by", "filled at", "in report", "same as", "mentions", "monitors" | Worked out from the records' own columns (§4a), saved in `graph_links` (§4b), or approved health knowledge (§5) |
+| **Meaning numbers** | 256 numbers per record, so "chest tight" finds "pressure in my chest" | `graph_vectors` (§6) |
+
+**EmbeddingGemma is not the graph.** It is a small model that writes the meaning numbers, and turns a question into numbers so they can be compared. Delete it and the graph is untouched: search falls back to exact words, and the numbers can be rebuilt. **Gemma 4 is not the graph either.** It writes answers from facts the graph hands it, and it never changes a record on its own.
+
+```mermaid
+flowchart TB
+  IN["What you add<br/>photos, PDFs, chat, typing, Apple Health, hospital files"] --> RD["Readers<br/>pull out facts"]
+  RD --> OK{"You confirm?"}
+  OK -- "yes, or a reader with no AI" --> DB
+  OK -- "not yet" --> SUG["Saved as 'suggested'"] --> DB
+  subgraph DB["The graph: one SQLite database on your phone"]
+    R["Records<br/>source, date, status"]
+    L["Links<br/>who made each one"]
+    V["Meaning numbers"]
+  end
+  EG["EmbeddingGemma<br/>(on the phone)"] -- "writes" --> V
+  S["Search"] -- "reads" --> DB
+  A["Ask"] -- "reads" --> DB
+```
+
+### 0b. Readers: how facts get in
+
+A **reader** is the code that turns something you add into records. Some readers use no AI at all; some use the AI you chose (Gemma 4 on the phone, or your own Google or Anthropic key). Reader quality decides graph quality, so the rule is: **use a reader with no AI whenever one can do the job, and let the AI read only what nothing else can, with you checking it.**
+
+| What you add | Reader | AI? | How it is checked |
+|---|---|---|---|
+| Labcorp, Quest, Sonora Quest, Mayo, MyChart lab PDFs | Layout readers (`lab-parse*.ts`) read the PDF's own text | **No** | Exact text; self-tests on real layouts (`labcorp-selftest`, `lab-readers-selftest`) |
+| Hospital records (FHIR "download my record", Blue Button) | `graph/fhir.ts`, `records-import.ts` | **No** | Structured file; every record saved as suggested, with its source |
+| Apple Health / Health Connect readings | `health-import.ts` | **No** | Numbers straight from the phone |
+| Scanned page or photo of text | Apple Vision / ML Kit text recognition (`ocr.ts`), then the layout readers | **No** (OCR is not a language model) | Same layout readers |
+| Typing, the get-to-know-you interview, forms | Saved as typed | **No** | You typed it |
+| Lab photos, unknown lab layouts | `lab-import.ts`: the AI fills a strict JSON shape, code cleans it | **Yes** | Review screen: you see every row and fix misreads; `possiblyMissed` flags numbers on the page that no row used |
+| Pill bottles, pharmacy receipts | `snap-parse.ts`: the AI reads the photo into JSON, code checks it against the label text | **Yes** | You confirm before it is saved |
+| Pasted text, voice, visit notes, chat | `extract.ts` | **Yes** | A confirm list: nothing is saved until you switch it on and tap Save |
+| Matching a new name to something you already have | `graph/builder.ts`: by name first, then by meaning | Meaning numbers only | Anything unsure becomes a suggested "same as" link for you to confirm |
+
+**Readers that check each other (2026-12-15).** Where a no-AI reader and the AI can both read the same thing, they now check each other (`src/lib/reader/`):
+
+1. **Rules first, at once.** The no-AI reader's rows show right away, and the person can act on them.
+2. **The AI reads after, in the background,** at a quiet moment (`low`), and the person can stop it. On Gemma it takes about 10 s for said text, 15 s for a bottle and 35–40 s for a lab page on a Mac.
+3. **Grounding** (`ground.ts`). An AI row is kept only if its words and its value are really on the page. The check allows for scan slips (O/0, l/1, S/5, "4,1"), and a value must stand alone (7.4 is not found inside 17.4). An AI field that is not on the page is emptied.
+4. **Cross-check** (`crosscheck.ts`). If both readers found a row and they agree, it is marked high confidence. A row only the rules found is kept. A row only the AI found, and grounded, becomes a "possibly missed" suggestion that is off until the person turns it on. If the two disagree, the rules value is kept and the row is marked for review with both values shown. The AI never silently overwrites anything.
+5. **Privacy.** With a cloud key, lines naming private tests (HIV, STD, pregnancy, drug screens; `isSensitiveName`) are taken out of the text before it is sent, and those rows are not checked. Gemma on the phone sees everything.
+
+Where it runs: lab PDFs and photos (`lab-photo.tsx`: after an exact read, plus grounding of the AI's own reads against the file or OCR text), pill bottles (`cabinet.tsx`: the label OCR text checks the AI's photo read), and said or pasted text (`tell.tsx`: rules list at once, then the AI merge).
+
+Measured on the made-up test set with Gemma 4 E4B (`reader-bench-selftest`, precision / recall / value right):
+
+| Reader | Rules only | AI only | Cross-checked |
+|---|---|---|---|
+| Labs, known layouts (17 cases) | 100 / 100 / 100 | 90.3 / 91.2 / 73.1 | 94.4 / 100 / 100 |
+| Labs, photos and unknown layouts (5) | 100 / 82.4 / 100 | 100 / 100 / 79.4 | 100 / 100 / 85.3 |
+| Pill bottles (7) | 100 / 100 / 100 | 100 / 100 / 57.1 | 100 / 100 / 100 |
+| Said or pasted (17) | 100 / 79.2 / 100 | 100 / 100 / 87.5 | 100 / 100 / 100 |
+
+The check caught 2 AI values that were not on the page and emptied 18 made-up AI fields. It wrongly dropped nothing. The AI found 6 rows the rules missed (said text; a scanned photo). The leftover noise is in suggestions and flags, never in saved values: a lab code glued to a name ("Sodium, S MCR"), "24" against "24 %", a "Reference range" line read as a test. The cross-checked floors are in `AI_FLOORS` and apply only when a model is set.
+
+### 0c. What Ask talks to
+
+Ask never reads the database in bulk, and Gemma 4 never talks to EmbeddingGemma. The app's code sits in between:
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant App as App code (the walk)
+  participant EG as EmbeddingGemma
+  participant DB as SQLite graph
+  participant G4 as Gemma 4 (or your key)
+  You->>App: "Can I get a cholesterol test without a doctor?"
+  App->>EG: turn the question into numbers
+  EG-->>App: 256 numbers
+  App->>DB: records whose names, kinds, dates or numbers match
+  DB-->>App: starting records
+  App->>DB: follow links 1-2 steps out
+  DB-->>App: about 25 facts, each with its source
+  App->>G4: your profile + the numbered facts + your question
+  G4-->>App: answer citing [1], [2]
+  Note over G4,DB: While answering, Gemma 4 may call read-only tools<br/>(search_health_history, steps, readings). Each tool is app code that reads SQLite.
+  App-->>You: answer + "From your records" chips
+```
+
+Search is the same walk without Gemma 4: the facts are shown to you as cards.
+
+### 0d. What a real graph database would add, and what we take from it
+
+A server graph database (Neo4j, Amazon Neptune, a medical knowledge graph) keeps itself trustworthy with a few habits. SQLite on the phone is the right store for us: a person has thousands of records, not billions, and the walk takes milliseconds. These are the habits, and where we stand on each:
+
+| What graph databases do | Super Health now (2026-12-15) | Where |
+|---|---|---|
+| **A schema for links:** only certain link types between certain kinds ("prescribed by" goes medicine → doctor) | Every link type has the kinds allowed at each end. A link is checked when it is saved (`addLink`), stored links that don't fit are not walked, and the graph doctor lists database links with the wrong kind at an end (a pharmacy saved as the prescriber) | `integrity.ts` `LINK_RULES`, `linkFits` |
+| **Standard codes** so the same thing is one node (RxNorm, LOINC, NPI) | Every lab result gets its LOINC when saved (from the catalog test it matches; "HbA1c" and "Hemoglobin A1c" both get 4548-4), and older results are backfilled once. Medicines match by RxNorm, care contacts by NPI, when present. The check shows how many things carry a code | `loincOf`, `codeOf`, repo `labResults.add`, backfill `lab_loinc` |
+| **Entity resolution:** merge duplicates | Matched by code first, then cleaned name. Two different RxNorm codes are never merged; an old stopped course is history, not a duplicate; a lab result is a duplicate only with the same test, day and value. Each group gets a "same as" link so the walk sees one thing, and the graph doctor lists it for the person to merge | `sameThings`, `sameAsEdges` |
+| **Provenance on every fact and link** | Every meaning-number row (`graph_vectors`) now stores its record's kind, status, date, sensitive flag and source. Status changes update the row without re-embedding. Photo rows keep the document's title and date as text. Rows marked sensitive are never matched for a cloud AI, even if a record were mislabeled | `store.ts` `metaOf`, `VectorIndex.isSensitive` |
+| **Time on facts:** valid from / valid to | Links have `valid_from` / `valid_until`. A stopped medicine ends its prescriber and pharmacy links; a care contact marked former ends theirs. Ended links count half in the walk, and the fact says "(until Jun 1, 2026)" | `linkUntil`, `linkEnded`, walk |
+| **Integrity checks** (constraint violations, orphans) | The graph doctor, on the phone (Health map → Check my health map): links to records that are gone, links that break the rules, saved ids that point at deleted rows, duplicates, impossible values (blood pressure with the top below the bottom, an A1c of 72%, dates in the future) and stale facts ("no regular doctor" with a doctor saved, insurance that ended, a stopped medicine marked "taking"). Links the app made are fixed at once; anything the person made is only listed. Tested in `scripts/graph-integrity-selftest.ts` | `checkGraph`, `graph.ts` `graphCheck` |
+| **Measured extraction quality** | The reader test set: cases with known right answers and a scorecard per reader, with a floor so quality can't drop silently. AI readers run on it when a local Gemma is set up on the Mac | `scripts/reader-testset/`, `scripts/reader-bench-selftest.ts` |
+
+
+### 0e. The knowledge base: one dot per real thing, every link with proof (2026-12-15)
+
+The walk above reads the records as they are and links them on every question. That works, but rows are
+the dots (three metformin rows are three dots), keywords are matched by hand, links are rebuilt each time
+and a citation points at a row, not at the words. The knowledge base (`src/lib/kb/`) is built the way
+NotebookLM is: every source is kept whole and cut into passages that remember their page; answers come
+only from passages and cite them; and on top sits a real graph of things, each link with its proof.
+Everything lives in the same encrypted SQLite on the phone (SQLCipher with FTS5; sqlite-vec when the
+vectors outgrow plain search). No server, no new database.
+
+```mermaid
+flowchart LR
+  R[Records<br/>labs, medicines, visits, bills…] --> B[build.ts]
+  D[Documents<br/>PDFs, photos' words, hospital files, notes] --> B
+  B --> S[kb_sources]
+  S --> P[kb_passages<br/>page + character offsets]
+  B --> T[kb_things<br/>one per real thing, with codes]
+  T --- N[kb_names<br/>brand, generic, HbA1c, Dr. Patel]
+  P -- kb_mentions<br/>exact words --> T
+  T -- kb_links<br/>typed, valid from/until --> T
+  P -- kb_proof --> T
+  P --> F[kb_fts<br/>FTS5 BM25]
+  P --> V[kb_vectors<br/>EmbeddingGemma]
+```
+
+| Table | What it holds |
+|---|---|
+| `kb_sources` | One per document and per record: kind, title, date, private or not |
+| `kb_passages` | Each source cut into passages of about 500 characters, never mid-line, with page number and character offsets; a record is one passage (its one-line description) |
+| `kb_things` | One per real thing. Medicines by ingredient (Glucophage, Glucophage XR and metformin are one), lab tests by catalog test / LOINC (HbA1c = A1c), doctors by NPI or name ("Dr. Anita Patel" = "Anita Patel MD"), conditions by their main words ("Diabetes mellitus type 2" = "Type 2 diabetes"). State: current, past (stopped, former doctor) or only mentioned in a document |
+| `kb_names` | Every name a thing goes by, for finding it in questions and documents |
+| `kb_mentions` | Which passages name which thing, with the exact words, misspellings included ("metforman") |
+| `kb_records` | Which record rows belong to which thing (every A1c result → the A1c test) |
+| `kb_links` / `kb_proof` | Thing → thing links (prescribed by, filled at, for, tested at, ordered by, mentioned with…), with confidence, valid from / until, who made it, and the passages that prove it |
+| `kb_fts` | FTS5 full-text index (Porter stemming, accents ignored) over passages, their section heading and source title |
+| `kb_vectors` | EmbeddingGemma meaning-numbers per passage; kept when the text did not change |
+
+**How a question is answered** (`search.ts`). Four ways of finding, each a ranked list, joined by
+reciprocal rank fusion (each list adds 1 / (60 + rank)), so no hand-tuned weights:
+
+1. **Things named in the question**, longest words first, with spelling fixes, brand ↔ generic and other names → their records newest first, and the document passages that name them.
+2. **Exact words**: FTS5 BM25, with the question's words widened the same way ("sugar" → glucose, "presión alta" → hypertension).
+3. **Meaning**: EmbeddingGemma vectors, once the model is on the phone.
+4. **The graph**: links one step out (two when the question asks about more than the named thing: "which pharmacy fills my blood pressure medicine") by recursive SQL, with each link's proof passages.
+
+Time words reorder or filter: "last" puts newest first, "now" sinks stopped medicines and former doctors,
+"since 2022" and "in 2023" filter by date. Only the person's own rows are read. For a cloud AI, private
+passages never leave and are not called missing. A question word nothing has ("colonoscopy" with no
+colonoscopy) is reported as missing, so the AI says it is not in their records instead of guessing.
+
+**Cited answers** (`answer.ts`). The AI gets the passages numbered, with source, page and date, and must
+cite each claim [n]. A citation opens the document scrolled to that passage, highlighted, with its page
+(`document-viewer.tsx`). After the answer, `checkCitations` checks in code that every number and date in
+a cited sentence is in the passage it cites.
+
+**Kept up to date** (`phone.ts`, `write.ts` `syncKb`). A signature of every table's row count and newest
+change; when it changes, the person's knowledge base is built again from the records (so it can never
+drift from them), but only what changed is read again and saved: passages whose text did not change keep
+the names found in them (while the names looked for are the same), and saving compares short keys per
+row and writes only the rows that differ, so ten new documents re-index ten documents. The rows stored
+are exactly those of a build from nothing (`scripts/kb-scale-selftest.ts` checks it). Building gives the
+JS thread back every ~16 ms and saves in batched transactions; `onKbProgress` reports "1,240 of 3,000"
+for a status line; a bulk import holds rebuilds with `kbBatch(person, fn)` (or `pauseKb` / `resumeKb`)
+and one rebuild runs at the end. Meaning-numbers are kept per passage text and added in the background.
+Ask waits at most 4 seconds for a rebuild, otherwise answers from the walk alone.
+
+**Measured** (`scripts/kb-selftest.ts`) on a made-up person with five years of diabetes care
+(`scripts/kb-testset/`): a few hundred documents (lab reports in Labcorp and Quest layouts, a long
+VA-style record export, visit notes, pill bottles, bills, Spanish and voice notes with misspellings) and
+about 200 questions with known answers: lookups, trends, multi-step, time, synonyms, misspellings,
+Spanish, documents, not-in-records, private, and another family member's records. Floors in the script;
+the numbers are in §14 ("What we measured: the knowledge base").
+
 ## 1. The idea in one paragraph
 
 A person's health is a set of things (medicines, doctors, tests, conditions, bills, visits) and the ties between them. Super Health already stores those things as rows in an encrypted SQLite database, and many rows already point at each other. Version 2 treats the database as a **knowledge graph**:
@@ -50,7 +233,9 @@ A point is a row, addressed by a **ref**: `<table>:<id>`, for example `medicatio
 | chat_summaries | chat summary | "Week of Dec 1: asked about cheaper inhalers" | period_end |
 | entries (logs) | **one series point per kind**, not one per entry | "Blood pressure readings: 42, last Dec 12" | last entry |
 
-The `entries` table holds thousands of logged readings, so each reading is not a point. Each (person, kind) series is one point, and its numbers are read by code when the walk reaches it (trend, last value, count).
+The `entries` table holds thousands of logged readings, so in the walk each (person, kind) series is one point, and its numbers are read by code when the walk reaches it (trend, last value, count).
+
+**In the graph database (pg_*) every reading counts (2026-12-16).** It used to skip series points, so watch readings, steps, hearing, vision, mood, night sounds and doses never reached it. Now `graph/logged-readings.ts` turns both sources into readings: this month and last month one by one, older months one record per reading kind (average, or total for counts, with the range and how many). The raw rows are never thinned. `scripts/logged-readings-selftest.ts` follows each kind from the saved row to the graph.
 
 **Not points:** kv (settings), provenance, field_history, conflicts, answered_none and record_none. They are bookkeeping, but the walk reads provenance for evidence (section 8).
 
@@ -361,6 +546,82 @@ Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up tes
 - **Approved knowledge** is background (at most 3, after the person's facts), not a fact slot.
 - Every save re-indexes within seconds (repo/base.ts `onDataChanged`), when EmbeddingGemma 2 is on the phone.
 
+### What we measured: the knowledge base (2026-12-15)
+
+`bun scripts/kb-selftest.ts` (set `GRAPH_EMBED_MODULES` to add EmbeddingGemma meaning-numbers;
+`KB_VERBOSE=1` lists every miss). The made-up person: 302 documents (a 3,039-line VA export, Labcorp and
+Quest reports, a corrected report, bottles, bills, EOBs, Spanish and voice notes), 1,433 passages, 104
+things, 625 links with proof; built in about 170 ms on a Mac. 259 questions.
+
+| | Words, things, links | + meaning (EmbeddingGemma) | Goal |
+|---|---|---|---|
+| Questions passed (half or more of the wanted rows in the first 8) | 224 (86.5%) | 232 (89.6%) | 85% |
+| Recall: wanted rows and passages in the first 8 | 70.2% | 73.7% | 85% |
+| MRR (1 / rank of the first wanted one) | 0.63 | 0.67 | 0.7 |
+| Rows that must not come back (another person's; stopped, asked "now") | 0 | 0 | 0 |
+| Private passages that would go to a cloud AI | 0 | 0 | 0 |
+| "Not in your records" said when true (14) | 14 | 14 | all |
+| Search time per question (Mac) | median 2 ms | median 36 ms | under 100 ms |
+
+By kind of question (with meaning): document 53/57, lookup 26/29, temporal 47/47, synonym 22/24,
+misspelling 13/14, Spanish 11/13, private 8/8, not-covered 14/14, other person 16/16, multi-step
+15/23, trend 7/14.
+
+- **What made the difference.** Rows *about* a thing (its prices, refills, visits, bills, orders) are
+  kept with it, so "how much do I pay for Lantus" reaches the price rows. Months ("May 2023",
+  "December"), "since I started atorvastatin" (the day it started) and "when I started Januvia" (the
+  rows nearest that day) are times. Each row knows the day it ended (a stopped medicine, a former
+  pharmacy), so "now" drops it and plain questions put it after what is true. A long export dates each
+  passage by its own entry. Drug classes ("statin", "ARB", "long-acting insulin") name their members.
+- **Still weak: multi-step and trends.** "Which doctor started my insulin, and why?" needs the medicine,
+  the doctor and the visit in the first 8; search often finds two of three. Trends need both ends of a
+  series. The floors in the script sit just under today's numbers (pass 85%, recall 68%, MRR 0.6), so
+  anything that makes search worse fails; raise them as search gets better.
+- **On the phone** (iPhone 17 Pro Max simulator, SQLCipher): FTS5 works inside the encrypted database;
+  "Lisinopril" searched in 7 ms, and tapping a document hit opens it scrolled to the passage,
+  highlighted. A failure is kept in `kbStatus` (and logged in development) instead of being silent.
+
+#### At scale (2026-12-15)
+
+`bun scripts/kb-scale/measure.ts [1x 10x 30x export paste] [--dim=256|768]` on made-up data
+(`scripts/kb-scale/generate.ts`: the test person's rows 10 and 30 times over, moved back in time with values
+nudged; one 1,000-page export with a form feed between pages; one 5 MB pasted log). Mac (M-series, bun),
+one run each while other work was running, so ±20%. Build + save in ms; search over the 245 questions.
+
+| | 1x | 10x | 30x | 1,000-page export | 5 MB paste |
+|---|---|---|---|---|---|
+| Documents, passages | 292, 1,399 | 2,920, 13,981 | 8,760, 41,941 | 293, 6,212 | 293, 9,889 |
+| First build + save | 71 + 46 | 457 + 439 | 1,915 + 1,772 | 283 + 345 | 346 + 322 |
+| Before this change (rebuilt on every change) | 113 + 51 | 875 + 376 | 3,527 + 1,122 | 679 + 241 | 1,198 + 294 |
+| Add 10 documents (app open) | 22 + 11 | 253 + 46 | 1,388 + 115 | 55 + 29 | 40 + 27 |
+| Add 10 documents (after a restart) | 28 + 10 | 325 + 41 | 1,606 + 115 | 139 + 26 | 153 + 23 |
+| Search, words: median / p95 | 2.1 / 4.1 | 7.6 / 15.9 | 19.4 / 41.5 | 6.9 / 16.5 | 3.4 / 23.9 |
+| Search + meaning (256 numbers): median / p95 | 2.2 / 4.1 | 9.7 / 16.5 | 28.2 / 51.8 (768: 43.5 / 62.9) | 8.7 / 19.3 | 5.2 / 31.3 |
+| Database (with 256-number vectors) | 4.2 MB (6.3) | 29 MB (49) | 82 MB (140; 768: 250) | 24 MB (32) | 30 MB (44) |
+| Memory held by a build / kept after (about) | 11 / 2 MB | 56 / 23 MB | 162 / 41 MB | 27 / 10 MB | 40 / 16 MB |
+| Longest the JS thread is held | 19 ms | 122 ms | 999 ms | 80 ms | 118 ms |
+
+- **What changed.** Saving writes only rows that differ (many rows per statement, 2,000 per transaction:
+  on the phone each statement is a trip across the bridge, so a full save went from ~1 call per row to
+  ~1 per 80). Passages remember a key of their text (`h`), of the things named in them (`mh`) and their
+  full-text row (`fts`), so one passage's search row is replaced without scanning the index. The build is
+  linear (no list searched per row) and reuses the names found in unchanged passages. Search: the
+  vectors are read once into one block of memory and kept until they change (not every vector on every
+  question), the "newest passages naming it" query picks 200 from an index before reading any text, and
+  the record queries start from the thing's records instead of every source of the person. Search
+  results are the same as before, hit for hit, on all 259 questions at 1x and 10x.
+- **What is still slow: `graph/links.ts` `buildEdges`.** At 30x it takes ~1.1 s of every build (it is the
+  999 ms the JS thread is held, and most of "add 10 documents" at 30x): `resolveContact` filters every
+  contact and re-splits their names for every row, the medicine × condition × topic rule re-splits words
+  each time, and each "same as" link is checked against every link with `out.some`. Precomputing the
+  name words and using a Set makes it about 0.2 s (owner: graph; not changed here).
+- **On a phone.** Hermes has no JIT and expo-sqlite crosses a bridge per call, so expect each Mac number
+  to be about 3 to 10 times slower: at 30x, adding 10 documents ~5–15 s (mostly `buildEdges`; ~1–2 s
+  once it is fixed), a first build 10–40 s (in the background, with progress), search 60–400 ms. Not yet
+  measured on a phone; a Release build on a device with a 10x person is the next step.
+- **Memory.** Meaning-numbers kept in memory are passages × 256 × 4 bytes (41 MB at 30x); the names found
+  are kept only up to 15,000 passages (~10 MB). Both are dropped when the app goes to the background.
+
 ### Phase 4: the resource library (2026-12-13)
 
 - `src/lib/library.ts` builds the library only from data already checked by hand in the app: makers' self-pay prices (Ozempic, Wegovy, Zepbound), each lab test's cheapest cash offer, video-visit prices, the HRSA health-center finder, the CDC testing finder. 15 items; never invented.
@@ -379,7 +640,7 @@ Laptop run of the same EmbeddingGemma 2 weights (ONNX, 4-bit) on the made-up tes
 
 ### Phase 7: the health map (2026-12-13)
 
-- The Deep memory screen (`app/(home)/tools/graph.tsx`) is now the health map. `graph/map.ts` (pure) lays out one person's graph: them in the middle, then six groups (health, medicines, tests, readings, care team, money), up to 7 dots a group ("+3 more"), lines for links. A prescription folds into its medicine; only each test's newest result is drawn.
+- The Deep memory screen (`app/(home,you,map,more,ask)/tools/graph.tsx`) is now the health map. `graph/map.ts` (pure) lays out one person's graph: them in the middle, then six groups (health, medicines, tests, readings, care team, money), up to 7 dots a group ("+3 more"), lines for links. A prescription folds into its medicine; only each test's newest result is drawn.
 - Badges come from the records only: **late** (an order, bill or refill date passed), **due soon** (within 14 days), **ask your doctor** (a result outside the range on their own report), **costs too much** (a known price $5 or more a fill below what they say they pay now). "What needs you" lists them in words above the map.
 - Tap a dot: everything linked to it (never another person's; private results hidden), "Ask about this" (opens Ask with the question), "Open the record", and remove the AI's suggested links. Dots are drawn with plain views (no new library); each is a button with its full name and badge for screen readers, and the map is also listed in words.
 - Private results stay off the map until the person turns them on (Face ID or fingerprint first when the lock is on), for one person at a time.

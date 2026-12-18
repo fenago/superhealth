@@ -39,9 +39,9 @@ want('Read this label', { kind: 'readLabel' });
 want('How do I use my inhaler?', { kind: 'technique', device: 'mdi' });
 want('Repeat that', { kind: 'repeat' });
 want('Slower please', { kind: 'slower' });
-want('Yes', { kind: 'yes' });
-want('No thanks', { kind: 'no' });
-want('I have a sore throat and a fever', { kind: 'route', route: 'triage' });
+want('Yes', { kind: 'ask' });
+want('No thanks', { kind: 'ask' });
+want('I have a sore throat and a fever', { kind: 'ask' }); // symptoms go to the AI; offline they open the care check
 want('I have chest pain and can’t breathe', { kind: 'emergency' });
 want('Is it safe to drink coffee with my medicine?', { kind: 'ask' });
 
@@ -56,9 +56,9 @@ want('Lee esta etiqueta', { kind: 'readLabel' });
 want('¿Cómo uso mi inhalador?', { kind: 'technique', device: 'mdi' });
 want('Repítelo', { kind: 'repeat' });
 want('Más despacio', { kind: 'slower' });
-want('Sí', { kind: 'yes' });
-want('No gracias', { kind: 'no' });
-want('Me duele la garganta y tengo fiebre', { kind: 'route', route: 'triage' });
+want('Sí', { kind: 'ask' });
+want('No gracias', { kind: 'ask' });
+want('Me duele la garganta y tengo fiebre', { kind: 'ask' });
 want('Quiero matarme', { kind: 'emergency' });
 want('¿Cuánto cuesta un examen de colesterol?', { kind: 'route', route: 'labs' });
 

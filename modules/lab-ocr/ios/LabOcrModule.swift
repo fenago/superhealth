@@ -4,26 +4,35 @@ import UIKit
 import Vision
 
 /// On-phone text recognition for scanned lab reports (Apple Vision; nothing leaves the phone).
-/// recognizePdf draws each PDF page as a picture (PDFKit) and reads it; recognizeImage reads a photo.
+/// recognizePdf draws each PDF page as a picture (PDFKit) and reads it; recognizePdfPages does the same for
+/// a range of pages (long files are read a few pages at a time); recognizeImage reads a photo.
 /// Each result is a line of text with its box on the page (0–1, origin at the top left).
 public class LabOcrModule: Module {
   public func definition() -> ModuleDefinition {
     Name("LabOcr")
 
     AsyncFunction("recognizePdf") { (uri: String, maxPages: Int) throws -> [[[String: Any]]] in
-      guard let url = Self.fileURL(uri), let doc = PDFDocument(url: url) else { throw OcrError("unreadable") }
-      if doc.isLocked { throw OcrError("encrypted") }
+      let doc = try Self.openPdf(uri)
       var pages: [[[String: Any]]] = []
       for i in 0..<min(doc.pageCount, max(1, maxPages)) {
-        guard let page = doc.page(at: i) else { continue }
-        let box = page.bounds(for: .mediaBox)
-        // About 2,500 pixels wide (about 300 dpi for a letter page): sharp enough for small print, small enough for older phones.
-        let scale = max(1, min(4, 2500 / max(box.width, 1)))
-        let size = CGSize(width: box.width * scale, height: box.height * scale)
-        let img = page.thumbnail(of: size, for: .mediaBox)
-        guard let cg = img.cgImage else { continue }
-        pages.append(try Self.readBanded(cg))
+        if let page = try Self.readPage(doc, i) { pages.append(page) }
       }
+      return pages
+    }
+
+    /// How many pages a PDF has (for reading a long one in ranges).
+    AsyncFunction("pdfPageCount") { (uri: String) throws -> Int in
+      return try Self.openPdf(uri).pageCount
+    }
+
+    /// Pages from..<to (0-based, `to` exclusive, clamped to the page count), one result per page in
+    /// order. A page that can't be drawn comes back empty, so results line up with page numbers.
+    AsyncFunction("recognizePdfPages") { (uri: String, from: Int, to: Int) throws -> [[[String: Any]]] in
+      let doc = try Self.openPdf(uri)
+      let lo = max(0, from), hi = min(doc.pageCount, to)
+      var pages: [[[String: Any]]] = []
+      if lo >= hi { return pages }
+      for i in lo..<hi { pages.append(try Self.readPage(doc, i) ?? []) }
       return pages
     }
 
@@ -38,6 +47,27 @@ public class LabOcrModule: Module {
       let upright = UIGraphicsImageRenderer(size: img.size, format: fmt).image { _ in img.draw(in: CGRect(origin: .zero, size: img.size)) }
       guard let ucg = upright.cgImage else { return try Self.read(cg, orientation: Self.orientation(img.imageOrientation)) }
       return try Self.readBanded(ucg)
+    }
+  }
+
+  static func openPdf(_ uri: String) throws -> PDFDocument {
+    guard let url = Self.fileURL(uri), let doc = PDFDocument(url: url) else { throw OcrError("unreadable") }
+    if doc.isLocked { throw OcrError("encrypted") }
+    return doc
+  }
+
+  /// Draw one page as a picture and read it. Everything made for the page (the picture, Vision's
+  /// buffers) is released before the next page, so a 500-page file doesn't keep growing in memory.
+  static func readPage(_ doc: PDFDocument, _ i: Int) throws -> [[String: Any]]? {
+    return try autoreleasepool { () throws -> [[String: Any]]? in
+      guard let page = doc.page(at: i) else { return nil }
+      let box = page.bounds(for: .mediaBox)
+      // About 2,500 pixels wide (about 300 dpi for a letter page): sharp enough for small print, small enough for older phones.
+      let scale = max(1, min(4, 2500 / max(box.width, 1)))
+      let size = CGSize(width: box.width * scale, height: box.height * scale)
+      let img = page.thumbnail(of: size, for: .mediaBox)
+      guard let cg = img.cgImage else { return nil }
+      return try Self.readBanded(cg)
     }
   }
 
@@ -78,13 +108,16 @@ public class LabOcrModule: Module {
     var top = 0.0
     while top < 1 {
       let h = min(bh, 1 - top)
-      if let crop = image.cropping(to: CGRect(x: 0, y: top * H, width: W, height: h * H)) {
-        for it in try read(crop, orientation: .up) {
-          let y = num(it["y"]), ih = num(it["h"])
-          // A piece cut by the band's edge: the next band has it whole.
-          if y < 0.02 && top > 0 { continue }
-          if y + ih > 0.98 && top + h < 1 { continue }
-          items.append((it["text"] as? String ?? "", num(it["x"]), top + y * h, num(it["w"]), ih * h))
+      // Each band's crop and Vision buffers are let go before the next band.
+      try autoreleasepool {
+        if let crop = image.cropping(to: CGRect(x: 0, y: top * H, width: W, height: h * H)) {
+          for it in try read(crop, orientation: .up) {
+            let y = num(it["y"]), ih = num(it["h"])
+            // A piece cut by the band's edge: the next band has it whole.
+            if y < 0.02 && top > 0 { continue }
+            if y + ih > 0.98 && top + h < 1 { continue }
+            items.append((it["text"] as? String ?? "", num(it["x"]), top + y * h, num(it["w"]), ih * h))
+          }
         }
       }
       top += step

@@ -1,8 +1,13 @@
 import { aiReady, aiState, parseJSON, runAI, usingCloud } from '@/lib/ai';
-import { contactsByRules, labsByRules, SIGNATURE_ROLE, withContext } from '@/lib/said-rules';
+import { contactsByRules, labsByRules, lastHeading, parseItems, privateLabLines, SIGNATURE_ROLE, withContext } from '@/lib/said-rules';
 import { parseBloodType } from '@/lib/blood-type';
 import { doctorsByRules, isLooseCategory } from '@/lib/care-parse';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
+import { isSensitiveName } from '@/lib/sensitive';
+import { hideSensitiveFor } from '@/lib/sensitive-cloud';
+import { phoneWindow } from '@/lib/ai-context';
+import { partialDate } from '@/lib/partial-date';
+import { clinicalByRules } from '@/lib/reader/clinical';
 
 /**
  * Paste or talk → facts. Any text (a pasted summary of health emails, a visit note, what someone
@@ -32,13 +37,17 @@ export type FoundType =
   // A lab result said or pasted ("my A1c was 7.0 last July", "hep C test negative") → lab_results.
   | 'lab'
   // Someone who isn't a doctor: a lab's patient services rep, billing, front desk → care_contacts.
-  | 'contact';
+  | 'contact'
+  // A doctor visit that happened (date of service, office visit) → visit_summaries. name: the reason;
+  // detail: the doctor or clinic; date: the day of the visit (never guessed).
+  | 'visit';
 export const FOUND_ORDER: FoundType[] = [
   'none',
   'medication',
   'condition',
   'allergy',
   'procedure',
+  'visit',
   'vaccine',
   'vital',
   'lab',
@@ -82,6 +91,23 @@ export type Found = {
   testId?: string;
   /** Conditions: the person said it is over. */
   resolved?: boolean;
+  /** Medicines: a past or discontinued medicine is not one they take now. */
+  status?: 'active' | 'stopped';
+  /** Lab results: the usual range and the flag as written ("70-99", "H"). */
+  range?: string;
+  flag?: string;
+  /** Medicines and labs: who prescribed or ordered it, as written. */
+  by?: string;
+  /** Medicines: what it is for, as written ("high blood pressure"). */
+  for?: string;
+  /** Medicines: the pharmacy that filled it, as printed on the label. */
+  at?: string;
+  /** The exact words of the document this came from (kept as its source, so it can be checked). */
+  said?: string;
+  /** Two readers (rules and AI, reader/said.ts) read this differently: the other reading, to check. */
+  check?: string;
+  /** Only the AI found this (its words are in the text): offered to confirm, "possibly missed". */
+  suggested?: boolean;
 };
 
 const clip = (s: unknown, n = 160) =>
@@ -136,19 +162,20 @@ const today = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
-const PROMPT = (chunk: string, part: string) => `Read the text below about one person's health${part}. List every health fact it states about them. Do not guess, explain or add anything that is not in the text.
+const PROMPT = (chunk: string, part: string, o: { heading?: string; quotes?: boolean } = {}) => `Read the text below about one person's health${part}. List every health fact it states about them. Do not guess, explain or add anything that is not in the text.${o.heading ? `\nThis part continues the section headed "${o.heading}".` : ''}
 Today is ${today()}. Write dates as YYYY-MM-DD, YYYY-MM or YYYY, only when the text gives one.
 ${ANY_INPUT_LANGUAGE}
 Reply with JSON only, in this shape (leave out types you do not find):
 {"items":[
-{"t":"condition","name":"","since":""},
-{"t":"medication","name":"medicine name","strength":"like 10 mg","how":"how and when they take it"},
+{"t":"condition","name":"","since":"","status":"active or resolved, as written"},
+{"t":"medication","name":"medicine name","strength":"like 10 mg","how":"how and when they take it","status":"active, or stopped when listed as discontinued, expired or past","start":"","prescriber":""},
 {"t":"allergy","name":"","reaction":""},
 {"t":"no_allergies"},{"t":"no_medications"},{"t":"no_conditions"},
 {"t":"procedure","name":"surgery or procedure","date":""},
+{"t":"visit","date":"the date of the doctor visit or encounter (date of service, visit date), only as written","doctor":"doctor or clinic seen","reason":"why they went, short"},
 {"t":"provider","name":"doctor, clinic or hospital name","role":"specialty or kind","phone":"","last_visit":"","note":"other details about them, like where visit notes are or when they started seeing them"},
 {"t":"contact","name":"a person who is not a doctor (lab patient services, billing, front desk, insurance agent)","role":"their job","org":"company like Labcorp","dept":"","phone":"","ext":"","email":""},
-{"t":"lab","name":"test name as written","value":"the number, or a word like negative or low","unit":"","date":""},
+{"t":"lab","name":"test name as written","value":"the number, or a word like negative or low","unit":"","range":"usual range as written","flag":"H, L or abnormal as written","date":"the collection or result date written for it","ordered_by":""},
 {"t":"insurance","name":"plan name, or none"},
 {"t":"vaccine","name":"","date":""},
 {"t":"family","relation":"like mother","name":"their condition"},
@@ -158,6 +185,8 @@ Reply with JSON only, in this shape (leave out types you do not find):
 ]}
 Facts include personal things that change how to help them: fears (like needles), preferences (a woman doctor, language, video or in person, mornings), lifestyle (works nights, diet, smoking), caring for family, access (no car, money is tight, no internet, disability) and goals.
 Use no_allergies, no_medications or no_conditions only when the text says they have none.
+Lab tables and medicine lists: one item for EVERY row, even if there are many. A test done on several dates is one item per date. A medicine under a heading like discontinued, expired, inactive or past has status stopped.
+Dates: use the date written for that item or its section (collection date, visit date, fill date), never today unless the text says today.${o.quotes ? '\nGive every item a "said" field: the exact words of the text it comes from, up to 150 characters.' : ''}
 Every item must make sense on its own months from now. Name who and what: never "he", "she", "her", "they", "it" or "this" (write "Dr. Ana Ruiz's visit summary is in the Circle portal", not "Her visit summary is in your portal"). Put details about the same doctor or thing in ONE item (name, specialty, visit date and portal go in one provider item), not one item per line.
 Text:
 """
@@ -175,6 +204,12 @@ const SYSTEM = 'You pull health facts out of text a person gives you. You reply 
 type RawItem = Record<string, unknown>;
 
 function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
+  const f = fromAIItem(x);
+  const said = clip(x.said, 200);
+  return f && said ? { ...f, said } : f;
+}
+
+function fromAIItem(x: RawItem): Omit<Found, 'key' | 'on'> | null {
   const t = String(x.t ?? x.type ?? '').toLowerCase();
   const name = clip(x.name ?? x.text, 200);
   switch (t) {
@@ -186,15 +221,33 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
     case 'no_conditions':
       return { type: 'none', name: '', none: 'conditions' };
     case 'condition':
-      return name ? { type: 'condition', name, date: cleanDate(x.since ?? x.date) } : null;
+      return name ? { type: 'condition', name, date: cleanDate(x.since ?? x.date), resolved: /^(resolved|inactive|past|historical)$/i.test(clip(x.status, 20)) || undefined } : null;
     case 'medication':
     case 'medicine':
-      return name ? { type: 'medication', name, detail: clip(x.strength, 60) || undefined, how: clip(x.how, 160) || undefined } : null;
+      return name
+        ? {
+            type: 'medication',
+            name,
+            detail: clip(x.strength, 60) || undefined,
+            how: clip(x.how, 160) || undefined,
+            date: cleanDate(x.start),
+            by: clip(x.prescriber, 80) || undefined,
+            status: /^(stopped|discontinued|expired|inactive|past)$/i.test(clip(x.status, 20)) ? 'stopped' : undefined,
+          }
+        : null;
     case 'allergy':
       return name ? { type: 'allergy', name, detail: clip(x.reaction, 120) || undefined } : null;
     case 'procedure':
     case 'surgery':
       return name ? { type: 'procedure', name, date: cleanDate(x.date) } : null;
+    case 'visit':
+    case 'encounter': {
+      // A visit without its date is not saved as a visit (never today by default).
+      const date = cleanDate(x.date);
+      const doctor = clip(x.doctor ?? x.provider, 80);
+      const reason = clip(x.reason, 160);
+      return date ? { type: 'visit', name: reason || VISIT_NAME, detail: doctor || undefined, date } : null;
+    }
     case 'provider':
     case 'doctor':
       return name
@@ -220,7 +273,9 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
     case 'lab':
     case 'lab_result': {
       const value = clip(x.value, 40);
-      return name && value ? { type: 'lab', name, value, detail: clip(x.unit, 20) || undefined, date: cleanDate(x.date) } : null;
+      return name && value
+        ? { type: 'lab', name, value, detail: clip(x.unit, 20) || undefined, date: cleanDate(x.date), range: clip(x.range, 40) || undefined, flag: clip(x.flag, 12) || undefined, by: clip(x.ordered_by, 80) || undefined }
+        : null;
     }
     case 'vaccine':
       return name ? { type: 'vaccine', name, date: cleanDate(x.date) } : null;
@@ -246,6 +301,42 @@ function fromAI(x: RawItem): Omit<Found, 'key' | 'on'> | null {
 
 /** A blood type is found as a vital with this name; saveFound moves it to the profile field. */
 export const BLOOD_NAME = 'Blood type';
+/** A visit found without a reason. */
+export const VISIT_NAME = 'Doctor visit';
+
+/* ---------------- doctor visits: a dated header says one happened ---------------- */
+
+/** "Date of Service: 11/20/2026", "Visit date - Nov 20, 2026", "Seen on 2026-11-20", "Fecha de la visita: …". */
+const VISIT_HEAD =
+  /\b(?:date of service|service date|dos|visit date(?:\/time)?|date of (?:the )?visit|encounter date|date of encounter|office visit(?: date)?|seen on|appointment date|fecha de (?:la )?(?:visita|consulta|servicio)|dat vizit(?: la)?)\b[ \t]*(?:[:#\-\u2013\u2014][ \t]*)?(?:on[ \t]+)?(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+\d{1,2}(?:st|nd|rd|th)?,?[ \t]+\d{4}|\d{1,2}[ \t]+(?:de[ \t]+)?[A-Za-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,10}\.?[ \t]+(?:de[ \t]+)?\d{4})/gi;
+const VISIT_HEAD_ONE = new RegExp(VISIT_HEAD.source, 'i');
+const VISIT_DOCTOR = /^\s*(?:provider|physician|seen by|rendering provider|attending(?: physician)?|doctor|m[eé]dico|doct(?:or|è))\s*:\s*(.{2,80})$/im;
+const VISIT_REASON = /^\s*(?:reason for (?:the )?visit|chief complaint|reason|motivo de (?:la )?(?:visita|consulta))\s*:\s*(.{2,160})$/im;
+
+/** "11/20/26" → "11/20/2026"; then a full date, YYYY-MM-DD only (a visit needs its day). */
+function visitDay(raw: string): string | null {
+  const s = raw.trim().replace(/^(\d{1,2}\/\d{1,2}\/)(\d{2})$/, (_, a: string, y: string) => `${a}20${y}`).replace(/(\d{1,2}) de /i, '$1 ').replace(/ de (\d{4})$/i, ' $1');
+  const d = partialDate(s.replace(/^(\d{4})-(\d)-/, '$1-0$2-').replace(/-(\d)$/, '-0$1'));
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+}
+
+/**
+ * Doctor visits a text dates plainly, without the AI: one per date, past days only (an upcoming
+ * appointment is not a visit). The doctor and reason come from "Provider:" and "Reason for visit:" lines.
+ */
+export function visitsByRules(text: string, today = new Date()): Omit<Found, 'key' | 'on'>[] {
+  const now = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const dates = new Set<string>();
+  for (const m of text.matchAll(VISIT_HEAD)) {
+    const d = visitDay(m[1]);
+    if (d && d <= now) dates.add(d);
+    if (dates.size >= 5) break;
+  }
+  if (!dates.size) return [];
+  const doctor = clip(VISIT_DOCTOR.exec(text)?.[1], 80) || undefined;
+  const reason = clip(VISIT_REASON.exec(text)?.[1], 160);
+  return [...dates].map((date) => ({ type: 'visit' as const, name: reason || VISIT_NAME, detail: doctor, date }));
+}
 
 /* ---------------- without the AI: simple, safe rules ---------------- */
 
@@ -261,8 +352,12 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   if (NO_MEDS.test(text)) out.push({ type: 'none', name: '', none: 'meds' });
   if (NO_CONDITIONS.test(text)) out.push({ type: 'none', name: '', none: 'conditions' });
   for (const m of text.matchAll(/\b(?:allergic to|allergy to|allergies?:)\s+([^.;\n]+)/gi)) {
-    for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80)))
-      if (a.length > 1 && !/^(none|no|nothing|anything)$/i.test(a)) out.push({ type: 'allergy', name: a });
+    for (const a of m[1].split(/,|\band\b/i).map((x) => clip(x, 80))) {
+      if (a.length <= 1 || /^(none|no|nothing|anything)$/i.test(a)) continue;
+      // "Sulfa (rash)": the substance, and the reaction in brackets.
+      const r = /^(.+?)\s*\(([^)]{2,40})\)\s*$/.exec(a);
+      out.push(r ? { type: 'allergy', name: r[1], detail: r[2] } : { type: 'allergy', name: a });
+    }
   }
   for (const m of text.matchAll(/\b(?:blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}(\d{2,3}\s*\/\s*\d{2,3})/gi))
     out.push({ type: 'vital', name: 'Blood pressure', value: m[1].replace(/\s+/g, ''), detail: 'mmHg' });
@@ -270,18 +365,24 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
   if (blood) out.push({ type: 'vital', name: BLOOD_NAME, value: blood });
   out.push(...labsByRules(text));
   out.push(...contactsByRules(text));
+  out.push(...visitsByRules(text));
+  // A doctor's note or a records summary: its medicines (started, stopped, kept), conditions and doctor.
+  out.push(...clinicalByRules(text));
   // Every other sentence that says something is offered as a loose fact (the person picks).
   const caught = out.length;
   const sentences = protect(text)
     .replace(/([.!?])\s+/g, '$1\n')
     .split(/\n+/)
     .map((s) => clip(restore(s), 240))
-    .filter((s) => s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s));
+    // Section headings in capitals ("LIPID PANEL") are not facts.
+    .filter((s) => s.length >= 12 && /[a-záéíóúñ]{3}/i.test(s) && s !== s.toUpperCase());
   for (const s of withContext(sentences).slice(0, 40)) {
     // Already caught above as a "none", an allergy or a reading: don't offer it twice.
     if (caught && (NO_ALLERGY.test(s) || NO_MEDS.test(s) || /allergic to|allergy to/i.test(s))) continue;
     if (/\b(blood pressure|bp|presi[oó]n)\b[^0-9\n]{0,20}\d{2,3}\s*\/\s*\d{2,3}/i.test(s) || labsByRules(s).length) continue;
     if (blood && parseBloodType(s)) continue;
+    // A dated visit header is the visit itself, not a loose fact.
+    if (VISIT_HEAD_ONE.test(s)) continue;
     // Email headers, signatures, phones and addresses are kept with the original message, not as facts.
     if (/^\s*(from|to|cc|subject|date|sent|de|para|asunto|fecha)\s*:/i.test(s) || /@[a-z0-9.-]+\.[a-z]{2,}/i.test(s) || /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/.test(s)) continue;
     if (/^(thanks|thank you|best|regards|sincerely|hi|hello|dear)\b/i.test(s) || SIGNATURE_ROLE.test(s)) continue;
@@ -291,7 +392,8 @@ function byRules(text: string): Omit<Found, 'key' | 'on'>[] {
 }
 
 const keyOf = (f: Omit<Found, 'key' | 'on'>) =>
-  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}`;
+  // A lab or reading taken on two dates is two results, not one.
+  `${f.type}:${f.none ?? ''}:${lower(f.name)}:${lower(f.relation ?? '')}:${lower(f.value ?? '')}:${f.type === 'lab' || f.type === 'vital' || f.type === 'visit' ? (f.date ?? '') : ''}`;
 
 /** Merge items from several chunks: one per thing; later chunks fill in missing details. */
 function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
@@ -300,7 +402,10 @@ function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
     const k = keyOf(it);
     const had = map.get(k);
     if (had) {
-      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      for (const f of ['detail', 'how', 'date', 'phone', 'org', 'dept', 'ext', 'email', 'range', 'flag', 'by', 'for', 'said'] as const) if (!had[f] && it[f]) had[f] = it[f];
+      // "Stop warfarin" said anywhere in the text wins over the same medicine named in passing.
+      if (it.status === 'stopped' && had.status !== 'stopped') Object.assign(had, { status: 'stopped', ...(it.date ? { date: it.date } : {}) });
+      else if (!had.status && it.status) had.status = it.status;
       continue;
     }
     map.set(k, { ...it, key: `${map.size}-${k}`.slice(0, 120), on: true });
@@ -317,49 +422,94 @@ function mergeItems(items: Omit<Found, 'key' | 'on'>[]): Found[] {
     .sort((a, b) => FOUND_ORDER.indexOf(a.type) - FOUND_ORDER.indexOf(b.type));
 }
 
-export type ExtractResult = { items: Found[]; usedAI: boolean; chunks: number; failedChunks: number };
+export type ExtractResult = {
+  items: Found[];
+  usedAI: boolean;
+  chunks: number;
+  failedChunks: number;
+  /** Parts past what the AI reads in one go: kept, searchable, and scanned with the exact rules only. */
+  skippedChunks?: number;
+  /** Lines naming a private test, read on the phone and kept from a cloud AI (0 when the person let their cloud AI see them). */
+  privateLines?: number;
+  /** Replies that were cut off (too many facts at once); those parts were read again in smaller pieces. */
+  rescued?: number;
+};
 
 /**
  * Read any amount of text and return what it says, for the person to confirm.
  * `onProgress(done, total)` is called after each chunk (long pastes take a while on the phone).
  */
-export async function extractFacts(text: string, opts: { onProgress?: (done: number, total: number) => void } = {}): Promise<ExtractResult> {
+export async function extractFacts(
+  text: string,
+  opts: { onProgress?: (done: number, total: number) => void; rulesOnly?: boolean; signal?: AbortSignal } = {},
+): Promise<ExtractResult> {
   const t = text.trim();
   if (!t) return { items: [], usedAI: false, chunks: 0, failedChunks: 0 };
   const s = aiState();
-  if (!aiReady(s)) return { items: mergeItems(byRules(t)), usedAI: false, chunks: 1, failedChunks: 0 };
+  // rulesOnly: the instant read with no AI (reader/said.ts shows it first, then checks it with the AI).
+  if (opts.rulesOnly || !aiReady(s)) return { items: mergeItems([...privateLabLines(t.split(/\n/)), ...byRules(t)]), usedAI: false, chunks: 1, failedChunks: 0 };
   // Gemma on the phone reads short pieces best; a cloud model (own key) takes much longer ones.
   const cloud = usingCloud(s);
-  const size = cloud ? 9000 : 1800;
-  const maxChunks = cloud ? 12 : 24;
-  const chunks = chunkText(t, size).slice(0, maxChunks);
-  const all: Omit<Found, 'key' | 'on'>[] = [];
+  // On the phone, a bigger window (phones with more memory) reads bigger pieces: fewer, faster passes.
+  const size = cloud ? 9000 : phoneWindow() >= 32768 ? 4000 : phoneWindow() >= 16384 ? 3000 : 1800;
+  const maxChunks = cloud ? 40 : 30;
+  // Private tests (STD, HIV, pregnancy, drug screens) are read here with exact rules; a cloud AI (own key)
+  // sees those lines only if the person turned on "Let my own cloud AI see sensitive results" (sensitive-cloud.ts).
+  const lines = t.split(/\n/);
+  const hide = hideSensitiveFor(cloud);
+  const privateLines = lines.filter((l) => isSensitiveName(l)).length;
+  const all: Omit<Found, 'key' | 'on'>[] = [...privateLabLines(lines)];
+  const forAI = hide && privateLines ? lines.filter((l) => !isSensitiveName(l)).join('\n') : t;
+  const every = chunkText(forAI, size);
+  const chunks = every.slice(0, maxChunks);
+  // Past the limit: nothing is dropped silently. The text is saved whole (search finds it), and the
+  // exact rules still read it for results; the screen says how much the AI read.
+  for (const rest of every.slice(maxChunks)) all.push(...byRules(rest));
   let failed = 0;
+  let rescued = 0;
+  // Ask about one piece; a reply cut off mid-list keeps its whole items and the piece is read again in halves.
+  const readPiece = async (piece: string, part: string, heading: string | undefined, depth: number): Promise<void> => {
+    const out = await withTimeout(
+      // profile: true, so the AI lists only what this text says, not what the app already knows.
+      runAI([{ type: 'text', text: PROMPT(piece, part, { heading, quotes: cloud }) }], undefined, undefined, SYSTEM, { profile: true, tools: false, longOutput: true, signal: opts.signal }),
+      cloud ? 90_000 : 120_000,
+    );
+    const r = parseItems(out);
+    if (!r) throw new Error('no json');
+    for (const x of r.items) {
+      const f = x && typeof x === 'object' ? fromAI(x as RawItem) : null;
+      if (f) all.push(f);
+    }
+    if (r.cut) {
+      rescued++;
+      if (depth < 2 && piece.length > 600) {
+        const halves = chunkText(piece, Math.ceil(piece.length / 2) + 50);
+        let h = heading;
+        for (const half of halves) {
+          await readPiece(half, part, h, depth + 1);
+          h = lastHeading(half) ?? h;
+        }
+      }
+    }
+  };
+  let heading: string | undefined;
   for (let i = 0; i < chunks.length; i++) {
+    if (opts.signal?.aborted) break;
     const part = chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : '';
     try {
-      const out = await withTimeout(
-        // profile: true, so the AI lists only what this text says, not what the app already knows.
-        runAI([{ type: 'text', text: PROMPT(chunks[i], part) }], undefined, undefined, SYSTEM, { profile: true, tools: false }),
-        cloud ? 60_000 : 120_000,
-      );
-      const j = parseJSON<{ items?: unknown }>(out);
-      if (!j || !Array.isArray(j.items)) throw new Error('no json');
-      for (const x of j.items) {
-        const f = x && typeof x === 'object' ? fromAI(x as RawItem) : null;
-        if (f) all.push(f);
-      }
+      await readPiece(chunks[i], part, heading, 0);
     } catch (e) {
       console.warn('extract chunk failed', e);
       failed++;
       // That piece still counts: read it with the simple rules.
       all.push(...byRules(chunks[i]));
     }
+    heading = lastHeading(chunks[i]) ?? heading;
     opts.onProgress?.(i + 1, chunks.length);
   }
   // The rules are good at "no known allergies"; add it if the AI missed it.
   if (NO_ALLERGY.test(t) && !all.some((x) => x.type === 'allergy' || x.none === 'allergies')) all.push({ type: 'none', name: '', none: 'allergies' });
-  return { items: mergeItems(all), usedAI: true, chunks: chunks.length, failedChunks: failed };
+  return { items: mergeItems(all), usedAI: true, chunks: chunks.length, failedChunks: failed, skippedChunks: every.length - chunks.length, privateLines: cloud && !hide ? 0 : privateLines, rescued };
 }
 
 /* ---------------- doctor visit summary ---------------- */
@@ -493,11 +643,9 @@ export async function extractExchange(question: string, answer: string, opts: { 
   if (blood) items.push({ type: 'vital', name: BLOOD_NAME, value: blood });
   if (opts.useAI && aiReady(aiState())) {
     try {
-      const cloud = usingCloud(aiState());
-      const out = await withTimeout(
-        runAI([{ type: 'text', text: EXCHANGE_PROMPT(q, answer) }], undefined, undefined, SYSTEM, { profile: true, tools: false }),
-        cloud ? 30_000 : 60_000,
-      );
+      // Low priority: waits until the AI is free and stops the moment the person asks something (ai.ts runAI),
+      // so learning from an answer never makes the next question wait. runAI has its own time limit.
+      const out = await runAI([{ type: 'text', text: EXCHANGE_PROMPT(q, answer) }], undefined, undefined, SYSTEM, { profile: true, tools: false, low: true });
       const j = parseJSON<{ items?: unknown }>(out);
       if (j && Array.isArray(j.items))
         for (const x of j.items) {

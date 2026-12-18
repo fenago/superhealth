@@ -1,3 +1,4 @@
+import { vitalNumbers } from '@/lib/vital-numbers';
 import { db, makeRepo, now, sameText, withStatus, write, type RowBase, type WithStatus } from '@/lib/repo/base';
 
 /**
@@ -28,24 +29,29 @@ export type ProcedureRow = RowBase &
     kind?: 'surgery' | 'procedure' | 'hospitalization' | 'er' | 'imaging' | null;
     end_on?: string | null; // discharge
     facility?: string | null;
+    doctor_id?: string | null;
     reason?: string | null;
   };
 export const procedures = withStatus(
   makeRepo<ProcedureRow>({
     table: 'procedures',
-    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_detail', 'source_ref', 'kind', 'end_on', 'facility', 'reason'],
+    cols: ['name', 'done_on', 'notes', 'status', 'source', 'source_detail', 'source_ref', 'kind', 'end_on', 'facility', 'reason', 'doctor_id'],
     hasStatus: true,
     order: "COALESCE(done_on, '') DESC, created_at, id",
   }),
-  (_p, i) => sameText('name', i.name ?? ''),
+  // The same procedure on another day is a new one (a second filling), as with vaccines.
+  (_p, i) => {
+    const t = sameText('name', i.name ?? '');
+    return { where: `${t.where} AND COALESCE(done_on, '') = ?`, params: [...t.params, i.done_on ?? ''] };
+  },
 );
 
 // ---- Vaccines ------------------------------------------------------------------------------------
-export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null; dose_number?: number | null; series_doses?: number | null; next_due_on?: string | null };
+export type VaccineRow = RowBase & WithStatus & { name: string; given_on: string | null; dose_number?: number | null; series_doses?: number | null; next_due_on?: string | null; place?: string | null; place_id?: string | null };
 export const vaccines = withStatus(
   makeRepo<VaccineRow>({
     table: 'vaccines',
-    cols: ['name', 'given_on', 'status', 'source', 'source_detail', 'source_ref', 'dose_number', 'series_doses', 'next_due_on'],
+    cols: ['name', 'given_on', 'status', 'source', 'source_detail', 'source_ref', 'dose_number', 'series_doses', 'next_due_on', 'place', 'place_id'],
     hasStatus: true,
     order: "COALESCE(given_on, '') DESC, created_at, id",
   }),
@@ -70,13 +76,6 @@ export type VitalRow = RowBase &
     external_source?: 'healthkit' | 'health_connect' | 'manual' | null;
     device?: string | null;
   };
-/** "120/80" → [120, 80]; "70.5 kg" → [70.5, null]. */
-export function vitalNumbers(text: unknown): [number | null, number | null] {
-  const m = /(-?\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+(?:[.,]\d+)?))?/.exec(String(text ?? ''));
-  if (!m) return [null, null];
-  const n = (x?: string) => (x ? parseFloat(x.replace(',', '.')) : null);
-  return [n(m[1]), n(m[2])];
-}
 const vitalsBase = withStatus(
   makeRepo<VitalRow>({
     table: 'vitals',
@@ -92,6 +91,7 @@ const vitalsBase = withStatus(
     };
   },
 );
+export { vitalNumbers };
 /** Vitals: the numbers are filled from the text, and a health-app sample (Apple Health or Health Connect: external_source + external_id) is saved once. */
 export const vitals = {
   ...vitalsBase,

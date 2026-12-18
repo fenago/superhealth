@@ -1,3 +1,4 @@
+import { aiSignal } from '@/lib/ai-signal';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
@@ -68,7 +69,7 @@ export async function listOllamaModels(key?: string): Promise<RawModel[]> {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function postOnce(key: string, body: Record<string, unknown>) {
-  const res = await fetch(`${API}/v1/messages`, { method: 'POST', headers: headers(key), body: JSON.stringify(body) });
+  const res = await fetch(`${API}/v1/messages`, { method: 'POST', headers: headers(key), body: JSON.stringify(body), signal: aiSignal() });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw apiError(res.status, errText(j));
   return j;
@@ -83,7 +84,7 @@ async function send(key: string, body: Record<string, unknown>) {
       return await postOnce(key, body);
     } catch (e: any) {
       last = e;
-      if (e?.problem !== 'busy') throw e;
+      if (e?.problem !== 'busy' || aiSignal()?.aborted) throw e;
     }
   }
   throw last;

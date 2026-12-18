@@ -1,5 +1,6 @@
 import { dbAvailable } from '@/lib/db';
-import { allergies, conditions, labResults, medications, people, transaction, type LabResultRow, type PersonRow } from '@/lib/repo';
+import { allergies, conditions, facts, labResults, medications, people, transaction, type LabResultRow, type PersonRow } from '@/lib/repo';
+import { isUnderSwitchFact, UNDER_TEXT } from '@/lib/profile-graph-rows';
 import { categoryOf, FORM_CHECKS, norm, splitList } from '@/lib/repo/schema';
 import AsyncStorage from '@/lib/store';
 
@@ -28,9 +29,13 @@ export const EMPTY_FORM: FormState = { age: '', sex: '', allergy: '', meds: '', 
 
 /** The Lp(a) unit is a display setting, so it stays in kv. */
 const lpaKey = (id: string) => `hsl-lpa-unit-${id}`;
-/** "My insurance has high deductibles or copays": coverage, not a condition, and people.insurance has no value for it. */
+/**
+ * "My insurance has high deductibles or copays": coverage, not a condition, and people.insurance has no value for it,
+ * so it is a `facts` row (kind insurance, UNDER_TEXT) the graph reads. The old kv key is only copied once.
+ */
 const underKey = (id: string) => `hsl-ins-under-${id}`;
-/** Insurance ticks. They live in people.insurance (and kv for i_under), never in conditions. */
+const underMoved = (id: string) => `hsl-ins-under-graph-${id}`;
+/** Insurance ticks. They live in people.insurance (and a facts row for i_under), never in conditions. */
 export const INSURANCE_CODES = ['i_none', 'i_under'];
 export const isInsuranceCode = (code: string | null | undefined) => !!code && INSURANCE_CODES.includes(code);
 
@@ -49,7 +54,7 @@ export async function cleanInsuranceConditions(pid: string) {
     if (rows.length) {
       const p = await people.get(pid);
       if (rows.some((c) => c.code !== 'i_under') && p && !p.insurance) await people.update(pid, { insurance: 'none' });
-      if (rows.some((c) => c.code === 'i_under')) await AsyncStorage.setItem(underKey(pid), '1');
+      if (rows.some((c) => c.code === 'i_under')) await setUnderinsured(pid, true);
       for (const c of rows) await conditions.forget(c.id);
     }
   } catch (e) {
@@ -65,13 +70,22 @@ const today = () => {
 };
 const labText = (r: LabResultRow) => r.value_text ?? (r.value != null ? String(r.value) : '');
 
-/** Remember the "high deductibles or copays" answer (kv, since people.insurance has no value for it). */
+/** Remember the "high deductibles or copays" answer as an insurance fact (the graph reads it; web keeps the form blob). */
 export async function setUnderinsured(pid: string, on: boolean) {
   if (!dbAvailable) return;
-  const cur = (await AsyncStorage.getItem(underKey(pid))) === '1';
-  if (cur === on) return;
-  if (on) await AsyncStorage.setItem(underKey(pid), '1');
-  else await AsyncStorage.removeItem(underKey(pid));
+  await moveUnderOnce(pid);
+  const have = (await facts.list(pid)).filter(isUnderSwitchFact);
+  if (on && !have.length) await facts.add(pid, { kind: 'insurance', text: UNDER_TEXT, status: 'confirmed', source: 'typed' });
+  else if (!on) for (const f of have) await facts.remove(f.id);
+}
+
+/** Once per person: the old kv tick becomes the insurance fact, then the key is removed. */
+async function moveUnderOnce(pid: string) {
+  if (await AsyncStorage.getItem(underMoved(pid))) return;
+  if ((await AsyncStorage.getItem(underKey(pid))) === '1' && !(await facts.list(pid)).some(isUnderSwitchFact))
+    await facts.add(pid, { kind: 'insurance', text: UNDER_TEXT, status: 'confirmed', source: 'migrated' });
+  await AsyncStorage.removeItem(underKey(pid));
+  await AsyncStorage.setItem(underMoved(pid), '1');
 }
 
 /** Save the person's coverage and language (the people row). No-op on web. */
@@ -104,19 +118,20 @@ export async function loadForm(id?: string): Promise<FormState | null> {
       return s ? { ...EMPTY_FORM, ...JSON.parse(s) } : null;
     }
     await cleanInsuranceConditions(pid);
-    const [p, conds, meds, alls, labs, lpaU, under] = await Promise.all([
+    await moveUnderOnce(pid).catch((e) => console.warn('high deductible → facts', e));
+    const [p, conds, meds, alls, labs, lpaU, said] = await Promise.all([
       people.get(pid),
       conditions.list(pid),
       medications.list(pid),
       allergies.list(pid),
       labResults.latest(pid),
       AsyncStorage.getItem(lpaKey(pid)),
-      AsyncStorage.getItem(underKey(pid)),
+      facts.list(pid),
     ]);
     const on = conds.filter((c) => c.code && !isInsuranceCode(c.code)).map((c) => c.code!);
     // Coverage comes from the person, not from conditions.
     if (p?.insurance === 'none') on.push('i_none');
-    if (under === '1') on.push('i_under');
+    if (said.some(isUnderSwitchFact)) on.push('i_under');
     if (!p?.birth_year && !p?.sex && !on.length && !meds.length && !alls.length && !labs.length) return null;
     return {
       age: p?.birth_year ? String(new Date().getFullYear() - p.birth_year) : '',

@@ -330,3 +330,59 @@ export function web3dLayout(refs: string[], links: L[], opts: { pinned?: string;
   });
   return out;
 }
+
+/**
+ * Groups, in 3D: the person in the middle, each group's center spread evenly over a sphere, and its
+ * things in a small cap around that center, so spinning shows each group as a cluster.
+ */
+export function groups3dLayout(center: string, items: { ref: string; group: string }[], groupOrder: string[]): Map<string, XYZ> {
+  const out = new Map<string, XYZ>([[center, { x: 0, y: 0, z: 0 }]]);
+  const used = groupOrder.filter((g) => items.some((i) => i.group === g));
+  const G = Math.max(used.length, 1);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  used.forEach((g, gi) => {
+    // Fibonacci sphere: even spacing for any number of groups.
+    const y = G === 1 ? 0 : 1 - (2 * gi + 1) / G;
+    const rr = Math.sqrt(1 - y * y);
+    const th = golden * gi;
+    const c = { x: Math.cos(th) * rr * 0.6, y: y * 0.6, z: Math.sin(th) * rr * 0.6 };
+    const mine = items.filter((i) => i.group === g);
+    // Two vectors at right angles to the center direction, to place the cap around it.
+    const n = { x: c.x / 0.6, y: c.y / 0.6, z: c.z / 0.6 };
+    const up = Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+    const u = norm(cross(n, up));
+    const v = cross(n, u);
+    mine.forEach((it, j) => {
+      const ring = 0.12 + 0.08 * Math.floor(j / 8);
+      const a = (2 * Math.PI * (j % 8)) / Math.min(8, mine.length) + (j >= 8 ? 0.4 : 0);
+      const dx = mine.length === 1 ? 0 : Math.cos(a) * ring;
+      const dy = mine.length === 1 ? 0 : Math.sin(a) * ring;
+      const p = { x: c.x * 1.35 + u.x * dx + v.x * dy, y: c.y * 1.35 + u.y * dx + v.y * dy, z: c.z * 1.35 + u.z * dx + v.z * dy };
+      out.set(it.ref, clampBall(p));
+    });
+  });
+  return out;
+}
+
+/** Layered, in 3D: the columns of the flat view become slabs front to back, spread a little in depth. */
+export function layered3dLayout(flat: Map<string, XY>, center: string): Map<string, XYZ> {
+  const out = new Map<string, XYZ>([[center, { x: 0, y: -0.95, z: 0 }]]);
+  let i = 0;
+  for (const [ref, p] of flat) {
+    if (ref === center) continue;
+    const z = ((i++ % 5) - 2) * 0.16;
+    out.set(ref, clampBall({ x: (p.x - 0.5) * 1.6, y: (p.y - 0.5) * 1.6, z }));
+  }
+  return out;
+}
+
+const cross = (a: XYZ, b: XYZ): XYZ => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const norm = (a: XYZ): XYZ => {
+  const l = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+};
+/** Keep a point inside the unit ball the 3D view draws. */
+const clampBall = (p: XYZ): XYZ => {
+  const l = Math.hypot(p.x, p.y, p.z);
+  return l > 1 ? { x: p.x / l, y: p.y / l, z: p.z / l } : p;
+};

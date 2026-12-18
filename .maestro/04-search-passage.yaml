@@ -1,0 +1,34 @@
+# Search one word that appears only once in the long document, open the hit, land on that passage.
+appId: com.drlee.superhealth
+name: 04 Search a word and open the passage
+tags: [search, document]
+---
+- runFlow: subflows/launch.yaml
+- tapOn:
+    id: home-search
+- extendedWaitUntil:
+    visible:
+      id: features-search
+    timeout: 15000
+- tapOn:
+    id: features-search
+- inputText: "marigoldine"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "health-hit-.*"
+    timeout: 30000
+- takeScreenshot: 04-a-search-results
+- tapOn:
+    id: "health-hit-.*"
+- extendedWaitUntil:
+    visible:
+      id: document-viewer
+    timeout: 30000
+# The viewer shows the matched passage first, highlighted.
+- extendedWaitUntil:
+    visible:
+      id: document-cited
+    timeout: 30000
+- assertVisible: ".*[Mm]arigoldine.*"
+- takeScreenshot: 04-b-passage

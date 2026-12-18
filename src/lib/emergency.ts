@@ -1,11 +1,13 @@
 import AsyncStorage from '@/lib/store';
 
+import { isUnconfirmed } from '@/lib/condition-status';
 import { dbAvailable } from '@/lib/db';
 import Engine from '@/lib/engine';
 import { loadFacts } from '@/lib/memory';
 import { activeId, activePerson } from '@/lib/people';
 import { loadForm } from '@/lib/profile';
-import { allergies, careContacts, conditions, medications } from '@/lib/repo';
+import { coverageKindOf, iceFactText, iceFactValue, iceFieldOf, iceSettings, iceTags, isoBirth, knownDoctor, splitDoctor } from '@/lib/care-rows';
+import { allergies, careContacts, conditions, coverages, looseFacts, medications, people } from '@/lib/repo';
 
 /**
  * The emergency card (ICE): what a paramedic or ER needs in the first minute. Kept on the phone,
@@ -63,13 +65,15 @@ export const EMPTY_ICE: EmergencyInfo = {
 const key = (id = activeId()) => `hsl-ice-${id}`;
 
 /**
- * On a phone, allergies, medicines, conditions, the doctor and the people to call come straight from
- * the person's record (the v2 tables), so the card never shows a stale copy made weeks ago. Only
- * what the record doesn't hold (name, birth, blood type, language, devices, insurance, notes, Lock
- * Screen choice, a doctor typed only here) is kept in the card's own blob.
+ * On a phone the card is read from the person's record (graph-coverage.md G15): allergies, medicines,
+ * conditions, the doctor and the people to call from their tables; implanted devices, notes and the birth
+ * date as it was written are loose facts (tagged ice:<field>); insurance typed here is a `coverages` row; a
+ * doctor typed only here is a care-team doctor; blood type is the profile's. The kv blob keeps only the
+ * settings-like fields (name shown, language, Lock Screen choice). On web the blob is the whole card.
  */
 export const ICE_FROM_RECORD = dbAvailable;
-const LIVE: (keyof EmergencyInfo)[] = ['allergies', 'meds', 'conditions', 'contacts'];
+const COPIED = (id: string) => `hsl-ice-graph-${id}`;
+const OWN = ['devices', 'notes', 'birth', 'blood'] as const;
 
 async function fromRecord(id: string): Promise<Pick<EmergencyInfo, 'allergies' | 'meds' | 'conditions' | 'doctor' | 'contacts'>> {
   // Sensitive items (marked by the person, or a sensitive diagnosis) are left off the card.
@@ -81,10 +85,93 @@ async function fromRecord(id: string): Promise<Pick<EmergencyInfo, 'allergies' |
   return {
     allergies: alls.map((a) => a.substance + (a.reaction ? ` (${a.reaction})` : '')).join(', '),
     meds: meds.map((m) => [m.display || m.raw_text, m.dose_text].filter(Boolean).join(' ')).join(', '),
-    conditions: conds.filter((c) => c.category === 'condition').map((c) => c.label).join(', '),
+    // A condition the record lists only as possible is never put on the card a medic reads (condition-status.ts).
+    conditions: conds.filter((c) => c.category === 'condition' && !isUnconfirmed(c)).map((c) => c.label).join(', '),
     doctor: doc ? [doc.name, doc.phone].filter(Boolean).join(' ') : '',
     contacts: contacts.filter((c) => c.kind === 'emergency').map((c) => ({ id: c.id, name: c.name, relation: c.relation ?? '', phone: c.phone ?? '' })),
   };
+}
+
+/** The card's own fields, from the record. */
+async function ownFromRecord(id: string): Promise<Pick<EmergencyInfo, 'devices' | 'notes' | 'birth' | 'blood' | 'insurance'>> {
+  const [facts, covs, person] = await Promise.all([looseFacts.list(id, { status: 'all' }), coverages.list(id), people.get(id)]);
+  const fact = (f: string) => {
+    const r = facts.find((x) => x.source_detail === 'emergency_card' && iceFieldOf(x.tags) === f);
+    return r ? iceFactValue(f, r.text) : '';
+  };
+  const ins = covs.find((c) => c.source_detail === 'emergency_card');
+  const { getBloodType } = await import('@/lib/blood-type');
+  const b = await getBloodType(id).catch(() => null);
+  return {
+    devices: fact('devices'),
+    notes: fact('notes'),
+    birth: fact('birth') || person?.birth_date || '',
+    blood: b && b !== 'unknown' ? b : fact('blood'),
+    insurance: ins ? ins.payer || ins.plan_name || '' : '',
+  };
+}
+
+/** Write the card's own fields into the record (only what changed; an emptied field is removed). */
+async function writeOwn(id: string, v: Partial<EmergencyInfo>, source: 'typed' | 'migrated') {
+  const facts = (await looseFacts.list(id, { status: 'all' })).filter((x) => x.source_detail === 'emergency_card');
+  const { parseBloodType, setBloodType } = await import('@/lib/blood-type');
+  for (const f of OWN) {
+    if (v[f] === undefined) continue;
+    let value = String(v[f] ?? '').trim();
+    if (f === 'blood' && value) {
+      const bt = parseBloodType(`blood type ${value}`);
+      if (bt) {
+        await setBloodType(id, bt);
+        value = '';
+      }
+    }
+    if (f === 'birth' && value) {
+      const iso = isoBirth(value);
+      const p = await people.get(id);
+      if (iso && !p?.birth_date) await people.update(id, { birth_date: iso, ...(p?.birth_year ? {} : { birth_year: Number(iso.slice(0, 4)) }) });
+      // The record's own date shown back on the card is not a new fact.
+      if (value === p?.birth_date && !facts.some((x) => iceFieldOf(x.tags) === f)) continue;
+    }
+    const cur = facts.find((x) => iceFieldOf(x.tags) === f);
+    if (!value) {
+      if (cur) await looseFacts.remove(cur.id);
+      continue;
+    }
+    const text = iceFactText(f, value);
+    if (cur) {
+      if (cur.text !== text) await looseFacts.update(cur.id, { text });
+    } else await looseFacts.add(id, { text, category: 'other', tags: iceTags(f), source_label: 'Emergency card', status: 'confirmed', source, source_detail: 'emergency_card' });
+  }
+  if (v.insurance !== undefined) {
+    const all = await coverages.list(id, { status: 'all' });
+    const cur = all.find((c) => c.source_detail === 'emergency_card');
+    const text = String(v.insurance ?? '').trim().slice(0, 200);
+    if (!text) {
+      if (cur) await coverages.remove(cur.id);
+    } else if (cur) {
+      if (cur.payer !== text) await coverages.update(cur.id, { payer: text, kind: coverageKindOf(text) });
+    } else
+      await coverages.add(id, { kind: coverageKindOf(text), payer: text, rank: all.length ? 2 : 1, status: 'confirmed', source, source_detail: 'emergency_card' });
+  }
+  if (v.doctor !== undefined && String(v.doctor ?? '').trim()) {
+    const docs = (await careContacts.list(id, { status: 'all' })).filter((c) => c.kind === 'doctor');
+    if (!knownDoctor(String(v.doctor), docs)) {
+      const d = splitDoctor(String(v.doctor));
+      if (d.name) await careContacts.add(id, { kind: 'doctor', name: d.name, phone: d.phone, status: 'confirmed', source, source_detail: 'emergency_card' });
+    }
+  }
+}
+
+/** Once per person: what an older version kept in the card's blob moves into the record; the blob keeps only settings. */
+async function copyOnce(id: string, blob: EmergencyInfo | null) {
+  if (await AsyncStorage.getItem(COPIED(id))) return;
+  if (blob) {
+    const own: Partial<EmergencyInfo> = {};
+    for (const f of [...OWN, 'insurance', 'doctor'] as const) if (String(blob[f] ?? '').trim()) own[f] = blob[f];
+    await writeOwn(id, own, 'migrated');
+    await AsyncStorage.setItem(key(id), JSON.stringify(iceSettings(blob)));
+  }
+  await AsyncStorage.setItem(COPIED(id), '1');
 }
 
 export async function loadIce(id = activeId()): Promise<EmergencyInfo | null> {
@@ -92,15 +179,12 @@ export async function loadIce(id = activeId()): Promise<EmergencyInfo | null> {
     const s = await AsyncStorage.getItem(key(id));
     const blob: EmergencyInfo | null = s ? { ...EMPTY_ICE, ...JSON.parse(s) } : null;
     if (!dbAvailable) return blob;
-    const live = await fromRecord(id);
-    const hasLive = !!(live.allergies || live.meds || live.conditions || live.doctor || live.contacts.length);
-    // Blood type saved on the profile (You tab, check-in, lab report) fills an empty card field.
-    const { getBloodType } = await import('@/lib/blood-type');
-    const b = await getBloodType(id).catch(() => null);
-    const profileBlood = b && b !== 'unknown' ? b : '';
-    if (!blob && !hasLive && !profileBlood) return null;
-    // A doctor typed into the card (not in the record yet) still shows.
-    return { ...(blob ?? EMPTY_ICE), ...live, doctor: live.doctor || blob?.doctor || '', blood: blob?.blood || profileBlood };
+    await copyOnce(id, blob).catch(() => {});
+    const [live, own] = await Promise.all([fromRecord(id), ownFromRecord(id)]);
+    const hasLive = !!(live.allergies || live.meds || live.conditions || live.doctor || live.contacts.length || own.devices || own.notes || own.insurance || own.blood || own.birth);
+    if (!blob && !hasLive) return null;
+    const settings = blob ? iceSettings(blob) : iceSettings(EMPTY_ICE);
+    return { ...EMPTY_ICE, ...settings, ...live, ...own };
   } catch {
     return null;
   }
@@ -121,9 +205,10 @@ export async function saveIce(v: EmergencyInfo, id = activeId()) {
       } else await careContacts.add(id, { ...row, name: row.name || row.phone!, kind: 'emergency', source: 'typed' });
     }
     for (const h of have) if (!keep.has(h.id)) await careContacts.remove(h.id);
-    const blob: Partial<EmergencyInfo> = { ...v };
-    for (const k of LIVE) delete blob[k];
-    await AsyncStorage.setItem(key(id), JSON.stringify(blob));
+    const old = await AsyncStorage.getItem(key(id)).catch(() => null);
+    await copyOnce(id, old ? { ...EMPTY_ICE, ...JSON.parse(old) } : null).catch(() => {});
+    await writeOwn(id, v, 'typed');
+    await AsyncStorage.setItem(key(id), JSON.stringify(iceSettings(v)));
   } else await AsyncStorage.setItem(key(id), JSON.stringify(v));
   import('@/lib/widget-sync').then((m) => m.syncWidgets()).catch(() => {});
 }
@@ -139,7 +224,7 @@ export async function draftIce(id = activeId()): Promise<EmergencyInfo> {
     : '';
   const of = (k: string) =>
     facts
-      .filter((x) => x.kind === k)
+      .filter((x) => x.kind === k && !x.unconfirmed)
       .map((x) => x.text)
       .join('; ');
   return {

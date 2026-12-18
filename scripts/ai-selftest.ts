@@ -254,7 +254,7 @@ Next: Call your clinic today.`;
   walk('src');
   const off = files.filter((f) => f !== 'src/lib/ai-ask.ts' && /runAI\([\s\S]*?profile:\s*false/.test(readFileSync(f, 'utf8')));
   check('no entry point turns the profile off', off.length === 0, off);
-  check('chat screen uses askAI', /askAI\(/.test(readFileSync('src/app/(home)/tools/chat.tsx', 'utf8')));
+  check('the chat uses askAI', /askAI\(/.test(readFileSync('src/lib/chat.ts', 'utf8')));
 }
 // ---------------------------------------------------------------- Anthropic models under "Other options"
 // ---------------------------------------------------------------- no hard-coded cloud model ids (they come from each key's model list)
@@ -276,7 +276,7 @@ Next: Call your clinic today.`;
   const an = readFileSync('src/lib/anthropic-ai.ts', 'utf8');
   check('Anthropic tool loop: tool_use → tool_result, at most 4 rounds', /tool_result/.test(an) && /MAX_TOOL_ROUNDS = 4/.test(an) && /anthropicTools\(\)/.test(an));
   const lab = readFileSync('src/lib/lab-analysis.ts', 'utf8');
-  check('deeper analysis: best model from the key’s list, sensitive tests left out', /bestModel\(opts\.deep\)/.test(lab) && /reportLines\(personId, reportId, !!opts\.deep/.test(lab));
+  check('deeper analysis: best model from the key’s list, sensitive tests left out (unless the person allowed them: sensitive-cloud.ts)', /bestModel\(opts\.deep\)/.test(lab) && /reportLines\(personId, reportId, hideSensitiveFor\(!!opts\.deep/.test(lab));
 }
 
 // ---------------------------------------------------------------- B-057: keyword routing when the AI is off

@@ -5,7 +5,7 @@ import { FactEditor } from "@/components/fact-editor";
 import { Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
-import { FOUND_ORDER, type Found, type FoundType } from "@/lib/extract";
+import { FOUND_ORDER, VISIT_NAME, type Found, type FoundType } from "@/lib/extract";
 import { foundKind, foundQuote, foundToValue, valueToFound } from "@/lib/fact-edit";
 import { tick } from "@/lib/haptics";
 
@@ -18,7 +18,7 @@ export function useFoundText() {
       case "none":
         return { main: t(`you.none_${f.none ?? "allergies"}` as never), sub: "" };
       case "medication":
-        return { main: join(f.name, f.detail), sub: f.how ?? "" };
+        return { main: join(f.name, f.detail), sub: join(f.status === "stopped" ? t("you.foundStopped") : undefined, f.how, f.date) };
       case "allergy":
         return { main: f.name, sub: f.detail ?? "" };
       case "vital":
@@ -28,9 +28,14 @@ export function useFoundText() {
       case "provider":
         return { main: f.name, sub: join(f.detail, f.phone) };
       case "lab":
-        return { main: `${f.name}: ${[f.value, f.detail].filter(Boolean).join(" ")}`, sub: f.date ?? "" };
+        return {
+          main: `${f.name}: ${[f.value, f.detail, f.flag].filter(Boolean).join(" ")}`,
+          sub: join(f.date, f.range ? t("you.foundRange", { range: f.range }) : undefined),
+        };
       case "contact":
         return { main: join(f.name, f.org), sub: join(f.detail, f.phone && (f.ext ? `${f.phone} ext. ${f.ext}` : f.phone), f.email) };
+      case "visit":
+        return { main: join(f.date, f.detail), sub: f.name === VISIT_NAME ? "" : f.name };
       default:
         return { main: f.name, sub: f.date ?? "" };
     }
@@ -90,7 +95,8 @@ export function FoundList({
           </Text>
           {g.rows.map((f) => {
             const w = text(f);
-            const label = `${t(`you.ft_${f.type}` as never)}: ${w.main}${w.sub ? `, ${w.sub}` : ""}`;
+            const note = f.check ? t("you.foundCheck", { value: f.check }) : f.check === "" ? t("you.foundNotSeen") : f.suggested && (f.type === "lab" || f.type === "vital") ? t("you.foundSuggested") : "";
+            const label = `${t(`you.ft_${f.type}` as never)}: ${w.main}${w.sub ? `, ${w.sub}` : ""}${note ? `. ${note}` : ""}`;
             return (
               <View
                 key={f.key}
@@ -125,6 +131,8 @@ export function FoundList({
                       {w.sub}
                     </Text>
                   ) : null}
+                  {/* The second reader (reader/*.ts): a value read two ways, or found only by the AI. */}
+                  {note ? <Text style={[Type.footnote, { color: c.modest, fontWeight: "700" }]}>{note}</Text> : null}
                   {foundKind(f) ? (
                     <Text style={[Type.footnote, { color: c.link }]} importantForAccessibility="no">
                       {f.quote ? t("learn.edit") : t("learn.tapToFix")}

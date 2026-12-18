@@ -1,7 +1,10 @@
 import AsyncStorage from '@/lib/store';
 
+import { dbAvailable } from '@/lib/db';
+import { priceListNames } from '@/lib/med-name';
 import { loadFacts } from '@/lib/memory';
-import { activeId } from '@/lib/people';
+import { activeId, peopleReady } from '@/lib/people';
+import * as repo from '@/lib/repo';
 import { loadForm } from '@/lib/profile';
 import { pillsTakenToday, setPillsTaken } from '@/lib/widget-sync';
 
@@ -24,19 +27,28 @@ export async function logDose(med: string, how: Dose['how'] = 'photo') {
   return list;
 }
 
-/** Every medicine we know about for the active person: the health form plus the health memory. */
+/**
+ * The medicines the active person takes now, one clean name per drug ("Rosuvastatin 40 mg", "Ozempic 0.25 mg",
+ * "Vitamin D"): for the price box, "Did I take it?", interactions and voice. From the medicine records (the
+ * graph), so stopped ones, questions saved by mistake, label directions and the person's own name are left out.
+ */
 export async function myMeds(): Promise<string[]> {
+  const id = activeId();
+  if (dbAvailable) {
+    try {
+      await peopleReady;
+      const [rows, p] = await Promise.all([repo.medications.list(id), repo.people.get(id)]);
+      return priceListNames(rows, p?.name ? [p.name] : []);
+    } catch {
+      return [];
+    }
+  }
+  // Web: the health form plus the health memory (no database).
   const [f, facts] = await Promise.all([loadForm(), loadFacts()]);
   const fromForm = (f?.meds ?? '')
     .split(/[,;\n]/)
     .map((x) => x.trim())
     .filter(Boolean);
   const fromMemory = facts.filter((x) => x.kind === 'med').map((x) => x.text.trim());
-  const seen = new Set<string>();
-  return [...fromForm, ...fromMemory].filter((m) => {
-    const k = m.toLowerCase();
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+  return priceListNames([...fromForm, ...fromMemory].map((raw_text) => ({ raw_text })));
 }

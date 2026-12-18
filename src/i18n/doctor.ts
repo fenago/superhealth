@@ -108,6 +108,11 @@ const en = {
 
   // Hub: video visit first (for people with no insurance)
   teleTop: 'No insurance? See a doctor by video today, {cost}.',
+  myDocTop: "Your doctor: {name}",
+  myDocSub: "Start with your own doctor. They know you, and many offices answer messages or have a nurse line.",
+  myDocCall: "Call my doctor",
+  myDocOpen: "Portal, address and history",
+  teleTopOwn: "Can't reach them, or it's after hours? A video visit today, {cost}.",
   teleTopSub: 'Talk to a real doctor or nurse from your phone. No insurance needed. Many are open day and night.',
   teleCircleBtn: 'Book with Circle Medical',
   teleCircleNote: 'Your own doctor by video, same or next day. From {circleSelf} without insurance, about {circleIns} with many plans. Not Medicaid.',
@@ -235,6 +240,11 @@ const es: Partial<typeof en> = {
   nearbyTeleSub: 'Hable con un profesional por video, a menudo a cualquier hora. Unos $30–$90.',
 
   teleTop: '¿No tiene seguro? Vea a un médico por video hoy, {cost}.',
+  myDocTop: "Su médico: {name}",
+  myDocSub: "Empiece con su propio médico. Le conoce, y muchas oficinas responden mensajes o tienen línea de enfermería.",
+  myDocCall: "Llamar a mi médico",
+  myDocOpen: "Portal, dirección e historial",
+  teleTopOwn: "¿No le contestan o ya cerraron? Una visita por video hoy, {cost}.",
   teleTopSub: 'Hable con un médico o enfermero de verdad desde su teléfono. No necesita seguro. Muchos atienden de día y de noche.',
   teleCircleBtn: 'Reservar con Circle Medical',
   teleCircleNote: 'Su propio médico por video, el mismo día o el siguiente. Desde {circleSelf} sin seguro, unos {circleIns} con muchos planes. No acepta Medicaid.',
@@ -361,6 +371,11 @@ const ht: Partial<typeof en> = {
   nearbyTeleSub: 'Wè yon pwofesyonèl pa videyo, souvan nenpòt lè. Anviwon $30–$90.',
 
   teleTop: 'Ou pa gen asirans? Wè yon doktè pa videyo jodi a, {cost}.',
+  myDocTop: "Doktè ou: {name}",
+  myDocSub: "Kòmanse ak pwòp doktè ou. Li konnen ou, e anpil biwo reponn mesaj oswa gen yon liy enfimyè.",
+  myDocCall: "Rele doktè m",
+  myDocOpen: "Pòtay, adrès ak istwa",
+  teleTopOwn: "Ou pa ka jwenn yo, oswa biwo a fèmen? Yon vizit pa videyo jodi a, {cost}.",
   teleTopSub: 'Pale ak yon vrè doktè oswa enfimyè nan telefòn ou. Ou pa bezwen asirans. Anpil ladan yo louvri lajounen kou lannwit.',
   teleCircleBtn: 'Pran randevou ak Circle Medical',
   teleCircleNote: 'Pwòp doktè ou pa videyo, menm jou a oswa demen. Apati {circleSelf} san asirans, anviwon {circleIns} ak anpil plan. Pa Medicaid.',

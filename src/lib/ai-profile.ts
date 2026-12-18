@@ -1,3 +1,5 @@
+import { staleNoDoctor } from '@/lib/stale-facts';
+import { conditionForAI } from '@/lib/condition-status';
 import { aiLanguageName, languageInfo } from '@/lib/languages';
 /* eslint-disable @typescript-eslint/no-require-imports */
 /**
@@ -35,6 +37,10 @@ export type ProfileSnapshot = {
   blood?: string;
   /** Height, weight over time, BMI, waist, smoking, alcohol, exercise (body-basics.ts bodyLine). */
   body?: string;
+  /** Last dental visit and eye exam, the next ones, the glasses prescription (dental-eye.ts dentalEyeLine). */
+  teethEyes?: string;
+  /** Partner, kids, pets, home, work, who they look after (life-basics.ts lifeLine). */
+  life?: string;
   /** Personal facts by category ("fear: scared of needles") and how to adapt answers to them. */
   personal?: string[];
   adapt?: string[];
@@ -72,6 +78,8 @@ export function formatProfile(p: ProfileSnapshot): string {
   if (p.pharmacy) lines.push(`- Pharmacy: ${p.pharmacy}`);
   if (p.lastVisit) lines.push(`- Last doctor visit: ${p.lastVisit}`);
   if (p.body) lines.push(`- ${p.body}`);
+  if (p.teethEyes) lines.push(`- ${p.teethEyes}`);
+  if (p.life) lines.push(`- ${p.life}`);
   if (p.blood) lines.push(`- ${p.blood}`);
   row('About them', p.personal);
   row('Cares for', p.caresFor);
@@ -125,7 +133,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       loadFacts(p.id).catch(() => []),
       AsyncStorage.getItem('hsl-lang').catch(() => null),
       p.id === 'me' ? loadHousehold().catch(() => null) : Promise.resolve(null),
-      p.id === 'me' ? loadReadings().catch(() => []) : Promise.resolve([]),
+      loadReadings(p.id).catch(() => []),
     ]);
     snap.lang = languageInfo(lang)?.code ?? 'en';
     if (p.id === 'me') {
@@ -158,7 +166,8 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const lines = await labProfileLines(p.id).catch(() => [] as string[]);
       if (lines.length) snap.labs = [...(snap.labs ?? []), ...lines.map((l) => `saved result: ${l}`)];
     }
-    const by = (k: string) => facts.filter((x) => x.kind === k && !POSSIBLE.test(x.text)).map((x) => x.text);
+    // A condition the record lists as possible (condition-status.ts) goes with "possible", never with their conditions.
+    const by = (k: string) => facts.filter((x) => x.kind === k && !x.unconfirmed && !POSSIBLE.test(x.text)).map((x) => x.text);
     snap.conditions = [...(snap.conditions ?? []), ...by('condition')];
     snap.meds = [...new Set([...(snap.meds ?? []), ...by('med')])];
     snap.allergies = [...new Set([...(snap.allergies ?? []), ...by('allergy')])];
@@ -181,13 +190,14 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       if (d) {
         const team = careTeamOf(d).map((m) => [m.isPrimary ? 'primary: ' : '', m.name, m.role && m.role !== 'other' ? ` (${m.role})` : m.specialty ? ` (${m.specialty})` : '', m.practice ? `, ${m.practice}` : ''].join(''));
         const staff = staffByOrg(d).flatMap((o) => o.people.map((m) => `${m.name}${o.org ? ` at ${o.org}` : ''}${m.specialty ? ` (${m.specialty})` : ''}`));
-        snap.careTeam = [...team, ...staff, ...snap.careTeam].slice(0, 10);
+        // A doctor on the record replaces an old "no regular doctor" answer.
+        snap.careTeam = [...team, ...staff, ...snap.careTeam.filter((x) => !staleNoDoctor(x, team.length > 0))].slice(0, 10);
         const ph = pharmaciesOf(d)[0];
         if (ph) snap.pharmacy = ph.name;
         const v = lastVisit(d);
         if (v) snap.lastVisit = [v.date, v.doctor ? `with ${v.doctor}` : '', v.followUpOn ? `follow-up due ${v.followUpOn}` : ''].filter(Boolean).join(', ');
         const cats = new Set<string>();
-        snap.personal = d.loose.slice(0, 12).map((r) => {
+        snap.personal = d.loose.filter((r) => !/^(Partner|Child|Pet|Home|Work|Looks after): /.test(r.title)).slice(0, 12).map((r) => {
           const cat = r.values.category || 'other';
           cats.add(cat);
           return cat === 'other' ? r.title : `${cat}: ${r.title}`;
@@ -199,10 +209,17 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const { loadBody, bodyLine } = require('@/lib/body-basics') as typeof import('@/lib/body-basics');
       const body = bodyLine(await loadBody(p.id).catch(() => null));
       if (body) snap.body = body;
+      const { loadDentalEye } = require('@/lib/dental-eye-store') as typeof import('@/lib/dental-eye-store');
+      const { dentalEyeLine } = require('@/lib/dental-eye') as typeof import('@/lib/dental-eye');
+      const te = await loadDentalEye(p.id).then(dentalEyeLine).catch(() => '');
+      if (te) snap.teethEyes = te;
+      const { loadLife, lifeLine } = require('@/lib/life-basics') as typeof import('@/lib/life-basics');
+      const life = lifeLine(await loadLife(p.id).catch(() => null));
+      if (life) snap.life = life;
     } catch {}
     snap.money = by('money');
     snap.goals = by('goal');
-    snap.possible = facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, ''));
+    snap.possible = [...facts.filter((x) => POSSIBLE.test(x.text)).map((x) => x.text.replace(POSSIBLE, '')), ...facts.filter((x) => x.unconfirmed).map((x) => conditionForAI(x.text, true))];
     const area = [row?.zip, row?.us_state ?? h?.state].filter(Boolean).join(', ');
     if (area) snap.area = area;
     if (h) {

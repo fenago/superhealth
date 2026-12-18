@@ -53,7 +53,9 @@ const NUMERIC = /^[<>]=?\s?-?\d[\d.,]*$|^-?\d[\d.,]*$/;
 
 /** True when the text looks like a Labcorp patient report this reader understands. */
 export function isLabcorp(text: string): boolean {
-  return /Laboratory Corporation of America|\bLabcorp\b/i.test(text) && /Current Result and Flag/i.test(text);
+  if (!/Current Result and Flag/i.test(text)) return false;
+  // The name, or (a photo cut off above the logo) the rest of the table header.
+  return /Laboratory Corporation of America|\bLabcorp\b/i.test(text) || (/Previous Result and Date/i.test(text) && /Reference Interval/i.test(text));
 }
 
 type ValueParts = { value: string; flagText: string; prev: string; prevStar: boolean; prevDate: string; unit: string; range: string };
@@ -185,7 +187,7 @@ export function parseLabcorp(text: string): ParsedReport | null {
   const all = text.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
   /* ------------------------------ header (page 1) ------------------------------ */
-  const details: ReportDetails = { labCompany: 'Labcorp', format: 'labcorp' };
+  const details: ReportDetails = { labCompany: /Laboratory Corporation of America|\bLabcorp\b/i.test(text) ? 'Labcorp' : '', format: 'labcorp' };
   const seller = sellerOf(text);
   if (seller) details.seller = seller;
   const patient: PatientDetails = {};

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-14",
+  "updated": "2026-12-17",
   "links": [
     {
       "a": "lab:hemoglobin-a1c",
@@ -162,6 +162,48 @@
       "b": "drug:levothyroxine",
       "note": "Iron can block thyroid pills if taken at the same time. Ask a pharmacist about spacing them.",
       "source": "FDA label (levothyroxine)"
+    },
+    {
+      "a": "drug:warfarin",
+      "rel": "matters for",
+      "b": "topic:teeth",
+      "note": "Warfarin raises bleeding. Tell your dentist you take it before any dental work.",
+      "source": "MedlinePlus (warfarin)"
+    },
+    {
+      "a": "drug:blood-thinner",
+      "rel": "matters for",
+      "b": "topic:teeth",
+      "note": "Blood thinners raise bleeding. Tell your dentist you take one before any dental work.",
+      "source": "MedlinePlus (apixaban, clopidogrel)"
+    },
+    {
+      "a": "drug:bone-medicine",
+      "rel": "matters for",
+      "b": "topic:teeth",
+      "note": "Rarely, these medicines lead to jaw bone problems after dental work. Tell your dentist you take one.",
+      "source": "FDA labels (alendronate, denosumab)"
+    },
+    {
+      "a": "drug:hydroxychloroquine",
+      "rel": "matters for",
+      "b": "topic:eyes",
+      "note": "Over years it can affect the retina, so regular eye exams are recommended while taking it.",
+      "source": "American Academy of Ophthalmology screening guidance (2016)"
+    },
+    {
+      "a": "topic:diabetes",
+      "rel": "matters for",
+      "b": "topic:eyes",
+      "note": "Diabetes can harm the eyes without symptoms. A dilated eye exam every year is recommended.",
+      "source": "National Eye Institute; ADA Standards of Care"
+    },
+    {
+      "a": "topic:diabetes",
+      "rel": "matters for",
+      "b": "topic:teeth",
+      "note": "Diabetes raises the chance of gum disease, and gum disease can make blood sugar harder to control.",
+      "source": "NIDDK (diabetes, gum and tooth problems)"
     }
   ]
 }
