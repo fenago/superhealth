@@ -4,7 +4,7 @@
  * BENCH_MODEL_FILE mode does. Each row carries the question's known answer patterns, so any answer to it (teacher,
  * Gemma, the fine-tuned file) is graded the same way.
  *
- *   FT_PEOPLE=<people.jsonl> bun scripts/finetune/harvest.ts <out.jsonl> [--splits train,dev] [--ablate 0.3] [--seed 7]
+ *   FT_PEOPLE=<people.jsonl> bun scripts/finetune/harvest.ts <out.jsonl> [--splits train,dev] [--ablate 0.3] [--seed 7] [--general q.txt]
  *
  * Modes: 70% `full` (what the app does), the rest spread over the bench's ablations (no-cards, no-helpers,
  * no-record-facts), so the student learns to answer from whatever context it gets. One line per prompt:
@@ -35,6 +35,13 @@ const ablate = Number(arg('--ablate', '0.3'));
 const seed = Number(arg('--seed', '7'));
 const sha1 = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex');
 export const promptKey = (system: string, prompt: string) => sha1(`${system}\n\u0000\n${prompt}`).slice(0, 16);
+// --general <file>: replay rows. One plain question per line ("es|" prefix = Spanish), asked as each person; no answer
+// patterns (replay keeps the base model's own answers to everyday questions so the fine-tune does not drift).
+const generalFile = arg('--general');
+const general = generalFile
+  ? (require('node:fs') as { readFileSync(p: string, e: string): string }).readFileSync(generalFile, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean)
+      .map((l) => (l.startsWith('es|') ? { q: l.slice(3), lang: 'es' } : { q: l, lang: 'en' }))
+  : [];
 const commit = new TextDecoder().decode(Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD']).stdout).trim();
 
 const ABLATIONS = ['no-cards', 'no-helpers', 'no-record-facts'] as const;
@@ -64,7 +71,10 @@ let own = 0;
 for (const p of FT as unknown as Person[]) {
   if (!splits.has(p.split)) continue;
   const r = rng(seed ^ parseInt(p.person.replace(/-/g, '').slice(0, 8), 16));
-  for (const x of questionsFor(p, seed + n)) {
+  const qs: FtQ[] = general.length
+    ? general.map((g, i) => ({ id: `${p.person.slice(0, 8)}-g${i}`, who: p.person, cat: 'general', kind: 'general', q: g.q, ok: [], bad: [], lang: g.lang }) as unknown as FtQ)
+    : questionsFor(p, seed + n);
+  for (const x of qs) {
     const mode: Mode = r() < ablate ? ABLATIONS[Math.floor(r() * ABLATIONS.length)] : 'full';
     const { system, prompt } = await context(x, mode);
     if (!prompt) {

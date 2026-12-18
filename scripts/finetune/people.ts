@@ -153,7 +153,7 @@ const ageOf = (rows: Record<string, Row[]>) => 2026 - Number(rows.people?.[0]?.b
 export const hasEnough = (rows: Record<string, Row[]>) =>
   ageOf(rows) >= 25 && (rows.medications ?? []).length >= 2 && (rows.lab_results ?? []).length >= 5 && !rows.people?.[0]?.deceased_on;
 
-if (import.meta.main) {
+if ((import.meta as unknown as { main?: boolean }).main) {
   const args = process.argv.slice(2);
   const arg = (k: string, d?: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
   const csv = arg('--csv');

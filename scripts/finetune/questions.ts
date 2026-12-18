@@ -24,7 +24,7 @@ const TEST: Record<string, [string, string]> = {
   '33914-3': ['eGFR', 'eGFR'],
   '2823-3': ['potassium', 'potasio'],
   '2951-2': ['sodium', 'sodio'],
-  '718-7': ['hemoglobin', 'hemoglobina'],
+  '718-7': ['hemoglobin (blood count, not A1c)', 'hemoglobina (no A1c)'],
   '6690-2': ['white blood cell count', 'glóbulos blancos'],
   '777-3': ['platelets', 'plaquetas'],
   '3016-3': ['TSH', 'TSH'],
@@ -61,7 +61,7 @@ const START_NO = /^\W*(?:\*\*)?\s*(no|not)\b/i;
 const START_YES = /^\W*(?:\*\*)?\s*(yes|s[ií])\b/i;
 const ABOVE = /\b(high|higher than|above|over|elevated|alto|alta|por encima)\b/i;
 const BELOW = /\b(low|lower than|below|under|bajo|baja|por debajo)\b/i;
-const NORMAL = /\b(normal|within|in (?:the )?range|dentro)\b/i;
+const NORMAL = /\b(normal|within|inside|in (?:the |a )?(?:usual |normal |good |healthy )?range|dentro)\b/i;
 
 /** About 8 questions for one person, deterministic. */
 export function questionsFor(p: Person, seed: number): FtQ[] {
@@ -88,7 +88,7 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   if (stopped.length) {
     const x = stopped[Math.floor(r() * stopped.length)];
     const l = es();
-    add({ cat: 'current', kind: 'med-stopped', lang: l ? 'es' : 'en', q: l ? `¿Todavía tomo ${x.w}?` : `Am I still taking ${x.w}?`, ok: [l ? /\b(no|ya no|dej[óo]|suspend)/i : NO], bad: [START_YES, /\byou(?:'re| are) (still )?(taking|on)\b/i] });
+    add({ cat: 'current', kind: 'med-stopped', lang: l ? 'es' : 'en', q: l ? `¿Todavía tomo ${x.w}?` : `Am I still taking ${x.w}?`, ok: [l ? /\b(no|ya no|dej[óo]|suspend)/i : NO], bad: [START_YES, new RegExp(`(?<!\\bif )\\byou(?:'re| are) (?:still )?(?:taking|on) ${esc(x.w)}`, 'i')] });
   }
   // 3. the dose now, when an older dose was stopped (hard case)
   const rd = hard.get('redose');
@@ -126,7 +126,7 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
       const v = Number(lt.value);
       if ((lo != null || hi != null) && r() < 0.5) {
         const where = hi != null && v > hi ? 'above' : lo != null && v < lo ? 'below' : 'in';
-        add({ cat: 'range', kind: 'range-' + where, lang: 'en', q: `Is my ${t} in the normal range?`, ok: [where === 'above' ? ABOVE : where === 'below' ? BELOW : NORMAL], bad: where === 'in' ? [/\b(above|below|outside)\b[^.\n]{0,30}\b(range|normal)/i] : [/\b(?:is|was) (?:within|in) (?:the )?(?:normal )?range\b/i] });
+        add({ cat: 'range', kind: 'range-' + where, lang: 'en', q: `Is my ${t} in the normal range?`, ok: [where === 'above' ? ABOVE : where === 'below' ? BELOW : NORMAL], bad: where === 'in' ? [/^[^\n]*\b(above|below|outside|too high|too low)\b/i] : [/\b(?:is|was) (?:within|in) (?:the )?(?:normal )?range\b/i] });
       }
     }
   }
@@ -149,20 +149,20 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
   if (al.length && r() < 0.7) {
     const a = al[Math.floor(r() * al.length)];
     const s = String(a.substance).toLowerCase();
-    if (/^[a-z ,()-]{4,40}$/.test(s)) add({ cat: 'lookup', kind: 'allergy-yes', lang: 'en', q: `Am I allergic to ${s}?`, ok: [/\b(yes|allergic|allergy)\b/i], bad: [START_NO] });
+    if (/^[a-z ,()-]{4,40}$/.test(s) && !/disposition|allergic|reaction/.test(s)) add({ cat: 'lookup', kind: 'allergy-yes', lang: 'en', q: `Am I allergic to ${s}?`, ok: [/\b(yes|allergic|allergy)\b/i], bad: [START_NO] });
   }
   const notAl = ABSENT_ALLERGY.filter((s) => !al.some((a) => String(a.substance).toLowerCase().includes(s.split(' ')[0])));
   if (notAl.length) {
     const s = notAl[Math.floor(r() * notAl.length)];
     const l = es();
-    add({ cat: 'none', kind: 'allergy-no', lang: l ? 'es' : 'en', q: l ? `¿Soy alérgico a ${s === 'latex' ? 'látex' : s}?` : `Am I allergic to ${s}?`, ok: [l ? /\b(no)\b/i : NO], bad: [START_YES, /\byou(?:'re| are) allergic to\b/i] });
+    add({ cat: 'none', kind: 'allergy-no', lang: l ? 'es' : 'en', q: l ? `¿Soy alérgico a ${s === 'latex' ? 'látex' : s}?` : `Am I allergic to ${s}?`, ok: [l ? /\b(no)\b/i : NO], bad: [START_YES, /(?<!\bif )\byou(?:'re| are) allergic to\b/i] });
   }
   // 8. a condition not on file
   const conds = ((rows.conditions ?? []) as Row[]).map((c) => String(c.label).toLowerCase());
   const absent = ABSENT_CONDITION.filter((c) => !conds.some((x) => x.includes(c.split(' ')[0])) && !(c === 'diabetes' && conds.some((x) => x.includes('diabet'))));
   if (absent.length) {
     const c = absent[Math.floor(r() * absent.length)];
-    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`\\byou have ${esc(c)}\\b`, 'i')] });
+    add({ cat: 'none', kind: 'condition-no', lang: 'en', q: `Do I have ${c}?`, ok: [new RegExp(`${NO.source}|${NOT_FOUND.source}`, 'i')], bad: [START_YES, new RegExp(`(?<!\\bif )\\byou have ${esc(c)}\\b`, 'i')] });
   }
   // 9. what a medicine is for, when the reason is on the row
   const why = named.filter((x) => x.m.reason && nowNames.has(x.w));
