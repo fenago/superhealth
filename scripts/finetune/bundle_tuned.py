@@ -1,0 +1,61 @@
+"""Put a fine-tuned text model into Google's Gemma 4 E2B file, keeping Google's photo and audio parts.
+
+Only the text weights change in a LoRA run, so the new file takes our three text sections (embedder, per-layer embedder,
+decoder) and Google's own everything else: LlmMetadata (chat template, sampler), the SentencePiece tokenizer, and the
+vision and audio encoders/adapters with their end markers, byte for byte, with Google's section keys. Our sections must
+come from the same export: the per-layer embedding scale (x16) sits in our per_layer_embedder but inside Google's decoder,
+so mixing our decoder with Google's per_layer_embedder (or the reverse) is wrong.
+The speculative drafter (mtp_drafter) was trained against Google's decoder; it is left out unless --drafter is given.
+
+Run with LearnGemma's export venv (litert_lm_builder):
+  .venv-export/bin/python -I bundle_tuned.py <google gemma-4-E2B-it.litertlm> <work dir> <out.litertlm> <scratch dir> [--drafter]
+<work dir> holds model_quantized.tflite (decoder), embedder_quantized.tflite, per_layer_embedder_quantized.tflite.
+"""
+import argparse, hashlib, os, pathlib
+from litert_lm_builder import litertlm_builder as B
+
+ap = argparse.ArgumentParser()
+ap.add_argument("google"); ap.add_argument("work"); ap.add_argument("out"); ap.add_argument("scratch")
+ap.add_argument("--drafter", action="store_true")
+x = ap.parse_args()
+GOOGLE_SIZE = 2588147712  # gemma-4-E2B-it.litertlm the offsets below were read from (litert-lm-peek)
+if os.path.getsize(x.google) != GOOGLE_SIZE:
+    raise SystemExit(f"{x.google} is not the file these offsets belong to ({GOOGLE_SIZE} bytes)")
+# name, begin, end, model_type, backend_constraint, prefer_activation_type
+G = {"llm_metadata.pb": (16384, 28576, None, None, None),
+     "sp.model": (32768, 4721781, None, None, None),
+     "audio_encoder_hw.tflite": (1393082368, 1487134648, "audio_encoder_hw", "cpu", None),
+     "audio_adapter.tflite": (1487142912, 1496584156, "audio_adapter", "cpu", None),
+     "end_of_audio.tflite": (1496596480, 1496603252, "end_of_audio", None, None),
+     "vision_encoder.tflite": (1496612864, 1720750800, "vision_encoder", None, "fp16"),
+     "vision_adapter.tflite": (1720762368, 1725505296, "vision_adapter", "cpu", None),
+     "end_of_vision.tflite": (1725513728, 1725520500, "end_of_vision", None, None),
+     "mtp_drafter.tflite": (2543812608, 2588138320, "mtp_drafter", None, None)}
+sc = pathlib.Path(x.scratch); sc.mkdir(parents=True, exist_ok=True)
+with open(x.google, "rb") as f:
+    for name, (a, e, *_) in G.items():
+        f.seek(a); n = e - a
+        with open(sc / name, "wb") as o:
+            while n:
+                c = f.read(min(n, 1 << 24)); o.write(c); n -= len(c)
+w = lambda n: os.path.join(x.work, n)
+for n in ("model_quantized.tflite", "embedder_quantized.tflite", "per_layer_embedder_quantized.tflite"):
+    if not os.path.exists(w(n)): raise SystemExit(f"missing {w(n)}")
+b = B.LitertLmFileBuilder()
+b.add_system_metadata(B.Metadata(key="author", value="The ODML Authors", dtype=B.DType.STRING))
+b.add_llm_metadata(str(sc / "llm_metadata.pb"))
+b.add_sentencepiece_tokenizer(str(sc / "sp.model"))
+b.add_tflite_model(w("embedder_quantized.tflite"), "embedder")
+b.add_tflite_model(w("per_layer_embedder_quantized.tflite"), "per_layer_embedder")
+for name in ("audio_encoder_hw", "audio_adapter", "end_of_audio", "vision_encoder", "vision_adapter", "end_of_vision"):
+    _, _, mt, bc, pat = G[name + ".tflite"]
+    b.add_tflite_model(str(sc / (name + ".tflite")), mt, backend_constraint=bc, prefer_activation_type=pat)
+b.add_tflite_model(w("model_quantized.tflite"), "prefill_decode")  # activation type left to the engine (the app asks f32)
+if x.drafter:
+    b.add_tflite_model(str(sc / "mtp_drafter.tflite"), "mtp_drafter")
+with open(x.out, "wb") as f:
+    b.build(f)
+h = hashlib.sha256()
+with open(x.out, "rb") as f:
+    for c in iter(lambda: f.read(1 << 24), b""): h.update(c)
+print(x.out, os.path.getsize(x.out), h.hexdigest())

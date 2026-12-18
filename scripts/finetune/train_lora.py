@@ -55,8 +55,11 @@ sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / warm
 
 def step_loss(r):
     p, t = encode(r)
-    ids = torch.tensor([p + t], device=DEV); lab = torch.tensor([[-100] * len(p) + t], device=DEV)
-    return model(input_ids=ids, labels=lab).loss
+    # Only the answer positions need logits: with a 262k vocabulary, full logits for a
+    # 2k-token prompt cost several GB and pushed this Mac into swap.
+    ids = torch.tensor([p + t], device=DEV)
+    logits = model(input_ids=ids, logits_to_keep=len(t) + 1).logits[0, :-1].float()
+    return torch.nn.functional.cross_entropy(logits, torch.tensor(t, device=DEV))
 
 @torch.no_grad()
 def dev_loss():
