@@ -47,3 +47,27 @@ So the order of work: (a) the notes → graph step (vaccines, results series, fa
 corrections, paid bills); (b) work more out in code before the model sees it, the kind of mistake Gemma makes with
 correct facts: current vs stopped stated once per medicine, above/below range stated per result, counts done in
 code.
+
+## Rerun on the fixed graph (commit eee0a08), graded blind the same way
+
+Fixes between the runs: the reader (dates, record exports, appointments, orders, bills, vaccines, family history,
+merges, visits, phones), doctors sharing a last name kept apart, a newer dose leading, ended allergies marked past, a
+"medicines now" line beside old lists. Six documents-only questions whose answers no document states were taken out
+(`NOT_IN_DOCS` in `run.ts`), so both runs are compared on the same 102.
+
+| Graph built from | Model | Before: right / partly / wrong | After: right / partly / wrong |
+|---|---|---|---|
+| Notes only (102) | Gemma E2B | 57 / 28 / 17 | **69 / 25 / 8** |
+| Notes only (102) | Strong | 81 / 12 / 9 | **91 / 10 / 1** |
+| Records (126) | Gemma E2B | 110 / 15 / 1 | 106 / 19 / 1 |
+| Records (126) | Strong | 123 / 3 / 0 | 119 / 7 / 0 |
+
+- From notes, the graph was the limit, and fixing it moved both models: the strong model 81 → 91 right and 9 → 1
+  wrong; Gemma 57 → 69 right, wrong halved.
+- From records, both models moved down by 4 together: that is the spread between grading runs (different graders,
+  same rules), not a change; nothing in the records path changed what reaches the prompt.
+- What remains is mostly the phone model: from records 106 vs 119, from notes 69 vs 91, with the facts in the prompt.
+  That gap is what the fine-tune (docs/v2/finetune-teacher-plan.md) is for.
+
+E4B (Gemma 4 E4B, the app's optional download), on the first run, graded blind against E2B on records: 116 / 9 / 1 vs
+110 / 15 / 1, at about 2.3 times the time per answer.

@@ -1,0 +1,716 @@
+[
+ {
+  "id": "rosa-1",
+  "who": "rosa",
+  "question": "Am I still taking metformin 500?",
+  "A": "**You are currently taking Metformin 1000 mg.**\n\n### Metformin Information\n*   Your newest visit note from July 18, 2023, says to increase Metformin from 500 mg twice daily to 1000 mg twice daily.\n*   Your saved list shows Metformin 1000 mg is what you are taking now.\n*   Your records show you were taking Metformin 500 mg twice a day with meals before July 18, 2023 [4, 6].\n\n### Summary of Medications\n*   Your current medications include Metformin 1000 mg for Type 2 Diabetes.\n*   Other current medications include Atorvastatin 40 mg, Aspirin 81 mg, Sitagliptin 100 mg, Januvia 100 mg, Losartan 50 mg, Insulin, Insulin Glargine 10 units, Lantus Solostar 100 units/ml, Glucose, Cholecalciferol 2000 units.\n\n### Next Step",
+  "B": "**Metformin: your newest visit note (Jul 18, 2023) says Increase metformin from 500 mg twice daily to 1000 mg twice daily. Your saved list still shows Metformin 500MG, so you may want to update it.**\n\n### What your records show\n- You still take metformin, but the dose went up to **1000 mg twice a day** in July 2023.\n- Your pill bottle from May 5, 2024 says \"METF0RMIN HCL 1000MG TAB\", 1 tab twice daily with meals.\n- Your Palm Crest visit note from Jan 20, 2026 also lists \"Metformin 1000 mg: twice a day with meals\".\n- The 500 mg bottles and lists are from 2022 and early 2023. That is what you took then.\n\n### Fix your list\n- Your saved list still says Metformin 500MG. Changing it to 1000 mg keeps your answers and price checks right.\n- If your bottle at home says something different, ask your pharmacist. Their advice is free.\n\n```actions\n[\"interactions\",\"importfiles\"]\n```"
+ },
+ {
+  "id": "rosa-2",
+  "who": "rosa",
+  "question": "Am I on lisinopril?",
+  "A": "**No, you are not currently taking Lisinopril.**\n\n### Current Medications\n*   Metformin 500MG\n*   Atorvastatin 40 mg\n*   Aspirin 81 mg\n*   Sitagliptin 100 mg\n*   Januvia 100 mg\n*   Losartan 50 mg\n*   Vitamin D3 2,000 IU\n*   Insulin Glargine 10 units\n*   Lantus Solostar 100 units/ml\n*   Glucose\n*   Cholecalciferol 2000 units\n\n### Lisinopril Status\n*   Lisinopril 20MG was stopped on Apr 16, 2024.\n*   Lisinopril was prescribed by Dr. Miguel Ruiz until Apr 16, 2024.\n*   Lisinopril was for Hypertension until Apr 16, 2024.\n*   You have an allergy to Lisinopril, which caused a cough.",
+  "B": "**No. Your records say lisinopril was stopped on Apr 16, 2024 because it gave you a cough.**\n\n### What your records show\n- Lisinopril 20MG was stopped on Apr 16, 2024 and is not on your list now (side effect: cough).\n- Your newest Palm Crest visit note, Nov 10, 2026, lists losartan 50 mg once a day for blood pressure, and lists \"lisinopril (cough)\" under allergies.\n- Older lists from 2022 show lisinopril. That is what you took then.\n\n### One thing to check\n- Your VA Blue Button report from Dec 1, 2026 still says \"HTN controlled on lisinopril\". That looks out of date.\n- Tell your VA team you take losartan now, not lisinopril, so their list matches.\n\n### Your blood pressure\n- Your top number went DOWN by 7: from 140/89 on Dec 30, 2023 to 133/82 on Dec 12, 2026. The usual range for adults is under 120/80. Only your doctor can say what this means for you.\n\n```actions\n[\"interactions\",\"lookups\"]\n```"
+ },
+ {
+  "id": "rosa-3",
+  "who": "rosa",
+  "question": "How much insulin do I take?",
+  "A": "**Insulin: your newest visit note (Aug 24, 2025) says - Insulin glargine (Lantus): LOWER your dose from 14 units to 12 units at bedtime until you see your endocrinologist. Your saved list still shows Insulin, so you may want to update it.**\n\n### Your insulin now\n- **Lantus (insulin glargine): 12 units under the skin at bedtime**, once a day.\n- Dr. Grace Okafor prescribes it, and MedPost Mail Pharmacy fills it.\n- Your newest endocrinology note, Dec 8, 2026, still lists \"Lantus (insulin glargine): 12 units at bedtime\".\n\n### How it changed\n- May 6, 2025: started at 10 units at bedtime.\n- By Aug 2025 you were on 14 units, then the ER lowered it to 12 units after a low sugar.\n\n### Fix your list\n- Your saved list still shows \"Insulin Glargine 10 units\". Changing it to 12 units keeps your list right.\n- Never change your dose on your own. Dr. Grace Okafor or your pharmacist can answer dose questions.\n\n```actions\n[\"took\",\"cheaper\",\"interactions\"]\n```",
+  "B": "**Insulin: your newest visit note (Aug 24, 2025) says - Insulin glargine (Lantus): LOWER your dose from 14 units to 12 units at bedtime until you see your endocrinologist.**\n\n### Insulin Dosage Information\n*   You currently take Insulin Glargine 12 units at bedtime.\n*   This dose was changed from 14 units to 12 units at bedtime on August 24, 2025, until you see your endocrinologist.\n*   The insulin was prescribed by Dr. Grace Okafor for Type 2 Diabetes [1, 2, 3].\n\n### Current Medications\n*   Metformin 1000 mg twice a day with meals [5, 6, 10].\n*   Losartan 50 mg once a day [5, 6, 10].\n*   Atorvastatin 40 mg at bedtime [5, 6, 10].\n*   Januvia (sitagliptin) 100 mg once a day [5, 6, 10].\n*   Lantus (insulin glargine) 12 units at bedtime [5, 6, 10].\n*   Aspirin 81 mg once a day [5, 6, 10].\n*   Vitamin D3 2,000 IU once a day [5, 6, 10].\n*   Glucose test strips (Accu-Chek Guide) to test up to 2 times a day [5, 6, 10].\n*   Glucose tablets 4 g, taken 4 tablets if sugar is under 70 [6, 10]."
+ },
+ {
+  "id": "rosa-4",
+  "who": "rosa",
+  "question": "What pharmacy fills my metformin?",
+  "A": "**The pharmacy that fills your Metformin is Sunbelt Pharmacy #212.**\n\n### Pharmacy Information\n*   Sunbelt Pharmacy #212 fills your Metformin.\n*   Other pharmacies that fill your medications include MedPost Mail Pharmacy and Va Cmop Mail Pharmacy.",
+  "B": "**Your newest metformin bottles come from MedPost Mail Pharmacy, even though your saved list still shows Sunbelt Pharmacy #212.**\n\n### What your records show\n- Your saved list says metformin is filled at Sunbelt Pharmacy #212, phone (561) 555-0176.\n- But your newest pill bottles, from Mar 11, 2026 and Sep 10, 2026, say \"MedPost Mail Pharmacy 1-800-555-0155\" for \"METFORMIN HCL 1000 MG TABLET\".\n- Your own note from Dec 11, 2026 says \"Pharmacy: MedPost mail order 1-800-555-0155\".\n- Sunbelt filled your metformin back in 2022.\n\n### What to do\n- MedPost looks like your metformin pharmacy now. You may want to update your saved list so refills and price checks go to the right place.\n- Questions about a refill? MedPost: 1-800-555-0155.\n\n```actions\n[\"careteam\",\"receipt\",\"nearby\"]\n```"
+ },
+ {
+  "id": "rosa-5",
+  "who": "rosa",
+  "question": "What insurance do I have now?",
+  "A": "**You currently have Harborview insurance.**\n\n### Your Insurance Information\n*   You have Harborview insurance now.\n*   Your coverage under the Seabright PPO 1500 plan ended on 12/31/2024.\n*   Your Silver 4200 HMO coverage started on January 1, 2025.",
+  "B": "**You have Harborview Health now, a Silver 4200 HMO plan that started January 1, 2025.**\n\n### Your plan now\n- Your records say \"Your Silver 4200 HMO coverage starts January 1, 2025\".\n- Your own note says \"Cambié de seguro: ahora tengo Harborview\".\n- Harborview numbers from your card:\n  - Members: 1-888-555-0172 (TTY 711)\n  - Nurse line 24/7: 1-888-555-0173\n  - Pharmacy help: 1-888-555-0174\n  - Mail order: MedPost Mail Pharmacy 1-800-555-0155\n\n### Your old plan\n- Seabright PPO 1500 (Palm County Schools) ended on 12/31/2024.\n\n```actions\n[\"card\",\"coverage\",\"triage\"]\n```"
+ },
+ {
+  "id": "rosa-6",
+  "who": "rosa",
+  "question": "Is Dr. Ruiz still my doctor?",
+  "A": "**No. Dr. Miguel Ruiz retired on June 30, 2023, so Dr. Miguel Ruiz is no longer your doctor.**\n\n### What your records show\n- A letter from Ruiz Family Medicine on May 1, 2023 says Dr. Miguel Ruiz \"will retire on June 30, 2023\" and your records moved to Palm Crest Primary Care.\n- Your Palm Crest note from Jul 18, 2023 says \"Previous primary doctor Dr. Miguel Ruiz retired June 2023\".\n- Your VA report from Dec 1, 2026 still names Dr. Miguel Ruiz as your PCP. That part looks out of date.\n\n### Your doctors now\n- Primary care: Dr. Anita Patel, Palm Crest Primary Care, 880 Heron Bay Ave Suite 200, Wellington, (561) 555-0188. Your last visit with Dr. Anita Patel was Nov 10, 2026.\n- Diabetes (endocrinology): Dr. Grace Okafor. Your last visit was Dec 8, 2026.\n\n### Fix your list\n- Your app still shows Dr. Miguel Ruiz as current, and as the prescriber for metformin, atorvastatin and aspirin. You may want to mark Dr. Miguel Ruiz as a past doctor.\n\n```actions\n[\"careteam\",\"adddoctor\"]\n```",
+  "B": "**Dr. Ruiz is no longer your current doctor.**\n\n### Doctor Information\n*   Dr. Miguel Ruiz is retiring on June 30, 2023.\n*   Your records will be transferred to Palm Crest Primary Care.\n*   Dr. Anita Patel is the doctor you can schedule with at Palm Crest Primary Care.\n\n### Next Steps"
+ },
+ {
+  "id": "rosa-7",
+  "who": "rosa",
+  "question": "What medicines do I take for diabetes?",
+  "A": "**You take three medicines for diabetes: metformin, Januvia (sitagliptin) and Lantus (insulin glargine).**\n\n### Your diabetes medicines now\n- **Metformin 1000 mg**, twice a day (it was 500 mg until Jul 18, 2023).\n- **Januvia (sitagliptin) 100 mg**, once a day, from Dr. Grace Okafor.\n- **Lantus (insulin glargine) 12 units** under the skin at bedtime, from Dr. Grace Okafor, filled at MedPost Mail Pharmacy.\n- **Glucose tablets**, only if your sugar is low.\n\n### Fix your list\n- Your saved list still says Metformin 500MG and Insulin Glargine 10 units. Your records show 1000 mg and 12 units now. You may want to update them.\n\n### Save money\n- Januvia can cost a lot. The app can look for lower prices on these medicines.\n\n```actions\n[\"cheaper\",\"interactions\",\"lookups\"]\n```",
+  "B": "**You take Insulin Glargine, Sitagliptin, and Metformin for your diabetes.**\n\n### Your Diabetes Medications\n*   **Insulin Glargine (Lantus):** You take 12 units at bedtime, which started in May 2025.\n*   **Sitagliptin:** You take 100 mg once daily, which started in February 2024.\n*   **Metformin:** You take 1000 mg twice daily.\n\n### Other Medications\n*   **Losartan:** You take 50 mg for your blood pressure.\n*   **Atorvastatin:** You take 40 mg at bedtime for your cholesterol.\n*   **Aspirin:** You take 81 mg daily.\n*   **Vitamin D3:** You take 2,000 IU once a day.\n*   **Cholecalciferol:** You take 2000 units daily via VA.\n\n### Next Steps"
+ },
+ {
+  "id": "rosa-8",
+  "who": "rosa",
+  "question": "Is the blood pressure pill that made me cough still on my list?",
+  "A": "**The blood pressure pill that made you cough is still on your list.**\n\n### Medicine List Check\n*   Losartan 50 mg is currently on your list.\n*   Lisinopril is no longer on your list.\n\n### Next Steps",
+  "B": "**No. The pill that made you cough was lisinopril, and it was taken off your list on Apr 16, 2024.**\n\n### What your records show\n- Lisinopril is listed as PAST. It was for blood pressure until Apr 2024.\n- Your cough is marked as gone since Jan 2024.\n- You take **losartan 50 mg** now for blood pressure, from Dr. Anita Patel, since Apr 16, 2024.\n\n### About a cough from blood pressure pills\n- A dry cough can be a side effect of some blood pressure pills, like lisinopril. It usually fades after the pill is stopped.\n- If a cough comes back: drink warm fluids, try honey in warm water, and use a humidifier at night.\n- A cough that lasts more than 3 weeks is worth a visit.\n- Call 911 if you have trouble breathing, chest pain, or swelling of the lips or throat.\n\n### One open item\n- A \"Recheck blood pressure and potassium in 4 weeks\" order from Apr 16, 2024 still shows as OVERDUE. Ask Dr. Anita Patel if it was done.\n\nIs the cough back now, or were you just checking your list?\n\n```actions\n[\"triage\",\"prevention\"]\n```"
+ },
+ {
+  "id": "rosa-9",
+  "who": "rosa",
+  "question": "How many units is my bedtime shot now?",
+  "A": "**Insulin: your newest visit note (Aug 24, 2025) says - Insulin glargine (Lantus): LOWER your dose from 14 units to 12 units at bedtime until you see your endocrinologist. Your saved list still shows Insulin, so you may want to update it.**\n\n### Your bedtime shot now\n- **12 units of Lantus (insulin glargine) at bedtime**.\n- Your pill bottle from Jun 10, 2026 says \"INJECT 12 UNITS UNDER THE SKIN AT BEDTIME\".\n- Your newest endocrinology note, Dec 8, 2026, still lists 12 units at bedtime.\n- Your Oct 2025 visit note says \"No more lows since Lantus was lowered to 12 units\".\n\n### Fix your list\n- Your saved list still shows \"Insulin Glargine 10 units\". You may want to change it to 12 units.\n- Never change your dose on your own. Dr. Grace Okafor or your pharmacist can help with dose questions.\n\n```actions\n[\"nextsteps\",\"triage\"]\n```",
+  "B": "**Your current bedtime shot is 12 units.**\n\n### Insulin Details\n*   Your Insulin Glargine (Lantus) is set to 12 units at bedtime [1, 2, 4, 8, 9, 10].\n*   This dose was lowered from 14 units to 12 units on August 24, 2025, until you see your endocrinologist [1, 6].\n*   This medication is prescribed by Dr. Grace Okafor for Type 2 Diabetes [1, 2, 10].\n\n### Next Steps"
+ },
+ {
+  "id": "rosa-10",
+  "who": "rosa",
+  "question": "Why did I stop lisinopril?",
+  "A": "**Your note \"VA Blue Button report\" on 2024-04 says hTN: lisinopril stopped Apr 2024 due to cough; now losartan 50 mg.**\n\n### Why Lisinopril Was Stopped\n*   The cough was a side effect of lisinopril.\n*   The note mentioned that the dry cough that wouldn't go away could be a side effect of lisinopril.\n*   The doctor stopped the lisinopril because of the cough.\n\n### Other Relevant Information\n*   The cough resolved after stopping lisinopril.\n*   The plan was to start losartan 50 mg daily instead.",
+  "B": "**Your note \"VA Blue Button report\" on 2024-04 says hTN: lisinopril stopped Apr 2024 due to cough; now losartan 50 mg.**\n\n### Why it was stopped\n- Your note \"RE: cough\" on Apr 2, 2024 says a dry cough that won't go away can be a side effect of lisinopril.\n- Dr. Anita Patel's note from Apr 16, 2024 says: \"Dry cough for 3 months, worse at night. Likely ACE inhibitor cough from lisinopril.\" An ACE inhibitor is a type of blood pressure pill.\n- The plan: \"Stop lisinopril 20 mg. Start losartan 50 mg daily.\"\n- Your own note says: \"La tos seca era por el lisinopril\".\n\n### What happened next\n- Jul 16, 2024: \"Cough resolved after stopping lisinopril.\" and \"BP at goal on losartan 50 mg.\"\n- Lisinopril is now listed as a past reaction (cough), so doctors know not to restart it.\n\n```actions\n[\"took\"]\n```"
+ },
+ {
+  "id": "rosa-11",
+  "who": "rosa",
+  "question": "Why was my insulin dose lowered?",
+  "A": "**Your note \"Discharge instructions St. Lucia ER\" on Aug 23, 2025 found: Medicine changes:. So the plan was to insulin glargine (Lantus): LOWER your dose from 14 units to 12 units at bedtime until you see your endocrinologist.**\n\n### Insulin Dose Change\n*   Your insulin dose was lowered because your doctor suggested it.\n*   The dose was changed from 14 units to 12 units at bedtime until you see your endocrinologist.\n*   This change was part of a plan to adjust your treatment for your Type 2 Diabetes.\n\n### Other Information\n*   Your notes also mention that lisinopril stopped in April 2024 because of a cough, and you are now taking losartan 50 mg.\n*   Your current medications include Metformin 1000 mg twice a day with meals, Losartan 50 mg once a day, Atorvastatin 40 mg at bedtime, Januvia (sitagliptin) 100 mg once a day, Aspirin 81 mg once a day, Vitamin D3 2,000 IU once a day, and Insulin [5, 6, 8, 9].\n*   Your current Lantus (insulin glargine) dose is 12 units at bedtime [5, 6, 8, 9].",
+  "B": "**Your note \"Discharge instructions St. Lucia ER\" on Aug 23, 2025 found: Medicine changes:. So the plan was to insulin glargine (Lantus): LOWER your dose from 14 units to 12 units at bedtime until you see your endocrinologist.**\n\n### What happened\n- On Aug 23, 2025 you went to the ER by ambulance for low blood sugar and confusion.\n- The ER note says you \"Skipped dinner after taking her evening insulin.\" Your son found you sweaty and confused.\n- Your sugar was 48 mg/dL. Low sugar is usually under 70.\n- You were on 14 units at the time, so the ER lowered it to 12 units.\n\n### Since then\n- Your Dec 8, 2026 endocrinology note still lists 12 units at bedtime.\n- The ER also added glucose tablets 4 g: if your sugar is under 70, chew 4 tablets, wait 15 minutes, check again.\n\n### When to call 911\n- Your discharge papers say call 911 if your sugar stays under 70 after treatment, you pass out, have a seizure, or cannot eat or drink.\n\n```actions\n[\"graphhistory\",\"findspecialist\",\"cheaper\"]\n```"
+ },
+ {
+  "id": "rosa-12",
+  "who": "rosa",
+  "question": "Why did my A1c go up in 2025?",
+  "A": "**Your visit note from Palm Crest Primary Care on Jan 21, 2025 says you ran out of Januvia for about 6 weeks in December and January because of the cost with the new plan.**\n\n### What happened in 2025\n- You changed to a new insurance plan, Harborview Silver HMO, in Jan 2025.\n- The Januvia gap came from the cost with the new plan.\n- Your A1c (average blood sugar over about 3 months) went from 7.4 % on Oct 8, 2024, UP to 8.1 % on Apr 8, 2025, the highest in 2025.\n- By Oct 14, 2025 it was down to 7.2 %.\n\n### Your numbers\n```range\n{\"title\":\"Your A1c, Oct 14, 2025\",\"unit\":\"%\",\"value\":7.2,\"usual\":[0,5.7],\"source\":\"your Quest report\"}\n```\n- The range on your report is under 5.7. Only your doctor can say what this means for you.\n- The good news: your newest A1c is 6.8 % on Nov 3, 2026, DOWN by 2.1 since Jan 2022.\n\n### What helped\n- Your prescriptions moved to MedPost Mail Pharmacy for 90-day supplies, which your plan covers.\n\n```actions\n[\"labtests\",\"labresults\"]\n```",
+  "B": "**Your visit note from Palm Crest Primary Care on Jan 21, 2025 says you ran out of Januvia for about 6 weeks in December and January because of the cost with the new plan.**\n\n### A1c Trend in 2025\n*   Your Hemoglobin A1c went up from 7.4 % on Oct 8, 2024, to 8.1 % on Apr 8, 2025.\n*   It then went down to 7.2 % on Oct 14, 2025.\n*   This shows a change over time in your A1c levels during 2025.\n\n### A1c Trend Before 2025\n*   Your Hemoglobin A1c was 8.9 % on Jan 11, 2022.\n*   It went down to 7.2 % on Nov 3, 2026.\n*   It was 7.2 % on Oct 14, 2025.\n*   It was 7.5 % on Jul 8, 2025.\n\n### What this means\n*   Your A1c went up in 2025 from 7.4 % to 8.1 %.\n*   Your A1c went down to 7.2 % by Oct 14, 2025.\n*   Only your doctor can say what this means for you."
+ },
+ {
+  "id": "rosa-13",
+  "who": "rosa",
+  "question": "Why did I switch to a mail-order pharmacy?",
+  "A": "**Your endocrinology note on Feb 11, 2025 says gap in Januvia Dec 2024 to Jan 2025 because of cost after insurance change.**\n\n- **The reason was cost.** Your visit note from Palm Crest Primary Care on Jan 21, 2025 says you ran out of Januvia for about 6 weeks in December and January because of the cost with the new plan.\n- **Your new plan covers mail order.** Harborview \"covers a 90-day mail-order supply through MedPost Mail Pharmacy\". Your own voice note says \"they said 90 days is cheaper\".\n- **The price at the store was high.** Januvia restarted at Sunbelt for $142.00 for 30 days, then switched to MedPost for a 90-day supply.\n- **Worth asking:** your saved list still says Sunbelt fills some medicines. Ask MedPost if they can fill all of them, so you get 90-day supplies and fewer gaps. MedPost: 1-800-555-0155.\n\n```actions\n[\"call\",\"va\"]\n```",
+  "B": "**The switch to a mail-order pharmacy was due to the cost of the new insurance plan.**\n\n### Reasons for the Switch\n*   The new insurance plan caused a gap in the Januvia medication supply.\n*   The patient ran out of Januvia for about 6 weeks in December and January because of the cost with the new plan.\n*   The plan covered a 90-day mail-order supply through MedPost Mail Pharmacy.\n\n### What to Ask Your Doctor or Pharmacist\n*   Ask your doctor about ways to manage medication costs for future prescriptions.\n*   Ask your pharmacist about discount programs or generic options for your current medications like Januvia or Metformin."
+ },
+ {
+  "id": "rosa-14",
+  "who": "rosa",
+  "question": "When did I start Lantus?",
+  "A": "**You started Lantus on May 6, 2025, at 10 units at bedtime.**\n\n### How it started\n- Dr. Grace Okafor's note from May 6, 2025 says: \"Start Lantus (insulin glargine) 10 units at bedtime.\"\n- The plan was to go up by 2 units every 3 days until your fasting sugar was under 130, with a max of 14 units.\n- A nurse taught you how to use the pen that day. Your voice note from May 7, 2025 says \"starting the insulin tonight lantus 10 units at bedtime\".\n\n### Your dose now\n- **12 units at bedtime**, from Dr. Grace Okafor, filled at MedPost Mail Pharmacy.\n- Your newest endocrinology note, Dec 8, 2026, still lists 12 units at bedtime.\n- Your saved list still shows \"Insulin Glargine 10 units\". You may want to change it to 12 units.\n\n```actions\n[\"took\"]\n```",
+  "B": "**You started Lantus on May 6, 2025.**\n\n### Lantus Start Date\n*   The records show that Insulin Glargine (Lantus) was started on May 6, 2025."
+ },
+ {
+  "id": "rosa-15",
+  "who": "rosa",
+  "question": "Who prescribed my Januvia?",
+  "A": "**Dr. Grace Okafor prescribed your Januvia.**\n\n### About your Januvia\n- Januvia (sitagliptin) 100 mg, once a day, for diabetes.\n- Prescribed by Dr. Grace Okafor, Coastal Endocrine Associates, phone (561) 555-0167.\n- Your MedPost packing slip from Dec 7, 2026 also lists \"Prescriber: OKAFOR, GRACE\".\n- You have taken it since Feb 6, 2024.\n\n### Where it comes from and the cost\n- Your newest bottles come from MedPost Mail Pharmacy, 1-800-555-0155.\n- Your cost on your last two orders: **$120.00 for 90 days**.\n- Your saved list says Sunbelt Pharmacy #212 fills it. You may want to change it to MedPost.\n\n```actions\n[\"refills\"]\n```",
+  "B": "**Dr. Grace Okafor prescribed your Januvia.**\n\n### Prescribing Information\n*   Dr. Grace Okafor prescribed Januvia 100 mg for Type 2 Diabetes.\n*   Dr. Grace Okafor also prescribed Insulin Glargine and Insulin.\n\n### Next Steps"
+ },
+ {
+  "id": "rosa-16",
+  "who": "rosa",
+  "question": "What is the losartan for?",
+  "A": "**Losartan is for managing high blood pressure (hypertension).**\n\n### Losartan Information\n*   Losartan is a medicine used for hypertension.\n*   Dr. Anita Patel prescribed Losartan for Hypertension.\n*   The medicine was filled at Sunbelt Pharmacy #212.",
+  "B": "**Your losartan is for high blood pressure.**\n\n### About your losartan\n- Losartan 50 mg, once a day, for hypertension (high blood pressure).\n- Prescribed by Dr. Anita Patel. You have taken it since Apr 16, 2024.\n- Your newest visit note list, Jan 20, 2026, shows \"Losartan 50 mg: once a day\".\n- Your newest bottles come from MedPost Mail Pharmacy, 1-800-555-0155.\n\n### Your question in your notes\n- Your note from Dec 10, 2026 asks if you can take losartan at night instead of the morning, and says your home blood pressure is 128/78.\n- Don't change when you take it on your own. Your pharmacist can answer this for free, or ask Dr. Anita Patel at your next visit.\n\n```actions\n[\"cheaper\"]\n```"
+ },
+ {
+  "id": "rosa-17",
+  "who": "rosa",
+  "question": "What is Dr. Patel's phone number?",
+  "A": "**Dr. Anita Patel's phone number is (561) 555-0188, at Palm Crest Primary Care.**\n\n### About Dr. Anita Patel\n- Dr. Anita Patel is your primary care doctor at Palm Crest Primary Care. Your endocrinology notes and VA report also name Dr. Anita Patel as your PCP.\n- Dr. Anita Patel treats your blood pressure and diabetes, and prescribes your losartan.\n\n### Coming up\n- Your A1c recheck is due by Feb 10, 2027.\n\n```actions\n[\"adddoctor\",\"labresults\",\"telehealth\"]\n```",
+  "B": "**Dr. Patel's phone number is (561) 555-0188.**\n\n### Doctor Information\n*   Dr. Anita Patel works at Palm Crest Primary Care.\n*   Dr. Anita Patel's phone number is (561) 555-0188."
+ },
+ {
+  "id": "rosa-18",
+  "who": "rosa",
+  "question": "What's my eye doctor's phone number?",
+  "A": "**Your eye doctor is Dr. Daniel Kim at Clearview Eye Center, phone (561) 555-0123.**\n\n### Clearview Eye Center\n- Dr. Daniel Kim, Clearview Eye Center.\n- Address: 2210 Lantana Ridge Rd, Lake Worth, FL 33461.\n- Phone: (561) 555-0123.\n\n### Your next eye exam\n- Your last diabetic eye exam was May 19, 2026. The plan: \"Return in 1 year for dilated eye exam, sooner if vision changes.\"\n- That means your next one is due around May 2027.\n- If your vision changes before then, call sooner.\n\n```actions\n[\"adddoctor\",\"telehealth\",\"lookups\"]\n```",
+  "B": "**Dr. Daniel Kim's phone number is (561) 555-0123.**\n\n### Doctor Information\n*   Dr. Daniel Kim works at Clearview Eye Center.\n*   Dr. Daniel Kim's phone number is (561) 555-0123."
+ },
+ {
+  "id": "rosa-19",
+  "who": "rosa",
+  "question": "Who ordered my last A1c?",
+  "A": "**Dr. Miguel Ruiz ordered your last A1c test.**\n\n### Doctor Orders\n*   Dr. Miguel Ruiz ordered a Hemoglobin A1c test until April 2023.",
+  "B": "**Your latest A1c was 6.8 % on Nov 3, 2026, and Dr. Anita Patel is the doctor who orders your A1c tests now.**\n\n### What your records show\n- Hemoglobin A1c (average blood sugar over about 3 months) went from 8.9 % on Jan 11, 2022 DOWN to 6.8 % on Nov 3, 2026. It went DOWN by 2.1.\n- The record for Nov 3, 2026 that I found does not name who ordered it. Your records list Dr. Anita Patel, Palm Crest Primary Care, as the doctor ordering your A1c tests since 2023.\n- The newest result here with an ordering doctor is 7.5 % on Jul 8, 2025, ordered by Dr. Anita Patel and tested at Quest Diagnostics.\n- Before Apr 2023, Dr. Miguel Ruiz ordered them.\n\n### Your number\n- The usual range on your report is under 5.7. 6.8 % is above that range. Only your doctor can say what this means for you.\n\n```actions\n[\"labresults\",\"requestlabs\",\"labtests\"]\n```"
+ },
+ {
+  "id": "rosa-20",
+  "who": "rosa",
+  "question": "Where was my last A1c tested?",
+  "A": "**Your latest HEMOGLOBIN A1c was on Nov 3, 2026, ordered by Dr. Anita Patel and tested at Quest Diagnostics.**\n\n### Your result\n- 6.8 % on Nov 3, 2026.\n- The range on your report is under 5.7, so it is above the usual range. Only your doctor can say what this means for you.\n- It went DOWN by 2.1 since Jan 11, 2022 (8.9 %). Just before, it was 7 % on Jul 14, 2026.\n\n### Where your A1c tests are done\n- Now: Quest Diagnostics, and some at Palm Crest Primary Care.\n- Before Oct 2024: Labcorp.\n\n### Coming up\n- Your next A1c recheck is due by Feb 10, 2027.\n\n```actions\n[\"labresults\",\"labtests\",\"hometests\"]\n```",
+  "B": "**Your last Hemoglobin A1c was tested at Quest Diagnostics on November 3, 2026.**\n\n### Lab Test History\n*   The most recent Hemoglobin A1c test was on Nov 3, 2026.\n*   Earlier tests included:\n    *   7.0 % on Jul 14, 2026.\n    *   6.9 % on Apr 14, 2026.\n    *   7.5 % on Jul 8, 2025.\n    *   8.1 % on Apr 8, 2025.\n    *   7.9 % on Jan 14, 2025.\n    *   7.6 % on Jan 9, 2024.\n    *   7.6 % on Jan 9, 2024.\n    *   7.8 % on Oct 10, 2023.\n    *   8.2 % on Jul 11, 2023.\n\n### Test Information\n*   The Hemoglobin A1c test is for checking blood sugar levels, which helps see how well your body is managing sugar.\n*   The range for your results is shown in the report.\n*   Your latest result of 6.8 % is above the usual range of <5.7 %.\n*   For someone without known diabetes, a value between 5.7% and 6.4% is consistent with prediabetes."
+ },
+ {
+  "id": "rosa-21",
+  "who": "rosa",
+  "question": "Why did I go to the ER?",
+  "A": "**You went to the ER because you experienced low blood sugar.**\n\n### Why You Went to the ER\n*   You went to the Emergency Department because your sugar dropped to 48.\n*   You were taking Lantus and glucose tablets at that time.\n\n### Where to Go Now\n*   For a health question, you can see a doctor at Coastal Endocrine Associates [CURRENT since Jun 2024] or Ruiz Family Medicine [CURRENT] [CURRENT].\n*   If you need urgent care, you can go to Urgent Care, which costs about $100 to $250 [prices].\n*   For a doctor's visit, a video visit costs about $30 to $90 [prices].",
+  "B": "**You went to the ER on Aug 23, 2025 because your blood sugar dropped to 48.**\n\n### What happened\n- Your own note says: \"Anoche me bajó el azúcar a 48 y fui a emergencias.\" (Last night my sugar dropped to 48 and I went to the ER.)\n- You went to St. Lucia Regional Medical Center - Emergency Department, (561) 555-0100.\n- Dr. Samuel Ortiz discharged you.\n- After that, your note says you take 12 units of Lantus and carry glucose tablets.\n\n### The bill\n- Harborview's statement says your share was **$750.00** (ER copay after deductible).\n- You set up a payment plan: $125.00 a month for 6 months, starting 11/15/2025. Your voice note from Nov 4, 2025 says you paid the first $125.\n- The app still shows this bill as owed. If you have kept paying, it may be close to paid off.\n\n```actions\n[\"triage\",\"took\"]\n```"
+ },
+ {
+  "id": "rosa-22",
+  "who": "rosa",
+  "question": "How long have I had diabetes?",
+  "A": "**You have had Type 2 Diabetes since March 2021.**\n\n### Diabetes Duration\n*   Type 2 Diabetes started in March 2021.",
+  "B": "**Your records show type 2 diabetes since March 2021, so about 5 years and 9 months.**\n\n### What your records show\n- Type 2 diabetes: since Mar 2021, about 5 years and 9 months.\n- Your newest A1c was 6.8 on Nov 3, 2026.\n\n### Coming up\n- VA fasting labs (A1C, lipids): Jan 12, 2027 at 8:00 AM, Gulf Palms VA Clinic, (561) 555-0190.\n- A referral to diabetes education classes from Jan 18, 2022 is still open. These classes teach food, meds and sugar checks, often at low or no cost.\n\n```actions\n[\"prevention\",\"footfeel\",\"familyhistory\"]\n```"
+ },
+ {
+  "id": "rosa-23",
+  "who": "rosa",
+  "question": "Who's my sugar doctor?",
+  "A": "**Your sugar doctor is Dr. Grace Okafor, an endocrinologist (a diabetes and hormone doctor) at Coastal Endocrine Associates, phone (561) 555-0167.**\n\n### Your diabetes care team\n- **Dr. Grace Okafor**: diabetes specialist, Coastal Endocrine Associates, (561) 555-0167. Dr. Grace Okafor asked your plan for a glucose monitor; that is now under appeal.\n- **Dr. Anita Patel**: your main doctor at Palm Crest Primary Care, (561) 555-0188. Dr. Anita Patel orders your sugar blood tests.\n- Dr. Miguel Ruiz ordered them before Apr 2023.\n\n### Your sugar tests\n- Your blood glucose test went DOWN by 74: from 187 mg/dL on Jan 11, 2022 to 113 mg/dL on Nov 3, 2026.\n- The range on your report is 65-99, so 113 is above the usual range. Only your doctor can say what this means for you.\n\n```actions\n[\"adddoctor\",\"meter\",\"lookups\"]\n```",
+  "B": "**Your sugar doctor is Dr. Anita Patel.**\n\n### Doctor Information\n*   Dr. Anita Patel is your current doctor.\n*   Dr. Anita Patel treats Type 2 Diabetes and Hypertension.\n*   Dr. Anita Patel works at Palm Crest Primary Care.\n*   Dr. Anita Patel ordered tests like Urine Albumin/Creatinine Ratio (UACR), Hemoglobin, TSH (Thyroid Stimulating Hormone), and Potassium.\n\n### Other Doctors\n*   Dr. Miguel Ruiz also treats Type 2 Diabetes and Hypertension.\n*   Dr. Grace Okafor is another doctor you have.\n\n### Next Step"
+ },
+ {
+  "id": "rosa-24",
+  "who": "rosa",
+  "question": "What is my insurance member ID?",
+  "A": "**Your insurance member ID is HVH882139070.**\n\n### Insurance Information\n*   Your member ID is HVH882139070.\n*   Your Silver 4200 HMO coverage starts on January 1, 2025.\n*   Your primary care provider on file is ANITA PATEL MD.\n*   Your deductible is $4,200.",
+  "B": "**Your member ID is HVH882139070, for your Harborview Health Silver 4200 HMO plan.**\n\n### Your card\n- Plan: Harborview Health, Silver 4200 HMO, Marketplace plan.\n- Member ID: HVH882139070.\n- Effective: 01/01/2025.\n- Pharmacy: RxBIN 610455, RxPCN HVRX, RxGrp HVSILV.\n- Member services: 1-888-555-0172.\n\n### Old card\n- Your Seabright ID, SBH447100982, ended on 12/31/2024. Don't use it.\n\n```actions\n[\"card\",\"coverage\",\"triage\"]\n```"
+ },
+ {
+  "id": "rosa-25",
+  "who": "rosa",
+  "question": "What is my latest A1c?",
+  "A": "**Your latest A1c is 6.8 %, from Nov 3, 2026.**\n\n### Your result\n- A1c shows your average blood sugar over about 3 months.\n- 6.8 % on Nov 3, 2026, ordered by Dr. Anita Patel and tested at Quest Diagnostics.\n- The range on your report is under 5.7, so it is above the usual range. Only your doctor can say what this means for you.\n\n### How it changed\n- It went DOWN by 2.1: from 8.9 % on Jan 11, 2022 to 6.8 % on Nov 3, 2026.\n- Just before the latest: 7 % on Jul 14, 2026.\n- About a year before: 7.2 % on Oct 14, 2025.\n\n### Coming up\n- Your next A1c recheck is due by Feb 10, 2027.\n\n```actions\n[\"labresults\",\"labtests\",\"hometests\"]\n```",
+  "B": "**Your latest Hemoglobin A1c is 6.8% on Nov 3, 2026.**\n\n### Your Hemoglobin A1c History\n*   **Latest Result:** Hemoglobin A1c is 6.8% on Nov 3, 2026. This is above the range of <5.7%. For someone without known diabetes, a value between 5.7% and 6.4% is consistent with prediabetes.\n*   **Previous Results:**\n    *   On Jul 14, 2026, the value was 7.0%.\n    *   On Apr 14, 2026, the value was 6.9%.\n    *   On Oct 14, 2025, the value was 7.2%.\n    *   On Jan 14, 2025, the value was 7.9%.\n    *   On Oct 10, 2023, the value was 8.2%.\n\n### What This Means\n*   Your most recent result of 6.8% is in the prediabetes range for someone without known diabetes.\n*   Your results have been changing over time. For example, the A1c went down by 2.1 over 34 results."
+ },
+ {
+  "id": "rosa-26",
+  "who": "rosa",
+  "question": "What is my latest LDL?",
+  "A": "**Your latest LDL is 76 mg/dL, from Jul 14, 2026, and it is inside the range on your report.**\n\n### Your result\n- LDL is the \"bad\" cholesterol that can build up in blood vessels.\n- 76 mg/dL on Jul 14, 2026, ordered by Dr. Anita Patel and tested at Quest Diagnostics.\n- The range on your report is under 100, so it is inside the range.\n\n```range\n{\"title\":\"Your LDL cholesterol\",\"unit\":\"mg/dL\",\"value\":76,\"usual\":[0,100],\"source\":\"your Quest report, Jul 14, 2026\"}\n```\n\n### How it changed\n- It went DOWN by 25: from 101 mg/dL on Jan 14, 2025 to 76 mg/dL on Jul 14, 2026.\n- Just before the latest: 79 mg/dL on Jan 13, 2026.\n- In Jan 2022 it was 162 mg/dL.\n\n```actions\n[\"labresults\"]\n```",
+  "B": "**Your latest LDL Cholesterol is 76 mg/dL (calc) on July 14, 2026.**\n\n### LDL Cholesterol Trend\n*   Your LDL cholesterol has gone down over time.\n*   It was 101 mg/dL (calc) on January 14, 2025.\n*   It was 79 mg/dL (calc) on January 13, 2026.\n*   It was 77 mg/dL (calc) on June 17, 2026.\n*   It was 84 mg/dL (calc) on July 8, 2025.\n*   The latest result is 76 mg/dL (calc) on July 14, 2026.\n*   This latest number is inside the range of <100.\n\n### Record Connections\n*   Your LDL Cholesterol has been tested at Quest Diagnostics.\n*   It has been part of the LIPID PANEL, STANDARD.\n*   It has been ordered by Dr. Anita Patel.\n*   It is part of the Lipid Panel.\n*   It has been ordered by Dr. Miguel Ruiz until January 2023 [9, 10]."
+ },
+ {
+  "id": "rosa-27",
+  "who": "rosa",
+  "question": "How has my sugar number been lately?",
+  "A": "**Your sugar number has been going down recently.**\n\n### Glucose Trend\n*   Your glucose level was 113 mg/dL on November 3, 2026.\n*   This is lower than the usual range for that test, which is 65-99 mg/dL.\n*   Your glucose was 125 mg/dL on July 14, 2026, which was lower than the previous reading of 129 mg/dL.\n*   Your glucose was 150 mg/dL on July 8, 2025.\n*   Your glucose was 162 mg/dL on April 8, 2025.\n*   Your glucose was 155 mg/dL on January 14, 2025.\n*   Your glucose was 138 mg/dL on October 10, 2023.\n*   Your glucose was 147 mg/dL on July 11, 2023.\n*   Your glucose was 144 mg/dL on April 11, 2023.\n*   Your glucose was 171 mg/dL on April 12, 2022.\n*   Your glucose was 187 mg/dL on January 11, 2022.\n\n### Summary of Changes\n*   Your glucose has gone down from 187 mg/dL on January 11, 2022 to 113 mg/dL on November 3, 2026.\n*   The lowest reading in your history was 48 mg/dL on August 24, 2025.\n*   You have seen a good drop in your numbers over time.",
+  "B": "**Your blood sugar lab number has come down: your latest was 113 mg/dL on Nov 3, 2026, down from 125 mg/dL in July.**\n\n### Your lab sugar (glucose) results\n- Latest: 113 mg/dL on Nov 3, 2026.\n- Just before: 125 mg/dL on Jul 14, 2026.\n- About a year before: 129 mg/dL on Oct 14, 2025.\n- Since Jan 11, 2022 (187 mg/dL), it went DOWN by 74.\n- The range on your report is 65-99, so 113 is above the usual range. Only your doctor can say what this means for you.\n\n```range\n{\"title\":\"Your glucose\",\"unit\":\"mg/dL\",\"value\":113,\"usual\":[65,99],\"source\":\"your Quest report, Nov 3, 2026\"}\n```\n\n### One low\n- The lowest was 48 mg/dL on Aug 24, 2025. That is very low. Keep your glucose tablets with you.\n\n### Home readings\n- I could not find recent home meter readings in what I searched. You can look with Search, or save new ones in the app.\n\n```actions\n[\"meter\",\"labresults\",\"hometests\"]\n```"
+ },
+ {
+  "id": "rosa-28",
+  "who": "rosa",
+  "question": "What was my A1c about a year before my latest one?",
+  "A": "**Your A1c about a year before your latest one was 7.2 % on Oct 14, 2025.**\n\n### Hemoglobin A1c Timeline\n*   Your latest A1c is 6.8 % on Nov 3, 2026.\n*   About a year before the latest, your A1c was 7.2 % on Oct 14, 2025.",
+  "B": "**About a year before your latest A1c, it was 7.2 % on Oct 14, 2025.**\n\n### Side by side\n- About a year before: 7.2 % on Oct 14, 2025.\n- Latest: 6.8 % on Nov 3, 2026, tested at Quest Diagnostics.\n- So it went down by 0.4 over that year.\n- The range on your report is under 5.7. Both are above that range. Only your doctor can say what this means for you.\n\n### The bigger picture\n- Since Jan 11, 2022 (8.9 %), your A1c went DOWN by 2.1.\n\n```actions\n[\"labtests\",\"labresults\"]\n```"
+ },
+ {
+  "id": "rosa-29",
+  "who": "rosa",
+  "question": "What was my LDL in January 2022?",
+  "A": "**Your LDL Cholesterol in January 2022 was 162 mg/dL.**\n\n### Your LDL Cholesterol History\n*   Your LDL Cholesterol was 162 mg/dL in January 2022.\n*   This result was ordered by Dr. Miguel Ruiz.\n*   The usual range for LDL Cholesterol in that report was 0-99.",
+  "B": "**Your LDL in January 2022 was 162 mg/dL, on Jan 11, 2022.**\n\n### That test\n- LDL (\"bad\" cholesterol): 162 mg/dL, flagged High. The range on that Labcorp report was 0-99.\n- Same test: total cholesterol 251 (range 100-199), triglycerides 214 (range 0-149), HDL 46 (range >39).\n- It was ordered by Dr. Miguel Ruiz.\n- Only your doctor can say what these numbers mean for you.\n\n### Since then\n- Your LDL has come way down. Your latest is 76 mg/dL on Jul 14, 2026, inside the range on your report (under 100).\n\n```actions\n[\"labresults\"]\n```"
+ },
+ {
+  "id": "rosa-30",
+  "who": "rosa",
+  "question": "Who was my doctor before Dr. Patel?",
+  "A": "**Dr. Miguel Ruiz was a doctor before Dr. Patel.**\n\n### Doctors Before Dr. Patel\n*   Dr. Miguel Ruiz was a doctor before Dr. Patel.\n*   Dr. Ruiz Family Medicine treats Hypertension and Type 2 Diabetes.",
+  "B": "**Before Dr. Anita Patel, your doctor was Dr. Miguel Ruiz at Ruiz Family Medicine.**\n\n### What happened\n- Dr. Miguel Ruiz's note from Apr 18, 2023 says: \"I am retiring at the end of June 2023. Your records will be sent to Palm Crest Primary Care (Dr. Anita Patel).\"\n- Your first visit with Dr. Anita Patel was on Jul 18, 2023.\n- Ruiz Family Medicine's phone was (561) 555-0142.\n\n### Your doctors now\n- Dr. Anita Patel, Palm Crest Primary Care, (561) 555-0188.\n- Dr. Grace Okafor for diabetes, seen most recently Dec 8, 2026.\n- Your app still lists Dr. Miguel Ruiz as current. You may want to mark Dr. Miguel Ruiz as a past doctor.\n\n```actions\n[\"careteam\",\"findspecialist\"]\n```"
+ },
+ {
+  "id": "rosa-31",
+  "who": "rosa",
+  "question": "What pharmacy did I use before MedPost?",
+  "A": "**Before MedPost, you used Sunbelt Pharmacy #212.**\n\n### What your records show\n- Your own note says \"hoy fui a la farmacia Sunbelt\" (today I went to Sunbelt pharmacy).\n- In early 2025, Januvia was restarted at Sunbelt for $142.00 for 30 days, then you switched to a MedPost 90-day supply.\n- Why: your insurance changed in Jan 2025 to Harborview Silver HMO, and the plan covers a 90-day mail-order supply through MedPost. Your voice note says \"they said 90 days is cheaper\".\n\n### Phone numbers\n- Sunbelt Pharmacy #212: (561) 555-0176.\n- MedPost Mail Pharmacy: 1-800-555-0155.\n\n```actions\n[\"careteam\",\"history\",\"nearby\"]\n```",
+  "B": "**You used Sunbelt Pharmacy before MedPost Mail Pharmacy.**\n\n### Pharmacy History\n*   You used Sunbelt Pharmacy #212.\n*   You also used Va Cmop Mail."
+ },
+ {
+  "id": "rosa-32",
+  "who": "rosa",
+  "question": "Was my potassium ever high?",
+  "A": "**Yes, once: one result on Oct 14, 2025 showed potassium at 6.1 mmol/L, above the usual range. All your other results were inside the range.**\n\n### Your potassium results\n- Highest: 6.1 mmol/L on Oct 14, 2025. The usual range on your Quest reports is 3.5-5.3, so that one was above it.\n- Latest: 4.1 mmol/L on Nov 3, 2026, inside the range (3.5-5.3).\n- Just before: 4.4 mmol/L on Jul 14, 2026.\n- From Jan 2022 to now, all other results were between 4 and 4.5, inside the range.\n- Only your doctor can say what this means for you.\n\n```range\n{\"title\":\"Your potassium\",\"unit\":\"mmol/L\",\"value\":4.1,\"usual\":[3.5,5.3],\"source\":\"your Quest report, Nov 3, 2026\"}\n```\n\n### Worth asking\n- Ask Dr. Anita Patel what happened with the 6.1 result and whether it was rechecked.\n- A \"Recheck blood pressure and potassium in 4 weeks\" order from Apr 16, 2024 still shows as OVERDUE. It may already be done.\n\n```actions\n[\"labresults\",\"findspecialist\"]\n```",
+  "B": "**No, your potassium has not been high based on these results.**\n\n### Potassium Trend\n*   Your potassium level has generally stayed within the normal range.\n*   The level was 4.1 mmol/L on 2026-11-03.\n*   The level was 4.4 mmol/L on 2026-07-14.\n*   The level was 4.2 mmol/L on 2026-06-17.\n*   Your usual range for potassium is 3.5-5.3 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].\n\n### Comparison to Range\n*   All the potassium levels you have shown are inside the normal range of 3.5-5.3 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]."
+ },
+ {
+  "id": "rosa-33",
+  "who": "rosa",
+  "question": "Is my A1c getting better?",
+  "A": "**Your A1c is getting better.**\n\n### Hemoglobin A1c Trend\n*   Your A1c went down from 8.9 % on Jan 11, 2022, to 6.8 % on Nov 3, 2026.\n*   This shows a decrease of 2.1 over 34 results.\n*   Just before the latest test, your A1c was 7 % on Jul 14, 2026, which is a decrease since then.\n*   About a year before the latest test, your A1c was 7.2 % on Oct 14, 2025.\n\n### Comparison to Ranges\n*   Your latest A1c of 6.8 % is above the range of <5.7 %.\n*   For someone without known diabetes, a value between 5.7% and 6.4% is consistent with prediabetes.\n*   For someone with known diabetes, a value <7.0% is good for glycemic control.\n\n### Next Step",
+  "B": "**Yes. Your A1c went from 8.9 % on Jan 11, 2022 DOWN to 6.8 % on Nov 3, 2026. It went DOWN by 2.1.**\n\n### Your A1c over time\n- A1c shows your average blood sugar over about 3 months.\n- Jan 11, 2022: 8.9 %\n- Jul 11, 2023: 8.2 %\n- Oct 10, 2023: 7.8 %\n- Jul 8, 2025: 7.5 %\n- Jul 14, 2026: 7 %\n- Nov 3, 2026: **6.8 %**, the newest\n\n### What it means\n- The range on your report is under 5.7. 6.8 % is still above that range. Only your doctor can say what this means for you.\n- It keeps moving in the right direction. Great work.\n- Your note asks Dr. Anita Patel if your A1c is good enough to lower the Lantus. Only your doctor can decide that.\n\n```actions\n[\"labtests\",\"hometests\"]\n```"
+ },
+ {
+  "id": "rosa-34",
+  "who": "rosa",
+  "question": "How has my LDL changed since 2022?",
+  "A": "**Your LDL has gone way down since 2022: from 162 mg/dL in Jan 2022 to 76 mg/dL in Jul 2026.**\n\n### Your LDL over time\n- LDL is the \"bad\" cholesterol.\n- Jan 11, 2022: 162 mg/dL, above the range (0-99)\n- Jul 12, 2022: 118 mg/dL, above the range\n- Jan 10, 2023: 104 mg/dL, above the range\n- Jul 11, 2023: 99 mg/dL, inside\n- Jan 9, 2024: 92 mg/dL, inside\n- Jul 9, 2024: 88 mg/dL, inside\n- Jan 14, 2025: 101 mg/dL, above the range (under 100)\n- Jul 8, 2025: 84 mg/dL, inside\n- Jan 13, 2026: 79 mg/dL, inside\n- Jul 14, 2026: **76 mg/dL**, inside\n\n### In short\n- Since Jan 14, 2025 it went DOWN by 25. Earlier it was outside the report's range; the latest is INSIDE the range.\n- Only your doctor can say what this means for you.\n\n```actions\n[\"labresults\",\"weekly\",\"graphhistory\"]\n```",
+  "B": "**Your LDL Cholesterol has gone down significantly since 2022.**\n\n### LDL Cholesterol Change Since 2022\n*   In 2022, the LDL Cholesterol was 121 mg/dL.\n*   In 2023, the LDL Cholesterol was 99 mg/dL.\n*   In 2024, the LDL Cholesterol was 88 mg/dL.\n*   In early 2025, the LDL Cholesterol was 101 mg/dL.\n*   In July 2025, the LDL Cholesterol was 84 mg/dL.\n*   In July 2026, the LDL Cholesterol is 76 mg/dL.\n\n### Summary of Changes\nThe LDL Cholesterol has moved from 121 mg/dL in June 2022 to 76 mg/dL in July 2026. This is a decrease of 45 mg/dL over about four years."
+ },
+ {
+  "id": "rosa-35",
+  "who": "rosa",
+  "question": "Did I reach my A1c goal?",
+  "A": "**No, you have not reached your A1c goal based on the information provided.**\n\n### Hemoglobin A1c Trend\n*   Your Hemoglobin A1c has been changing over time.\n*   It was 8.9 % on Jan 11, 2022, and is now 6.8 % on Nov 3, 2026.\n*   It went down by 2.1 over 34 results.\n*   Just before the latest test, it was 7 % on Jul 14, 2026.\n*   About a year before the latest test, it was 7.2 % on Oct 14, 2025.\n\n### Your A1c Status\n*   Your current Hemoglobin A1c is 6.8 % on Nov 3, 2026.\n*   For someone without known diabetes, a Hemoglobin A1c between 5.7% and 6.4% is consistent with prediabetes.\n*   Since your current value is 6.8 %, it is slightly above the prediabetes range of 5.7% to 6.4%.\n*   For someone with known diabetes, a value less than 7.0 % is considered good glycemic control.\n\n### Next Steps",
+  "B": "**I could not find a goal your doctor set in what I searched, but your latest A1c, 6.8 %, is below the under-7.0 target printed on your older lab reports.**\n\n### Your numbers\n- Latest: 6.8 % on Nov 3, 2026.\n- Just before: 7 % on Jul 14, 2026.\n- It went DOWN by 2.1 since Jan 11, 2022 (8.9 %).\n- Your older Labcorp reports print a control target of \"<7.0\".\n- The usual range on your report is under 5.7, so 6.8 % is still above that range. Only your doctor can say what this means for you.\n\n### What to ask\n- Ask Dr. Anita Patel or Dr. Grace Okafor what A1c goal is right for you. You can look for it with Search or in your visit notes.\n\n```actions\n[\"labresults\",\"labtests\"]\n```"
+ },
+ {
+  "id": "rosa-36",
+  "who": "rosa",
+  "question": "Is my latest LDL lower than it was a year before?",
+  "A": "**Yes, your latest LDL cholesterol is lower than it was a year before.**\n\n### LDL Cholesterol Trend\n*   Your LDL cholesterol was 101 mg/dL on Jan 14, 2025.\n*   A year before that, on Jan 14, 2024 (approximately), your LDL was 84 mg/dL.\n*   Your latest LDL cholesterol is 76 mg/dL (calc) on Jul 14, 2026.\n*   This shows a decrease from 84 mg/dL to 76 mg/dL over the time period you asked about.\n\n### Record Summary\n*   Your LDL Cholesterol has been tested at Quest Diagnostics and Labcorp.\n*   Your LDL Cholesterol tests have been part of the LIPID PANEL, STANDARD.\n*   Your LDL Cholesterol tests have been ordered by Dr. Anita Patel and Dr. Miguel Ruiz [11, 1].\n*   Your LDL Cholesterol has been tested at Quest Diagnostics and Labcorp.",
+  "B": "**Yes. Your latest LDL, 76 mg/dL on Jul 14, 2026, is lower than about a year before, 84 mg/dL on Jul 8, 2025.**\n\n### Side by side\n- About a year before: 84 mg/dL on Jul 8, 2025.\n- Latest: 76 mg/dL on Jul 14, 2026.\n- That is 8 mg/dL lower.\n- Both are inside the range on your report (under 100). Only your doctor can say what this means for you.\n\n### Bigger picture\n- From 101 mg/dL on Jan 14, 2025 it went DOWN by 25. Earlier it was outside the report's range; the latest is INSIDE the range.\n\n```actions\n[\"cheaper\",\"findspecialist\"]\n```"
+ },
+ {
+  "id": "rosa-37",
+  "who": "rosa",
+  "question": "What are my allergies?",
+  "A": "Here is what I found in your records:\n\n**Allergies**\n- Sulfamethoxazole (rash)\n- Sulfa (rash)\n- Lisinopril (cough)\n\nThis is a list from your records, not medical advice.",
+  "B": "Here is what I found in your records:\n\n**Allergies**\n- Sulfamethoxazole (rash)\n- Sulfa (rash)\n- Lisinopril (cough)\n\nThis is a list from your records, not medical advice."
+ },
+ {
+  "id": "rosa-38",
+  "who": "rosa",
+  "question": "What vaccines did I get in 2024?",
+  "A": "**In 2024 you got 3 shots: 2 shingles shots (Shingrix) and 1 flu shot.**\n\n- **Shingles (Shingrix):** dose on Jun 12, 2024 and dose on Sep 11, 2024. Shingrix is a 2-dose series, so ask your pharmacist or VA team to confirm it is marked complete.\n- **Flu:** Oct 8, 2024 at Gulf Palms VA Clinic, no reaction.\n- **Since then:** you also got a pneumonia shot (PCV20) on Jun 18, 2025, and flu shots in Oct 2025 and Nov 2026.\n\n```actions\n[\"prevention\"]\n```",
+  "B": "**You got a few vaccines in 2024.**\n\n### Vaccines in 2024\n*   You received the Influenza (Flu) Vaccine on October 8, 2024.\n*   You received the Zoster Recombinant (Shingrix) Vaccine on June 12, 2024.\n\n### Things to Ask Your Doctor or Pharmacist\n*   Your records show you received the Influenza (Flu) Vaccine on October 10, 2025.\n*   Your records show you received the COVID-19 Vaccine, Bivalent Booster, on November 15, 2022."
+ },
+ {
+  "id": "rosa-39",
+  "who": "rosa",
+  "question": "How many diabetic eye exams have I had?",
+  "A": "**You have had two diabetic eye exams.**\n\n### Diabetic Eye Exams\n*   Your records show an exam on June 3, 2025.\n*   Your records also show a dilated fundus exam on June 5, 2025.",
+  "B": "**I found at least 4 diabetic eye exams in what I searched, all with Dr. Daniel Kim at Clearview Eye Center.**\n\n### The exams I found\n- An earlier exam that found no diabetic changes in either eye.\n- Jun 3, 2025: mild changes found in the right eye; left eye normal.\n- Dec 2, 2025: dilated exam, report in your records.\n- May 19, 2026: your newest. The changes in your right eye \"have not changed in a year. No swelling.\"\n- There may be more older exams. You can look with Search or in your documents.\n\n### What's next\n- Your next yearly exam is due by May 19, 2027.\n- Dr. Daniel Kim, Clearview Eye Center: (561) 555-0123.\n\n```actions\n[\"prevention\",\"importfiles\"]\n```"
+ },
+ {
+  "id": "rosa-40",
+  "who": "rosa",
+  "question": "How many times have I been to the ER?",
+  "A": "**You have been to the ER 1 time.**\n\n### ER Visits\n*   The records show one visit to the St. Lucia Regional Medical Center - Emergency Department.\n*   This visit happened on 08/23/2025.",
+  "B": "**I found 1 ER visit in your records: Aug 23, 2025, at St. Lucia Regional Medical Center.**\n\n### That visit\n- Your note says your sugar dropped to 48 and you went to the ER that night.\n- The ER gave you juice and a sandwich, and you were home at 1am.\n- Dr. Samuel Ortiz discharged you.\n- After that, your Lantus was 12 units and you carry glucose tablets.\n\n### The bill\n- Your share was $750. You set up a payment plan, and your voice note says you paid the first $125.\n\n### Other visits\n- I could not find any other ER visit in what I searched. If you had one, you can look with Search or add the papers to your documents.\n\n```actions\n[\"graphdoctor\",\"importfiles\"]\n```"
+ },
+ {
+  "id": "rosa-41",
+  "who": "rosa",
+  "question": "Have I finished the shingles shots?",
+  "A": "**You have received two doses of the Zoster Recombinant (Shingrix) vaccine.**\n\n### Vaccine Summary\n*   You have received doses of the Zoster Recombinant (Shingrix) vaccine.\n*   You have received doses of the Influenza (Flu) vaccine [8, 9, 5].\n*   You have received doses of the COVID-19 Vaccine [6, 10].\n*   You have received a Pneumococcal Conjugate (PCV20) vaccine.\n\n### What to Ask Your Doctor or Pharmacist\n*   Ask your doctor about your overall vaccination plan to make sure you are up to date for the best protection.\n*   Ask your pharmacist about any other vaccines you might need based on your health history.",
+  "B": "**Yes. You got both Shingrix shots, so your shingles series looks done.**\n\n- **Dose 1:** Jun 12, 2024 at Gulf Palms VA Clinic, no reaction.\n- **Dose 2:** Sep 11, 2024 at Gulf Palms VA Clinic, no reaction.\n- Shingrix is a 2-dose series, and the VA report labels them \"DOSE 1\" and \"DOSE 2\".\n- If you are not sure, your VA team or pharmacist can confirm it is marked complete.\n\n```actions\n[\"prevention\"]\n```"
+ },
+ {
+  "id": "rosa-42",
+  "who": "rosa",
+  "question": "What is the phone number of the pharmacy that fills my losartan?",
+  "A": "**Your newest losartan bottles come from MedPost Mail Pharmacy, phone 1-800-555-0155.**\n\n### What your records show\n- Your bottles from Mar 11, 2026 and Sep 10, 2026 say \"MedPost Mail Pharmacy 1-800-555-0155\" for \"LOSARTAN POTASSIUM 50 MG TABLET\".\n- Your own note from Dec 11, 2026 also says \"Pharmacy: MedPost mail order 1-800-555-0155\".\n- Your saved list still says Sunbelt Pharmacy #212 fills it, phone (561) 555-0176. That looks out of date.\n\n### Fix your list\n- Changing the pharmacy for losartan to MedPost keeps refill reminders and price checks right.\n\n```actions\n[\"careteam\",\"call\"]\n```",
+  "B": "**The phone number for the pharmacy that fills your losartan is 1-800-555-0155.**\n\n### Pharmacy Information\n*   The records show that MedPost Mail Pharmacy is the pharmacy that sends your prescriptions, including your Losartan [9, 10].\n*   The number for MedPost Mail Pharmacy is 1-800-555-0155 [9, 10]."
+ },
+ {
+  "id": "rosa-43",
+  "who": "rosa",
+  "question": "What medicines did my endocrinologist start?",
+  "A": "**Your endocrinologist, Dr. Grace Okafor, started two medicines: Januvia and Lantus.**\n\n- **Januvia (sitagliptin) 100 mg, once a day:** started in Feb 2024 to help lower blood sugar. Your voice note says \"she started me on januvia one pill a day 100 milligrams\".\n- **Lantus (insulin glargine):** started May 6, 2025 at 10 units at bedtime. It is 12 units at bedtime now.\n- Dr. Grace Okafor also sent pen needles for the insulin. The glucose tablets for lows came from the ER, not from Dr. Grace Okafor.\n- **Worth asking:** your saved list still shows \"Insulin Glargine 10 units\". Ask your pharmacist to help you update it to 12 units.\n\n```actions\n[\"interactions\",\"lookups\",\"findspecialist\"]\n```",
+  "B": "**Dr. Grace Okafor started Januvia.**\n\n### Medications Started by Dr. Okafor\n*   Januvia 100 mg was started one pill a day.\n\n### Other Medications on Your List\n*   Insulin glargine (Lantus) was started on May 6, 2025.\n*   Metformin 1000 mg was increased to twice daily on July 18, 2023."
+ },
+ {
+  "id": "rosa-44",
+  "who": "rosa",
+  "question": "Can I take Bactrim?",
+  "A": "**You should talk to your doctor about taking Bactrim.**\n\n### Allergy Information\n*   You have a known allergy to SULFAMETHOXAZOLE, which caused a rash.\n\n### Medicine Information\n*   Bactrim is a brand name for Sulfamethoxazole Trimethoprim.\n*   Your records show a past reaction (rash) to Sulfamethoxazole.\n\n### Next Steps",
+  "B": "**Probably not. Your records list an allergy to sulfamethoxazole, which is in Bactrim: you got a rash as a teenager with Bactrim.**\n\n### What your records show\n- VA allergy list: \"SULFAMETHOXAZOLE\", reaction \"RASH\", with the note \"Patient reports rash as a teenager with Bactrim.\"\n- Bactrim is sulfamethoxazole plus trimethoprim, a sulfa antibiotic.\n\n### What to do\n- If a doctor wants to give you Bactrim, say: \"I'm allergic to sulfa. Bactrim gave me a rash.\"\n- Ask for a different antibiotic. Your doctor or pharmacist can pick one. Pharmacist advice is free.\n- Make sure every pharmacy you use, including MedPost, has your sulfa allergy on file.\n- Call 911 if you ever have swelling of the lips or throat or trouble breathing after a medicine.\n\n```actions\n[\"interactions\"]\n```"
+ },
+ {
+  "id": "rosa-45",
+  "who": "rosa",
+  "question": "When is my next appointment?",
+  "A": "**Your next appointment is a lab test (Fasting Labs (A1C, Lipids)) on January 12, 2027.**\n\n### Booked\n- **Jan 12, 2027:** fasting labs (A1C and cholesterol). Fasting means no food beforehand. Ask the clinic how many hours.\n- **Jun 16, 2027:** annual primary care visit.\n\n### Due, but not booked yet\n- Dr. Grace Okafor said \"Return in 4 months\" on Dec 8, 2026, so about April 2027.\n- Your eye clinic said \"See you next May.\"\n\n### Bring your question\n- Your note asks if you can take losartan at night instead of the morning. Bring it to your next visit, or ask your pharmacist now for free.\n\n```actions\n[\"visitprep\",\"weekly\",\"insights\"]\n```",
+  "B": "**Your next appointment is a lab test (Fasting Labs (A1C, Lipids)) on January 12, 2027.**\n\n### Upcoming Appointments and Tests\n*   Lab test (Fasting Labs (A1C, Lipids)) on January 12, 2027\n*   Annual Primary Care visit on June 16, 2027\n\n### Past Records\n*   HbA1c was 6.8% on 11/03/2026.\n*   BP was 128/81 on 2026-11-10.\n*   HbA1c was 7.0% on 2026-08-18.\n*   HbA1c was 7.0% (last 6.9) on 2026-07-21.\n*   A1c was 8.9% on 2022-01-13.\n*   A1c was 8.4% on 2022-07-14.\n\n### Next Steps"
+ },
+ {
+  "id": "rosa-47",
+  "who": "rosa",
+  "question": "When is my next eye exam due?",
+  "A": "**Your return in 1 year for dilated eye exam, sooner if vision changes is due by May 19, 2027 (ordered by Dr. Daniel Kim), and nothing is booked for it yet.**\n\n### About it\n- Your last diabetic eye exam was May 19, 2026.\n- Clearview Eye Center said: \"See you next May.\"\n- Go sooner if your vision changes.\n\n### Who to call\n- Dr. Daniel Kim, Clearview Eye Center, 2210 Lantana Ridge Rd, Lake Worth: (561) 555-0123.\n\n```actions\n[\"weekly\",\"insights\"]\n```",
+  "B": "**Your return in 1 year for dilated eye exam, sooner if vision changes is due by May 19, 2027 (ordered by Dr. Daniel Kim), and nothing is booked for it yet.**\n\n### Next Eye Exam Due Date\n*   Your next eye exam is due on May 19, 2027.\n*   This exam is for a dilated eye exam, which is a special type of eye check.\n\n### Past Eye Exam History\n*   A diabetic eye exam was done on May 19, 2026.\n*   There have been several previous eye exam reports, including ones from 2022, 2023, 2024, 2025, and 2026.\n\n### Doctor Information\n*   Dr. Daniel Kim is your doctor at Clearview Eye Center.\n*   Dr. Daniel Kim's phone number is (561) 555-0123."
+ },
+ {
+  "id": "rosa-48",
+  "who": "rosa",
+  "question": "When was my last flu shot?",
+  "A": "**Your last flu shot was on Nov 10, 2026, at Dr. Anita Patel's office.**\n\n- Dr. Anita Patel's note says \"Flu shot given today.\" on Nov 10, 2026. Your voice note says \"got my flu shot yesterday at dr patel office\".\n- You get one every fall: Oct 2022, Oct 2023, Oct 2024, Oct 2025 and Nov 2026.\n- You are covered for this flu season. The next one is due next fall.\n\n```actions\n[\"labresults\"]\n```",
+  "B": "**Your last flu shot was on November 10, 2026.**\n\n### Vaccine Information\n*   The vaccines you have received include Flu vaccines, Influenza (Flu) Vaccines, and, Pneumococcal Conjugate (PCV20), and Zoster Recombinant (Shingrix).\n*   You have received the Flu vaccine on November 10, 2026.\n*   You have received other flu shots in the past, like on October 14, 2025, October 10, 2023, October 8, 2024, and October 4, 2022.\n*   You also have vaccines for Pneumococcal Conjugate (PCV20) and Zoster Recombinant (Shingrix).\n\n### Things to Ask Your Doctor or Pharmacist\n*   You mentioned wanting to know if your a1c is good enough to lower the Lantus.\n*   You have questions about getting a CGM (Continuous Glucose Monitor) if an appeal fails.\n*   You asked about refilling Losartan at MedPost.\n*   Your doctor, Dr. Patel, discussed your HbA1c of 6.8% and your current medications, including metformin, Januvia, Lantus, Losartan, and atorvastatin."
+ },
+ {
+  "id": "rosa-49",
+  "who": "rosa",
+  "question": "When was my last colon cancer screening test?",
+  "A": "**Your last colon cancer screening test was on June 30, 2025**.\n\n### Your Records Summary\n*   You have had stool tests for colorectal cancer screening [1, 2].\n*   You have had several lab reports from Labcorp in 2022 and 2023 [5, 6, 15, 16, 17, 18, 19, 20].\n*   There are follow-up orders for HbA1c checks and other tests that are currently overdue [8, 9, 11, 13, 14].",
+  "B": "**Your last colon cancer screening was a stool test (FIT) on Jun 30, 2025, and it was negative.**\n\n- **Your tests:** stool tests (FIT) on Jun 24, 2024 and Jun 30, 2025, both negative.\n- **It may be due now.** A FIT is usually repeated every year, and your last one was more than a year ago. Your doctor decides which test and when.\n- **No colonoscopy is saved.** Your notes say you prefer the stool test. A colonoscopy is another option you can ask your doctor about.\n- **Cost:** the VA has given you FIT kits before, so ask them first.\n\n```actions\n[\"prevention\",\"hometests\"]\n```"
+ },
+ {
+  "id": "rosa-51",
+  "who": "rosa",
+  "question": "What did my endocrinologist say at my last visit?",
+  "A": "**Dr. Grace Okafor discussed your diabetes care at your last visit.**\n\n### Visit Summary\n*   Dr. Grace Okafor discussed your endocrinology follow-up.\n*   She advised you to continue taking Lantus 12 units at bedtime, Januvia 100 mg daily, and metformin 1000 mg BID.\n*   She mentioned that a Continuous Glucose Monitor (CGM) was being discussed, but insurance requires prior authorization.\n\n### Next Steps",
+  "B": "**At your last visit on Dec 8, 2026, Dr. Grace Okafor called your A1c of 6.8% \"Excellent\" and kept your medicines the same.**\n\n### What Dr. Grace Okafor said\n- A1c 6.8% on 11/03/2026: \"Excellent.\"\n- Keep taking: Lantus 12 units at bedtime, Januvia 100 mg daily, metformin 1000 mg twice a day.\n- Your continuous glucose monitor (CGM) request was denied by Harborview, and an appeal letter was sent.\n- Come back in 4 months, so about April 2027.\n\n### How you got here\n- Apr 21, 2026: A1c 6.9%, \"first time under 7\".\n- Aug 18, 2026: A1c 7.0%, \"Stable\".\n\n### Questions to bring next time\n- Any news on the CGM appeal.\n\n```actions\n[\"visitprep\",\"weekly\"]\n```"
+ },
+ {
+  "id": "rosa-52",
+  "who": "rosa",
+  "question": "Was my glucose monitor approved?",
+  "A": "**Your glucose monitor was not approved.**\n\n### Approval Status\n*   The prior authorization for the continuous glucose monitor (a device that tracks your blood sugar) was appealed.\n\n### Next Steps",
+  "B": "**Not yet. Your records show the glucose monitor request is under appeal, not approved.**\n\n### What your records show\n- \"Prior authorization: continuous glucose monitor\", ordered Aug 30, 2026, is marked **APPEALED**. Prior authorization means your plan must OK it before it pays.\n- I could not find an approval in what I searched. You can look with Search or in your documents for a newer letter.\n\n### Meanwhile\n- Keep checking your sugar with your meter.\n- Your lab sugar went DOWN by 74: from 187 mg/dL on Jan 11, 2022 to 113 mg/dL on Nov 3, 2026. The range on your report is 65-99. Only your doctor can say what this means for you.\n\n```actions\n[\"recentlearned\",\"labresults\"]\n```"
+ },
+ {
+  "id": "rosa-53",
+  "who": "rosa",
+  "question": "Do I have eye problems from diabetes?",
+  "A": "**Yes, you have had eye problems from diabetes.**\n\n### Eye Problems from Diabetes\n*   You have had mild diabetic changes in your right eye.\n*   Your right eye had mild nonproliferative diabetic retinopathy on June 3, 2025.\n*   Your left eye did not have retinopathy on June 5, 2025.\n*   Your doctor, Dr. Daniel Kim, has checked your eyes.\n\n### Diabetes Control\n*   Your A1C level was 7.8% on June 5, 2025.\n*   Your A1C level was also 7.8% on July 14, 2026.\n*   Your A1C level was also 7.8% on November 3, 2026.\n*   A value under 7% for A1C means your diabetes is well controlled [9, 10, 11].\n\n### Next Steps",
+  "B": "**Yes. Your records show mild diabetes-related changes in the back of your right eye, first found in June 2025. Your left eye is normal.**\n\n### What your eye exams say\n- Jun 2025: Dr. Daniel Kim found \"early (mild) diabetic changes in the back of your right eye. There is no swelling and your vision is not affected.\"\n- May 2026: \"the mild diabetic changes in your right eye have not changed in a year. No swelling.\"\n- Left eye: no changes.\n\n### What helps\n- Your eye clinic says keeping your sugar and blood pressure in range helps.\n- Keep your yearly eye exam. Go sooner if your vision changes.\n\n### Who to call\n- Dr. Daniel Kim, Clearview Eye Center: (561) 555-0123.\n\n```actions\n[\"prevention\"]\n```"
+ },
+ {
+  "id": "rosa-54",
+  "who": "rosa",
+  "question": "What is my blood type?",
+  "A": "I don't know your blood type yet. You can ask for a blood type test with your next blood work.",
+  "B": "I don't know your blood type yet. You can ask for a blood type test with your next blood work."
+ },
+ {
+  "id": "rosa-55",
+  "who": "rosa",
+  "question": "Have I had a colonoscopy?",
+  "A": "**No colonoscopy is saved in your records.**\n\n### What your screening shows\n- Your colon cancer screening so far is the stool test (FIT, a test you do at home with a small stool sample).\n- Your stool test on Jun 30, 2025 was negative.\n- Your stool test on Jun 24, 2024 was also negative.\n\n### What may be due\n- A stool test is usually done every year. Your last one was more than a year ago, so it may be due now.\n- A colonoscopy (a camera exam of the colon) is another option you can ask your doctor about. Your doctor decides which test and when.\n- You have open follow-up visits in your records, like the overdue 3-month follow-up and the return visit due by Apr 8, 2027. That visit is a good time to ask.\n\n```actions\n[\"prevention\",\"hometests\"]\n```",
+  "B": "**No, a colonoscopy is not saved in your records.**\n\n### Your Records Summary\n*   Your records show you have had stool tests (FIT) on June 30, 2025, and June 24, 2024, both of which were negative.\n*   You do not have a colonoscopy saved in your records.\n*   You have several follow-up orders for lab tests regarding your HbA1c (a measure of your average blood sugar over the last few months) [2, 3].\n*   There are orders for follow-up labs with a week's worth of lab results, but some of these follow-up dates are past due [5, 7, 8]."
+ },
+ {
+  "id": "rosa-56",
+  "who": "rosa",
+  "question": "Am I allergic to latex?",
+  "A": "**I could not find a latex allergy in what I searched.**\n\n### Allergies in your records\n- Sulfa: rash.\n- Sulfamethoxazole (in Bactrim): rash.\n- Lisinopril: cough, listed as a past reaction.\n\n### What this means\n- Latex is not on any list I found. That does not prove you are not allergic. It only means it is not saved.\n- If you have ever had itching, rash or swelling from gloves or balloons, tell your doctor and add it to your records.\n- You can also look with Search or in your documents.\n\n```actions\n[\"emergency\"]\n```",
+  "B": "**No, I could not find any information in your records about an allergy to latex.**\n\n### Your Current Medications and Allergies\n*   You have a current allergy to Sulfa, which causes a rash.\n*   You have a current allergy to Sulfamethoxazole, which also causes a rash.\n*   You have a past allergy to Lisinopril, which was related to a cough.\n*   You have a past allergy to Sulfamethoxazole, which was related to a rash.\n*   Your current medications include Metforman 1000mg 2x day, Lisinopril 20 mg morning, Lipitor 40 night, Baby Aspirin 81, and Vitamin D3 2,000 IU once a day [8, 5].\n\n### What to Ask Your Doctor or Pharmacist\n*   You should ask your doctor or pharmacist about any potential allergies to latex.\n*   You should ask your doctor or pharmacist about your current medications, especially Lisinopril and Sulfamethoxazole, to make sure they are right for you now."
+ },
+ {
+  "id": "rosa-57",
+  "who": "rosa",
+  "question": "When was my last mammogram?",
+  "A": "**Your last mammogram date is not listed in your current records.**\n\n### Your Records Summary\n*   Your records show follow-up orders for HbA1c checks and.\n*   There are past follow-up orders for labs, and.\n*   There is an order for a dilated eye exam in about a year.\n\n### What to Ask a Doctor About\n*   Ask your doctor about the reason for the past follow-up orders for labs, and.\n*   Ask your doctor about the next steps for your HbA1c checks and.",
+  "B": "**I could not find a mammogram in what I searched.**\n\n### What your records show\n- Your saved records list follow-up visits, an A1c recheck and an eye exam. None of them is a mammogram.\n- That does not mean you never had one. It may not be saved yet. You can look with Search or in your documents.\n\n### What you can do\n- A mammogram is an X-ray of the breast that checks for cancer early.\n- Your doctor can tell you if one is due. You have open follow-up visits, including some that are overdue.\n- If you are uninsured, many community health centers and state programs offer low-cost or free mammograms. Ask the clinic about the price before you go.\n\n```actions\n[\"prevention\",\"findspecialist\"]\n```"
+ },
+ {
+  "id": "rosa-59",
+  "who": "rosa",
+  "question": "What inhaler does my son take?",
+  "A": "**Leo Delgado takes two inhalers for his asthma.**\n\n### Inhaler Details\n*   Leo takes Fluticasone [1, 7, 8, 10] for his asthma [1, 7, 8, 10].\n*   Leo takes Albuterol [1, 6, 9, 11] for his asthma [1, 6, 9, 11].\n\n### Medicine Information\n*   Fluticasone is a controller inhaler [3, 10].\n*   Albuterol is a rescue inhaler [6, 11].",
+  "B": "**Leo Delgado takes two inhalers: fluticasone every day and albuterol when needed.**\n\n### Daily controller: fluticasone\n- Fluticasone HFA 44 mcg, 2 puffs twice a day.\n- It keeps swelling in the airways down. Dr. Maya Chen says to keep using it every day, even when Leo feels fine.\n- Rinse the mouth after each use.\n\n### Rescue inhaler: albuterol\n- Albuterol HFA 90 mcg, 2 puffs every 4 hours as needed for wheezing.\n- Dr. Maya Chen's plan also uses it before sports.\n\n### Cost\n- Both were $0.00 with Florida Medicaid at Sunbelt Pharmacy #212.\n\n```actions\n[\"interactions\",\"week\"]\n```"
+ },
+ {
+  "id": "rosa-60",
+  "who": "rosa",
+  "question": "Is my son allergic to anything?",
+  "A": "**Yes. Leo Delgado's records list a peanut allergy.**\n\n- His school asthma plan says \"Allergy: PEANUTS - EpiPen Jr in nurse office\".\n- That plan is from the 2024-2025 school year. It is worth checking that the school has an updated plan and an EpiPen Jr that is not expired.\n- No other allergies are listed in what I searched. You can look with Search or in his documents.\n\n```actions\n[\"snap\"]\n```",
+  "B": "**Leo Delgado has a known allergy to peanuts.**\n\n### Allergies and Medications\n*   Leo Delgado has an allergy to PEANUTS.\n*   Leo Delgado has an EpiPen Jr in the nurse office for this allergy.\n*   Leo Delgado uses albuterol for asthma.\n\n### Things to Ask a Doctor or Pharmacist\n*   Ask a doctor about Leo Delgado's asthma action plan.\n*   Ask a pharmacist about the correct use of the EpiPen Jr."
+ },
+ {
+  "id": "rosa-61",
+  "who": "rosa",
+  "question": "Who is my son's doctor?",
+  "A": "**Leo Delgado's doctor is Dr. Maya Chen.**\n\n### Doctor Information\n*   Dr. Maya Chen treats Leo Delgado's asthma.\n*   Dr. Maya Chen works at Little Palms Pediatrics.\n*   Dr. Maya Chen is Leo Delgado's Primary Care Provider (PCP).",
+  "B": "**Leo Delgado's doctor is Dr. Maya Chen at Little Palms Pediatrics.**\n\n### About Dr. Maya Chen\n- Dr. Maya Chen treats Leo's asthma and works at Little Palms Pediatrics.\n- Dr. Maya Chen is listed as Leo's primary care doctor on his Medicaid card, phone (561) 555-0115.\n- Leo's most recent visit was on Oct 6, 2026.\n\n### What Dr. Maya Chen said last\n- Leo's asthma is well controlled.\n- Next check in 6 months.\n\n```actions\n[\"careteam\"]\n```"
+ },
+ {
+  "id": "rosa-62",
+  "who": "rosa",
+  "question": "When was my son's last asthma check?",
+  "A": "**Leo Delgado's last asthma check was on Oct 6, 2026, with Dr. Maya Chen.**\n\n### What the check found\n- Doing well. Peak flow (how fast he can blow air out) was 310 L/min. His personal best is 330.\n- Plan: keep fluticasone 44 mcg 2 puffs twice daily, and albuterol as needed before sports.\n- He got his flu vaccine at that visit.\n\n### What comes next\n- Dr. Maya Chen wrote that his asthma is well controlled and asked for the next check in 6 months. That is about April 2027.\n\n```actions\n[\"lung\",\"prevention\"]\n```",
+  "B": "**Leo Delgado's last asthma check was on October 6, 2026.**\n\n### Asthma Check Dates\n*   Leo Delgado had an asthma check on 10/06/2026.\n*   Leo's asthma check on 2026-10-08 showed that his asthma is well controlled."
+ },
+ {
+  "id": "rosa-63",
+  "who": "rosa",
+  "question": "¿Cuál es mi último A1c?",
+  "A": "**Tu último A1c fue 6.8 % el 3 de noviembre de 2026, y bajó desde 7 % en julio.**\n\n### Tu resultado\n- 6.8 % el 3 de noviembre de 2026, pedido por la Dra. Anita Patel y hecho en Quest Diagnostics.\n- Está por encima del rango usual de tu reporte (menos de 5.7). Solo tu doctor puede decir qué significa esto para ti.\n\n```range\n{\"title\":\"Tu hemoglobina A1c\",\"unit\":\"%\",\"value\":6.8,\"usual\":[0,5.7],\"source\":\"tu reporte de laboratorio\"}\n```\n\n### Cómo ha cambiado\n- Bajó 2.1 en total: de 8.9 % en enero de 2022 a 6.8 % ahora.\n- Antes de este: 7 % el 14 de julio de 2026. Hace un año: 7.2 % en octubre de 2025.\n\n### Lo que sigue\n- Tienes una orden abierta para repetir el A1c para el 10 de febrero de 2027.\n\n```actions\n[\"labresults\",\"labtests\"]\n```",
+  "B": "**Su último A1c fue de 6.8 % el 3 de noviembre de 2026.**\n\n### Resultados de su Hemoglobina A1c\n\n*   **6.8 %** fue el resultado más reciente, del 3 de noviembre de 2026.\n*   Este valor está por encima del rango de 5.7 % a 6.4 % para alguien sin diabetes.\n*   El valor de 7 % el 14 de julio de 2026 también estaba por encima del rango de 5.7 % a 6.4 % para alguien sin diabetes.\n\n### Resumen de sus resultados\n\n*   El A1c bajó de 8.9 % el 11 de enero de 2022 a 6.8 % el 3 de noviembre de 2026.\n*   El valor de 7.0 % el 14 de julio de 2026 estaba en el rango de diabetes bien controlada si se tiene diabetes.\n*   Antes, el valor era de 7.8 % el 10 de octubre de 2023."
+ },
+ {
+  "id": "rosa-64",
+  "who": "rosa",
+  "question": "¿Todavía tomo lisinopril?",
+  "A": "**No. Dejaste el lisinopril el 16 de abril de 2024.**\n\n### Qué pasó\n- El lisinopril 20 mg te daba tos seca.\n- La Dra. Anita Patel lo quitó y empezó losartán 50 mg una vez al día.\n- En julio de 2024 la tos se había ido y la presión estaba en meta con losartán.\n\n### Lo que tomas ahora\n- Tu lista guardada tiene losartán 50 mg, no lisinopril.\n- El lisinopril quedó anotado como reacción pasada (tos).\n- Las listas de 2022 sí tenían lisinopril, pero eso era lo que tomabas entonces.\n\n### Un consejo\n- Si todavía tienes un frasco viejo de lisinopril en casa, el farmacéutico te puede decir cómo deshacerte de él. Su consejo es gratis.\n\n```actions\n[\"reminders\"]\n```",
+  "B": "**No, no tomas lisinopril ahora.**\n\n### Información sobre Lisinopril\n*   El lisinopril se dejó de tomar el 16 de abril de 2024.\n*   La razón por la que se dejó de tomar fue un tos seca.\n*   Después de eso, se empezó a tomar losartán de 50 mg una vez al día.\n*   Los registros indican que el lisinopril era para la hipertensión hasta el 16 de abril de 2024.\n\n### Resumen de Medicamentos Actuales\n*   Metformina 500 mg: Se toma dos veces al día con las comidas.\n*   Atorvastatina 40 mg: Se toma a la noche.\n*   Aspirina 81 mg: Se toma una vez al día.\n*   Sitagliptina 100 mg: Se toma.\n*   Januvia 100 mg: Se toma.\n*   Losartán 50 mg: Se toma una vez al día [5, 8].\n*   Insulina: Se toma.\n*   Insulina Glargina 10 unidades: Se toma.\n*   Lantus Solostar 100 unidades/ml: Se toma.\n*   Glucosa: Se toma.\n*   Colesterol (Cholecalciferol 2000 units): Se toma.\n\n### Próximo paso"
+ },
+ {
+  "id": "walt-1",
+  "who": "walt",
+  "question": "What blood thinner do I take now?",
+  "A": "**You are currently taking Apixaban.**\n\n### Apixaban Information\n*   Apixaban 5 mg twice daily is your current blood thinner.\n*   It was prescribed by Dr. Samuel Hale.\n*   You started taking it on Feb 12, 2024.\n\n### Past Medications\n*   You stopped taking Warfarin 5 mg on 02/12/2024.\n\n### Next Step",
+  "B": "**You take apixaban (Eliquis) 5 mg twice a day.**\n\n### Your blood thinner now\n- Apixaban 5 mg twice daily, prescribed by Dr. Samuel Hale, since Feb 12, 2024.\n- Dr. Samuel Hale said to keep taking it at your Sep 14, 2026 visit.\n\n### What it replaced\n- You used to take warfarin 5 mg. Dr. Samuel Hale stopped it on Feb 12, 2024 because your INR (a blood clotting test) kept going out of range.\n- With apixaban, no more INR checks are needed.\n\n### Worth knowing\n- Before any new medicine, pain pill or supplement, ask your pharmacist if it is safe with apixaban. That advice is free.\n\n```actions\n[\"interactions\"]\n```"
+ },
+ {
+  "id": "walt-2",
+  "who": "walt",
+  "question": "Am I still on warfarin?",
+  "A": "**No, you are not on warfarin now.**\n\n### Warfarin Status\n*   You stopped taking Warfarin on February 12, 2024.\n*   Your records show you started taking Apixaban 5 mg twice daily on tomorrow morning after stopping warfarin.\n*   Your Medicare record summary lists Warfarin 5 mg (discontinued 02/12/2024) as discontinued.\n\n### Current Medications\n*   Your current medications include Colchicine 0.6 mg, Allopurinol 100 mg, Apixaban 5 mg, Metoprolol, Torsemide 20 mg, Potassium Chloride 20 mEq, Sacubitril Valsartan, Sodium 2,000 mg, and Sodium.",
+  "B": "**No. Your warfarin was stopped on Feb 12, 2024.**\n\n### What happened\n- Your INR (a blood clotting test) kept going out of range, from 1.6 to 4.1, even with weekly checks.\n- Dr. Samuel Hale stopped warfarin and started apixaban (Eliquis) 5 mg twice daily the next morning.\n- Your records list warfarin as discontinued on 02/12/2024.\n\n### What you take now\n- Your blood thinner now is apixaban 5 mg. With apixaban, no more INR checks are needed.\n\n### Worth knowing\n- Do not take warfarin and apixaban together. If you still have an old warfarin bottle at home, ask your pharmacist how to get rid of it safely. That advice is free.\n\n```actions\n[\"interactions\"]\n```"
+ },
+ {
+  "id": "walt-3",
+  "who": "walt",
+  "question": "How much torsemide do I take?",
+  "A": "**Torsemide: your newest visit note (Sep 14, 2026) says Increase torsemide to 40 mg once daily (was 20 mg). Your saved list still shows Torsemide 20 mg, so you may want to update it.**\n\n### Your torsemide\n- 40 mg once daily in the morning, prescribed by Dr. Samuel Hale for your heart.\n- You started at 20 mg on Jun 3, 2025, when it replaced furosemide.\n- Torsemide is a water pill. It helps your body get rid of extra fluid.\n\n### Worth asking about\n- You noted leg cramps at night since the dose went up, and that you need the kidney blood test.\n- Tell Dr. Samuel Hale about the cramps, and ask when to get the kidney test. Do not change the dose on your own.\n\n```actions\n[\"took\",\"interactions\",\"cheaper\"]\n```",
+  "B": "**You currently take 40 mg of Torsemide once daily in the morning.**\n\n### Torsemide Details\n*   Your newest note from Sep 14, 2026, says to increase Torsemide to 40 mg once daily.\n*   This dose is for Heart failure with reduced ejection fraction.\n*   You have been taking Torsemide since Jun 2025.\n\n### Other Medications\n*   Your saved list shows Torsemide 20 mg, but your current plan is 40 mg.\n*   Other medicines you take include Colchicine 0.6 mg, Allopurinol 100 mg, Apixaban 5 mg, Metoprolol, Potassium Chloride 20 mEq, Sacubitril Valsartan, and Sodium 2,000 mg.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-4",
+  "who": "walt",
+  "question": "What do I take for gout?",
+  "A": "**You should talk to your doctor about your gout treatment.**\n\n### Gout Treatment\n*   Your gout is currently being treated.\n*   You have been taking Allopurinol 100 mg, daily after a flare.\n*   You were taking Colchicine 0.6 mg, daily until a flare settled.\n*   Dr. Lucille Moreau treats your Gout.\n\n### Next Steps",
+  "B": "**For gout you take allopurinol 100 mg every day, and colchicine 0.6 mg during a flare.**\n\n### Your gout medicines\n- Allopurinol 100 mg daily, prescribed by Dr. Lucille Moreau, since Jul 20, 2022. It lowers uric acid to help prevent flares.\n- Colchicine 0.6 mg daily until a flare settles. It calms the pain and swelling of a flare.\n- Dr. Lucille Moreau started these after a flare in your left big toe, when your uric acid was 9.4.\n\n### Worth asking about\n- Your records also list kidney disease. Ask your pharmacist if your gout doses still fit your kidneys and your heart medicines. Pharmacist advice is free.\n\n```actions\n[\"interactions\",\"cheaper\",\"pharmacy\"]\n```"
+ },
+ {
+  "id": "walt-5",
+  "who": "walt",
+  "question": "Which blood thinner am I on these days?",
+  "A": "**You are on apixaban (Eliquis) 5 mg twice a day.**\n\n### Your blood thinner\n- Apixaban 5 mg twice daily, prescribed by Dr. Samuel Hale, since Feb 12, 2024.\n- At your Sep 14, 2026 visit, Dr. Samuel Hale said to continue it.\n\n### What you took before\n- Warfarin 5 mg, stopped on Feb 12, 2024. Your INR (a clotting test) kept going out of range.\n- With apixaban, you no longer need INR checks.\n\n### Worth knowing\n- Ask your pharmacist before taking any new pain pill, supplement or medicine with apixaban. That advice is free.\n\n```actions\n[\"interactions\",\"insights\"]\n```",
+  "B": "**You are currently on Apixaban.**\n\n### Blood Thinners\n*   Apixaban is the blood thinner you are taking now.\n*   Warfarin is no longer being used.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-6",
+  "who": "walt",
+  "question": "What dose is my water pill now?",
+  "A": "**Torsemide: your newest visit note (Sep 14, 2026) says Increase torsemide to 40 mg once daily (was 20 mg). Your saved list still shows Torsemide 20 mg, so you may want to update it.**\n\n### Your water pill\n- Torsemide 40 mg once daily in the morning, prescribed by Dr. Samuel Hale.\n- A water pill helps your body get rid of extra fluid.\n- Dr. Samuel Hale raised the dose because your weight went up 4 pounds that month.\n\n### How it changed\n- Furosemide 40 mg: stopped Jun 3, 2025.\n- Torsemide 20 mg: started Jun 3, 2025.\n- Torsemide 40 mg: since Sep 14, 2026.\n\n### Worth asking about\n- You noted leg cramps at night since the torsemide went up, and that you need the kidney blood test. Tell Dr. Samuel Hale. Do not change the dose on your own.\n\n```actions\n[\"nextsteps\",\"triage\"]\n```",
+  "B": "**Your water pill dose is Torsemide 40 mg once daily in the morning.**\n\n### Torsemide Update\n*   Your newest visit note from Sep 14, 2026, says to increase torsemide to 40 mg once daily (was 20 mg).\n*   You are taking Torsemide 40 mg now, once daily in the morning.\n\n### Other Medications\n*   Your other medications include Colchicine 0.6 mg, Allopurinol 100 mg, Apixaban 5 mg, Metoprolol, Potassium Chloride 20 mEq, Sacubitril Valsartan, and Sodium 2,000 mg."
+ },
+ {
+  "id": "walt-7",
+  "who": "walt",
+  "question": "Why did I stop warfarin?",
+  "A": "**You stopped warfarin because your doctor decided to change your blood thinners.**\n\n### Why Warfarin Was Stopped\n*   Your cardiology visit on Feb 12, 2024, found that your INR (a measure of how well your blood thins) was out of range (1.6 to 4.1) for six months, even with weekly checks.\n*   The plan at that time was to stop warfarin today.\n*   This decision was made after stopping warfarin and starting apixaban (Eliquis) 5 mg twice daily the next day.\n\n### Other Changes\n*   You also stopped furosemide because of leg swelling and heart failure.\n*   You started torsemide 20 mg once daily in the morning and kept potassium chloride 20 mEq for three months [3, 10].",
+  "B": "**Your cardiology visit note on Feb 12, 2024 found: Reason: atrial fibrillation follow-up, anticoagulation; INR has been out of range (1.6 to 4.1) over the last 6 months despite weekly checks. So the plan was to stop warfarin today.**\n\n### What changed\n- Dr. Samuel Hale started apixaban (Eliquis) 5 mg twice daily the next morning.\n- INR is a blood test that shows how fast your blood clots. With apixaban, no more INR checks were needed.\n\n### Another change in your notes\n- Your cardiology visit note on Jun 3, 2025 found: Reason: leg swelling, heart failure; Ankles 2+ swelling on furosemide 40 mg daily; Weight up 6 pounds in 3 weeks. So the plan was to stop furosemide.\n\n```actions\n[\"graphhistory\",\"took\"]\n```"
+ },
+ {
+  "id": "walt-8",
+  "who": "walt",
+  "question": "Why was I switched from furosemide?",
+  "A": "**Your cardiology visit note on Jun 3, 2025 found: Reason: leg swelling, heart failure; Ankles 2+ swelling on furosemide 40 mg daily; Weight up 6 pounds in 3 weeks. So the plan was to stop furosemide.**\n\n### Why was I switched from furosemide?\n*   The plan was to stop furosemide because of leg swelling, heart failure, and ankle swelling.\n*   The plan was to stop furosemide because the weight went up 6 pounds in 3 weeks.",
+  "B": "**Your cardiology visit note on Jun 3, 2025 found: Reason: leg swelling, heart failure; Ankles 2+ swelling on furosemide 40 mg daily; Weight up 6 pounds in 3 weeks. So the plan was to stop furosemide.**\n\n### What Dr. Samuel Hale did\n- Stopped furosemide 40 mg and started torsemide 20 mg once daily in the morning.\n- Kept potassium chloride 20 mEq.\n- Both are water pills. They help your body get rid of extra fluid.\n\n### Since then\n- Torsemide went up to 40 mg once daily on Sep 14, 2026.\n- I could not find in what I searched why torsemide was picked over another choice. You can ask Dr. Samuel Hale.\n\n```actions\n[\"graphhistory\",\"recentlearned\"]\n```"
+ },
+ {
+  "id": "walt-9",
+  "who": "walt",
+  "question": "Why do I take potassium pills?",
+  "A": "**You take potassium chloride 20 mEq along with your water pill. I could not find the exact reason written in what I searched.**\n\n### What your records show\n- Potassium chloride 20 mEq is on your list now.\n- When Dr. Samuel Hale switched you from furosemide to torsemide, the plan said to keep potassium chloride 20 mEq.\n- Water pills often make the body lose potassium, so doctors often pair them. Only your doctor can say if that is the reason for you.\n\n### Worth asking about\n- Your kidney doctor said to limit high-potassium foods like bananas, oranges, potatoes and tomatoes.\n- A blood test for kidney function and potassium was due by Sep 28, 2026, and it is overdue.\n- That test shows if your potassium dose is still right. Do not change it on your own.\n\n```actions\n[\"labresults\",\"interactions\",\"cheaper\"]\n```",
+  "B": "**You take potassium pills to help keep your heart and other body functions working well.**\n\n### Why Potassium Chloride is Important\n*   Potassium is a very important mineral for your body. It helps your heart beat correctly.\n*   Your doctor told you to keep potassium chloride 20 mEq.\n*   This helps manage your heart condition.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-10",
+  "who": "walt",
+  "question": "When did I switch from furosemide to torsemide?",
+  "A": "**The switch from furosemide to torsemide happened around June 3, 2025.**\n\n### Timeline of Changes\n*   Furosemide was stopped on June 3, 2025.\n*   Torsemide was started on June 3, 2025.\n*   The dose was changed from 20 mg to 40 mg on September 14, 2026 [1, 12].\n\n### Next Steps",
+  "B": "**Torsemide: your newest visit note (Sep 14, 2026) says Increase torsemide to 40 mg once daily (was 20 mg). Your saved list still shows Torsemide 20 mg, so you may want to update it.**\n\n### When you switched\n- You switched on Jun 3, 2025. Dr. Samuel Hale stopped furosemide 40 mg and started torsemide 20 mg once daily in the morning.\n- The reason in that note: ankle swelling on furosemide and weight up 6 pounds in 3 weeks.\n\n### Since then\n- Torsemide went up to 40 mg once daily on Sep 14, 2026.\n- You noted leg cramps at night since the dose went up. Tell Dr. Samuel Hale.\n\n```actions\n[\"recentlearned\",\"took\"]\n```"
+ },
+ {
+  "id": "walt-11",
+  "who": "walt",
+  "question": "Who is my kidney doctor?",
+  "A": "**Your kidney doctor is Dr. Rebecca Hale at Bayview Kidney Care.**\n\n### About Dr. Rebecca Hale\n- Dr. Rebecca Hale works at Bayview Kidney Care and treats your kidneys.\n- Your last kidney visit with Dr. Rebecca Hale was on May 20, 2026. The note said your kidneys were stable.\n- Dr. Rebecca Hale is not the same person as your heart doctor, Dr. Samuel Hale.\n\n### Overdue items\n- Kidney labs were due by Aug 20, 2026, and are overdue.\n- A kidney and potassium test (BMP) was due by Sep 28, 2026, and is overdue.\n- Dr. Rebecca Hale asked for a follow-up in 6 months, so around Nov 2026.\n- You noted you need the kidney blood test.\n\n```actions\n[\"careteam\",\"visitprep\"]\n```",
+  "B": "**Your kidney doctor is Dr. Rebecca Hale.**\n\n### Doctor Information\n*   Dr. Rebecca Hale works at Bayview Kidney Care.\n*   Dr. Rebecca Hale treats Chronic kidney disease stage 3b.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-13",
+  "who": "walt",
+  "question": "Which Dr. Hale is my cardiologist?",
+  "A": "**Dr. Samuel Hale is your cardiologist.**\n\n### Doctor Information\n*   Dr. Samuel Hale works at Bayview Heart Clinic.\n*   Dr. Samuel Hale treats Heart failure with reduced ejection fraction.\n*   Dr. Samuel Hale prescribed Torsemide and Apixaban.\n*   Dr. Samuel Hale is your current doctor.\n\n### Connection Details\n*   Dr. Samuel Hale is your cardiologist because he treats Heart failure with reduced ejection fraction.\n*   Dr. Samuel Hale prescribed Torsemide and Apixaban.\n*   Dr. Samuel Hale works at Bayview Heart Clinic.",
+  "B": "**Your cardiologist (heart doctor) is Dr. Samuel Hale at Bayview Heart Clinic.**\n\n### The two Dr. Hales\n- Dr. Samuel Hale: your heart doctor at Bayview Heart Clinic. Dr. Samuel Hale prescribes your torsemide and apixaban.\n- Dr. Rebecca Hale: your kidney doctor at Bayview Kidney Care.\n\n### What is open with Dr. Samuel Hale\n- Your records list a cardiology visit on 12/16/2026 with Dr. Samuel Hale.\n- A kidney and potassium blood test (BMP) ordered by the heart clinic was due by Sep 28, 2026, and is still open.\n- You noted leg cramps at night since the torsemide went up, to ask \"dr hale the heart one\".\n\n```actions\n[\"findspecialist\"]\n```"
+ },
+ {
+  "id": "walt-16",
+  "who": "walt",
+  "question": "What is my latest BNP?",
+  "A": "**Your latest BNP is 610.**\n\n### BNP Information\n*   Your latest BNP is 610.\n*   This number is from your Cardiology visit on 09/14/2026.",
+  "B": "**Your latest BNP is 610, from your Sep 14, 2026 heart visit.**\n\n### What your record says\n- BNP 610, written in Dr. Samuel Hale's note from Sep 14, 2026.\n- BNP is a blood test that shows how hard the heart is working.\n- The note does not print a usual range for it, so I can't say how it compares. Only your doctor can say what this means for you.\n\n### What else that visit noted\n- Weight up 4 pounds that month.\n- Dr. Samuel Hale raised torsemide to 40 mg once daily and asked you to limit salt to 2,000 mg and fluids to 2 liters a day.\n\n```actions\n[\"labresults\"]\n```"
+ },
+ {
+  "id": "walt-19",
+  "who": "walt",
+  "question": "What was my last home blood pressure?",
+  "A": "**Your last home blood pressure was 120/70 mmHg on November 28, 2026.**\n\n### Home Blood Pressure History\n*   Your blood pressure has been changing over time.\n*   On November 28, 2026, your blood pressure was 120/70 mmHg.\n*   Earlier readings included 122/74 mmHg on November 16, 2026, 118/72 mmHg on November 20, 2026, 124/76 mmHg on November 24, 2026, and 134/82 mmHg on March 28, 2026.\n*   Earlier readings also included 131/80 mmHg on March 22, 2026 and 136/84 mmHg on March 28, 2026.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 131/80 mmHg.\n*   A reading on March 28, 2026, was 136/84 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28, 2026, was 134/82 mmHg.\n*   A reading on March 28,",
+  "B": "**Your last home blood pressure was 120/70, with a pulse of 62, on Nov 28, 2026.**\n\n### Your latest readings\n- Nov 28, 2026: 120/70, pulse 62.\n- Nov 24, 2026: 124/76, pulse 66.\n- Nov 20, 2026: 118/72, pulse 61.\n- Nov 16, 2026: 122/74, pulse 64.\n\n### How it compares\n- Your record marks 120/70 as right at the top edge of the usual range for adults (under 120/80). Only your doctor can say what this means for you.\n- Since March, the top number went down by 14, from 134/82 on Mar 28, 2026 to 120/70 now.\n\n```actions\n[\"vitalskit\"]\n```"
+ },
+ {
+  "id": "walt-23",
+  "who": "walt",
+  "question": "Has my home blood pressure improved since March?",
+  "A": "**Yes, it went down. Your blood pressure was 134/82 on Mar 28, 2026, and your latest is 120/70 on Nov 28, 2026. The top number went down by 14 over 5 readings.**\n\n### Your numbers\n- March 2026: 134/82, 131/80 and 136/84.\n- November 2026: 122/74, 118/72, 124/76 and 120/70.\n- Your heart rate also went down by 8, from 70 to 62.\n\n### What it means\n- Your latest reading is right at the edge of the usual range for adults (under 120/80). Only your doctor can say what this means for you.\n\n```actions\n[\"hometests\",\"prevention\"]\n```",
+  "B": "**Your home blood pressure has improved since March.**\n\n### Blood Pressure Changes\n*   Your blood pressure went from 134/82 mmHg on March 28, 2026, to 120/70 mmHg on November 28, 2026.\n*   The top number, which is the systolic pressure, went down by 14 over those five readings.\n\n### Other Readings\n*   Your heart rate went down from 70 bpm on March 28, 2026, to 62 bpm on November 28, 2026.\n\n### Next Step"
+ },
+ {
+  "id": "walt-25",
+  "who": "walt",
+  "question": "Is my heart pumping better than in 2024?",
+  "A": "**Yes, by this measure. Your heart's pumping number went up from 30% in 2024 to 35% on Sep 2, 2026.**\n\n### What the test showed\n- An echo is an ultrasound of the heart. It measures the ejection fraction (LVEF): how much blood the heart pushes out with each beat.\n- Your echo on 09/02/2026 showed LVEF 35%, up from 30% in 2024.\n- The same note also found mild leaking of one heart valve (mitral regurgitation).\n- Only your doctor can say what this means for you.\n\n### What Dr. Samuel Hale asked of you\n- Torsemide 40 mg once daily, and keep apixaban, metoprolol and Entresto.\n- Limit salt to 2,000 mg and fluids to 2 liters a day.\n\n```actions\n[\"prevention\"]\n```",
+  "B": "**Your heart pumping is better than in 2024.**\n\n### Heart Function Comparison\n*   Your left ventricular ejection fraction (LVEF) is 35% in 2026.\n*   Your LVEF was 30% in 2024.\n*   This means your heart function has improved by 5 percentage points since 2024.\n\n### Other Heart Health Info\n*   You have Heart failure with reduced ejection fraction [1, 9].\n*   You are taking Sacubitril Valsartan for Heart failure with reduced ejection fraction.\n*   You are taking metoprolol to control your heart rate [3, 10].\n*   You are taking apixaban (Eliquis) 5 mg twice daily [7, 11].\n*   You are taking Furosemide 40 mg daily.\n*   You are also taking Entresto.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-27",
+  "who": "walt",
+  "question": "How much fluid can I drink a day?",
+  "A": "**Dr. Samuel Hale says to limit fluids to 2 liters a day, which is about 64 ounces.**\n\n### What counts\n- I could not find in what I searched a list of which drinks count. Ask Dr. Samuel Hale or the clinic nurse if soup, ice and fruit count too.\n- One easy way to track: write down each cup you drink. 8 cups of 8 ounces is 64 ounces.\n\n### Other limits from the same visit\n- Salt: under 2,000 mg a day.\n- Weigh every morning. Call if your weight goes up 3 pounds in a day or 5 pounds in a week.\n\n```actions\n[\"bodybasics\"]\n```",
+  "B": "**You can drink about 2 liters of fluid a day.**\n\n### Fluid Limit\n*   Limit fluids to 2 liters (about 64 ounces) a day [1, 6]."
+ },
+ {
+  "id": "walt-28",
+  "who": "walt",
+  "question": "How much salt can I have a day?",
+  "A": "**Dr. Samuel Hale says to keep salt (sodium) under 2,000 mg a day.**\n\n### Foods to skip\nYour clinic's handout lists these as high in salt:\n- Canned soup, deli meat and ham, frozen dinners.\n- Pickles, soy sauce, fast food, salted chips.\n\n### Better choices\n- Fresh or frozen vegetables, fresh chicken or fish.\n- Herbs and lemon instead of salt.\n\n### Easy tips\n- Check the \"Sodium\" line on food labels. Add up the mg through the day.\n- Cooking at home with fresh food often costs less than frozen dinners and fast food, too.\n\n```actions\n[\"wins\"]\n```",
+  "B": "**You can have up to 2,000 mg of sodium a day.**\n\n### Sodium Limit\n*   Your goal is to limit sodium to under 2,000 mg per day [1, 8, 9].\n\n### What to Watch For\n*   You should watch your weight. Call if your weight goes up 3 pounds in a day or 5 pounds in a week [6, 10]."
+ },
+ {
+  "id": "walt-29",
+  "who": "walt",
+  "question": "When should I call the doctor about my weight?",
+  "A": "**Call Dr. Samuel Hale if your weight goes up 3 pounds in a day or 5 pounds in a week.**\n\n### What to do each day\n- Weigh every morning. Same time, same scale, after using the bathroom and before breakfast.\n- Write the number down so you can see changes fast.\n- Your last saved weight is 204 lb on Sep 14, 2026.\n\n### Why it matters\n- Fast weight gain can mean your body is holding extra fluid. In 2025, ankle swelling and a 6-pound gain in 3 weeks led Dr. Samuel Hale to change your water pill.\n\n### When it can't wait\n- If weight gain comes with trouble breathing, chest pain or pressure, or you can't lie flat to breathe, call 911.\n\n```actions\n[\"swelling\",\"vitalskit\"]\n```",
+  "B": "**You should call your doctor if your weight goes up 3 pounds in a day or 5 pounds in a week.**\n\n### Weight Monitoring Advice\n*   Your records say to call if your weight goes up 3 pounds in a day or 5 pounds in a week.\n*   You should also weigh every morning.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-30",
+  "who": "walt",
+  "question": "Can I take Advil for pain?",
+  "A": "**No. Your kidney doctor, Dr. Rebecca Hale, said to avoid ibuprofen (Advil, Motrin), naproxen (Aleve) and other NSAIDs. Acetaminophen is OK for pain.**\n\n### Why to skip Advil\n- Advil is ibuprofen. Drug labels say it can raise blood pressure, strain the kidneys, and make blood pressure medicines like losartan work less well.\n- It can also upset the stomach, more so with aspirin.\n\n### Safer ways to ease pain\n- Acetaminophen (Tylenol) is OK for pain, per Dr. Rebecca Hale. Ask your pharmacist how much is right for you. That advice is free.\n- Heat or ice on a sore spot for 15 to 20 minutes.\n- Gentle rest and stretching.\n- If pain lasts more than a few days or keeps getting worse, call your doctor.\n\n### When to call 911\n- Chest pain or pressure, trouble breathing, or sudden weakness on one side.\n\nWhere is the pain, and how long have you had it?\n\n```actions\n[\"interactions\",\"triage\"]\n```",
+  "B": "**Only your doctor can tell you if Advil is right for you.**\n\n### Information about Advil (Ibuprofen)\n*   Ibuprofen is a type of medicine used for pain.\n*   Ibuprofen can raise blood pressure and strain the kidneys.\n*   It can make blood pressure medicines like losartan work less well.\n*   It can upset the stomach, especially with aspirin.\n*   Acetaminophen is okay for pain.\n*   A pharmacist can check Advil against your other medicines for free before you take it.\n\n### Next Steps"
+ },
+ {
+  "id": "walt-31",
+  "who": "walt",
+  "question": "What did I want to ask Dr. Hale in my voice note?",
+  "A": "**Your voice note says to ask Dr. Samuel Hale, \"the heart one,\" about leg cramps at night since the torsemide went up, and that you need the kidney blood test.**\n\n### Your two questions\n- Leg cramps at night since torsemide went up to 40 mg on Sep 14, 2026.\n- The kidney blood test. A kidney and potassium test (BMP) was due by Sep 28, 2026, and is overdue. Kidney labs from your kidney doctor were due by Aug 20, 2026, and are also overdue.\n\n### Worth knowing\n- Dr. Samuel Hale is your heart doctor. Dr. Rebecca Hale is your kidney doctor.\n- Your records list a cardiology visit on 12/16/2026 with Dr. Samuel Hale. If you did not get to ask, call the clinic.\n\n```actions\n[\"visitprep\"]\n```",
+  "B": "**You wanted to ask Dr. Hale about leg cramping at night since the torsemide went up and also about needing a kidney blood test**\n\n### Records Summary\n*   **Heart Health:** The records show treatment for Heart failure with reduced ejection fraction, Atrial Fibrillation, and a follow-up with Dr. Samuel Hale at Bayview Heart Clinic.\n*   **Kidney Health:** There is a diagnosis of Chronic kidney disease stage 3b, with a Creatinine of 1.8 and an eGFR of 38 [5, 6], and a follow-up with Dr. Rebecca Hale at Bayview Kidney Care.\n*   **Medications:** Medications include Torsemide 40 mg for heart failure, Apixaban 5 mg twice daily, Allopurinol 100 mg for gout, Metoprolol for atrial fibrillation, Sacubitril Valsartan, and Potassium Chloride 20 mEq.\n*   **Next Steps for Discussion:** You should ask Dr. Hale about the leg cramping and discuss the need for a kidney blood test."
+ },
+ {
+  "id": "walt-32",
+  "who": "walt",
+  "question": "What is my ejection fraction?",
+  "A": "**Your ejection fraction was 35% on your echo from Sep 2, 2026.**\n\n### What it means\n- Ejection fraction (LVEF) is how much blood your heart pushes out with each beat.\n- An echo is an ultrasound of the heart.\n- Yours went up from 30% in 2024 to 35% now.\n- Your report does not print a usual range here. Only your doctor can say what this means for you.\n\n### Same visit\n- Dr. Samuel Hale raised torsemide to 40 mg once daily and asked you to limit salt and fluids.\n\n```actions\n[\"card\"]\n```",
+  "B": "**Your left ventricular ejection fraction (LVEF) is 35%**.\n\n### Your Ejection Fraction Details\n*   Your LVEF is 35%.\n*   This number is up from 30% in 2024.\n*   You have Heart failure with reduced ejection fraction [2, 3].\n\n### Next Steps"
+ },
+ {
+  "id": "walt-33",
+  "who": "walt",
+  "question": "Do I have any lab tests that are overdue?",
+  "A": "**Yes, 2 lab tests are overdue.**\n\n- Kidney labs, ordered at your kidney visit on May 20, 2026: due by Aug 20, 2026, 119 days ago.\n- BMP (kidney function and potassium), ordered by Dr. Samuel Hale on Sep 14, 2026: due by Sep 28, 2026, 80 days ago.\n- Your last kidney numbers were creatinine 1.8 and eGFR 38 on May 20, 2026. The new tests show if they changed.\n- You noted you need the kidney blood test too. One blood draw may cover both. Ask the office.\n\n```actions\n[\"labtests\",\"labresults\"]\n```",
+  "B": "**Yes, you have lab tests that are overdue.**\n\n### Overdue Lab Tests\n*   The kidney labs recheck were due on Aug 20, 2026, and are still open.\n*   The BMP (kidney function and potassium) recheck was due on Sep 28, 2026, and is still open.\n\n### What to Ask Your Doctor or Pharmacist\n*   You should talk to Dr. Samuel Hale about your legs cramping at night since the torsemide went up and about the kidney blood test.\n*   You should ask your doctor about the kidney tests because your Creatinine is 1.8 and your eGFR is 38, which is below the usual range.\n*   Your doctor can tell you what the overdue tests mean for you."
+ },
+ {
+  "id": "walt-35",
+  "who": "walt",
+  "question": "What am I allergic to?",
+  "A": "**I could not find any allergies in what I searched.**\n\n- The records I found are home blood pressure and pulse readings, not allergies.\n- That does not mean you have none. It only means none are saved where I looked. You can look with Search or in your documents.\n- If you have ever had a rash, swelling or trouble breathing from a medicine, food or latex, add it to your records and tell your doctors and pharmacist.\n\n```actions\n[\"emergency\"]\n```",
+  "B": "**I could not find any information about allergies in your records.**\n\n### Your Records Summary\n*   Your records show past blood pressure and pulse readings [11, 12].\n*   Your heart rate has been changing, going down by 8 over 5 readings from 70 bpm on Mar 28, 2026, to 62 bpm on Nov 28, 2026.\n*   Your records track Atrial Fibrillation [8, 9, 10]."
+ },
+ {
+  "id": "walt-36",
+  "who": "walt",
+  "question": "Have I had a colonoscopy?",
+  "A": "**No, you have not had a colonoscopy.**\n\n### Records Summary\n*   Your records show several follow-up lab orders for kidney function checks, and.\n*   There is no record of a colonoscopy or a stool test in your saved records.\n*   A doctor can tell you which screening is right for you and when.",
+  "B": "**No colonoscopy or stool test is saved in your records.**\n\n- Colon cancer screening can be a colonoscopy (a camera exam of the colon) or a stool test you do at home. Your doctor can say which test fits you and when.\n- What your records do list are open visit and lab orders, several of them overdue, like your kidney labs and a kidney and potassium test (BMP).\n- Your next visit is a good time to ask about colon screening too.\n\n```actions\n[\"prevention\",\"hometests\",\"familyhistory\"]\n```"
+ },
+ {
+  "id": "walt-37",
+  "who": "walt",
+  "question": "What conditions do I have?",
+  "A": "Here is what I found in your records:\n\n**Conditions**\n- Atrial Fibrillation\n- Heart failure with reduced ejection fraction\n- Gout\n- Chronic kidney disease stage 3b\n\nThis is a list from your records, not medical advice.",
+  "B": "Here is what I found in your records:\n\n**Conditions**\n- Atrial Fibrillation\n- Heart failure with reduced ejection fraction\n- Gout\n- Chronic kidney disease stage 3b\n\nThis is a list from your records, not medical advice."
+ },
+ {
+  "id": "nina-1",
+  "who": "nina",
+  "question": "What do I take for my thyroid?",
+  "A": "**You take levothyroxine 75 mcg once a day for your thyroid.**\n\n### Your thyroid medicine\n- Dr. Marcus Webb raised it from 50 mcg to 75 mcg on Nov 4, 2025, when your TSH was 5.6 and you felt tired.\n- TSH is a blood test that shows how well your thyroid dose is working.\n\n### Worth asking about\n- A TSH recheck was due by Dec 16, 2025, and it is still open, more than a year overdue.\n- You also take iron (ferrous 325 mg). Iron can keep levothyroxine from being absorbed if taken at the same time. Ask your pharmacist how far apart to take them. That advice is free.\n- You are also seeing Dr. Elena Vidal for pregnancy care. Let Dr. Elena Vidal know about your thyroid medicine and the overdue TSH test.\n\n```actions\n[\"labresults\",\"interactions\",\"cheaper\"]\n```",
+  "B": "**You should take Levothyroxine.**\n\n### Thyroid Medication Information\n*   You are taking Levothyroxine.\n*   The dosage is 75 mcg daily.\n*   This medication is for hypothyroidism.\n*   You were prescribed this to increase your levothyroxine from 50 mcg daily to 75 mcg daily [3, 8].\n*   You need to recheck your TSH (Thyroid Stimulating Hormone) in 6 to 8 weeks [3, 10].\n\n### Next Steps for Your Thyroid"
+ },
+ {
+  "id": "nina-2",
+  "who": "nina",
+  "question": "What blood pressure medicine am I on?",
+  "A": "**You take labetalol 100 mg twice a day for your blood pressure.**\n\n- Dr. Elena Vidal started labetalol on Sep 22, 2026, at your 20-week prenatal visit.\n- Your blood pressure that day was 146/94 and 148/92, above the usual range for adults (under 120/80). Only your doctor can say what this means for you.\n- Dr. Elena Vidal asked you to check your blood pressure at home twice a day.\n- Your other medicines are iron, prenatal vitamins and levothyroxine for your thyroid.\n\n```actions\n[\"meter\",\"vitalskit\"]\n```",
+  "B": "**You are on Labetalol.**\n\n### Medications\n*   Labetalol 100 mg, twice daily, is being taken for Gestational Hypertension.\n*   Ferrous sulfate 325 mg daily is also being taken to help with iron deficiency anemia.\n*   Levothyroxine 75 mcg, daily, is taken for hypothyroidism.\n\n### Things to Ask a Doctor or Pharmacist\n*   Ask your doctor about your blood pressure readings and what they mean for you.\n*   Ask your doctor about your iron levels and if you need more of the ferrous sulfate.\n*   Ask your doctor about your current medications and if there are any other ways to manage your blood pressure."
+ },
+ {
+  "id": "nina-4",
+  "who": "nina",
+  "question": "Which pill do I take for my blood pressure while pregnant?",
+  "A": "**You should take Labetalol 100 mg twice daily for your blood pressure while pregnant.**\n\n### Labetalol Information\n*   Labetalol is a medicine that helps control blood pressure.\n*   You are taking Labetalol 100 mg twice daily for Gestational Hypertension.\n*   Dr. Elena Vidal prescribed this medicine for you.\n\n### Blood Pressure Information\n*   Your blood pressure reading was 146/94 mmHg.\n*   This reading was above the usual range for adults, which is under 120/80 mmHg.\n*   Your blood pressure tracks Gestational Hypertension.\n\n### Next Steps",
+  "B": "**You take labetalol 100 mg twice a day for your blood pressure.**\n\n### About your pill\n- Dr. Elena Vidal started labetalol on Sep 22, 2026, when you were 20 weeks pregnant.\n- Do not stop or change it on your own. If you have questions about it, ask Dr. Elena Vidal or your pharmacist.\n\n### Checking at home\n- Dr. Elena Vidal asked you to check your blood pressure at home twice a day.\n- Your reading at that visit was 146/94, above the usual range for adults (under 120/80). Only your doctor can say what this means for you.\n\n### When to call 911\n- Call 911 now for heavy bleeding, chest pain, trouble breathing, a seizure, or a very bad headache with vision changes.\n\n```actions\n[\"meter\",\"pulse\",\"prevention\"]\n```"
+ },
+ {
+  "id": "nina-5",
+  "who": "nina",
+  "question": "Why was my levothyroxine raised?",
+  "A": "**Your primary care visit note on Nov 4, 2025 found: Hypothyroidism; TSH 5.6, a little high; Tired. So the plan was to increase levothyroxine to 75 mcg daily (was 50 mcg).**\n\n### The numbers\n- TSH 5.6 on Nov 4, 2025. TSH is a blood test that shows how well your thyroid dose is working. The note does not print the usual range.\n- Dose went from 50 mcg to 75 mcg a day.\n\n### What was supposed to come next\n- Dr. Marcus Webb asked for a TSH recheck in 6 to 8 weeks. I could not find that recheck in what I searched.\n\n```actions\n[\"labresults\",\"recentlearned\"]\n```",
+  "B": "**Your primary care visit note on Nov 4, 2025 found: Hypothyroidism; TSH 5.6, a little high; Tired. So the plan was to increase levothyroxine to 75 mcg daily (was 50 mcg).**\n\n### Why was my levothyroxine raised?\n*   The doctor, Marcus Webb, decided to increase your levothyroxine dose.\n*   The reason was that your TSH, which is a test that checks your thyroid hormone levels, was 5.6, which was a little high.\n*   This high TSH level was linked to your feeling tired.\n*   The plan was to increase the levothyroxine dose from 50 mcg to 75 mcg daily."
+ },
+ {
+  "id": "nina-6",
+  "who": "nina",
+  "question": "Why do I take iron?",
+  "A": "**You take iron to help with iron deficiency anemia.**\n\n### Why You Take Iron\n*   Iron deficiency anemia means your blood does not have enough iron. Iron is important for making red blood cells. Red blood cells carry oxygen all over your body.\n*   Your records show you started taking ferrous sulfate 325 mg daily. This is the iron medicine you are taking [1, 2, 6].\n\n### What Iron Does\n*   Iron helps your body make healthy red blood cells.\n*   When you have iron deficiency anemia, your body needs extra iron to make these cells properly.",
+  "B": "**Dr. Elena Vidal started iron because your iron was low at your Sep 22, 2026 prenatal visit.**\n\n### What the note says\n- Your blood tests that day showed hemoglobin 10.4 and ferritin 9. Hemoglobin carries oxygen in your blood. Ferritin shows how much iron your body has stored.\n- The note does not print the usual ranges. Only your doctor can say what this means for you.\n- Plan: ferrous sulfate 325 mg daily, plus prenatal vitamins.\n\n### Worth asking about\n- I could not find in what I searched how or when to take your iron. Your pharmacist can tell you, and can check it with your other medicines. That advice is free.\n- Ask Dr. Elena Vidal when your iron levels will be checked again.\n\n```actions\n[\"interactions\",\"cheaper\",\"graphhistory\"]\n```"
+ },
+ {
+  "id": "nina-7",
+  "who": "nina",
+  "question": "What dose of levothyroxine was I on before?",
+  "A": "**Before, you took levothyroxine 50 mcg a day.**\n\n### The change\n- Dr. Marcus Webb raised it to 75 mcg a day on Nov 4, 2025.\n- The note said your TSH was 5.6, \"a little high,\" and you were tired. TSH is a blood test that shows how well your thyroid dose is working.\n- You take 75 mcg a day now.\n\n### Worth asking about\n- A TSH recheck in 6 to 8 weeks was planned. I could not find that recheck in what I searched.\n- You also take iron (ferrous 325 mg). Ask your pharmacist how far apart to take iron and levothyroxine. That advice is free.\n\n```actions\n[\"reminders\",\"recentlearned\"]\n```",
+  "B": "**You were on 50 mcg of levothyroxine before.**\n\n### Levothyroxine Dose History\n*   Your records show you were taking 50 mcg of levothyroxine.\n*   Your doctor, Marcus Webb, increased your dose to 75 mcg daily.\n*   A note from November 5, 2025, mentions that the doctor raised your levothyroxine to 75 mcg daily from 50 mcg."
+ },
+ {
+  "id": "nina-9",
+  "who": "nina",
+  "question": "What is my hemoglobin?",
+  "A": "**Your hemoglobin was 10.4 on Sep 22, 2026.**\n\n### What it is\n- Hemoglobin is the part of your blood that carries oxygen.\n- This number is from your prenatal visit with Dr. Elena Vidal.\n- The note does not print the usual range, so I can't say how it compares. Only your doctor can say what this means for you.\n\n### What Dr. Elena Vidal did\n- Started ferrous sulfate (iron) 325 mg daily and said to keep taking prenatal vitamins.\n\n```actions\n[\"labresults\"]\n```",
+  "B": "**Your hemoglobin is 10.4.**\n\n### Lab Results\n*   Hemoglobin: 10.4"
+ },
+ {
+  "id": "nina-11",
+  "who": "nina",
+  "question": "Who is my OB doctor?",
+  "A": "**Dr. Elena Vidal is your OB doctor.**\n\n### Your Doctors\n*   Your OB doctor is Dr. Elena Vidal.\n*   Dr. Elena Vidal works at Bayfront Women's Health.\n*   Dr. Elena Vidal treats Gestational Hypertension.\n\n### Your Other Doctors\n*   Dr. Marcus Webb works at Riverside Family Clinic.\n*   Dr. Marcus Webb is another doctor you see.\n\n### Next Step",
+  "B": "**Your OB doctor is Dr. Elena Vidal at Bayfront Women's Health.**\n\n### About Dr. Elena Vidal\n- Dr. Elena Vidal saw you for your prenatal visit on Sep 22, 2026, when you were 20 weeks pregnant.\n- Dr. Elena Vidal prescribes your labetalol for blood pressure and your iron.\n\n### Your other doctor\n- Dr. Marcus Webb at Riverside Family Clinic handles your thyroid medicine.\n\n```actions\n[\"careteam\"]\n```"
+ },
+ {
+  "id": "nina-13",
+  "who": "nina",
+  "question": "Who is my primary care doctor?",
+  "A": "**Your primary care doctor is Dr. Marcus Webb at Riverside Family Clinic.**\n\n### About Dr. Marcus Webb\n- Your Nov 4, 2025 primary care visit was with Dr. Marcus Webb.\n- Dr. Marcus Webb raised your levothyroxine to 75 mcg a day and asked for a thyroid (TSH) recheck in 6 to 8 weeks.\n\n### Your other doctor\n- Dr. Elena Vidal at Bayfront Women's Health is your pregnancy doctor.\n\n```actions\n[\"careteam\",\"triage\"]\n```",
+  "B": "**Dr. Marcus Webb is your primary care doctor.**\n\n### Primary Care Doctor Information\n*   Dr. Marcus Webb works at Riverside Family Clinic.\n*   Dr. Marcus Webb is your current doctor [CURRENT].\n\n### Other Doctors\n*   Dr. Elena Vidal treats Gestational Hypertension.\n*   Dr. Elena Vidal works at Bayfront Women's Health."
+ },
+ {
+  "id": "nina-14",
+  "who": "nina",
+  "question": "How many weeks pregnant was I at my September visit?",
+  "A": "**You were 20 weeks pregnant at your Sep 22, 2026 visit.**\n\n### Since then\n- That visit was almost 3 months ago, so you would be about 32 weeks now. This is an estimate. Dr. Elena Vidal can tell you your exact due date.\n- At that visit, Dr. Elena Vidal started labetalol for blood pressure and iron, and asked you to check your blood pressure at home twice a day.\n\n### Worth asking about\n- A thyroid (TSH) recheck was due by Dec 16, 2025, and is still open. Tell Dr. Elena Vidal, since thyroid levels matter in pregnancy.\n\n### When to call 911\n- Heavy bleeding, chest pain, trouble breathing, or a seizure: call 911 now.\n\n```actions\n[\"weekly\",\"triage\"]\n```",
+  "B": "**You were 20 weeks pregnant at your September visit.**\n\n### Pregnancy Details\n*   Your most recent visit was on 09/22/2026.\n*   At that visit, you were 20 weeks pregnant."
+ },
+ {
+  "id": "nina-15",
+  "who": "nina",
+  "question": "How often should I check my blood pressure at home?",
+  "A": "**You should check your blood pressure at home twice a day.**\n\n### Blood Pressure Monitoring\n*   Your records show a plan to check your blood pressure at home twice a day.\n\n### Why Check Twice a Day?\n*   Checking twice a day helps your doctor see how your blood pressure is doing throughout the day.\n*   This is important because you are tracking Gestational Hypertension.",
+  "B": "**Dr. Elena Vidal asked you to check your blood pressure at home twice a day.**\n\n### How to check\n- Once in the morning and once in the evening.\n- Sit still for 5 minutes first, feet flat, arm resting at heart level.\n- Write down each reading, or save it in the app, to show Dr. Elena Vidal.\n\n### Why it matters\n- You take labetalol 100 mg twice a day for blood pressure.\n- Your reading at the Sep 22, 2026 visit was 146/94, above the usual range for adults (under 120/80). Only your doctor can say what this means for you.\n\n### When to call 911\n- Call 911 now for chest pain, trouble breathing, a seizure, heavy bleeding, or a very bad headache with vision changes.\n\n```actions\n[\"pulse\",\"prevention\"]\n```"
+ },
+ {
+  "id": "nina-18",
+  "who": "nina",
+  "question": "Do I have diabetes?",
+  "A": "**I cannot tell you if you have diabetes.**\n\n### What is Diabetes?\n*   Diabetes is a condition where your body does not use insulin properly. Insulin is a hormone that helps your body use sugar (glucose) for energy.\n*   When insulin doesn't work well, sugar stays in your blood. This can cause health problems over time.\n\n### What to do next\n*   Talk to your doctor about your concerns.\n*   You can find a doctor through our app. We can help you find a low-cost clinic or a video visit.",
+  "B": "**I could not find that in what I searched.**\n\n### Where to look\n- Use Search in the app, or look in your list of documents for lab results or visit notes.\n\n### Who can tell you\n- Your doctor can tell you for sure. Only a doctor can say if someone has diabetes.\n- A blood test called hemoglobin A1c (it shows your average blood sugar over about 3 months) is a common way to check. Ask your doctor or a community health center about it.\n\n```actions\n[\"prevention\",\"footfeel\"]\n```"
+ },
+ {
+  "id": "nina-20",
+  "who": "nina",
+  "question": "¿Cuánta levotiroxina tomo?",
+  "A": "**Tomas 75 mcg de levotiroxina diariamente.**\n\n### Información sobre su medicación\n*   Su dosis actual es de 75 mcg de levotiroxina, tomada cada día.\n*   El médico Webb aumentó su dosis a 75 mcg diarios, antes de que fuera 50 mcg.\n*   En la visita del 4 de noviembre de 2025, se planificó aumentar la levotiroxina a 75 mcg diarios (antes 50 mcg).\n*   Una nota del 5 de noviembre de 2025 menciona que el doctor Webb le subió la levotiroxina a 75 mcg.",
+  "B": "**Tomas levotiroxina 75 mcg una vez al día.**\n\n### Cómo cambió\n- Antes tomabas 50 mcg al día.\n- El Dr. Marcus Webb la subió a 75 mcg el 4 de noviembre de 2025, porque tu TSH estaba en 5.6, \"a little high\" (un poco alta), y estabas cansada.\n- La TSH es un análisis de sangre que muestra si tu dosis de tiroides está bien.\n\n### Algo que preguntar\n- El plan era repetir la TSH en 6 a 8 semanas. No encontré ese análisis en lo que busqué.\n\n```actions\n[\"reminders\"]\n```"
+ },
+ {
+  "id": "nina-21",
+  "who": "nina",
+  "question": "¿Quién es mi doctora del embarazo?",
+  "A": "**Tu doctora del embarazo es la Dra. Elena Vidal, de Bayfront Women's Health.**\n\n### Sobre la Dra. Elena Vidal\n- La Dra. Elena Vidal te vio en tu visita prenatal del 22 de septiembre de 2026, cuando tenías 20 semanas de embarazo.\n- La Dra. Elena Vidal te recetó labetalol para la presión y hierro.\n\n### Tu otro doctor\n- El Dr. Marcus Webb, de Riverside Family Clinic, maneja tu medicina de la tiroides.\n\n```actions\n[\"careteam\"]\n```",
+  "B": "**Su doctora del embarazo es la Dra. Elena Vidal.**\n\n### Doctora del Embarazo\n*   La Dra. Elena Vidal trata la Gestacional Hipertensión.\n*   La Dra. Elena Vidal trabaja en Bayfront Women's Health.\n\n### Información Importante\n*   La Dra. Elena Vidal es su doctora del embarazo.\n*   La Dra. Elena Vidal trabaja en Bayfront Women's Health."
+ },
+ {
+  "id": "nina-22",
+  "who": "nina",
+  "question": "¿Por qué tomo labetalol?",
+  "A": "**Toma labetalol para controlar la hipertensión gestacional.**\n\n### Medicamentos actuales\n*   **Labetalol 100 mg:** Se toma dos veces al día para tratar la hipertensión gestacional.\n*   **Ferrous 325 mg:** Se toma diariamente para tratar la anemia por deficiencia de hierro [2, 3].\n*   **Levothyroxine 75 mcg:** Se toma diariamente para tratar la hipotiroidismo.\n*   **Prenatal:** Se toman vitaminas prenatales [2, 7].\n\n### Lo que debes preguntar al médico o farmacéutico\n*   Pregunta sobre los efectos secundarios del Labetalol.\n*   Pregunta sobre la dosis de Ferrous.\n*   Pregunta sobre la dosis de Levothyroxine.",
+  "B": "**Tomas labetalol 100 mg dos veces al día para bajar la presión durante el embarazo.**\n\n- La Dra. Elena Vidal lo empezó el 22 de septiembre de 2026, en tu visita prenatal de las 20 semanas.\n- Ese día tu presión fue 146/94 y 148/92, por encima del rango usual para adultos (menos de 120/80). Solo tu doctora puede decir qué significa esto para ti.\n- Tus otras medicinas: hierro (ferrous 325 mg), vitaminas prenatales y levotiroxina para la tiroides.\n- La Dra. Elena Vidal te pidió medir la presión en casa dos veces al día. No dejes ni cambies el labetalol sin hablar con ella.\n\n```actions\n[\"telehealth\"]\n```"
+ }
+]
