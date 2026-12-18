@@ -274,6 +274,7 @@ async function putGraph(sql: Sql, scope: string, g: LearnGraph) {
     ok(t('helped_reach_goal', 'new_test') === Infinity && t('helped_reach_goal', 'new_medicine') === Infinity, 'shipped model: goal hints without enough proof are off');
     ok(hd.thresholds.same.medicine === null, 'shipped model: medicines are never matched by the model');
     ok((hd.thresholds.same.clinic ?? 0) > 0, 'shipped model: clinic duplicates are offered');
+    ok((hd.thresholds.same.doctor ?? 0) > 0, 'shipped model: doctor duplicates are offered (refit per kind: 95.0% test, 95.6% held-out)');
     ok(['condition', 'symptom', 'allergy', 'lab_test'].every((k) => hd.thresholds.same[k] === null), 'shipped model: kinds with no true duplicates in training are never matched');
     ok((hd.heads.find((x) => x.name === 'refill_gap') as { values_off?: string[] } | undefined)?.values_off?.includes('days_to_gap') === true, 'shipped model: the refill day count it gets wrong is off');
   }
