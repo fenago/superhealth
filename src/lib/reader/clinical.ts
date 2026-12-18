@@ -60,7 +60,7 @@ const INTOLERANCE = /\b(intoleran\w*|allerg\w*|side effects? list|adverse reacti
 const STOP = /\b(stop|stopped|stopping|discontinue|discontinued|d\/c|quit|no longer|came off|taken off|hold|held|inactive|dej[eéoó]|dej[oó] de|suspend[ií][oó]?|suspendido|quit[oó]|quitaron|ya no (?:tomo|toma)|sispann|kanpe)(?![a-zà-ÿ])/i;
 const START = /\b(start|started|starting|begin|began|add|added|initiate|initiated|new prescription|prescribed|switch(?:ed)? to|change(?:d)? to|empec[eé]|empez[oó]|comenc[eé]|inici[oó]|me (?:dio|dieron|recet[oó]|recetaron|mand[oó])|recet[oó]|k[oò]manse)(?![a-zà-ÿ])/i;
 const KEEP = /\b(now|still|continue|continued|keep|kept|on(?!\s+(?:\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d))|taking|takes|tolerating|refill|refilled|increase|increased|decrease|decreased|raise|raised|lower|lowered|active|current)\b/i;
-const DOSE = /\b(\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)(?:\/\d*\s?(?:ml|actuation|hr))?)\b/i;
+const DOSE = /\b(\d{1,3}(?:,\d{3})+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)|\d+(?:\.\d+)?\s?(?:mg|mcg|µg|g|units?|meq|ml|puffs?|iu)(?:\/\d*\s?(?:ml|actuation|hr))?)\b/i;
 const HOW = /\b(once|twice|three times|four times|daily|nightly|at bedtime|every \d+ (?:hours|days)|weekly|monthly|bid|tid|qid|qd|qhs|prn|as needed|in the morning|with meals)\b[^.;\n]{0,40}/i;
 
 /** Minerals and sugars that are also blood tests: followed by a plain number they are a result. */
@@ -337,10 +337,26 @@ export function clinicalByRules(text: string): Item[] {
   // high blood pressure in the note could be for either). Never for a stopped medicine.
   const named = new Set<string>(out.filter((x) => x.type === 'condition').map((x) => x.name.toLowerCase()));
   for (const l of lines) if (/^\s*(reason for visit|chief complaint|reason)\s*:/i.test(l)) for (const c of conditionsIn(l)) named.add(c);
+  // A lab named on the medicine's own line says what it is for ("LDL 162. Start Lipitor": cholesterol, though the
+  // note also names high blood pressure, which a statin may treat too and was filed as its reason).
+  const MARKER: [RegExp, string][] = [
+    [/\b(ldl|cholesterol|triglycerides?|lipids?|hyperlipid\w*|dyslipid\w*|hypercholesterol\w*)\b/i, 'high cholesterol'],
+    [/\b(a1c|hba1c|glucose|sugar)\b/i, 'type 2 diabetes'],
+    [/\b(tsh|thyroid)\b/i, 'hypothyroidism'],
+    [/\b(uric acid)\b/i, 'gout'],
+  ];
   for (const x of out)
     if (x.type === 'medication' && x.status !== 'stopped' && !x.for) {
+      // The whole line it was said on, and the line before ("LDL 162." / "Start Lipitor 40 mg").
+      const at = x.said ? lines.findIndex((l) => l.includes(x.said!.slice(0, 40))) : -1;
+      const line = at >= 0 ? `${lines[at - 1] ?? ''} ${lines[at]}` : (x.said ?? '');
+      const marked = MARKER.filter(([re, c]) => re.test(line) && treatsPrior(x.name, c) > 0).map(([, c]) => c);
+      if (marked.length === 1) {
+        x.for = marked[0];
+        continue;
+      }
       const hits = [...named].filter((c) => treatsPrior(x.name, c) > 0);
-      if (hits.length === 1) x.for = hits[0];
+      if (hits.length === 1 && !MARKER.some(([re, c]) => re.test(line) && c !== hits[0])) x.for = hits[0];
     }
   // "Insulin" next to "Insulin Glargine" in the same note is that medicine, said short.
   // One row per medicine: a stop anywhere in the note wins ("cough on lisinopril" … "stop lisinopril").

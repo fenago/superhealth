@@ -251,6 +251,14 @@ Rafael Ortega, MD`;
   );
   ok(moved.some((o) => o.t === 'order_state' && o.id === 'o1' && o.state === 'appealed'), 'plan: the same prior auth by its initials moves to appealed');
 
+  // A medicine's reason from a lab on its own line, over another condition the note names; thousands in a dose.
+  const forOf = async (t: string) => Object.fromEntries((await extractFacts(t, { rulesOnly: true, docDate: '2025-05-02' })).items.filter((x) => x.type === 'medication').map((x) => [x.name, (x as { for?: string }).for]));
+  ok((await forOf('Assessment: Hypertension, BP 152/90.\nLipids high, LDL 171. Begin rosuvastatin 10 mg nightly.')).Rosuvastatin === 'high cholesterol', 'a statin started for an LDL is for cholesterol, not the blood pressure the note names');
+  ok((await forOf('Assessment: Hypertension and dyslipidemia.\nStart pravastatin 40 mg.')).Pravastatin === 'high cholesterol', 'dyslipidemia names the statin reason');
+  ok((await forOf('Assessment: Hypertension.\nStart amlodipine 5 mg daily.')).Amlodipine === 'hypertension', 'the one condition named is still the reason');
+  const d3 = (await extractFacts('MEDICINES:\n- Cholecalciferol 1,000 IU: once a day', { rulesOnly: true })).items.find((x) => x.type === 'medication');
+  ok(d3?.detail === '1,000 IU', `a dose with a thousands comma keeps its thousands (${d3?.detail})`);
+
   console.log(bad ? `doc-reader: ${bad} failed, ${good} passed` : `doc-reader: ${good} passed, 0 failed`);
   process.exit(bad ? 1 : 0);
 }
