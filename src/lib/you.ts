@@ -12,12 +12,12 @@ import {
   type DoseSchedule,
 } from "@/lib/dose-times";
 import { startQuote } from "@/lib/med-start-input";
-import { planFound, samePlace, sameDoctor } from "@/lib/found-plan";
+import { planFound, samePlace, sameDoctor, type PlanOp, type PlanRow } from "@/lib/found-plan";
 import type { Found, NoneWhat } from "@/lib/extract";
 import { peopleReady } from "@/lib/people";
 import { cleanInsuranceConditions, isInsuranceCode, saveForm, setUnderinsured, type FormState } from "@/lib/profile";
 import * as repo from "@/lib/repo";
-import type { Source, Status } from "@/lib/repo";
+import type { BillRow, CareOrderRow, ContactEventRow, Source, Status } from "@/lib/repo";
 import type { DedupeTable } from "@/lib/repo/dedupe";
 import { photoUri } from "@/lib/repo/photos";
 import { categoryOf, FORM_CHECKS } from "@/lib/repo/schema";
@@ -214,10 +214,10 @@ const EXTRA_VALUES: Partial<Record<YouKind, string[]>> = {
   labs: ["flag", "name", "ref_text", "catalog_id", "source_detail", "sensitive"],
   documents: ["extracted_text", "mime", "subkind", "origin", "title", "sender_name", "sender_email", "received_at", "extract_state"],
   visits: ["follow_up", "follow_up_on"],
-  meds: ["kind", "prescriber_id", "pharmacy_id", "stopped_on"],
+  meds: ["kind", "prescriber_id", "pharmacy_id", "stopped_on", "reason", "stop_reason", "started_on"],
   loose: ["category"],
   // Check-ins and Home skip private facts and facts about the person (category 'about'), use-care.ts.
-  conditions: ["category", "sensitive"],
+  conditions: ["category", "sensitive", "relative"],
 };
 
 function toRow(kind: YouKind, r: AnyRow): YouRow {
@@ -1040,7 +1040,7 @@ export async function saveFound(
     }));
   const plan = planFound(
     items,
-    { meds: planRows("meds"), conditions: planRows("conditions"), allergies: planRows("allergies"), labs: planRows("labs"), contacts: planRows("contacts"), procedures: planRows("procedures"), vaccines: planRows("vaccines"), vitals: planRows("vitals"), loose: planRows("loose"), notes: planRows("notes"), visits: planRows("visits") },
+    { meds: planRows("meds"), conditions: planRows("conditions"), allergies: planRows("allergies"), labs: planRows("labs"), contacts: planRows("contacts"), procedures: planRows("procedures"), vaccines: planRows("vaccines"), vitals: planRows("vitals"), loose: planRows("loose"), notes: planRows("notes"), visits: planRows("visits"), ...(await careRowsForPlan(personId)) },
     { source: opts.source, ref: opts.ref, label: opts.label, today: today0 },
   );
   // The ids of the rows this plan adds (a later step can point at them), and the contacts by name.
@@ -1057,8 +1057,10 @@ export async function saveFound(
         await setNone(personId, op.none, true, true);
         n++;
       } else if (op.t === "visit") {
-        await saveVisit(personId, { summary: op.summary, visitedOn: op.visitedOn, doctor: op.doctor, found: [], medChanges: [], tests: [], raw: "", docId: opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null });
+        await saveVisit(personId, { summary: op.summary, visitedOn: op.visitedOn, doctor: op.doctor, found: op.found ?? [], medChanges: [], tests: [], raw: "", docId: opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null });
         n++;
+      } else if (op.t === "appointment" || op.t === "order" || op.t === "order_state" || op.t === "bill") {
+        if (await saveCareStep(personId, op, opts, contactId)) n++;
       } else if (op.t === "add") {
         const links = {
           ...(op.prescriber ? { prescriber_id: await contactId("doctor", op.prescriber) } : {}),
@@ -1070,7 +1072,7 @@ export async function saveFound(
         n++;
       } else if (op.t === "stop") {
         const id = ids.get(op.id) ?? op.id;
-        await editRow("meds", id, {}, { stopped_on: op.on, taking: "no" });
+        await editRow("meds", id, {}, { stopped_on: op.on, taking: "no", ...(op.reason ? { stop_reason: op.reason } : {}) });
         await clearDoseSchedule(id).catch(() => {});
         n++;
       } else if (op.t === "update") {
@@ -1097,6 +1099,97 @@ export async function saveFound(
   }
   emit();
   return n;
+}
+
+/** Booked visits, open orders and bills already saved, as the plan compares them (found-plan.ts PlanCur). */
+async function careRowsForPlan(personId: string): Promise<{ events: PlanRow[]; orders: PlanRow[]; bills: PlanRow[] }> {
+  if (!dbAvailable) return { events: [], orders: [], bills: [] };
+  const [ev, or, bi] = await Promise.all([
+    repo.contactEvents.list(personId).catch(() => [] as ContactEventRow[]),
+    repo.careOrders.list(personId).catch(() => [] as CareOrderRow[]),
+    repo.bills.list(personId).catch(() => [] as BillRow[]),
+  ]);
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return {
+    events: ev.filter((e) => e.state === "scheduled").map((e) => ({ id: e.id, title: e.reason ?? "", values: { on: day(e.at) } })),
+    orders: or.map((o) => ({ id: o.id, title: o.what, values: { kind: o.kind, ordered_on: o.ordered_on ?? "", state: o.state, thing: o.what.replace(/^prior authorization:\s*/i, "") } })),
+    bills: bi.map((b) => ({ id: b.id, title: b.from_text ?? "", values: { service_on: b.service_on ?? "", kind: b.kind, owe: String(b.you_owe_cents ?? "") } })),
+  };
+}
+
+/** A booked visit, an order or a bill the text gives (found-plan.ts PlanOp): saved to its own table, linked in the graph. */
+async function saveCareStep(
+  personId: string,
+  op: Extract<PlanOp, { t: "appointment" | "order" | "order_state" | "bill" }>,
+  opts: { source: Source; ref: string },
+  contactId: (kind: "doctor" | "pharmacy", name: string) => Promise<string | null>,
+): Promise<boolean> {
+  if (!dbAvailable) return false;
+  const docId = opts.ref.startsWith("doc:") ? opts.ref.slice(4) : null;
+  const prov = { source: opts.source, source_detail: null, source_ref: opts.ref.slice(0, 120) };
+  if (op.t === "appointment") {
+    const at = Date.parse(`${op.on}T12:00:00`);
+    if (!Number.isFinite(at)) return false;
+    await repo.contactEvents.add(personId, {
+      contact_id: op.with ? await contactId("doctor", op.with) : null,
+      kind: op.kind,
+      at,
+      cost_cents: null,
+      notes: op.phone ? `Phone ${op.phone}` : null,
+      document_id: docId,
+      state: "scheduled",
+      reason: op.reason.slice(0, 200),
+      location: op.location ?? null,
+      ...prov,
+    });
+    return true;
+  }
+  if (op.t === "order") {
+    await repo.careOrders.add(personId, {
+      kind: op.kind as CareOrderRow["kind"],
+      what: op.what,
+      from_contact_id: op.from ? await contactId("doctor", op.from) : null,
+      to_contact_id: null,
+      to_text: null,
+      ordered_on: op.orderedOn ?? null,
+      due_by: op.dueBy ?? null,
+      state: op.state as CareOrderRow["state"],
+      auth_number: null,
+      done_ref: null,
+      visit_summary_id: null,
+      document_id: docId,
+      status: "confirmed",
+      ...prov,
+    });
+    return true;
+  }
+  if (op.t === "order_state") {
+    await repo.careOrders.update(op.id, { state: op.state as CareOrderRow["state"] }, "import");
+    return true;
+  }
+  await repo.bills.add(personId, {
+    kind: op.kind,
+    from_contact_id: null,
+    from_text: op.from,
+    account_number: null,
+    service_on: op.serviceOn ?? null,
+    statement_on: null,
+    due_on: op.dueOn ?? null,
+    billed_cents: op.billedCents ?? null,
+    insurance_paid_cents: op.planCents ?? null,
+    adjustment_cents: null,
+    you_owe_cents: op.oweCents ?? null,
+    paid_cents: null,
+    state: op.state as BillRow["state"],
+    event_id: null,
+    coverage_id: null,
+    eob_id: null,
+    document_id: docId,
+    sensitive: 0,
+    status: "confirmed",
+    ...prov,
+  });
+  return true;
 }
 
 /** Mark medicines as stopped today (a doctor said to stop). Their reminders end. */

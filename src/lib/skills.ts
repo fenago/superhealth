@@ -116,7 +116,12 @@ const ACTION: Record<string, Def> = {
   familyhistory: { reads: ['person', 'family_history'], writes: ['family_history'] },
   bodybasics: { reads: ['person', 'medicine', 'condition', 'doctor', 'visit_summary', 'procedure', 'vital', 'fact'], writes: ['person', 'vital', 'visit_summary', 'procedure', 'fact'] },
   va: { reads: ['person', 'coverage', 'medicine', 'lab_result', 'price'], writes: ['coverage'] },
-  addrecord: { reads: ['person'], writes: ['lab', 'lab_report', 'medicine', 'condition', 'doctor', 'visit_summary', 'fact', 'document'] },
+  // Pasted or saved notes, read by rules first (extract.ts, reader/records.ts, reader/care-items.ts): record exports,
+  // shots, family history, booked visits, orders and prior authorizations, and bills join the graph too.
+  addrecord: {
+    reads: ['person'],
+    writes: ['lab', 'lab_report', 'lab_result', 'medicine', 'condition', 'allergy', 'doctor', 'visit', 'visit_summary', 'vaccine', 'family_history', 'order', 'bill', 'fact', 'document'],
+  },
   // Bulk import: the person picks the files (that is the confirm); each becomes a document, read on the phone with no AI.
   // Hospital files come in as suggestions; lab reports wait for the lab reader's review before results are saved.
   importfiles: { reads: ['person', 'document'], writes: ['document', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'] },

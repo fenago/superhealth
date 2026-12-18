@@ -9,13 +9,20 @@ import type { Found } from '@/lib/extract';
 const LAB_NAMES =
   "a1c|hba1c|hemoglobin a1c|ldl|hdl|total cholesterol|cholesterol|triglycerides|glucose|blood sugar|fasting sugar|vitamin d|vit d|b12|tsh|thyroid|psa|creatinine|egfr|ferritin|hemoglobin|potassium|sodium|alt|ast|crp|testosterone|hep(?:atitis)? [bc](?: test)?|hiv(?: test)?|colesterol|glucosa|az[uú]car|vitamina d|triglic[eé]ridos";
 const MONTHS: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
-function saidDate(s: string): string | undefined {
+/**
+ * A date said next to a result: ISO, m/d/yyyy, or a month with or without a day and year ("last July", "Nov 3,
+ * 2026"). A month with no year is read against `anchor` (the note's own day, YYYY-MM-DD), never against today
+ * unless there is no anchor: "in July" in a note from March 2025 is July 2024.
+ */
+export function saidDate(s: string, anchor?: string): string | undefined {
   const iso = /\b(20\d{2}-\d{2}(?:-\d{2})?)\b/.exec(s);
   if (iso) return iso[1];
+  const us = /\b(\d{1,2})\/(\d{1,2})\/(20\d{2}|\d{2})\b/.exec(s);
+  if (us && Number(us[1]) <= 12 && Number(us[2]) <= 31) return `${us[3].length === 2 ? `20${us[3]}` : us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
   const m = /\b(jan(?=uary\b|\.?\b)|feb(?=ruary\b|\.?\b)|mar(?=ch\b|\.?\b)|apr(?=il\b|\.?\b)|may\b(?=\s+\d|\s+20\d\d)|jun(?=e\b|\.?\b)|jul(?=y\b|\.?\b)|aug(?=ust\b|\.?\b)|sep(?=t\b|tember\b|\.?\b)|oct(?=ober\b|\.?\b)|nov(?=ember\b|\.?\b)|dec(?=ember\b|\.?\b))[a-z]*\.?\s*(?:(\d{1,2})\b,?\s*)?(20\d{2})?/i.exec(s);
   if (!m) return undefined;
-  const now = new Date();
-  const mm = MONTHS[m[1].toLowerCase()];
+  const now = anchor && /^\d{4}-\d{2}/.test(anchor) ? new Date(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)) - 1, 15) : new Date();
+  const mm = MONTHS[m[1].toLowerCase().slice(0, 3)];
   let yy = m[3] ? Number(m[3]) : now.getFullYear();
   // "last July" in December is this year; "in July" said in March means last year.
   if (!m[3] && Number(mm) > now.getMonth() + 1) yy--;
@@ -51,17 +58,55 @@ export function labRowsByRules(text: string): { found: Omit<Found, 'key' | 'on'>
   return { found, rest };
 }
 
-export function labsByRules(text: string): Omit<Found, 'key' | 'on'>[] {
+/** Words before a date that make it a plan, not when the result was taken ("recheck in April", "if still over 8 in May"). */
+const FUTURE_BEFORE = /\b(if|by|until|before|next|due|recheck|repeat|again|goal|target|plan|will|in \d+)\b/i;
+/** "results from 11/03/2026", "Labs 04/09/2024:", "drawn on Oct 14, 2026": the day of the results that follow. */
+const RESULTS_DATE = /\b(?:results?|labs?|lab work|bloodwork|blood work|tests?)\s+(?:from|of|dated|drawn on|collected on|on)?\s*:?\s*(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})|\b(?:drawn|collected)\s+on\s+(\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/g;
+
+/**
+ * The day a result said in words was taken: a date in its own sentence after it ("A1c 7.0 last July"), then one
+ * before it in the same line ("Labs 04/09/2024: HbA1c 7.3%"), then the day of results named just before ("Your
+ * results from 11/03/2026 are back. Your A1c is 6.8"). Else `dayAt` (the note's or section's own day), marked
+ * dated: 'note' so a later step can tell it from a date written for it.
+ */
+function resultDay(text: string, at: number, end: number, dayAt?: (pos: number) => string | undefined): { date?: string; dated?: 'note' } {
+  const anchor = dayAt?.(at);
+  // Its own sentence, after it.
+  const tailEnd = text.slice(end).search(/[.;](?:\s|$)|\n/);
+  const tail = text.slice(end, end + (tailEnd < 0 ? 60 : Math.min(tailEnd, 60)));
+  const td = saidDate(tail, anchor);
+  if (td) {
+    const where = tail.search(/\b(20\d{2}-|\d{1,2}\/\d{1,2}\/|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i);
+    if (!FUTURE_BEFORE.test(tail.slice(0, Math.max(0, where)))) return { date: td };
+  }
+  // Its own line, before it.
+  const lineStart = text.lastIndexOf('\n', at) + 1;
+  const head = text.slice(lineStart, at);
+  const dates = [...head.matchAll(/\b(\d{1,2}\/\d{1,2}\/(?:20)?\d{2}|20\d{2}-\d{2}-\d{2}|[A-Z][a-z]{2,8}\.? \d{1,2},? 20\d{2})\b/g)];
+  if (dates.length && !/\b(dob|birth|born|nacimiento)\b/i.test(head.slice(0, dates[dates.length - 1].index))) {
+    const d = saidDate(dates[dates.length - 1][1], anchor);
+    if (d) return { date: d };
+  }
+  // "results from <date>" not long before.
+  let named: string | undefined;
+  for (const m of text.slice(Math.max(0, at - 300), at).matchAll(RESULTS_DATE)) named = saidDate(m[1] ?? m[2], anchor) ?? named;
+  if (named) return { date: named };
+  return anchor ? { date: anchor, dated: 'note' } : {};
+}
+
+export function labsByRules(text: string, dayAt?: (pos: number) => string | undefined): Omit<Found, 'key' | 'on'>[] {
   const rows = labRowsByRules(text);
   const out: Omit<Found, 'key' | 'on'>[] = [...rows.found];
   text = rows.rest;
   const num = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|number|test|result))?\\s*(?:was|is|were|came back(?:\\s+(?:at|as))?|of|at|:|=|fue|es|sali[oó])?\\s*(?:about|around|like)?\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*(%|mg\\/dl|mmol\\/l|ng\\/ml|pg\\/ml|miu\\/l|uiu\\/ml|meq\\/l|u\\/l|mg\\/l)?`, 'gi');
   for (const m of text.matchAll(num)) {
-    const tail = text.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 40);
-    out.push({ type: 'lab', name: m[1], value: m[2].replace(',', '.'), detail: m[3] || (/a1c/i.test(m[1]) ? '%' : undefined), date: saidDate(tail) });
+    const at = m.index ?? 0;
+    // A medicine's salt and strength, not a result: "LOSARTAN POTASSIUM 50 MG", "magnesium oxide 400 mg".
+    if (!m[3] && /^\s*(mg|mcg|meq\b|g\b|units?|iu\b|tab|cap|ml\b)/i.test(text.slice(at + m[0].length, at + m[0].length + 8))) continue;
+    out.push({ type: 'lab', name: m[1], value: m[2].replace(',', '.'), detail: m[3] || (/a1c/i.test(m[1]) ? '%' : undefined), ...resultDay(text, at, at + m[0].length, dayAt) });
   }
   const word = new RegExp(`\\b(${LAB_NAMES})\\b(?:\\s+(?:level|levels|test|result|screen))?\\s*(?:was|is|were|came back|fue|sali[oó]|es)\\s+(?:a little |a bit |very |slightly )?(negative|positive|normal|low|high|borderline|negativ[oa]|positiv[oa]|baj[oa]|alt[oa])\\b`, 'gi');
-  for (const m of text.matchAll(word)) out.push({ type: 'lab', name: m[1], value: m[2].toLowerCase(), date: saidDate(text.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 40)) });
+  for (const m of text.matchAll(word)) out.push({ type: 'lab', name: m[1], value: m[2].toLowerCase(), ...resultDay(text, m.index ?? 0, (m.index ?? 0) + m[0].length, dayAt) });
   return out;
 }
 
