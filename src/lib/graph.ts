@@ -29,7 +29,7 @@ import { loadSnapshot } from '@/lib/graph/store';
 import { docText, dot, fit, queryText } from '@/lib/graph/vectors';
 import { approvedPoints, type Edge } from '@/lib/health-graph/derive';
 import { allergyClash, clashRule, type AllergyRow, type Clash } from '@/lib/allergy-check';
-import { coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, medsNowLine, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, countAsked, overdueAsked, day, listsShown, isNarrowedList, latestAsked, correctedAsked, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
+import { allergyAsked, coverageLine, plainQ, vaccinesNamed, ASKS_COLON, colonScreening, conditionsNamed, ASKS_FILL_COST, fillCosts, medsNamed, medsNowLine, ASKS_OWED, owed, ASKS_UPCOMING, doctorsNamed, goalChecks, upcoming, countAsked, overdueAsked, day, listsShown, isNarrowedList, latestAsked, correctedAsked, trends, background, codeFacts, groupSummary, NOT_COVERED, otherPersonRule, pack, PRIVATE_HIDDEN, profileRule, scrubPrivate, searchAsProfile, whoIsAsked, type Asked, type Card, isWholeHealth, recordsIn, tablesAsked } from '@/lib/health-graph/facts';
 import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
@@ -446,7 +446,10 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
     // A medicine asked about by what it does ("my water pill"): the medicine the graph found first is the one named.
     const firstMed = ASKS_DOSE.test(query) ? facts.find((f) => f.ref.startsWith('medications:')) : undefined;
     const medQ = `${about ? `${about} ` : ''}${query}${firstMed ? ` ${firstMed.text.split(/[,.]/)[0]}` : ''}`;
-    const medsSaid = rt ? await medsNamed(rt, id, medQ).catch(() => '') : '';
+    const medsSaid = rt ? await medsNamed(rt, id, medQ, today).catch(() => '') : '';
+    // "Am I allergic to X?": on their saved list or not, checked in code.
+    const allergySaid = rt ? await allergyAsked(rt, id, about ? `${about} ${query}` : query).catch(() => '') : '';
+    if (allergySaid) prompt = `${allergySaid}\n\n${prompt}`;
     if (medsSaid) prompt = `${medsSaid}\n\n${prompt}`;
     const docs = rt ? await doctorsNamed(rt, id, about ? `${about} ${query}` : query, today).catch(() => '') : '';
     if (docs) prompt = `${prompt}\n\n${docs}`;

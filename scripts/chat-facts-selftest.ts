@@ -17,7 +17,7 @@ mock.module('@/lib/consent', () => ({ cloudAllows: () => false }));
 const { allergyClash } = await import('@/lib/allergy-check');
 const { answerNotes, isLowSugar } = await import('@/lib/answer-notes');
 const { aboutEarlier } = await import('@/lib/follow-up');
-const { coverageLine, colonScreening, conditionsNamed, doctorsNamed, goalChecks, medsNamed, owed, vaccinesNamed } = await import('@/lib/health-graph/facts');
+const { allergyAsked, coverageLine, colonScreening, conditionsNamed, doctorsNamed, goalChecks, medsNamed, owed, vaccinesNamed } = await import('@/lib/health-graph/facts');
 const { voiceIntent } = await import('@/lib/voice-intent');
 
 let bad = 0;
@@ -51,6 +51,29 @@ const heart = await conditionsNamed(rt, ROSA, 'Does anyone in my family have hea
 ok('family heart disease: yes', /^.*YES, their family history lists heart disease/m.test(heart), heart);
 const dmFam = await conditionsNamed(rt, ROSA, 'Does diabetes run in my family?', KB_TODAY);
 ok('family diabetes: not listed', /does NOT list/.test(dmFam) && !/YES/.test(dmFam), dmFam);
+
+// Worked-out lines asked for by the fine-tune check (docs/v2/finetune-computed-facts.md).
+const sulfa = await allergyAsked(rt, ROSA, 'Am I allergic to sulfa?');
+ok('allergy check: sulfa IS on the list', /^Allergy check: "sulfa" IS on their saved allergy list: Sulfa drugs/.test(sulfa), sulfa);
+const pen = await allergyAsked(rt, ROSA, 'Am I allergic to penicillin?');
+ok('allergy check: penicillin NOT on the list, saved ones named', /"penicillin" is NOT on their saved allergy list\. Saved \(2\): Sulfa drugs.*Lisinopril \(a side effect, not an allergy\)/.test(pen), pen);
+ok('allergy check: Spanish', /"penicilina" is NOT/.test(await allergyAsked(rt, ROSA, '¿Soy alérgica a la penicilina?')));
+ok('allergy check: not for "what are my allergies"', (await allergyAsked(rt, ROSA, 'What are my allergies?')) === '');
+const gout = await conditionsNamed(rt, ROSA, 'Do I have gout?', KB_TODAY);
+ok('condition check: gout NOT saved, list given', /^Condition check: "gout" is NOT on their saved conditions\. Saved \(5\): Type 2 diabetes;.*Dry cough \(went away\)/.test(gout), gout);
+ok('condition check: diabetes still YES', /answer is YES \(Type 2 diabetes/.test(await conditionsNamed(rt, ROSA, 'Do I have diabetes?', KB_TODAY)));
+for (const q of ['Do I have to fast before my labs?', 'Do I have an appointment next week?', 'Am I due for a mammogram?', 'Do I have any refills left?'])
+  ok(`condition check: not for "${q}"`, !/Condition check/.test(await conditionsNamed(rt, ROSA, q, KB_TODAY)), await conditionsNamed(rt, ROSA, q, KB_TODAY));
+const g500 = await medsNamed(rt, ROSA, 'Am I still taking Glucophage 500?', KB_TODAY);
+ok('yes/no: Glucophage 500 is NO (stopped), 1000 named as now', /^From their saved list: NO, Metformin 500 mg is STOPPED \(Jul 18, 2023\).*They take Metformin 1000 mg/.test(g500), g500);
+const met = await medsNamed(rt, ROSA, 'Am I taking metformin?', KB_TODAY);
+ok('yes/no: metformin YES', /^From their saved list: YES, Metformin 1000 mg/.test(met), met);
+ok('same strength in two wordings is not "different doses"', !/different doses/.test(met), met);
+ok('taking-now line says how long', /since Jul 18, 2023 \(3 years/.test(met), met);
+await sql.run("INSERT INTO medications (id, person_id, display, dose_text, started_on, taking) VALUES ('zl1', 'zed', 'Lisinopril 10 mg tablet', 'once a day', '2016-10-21', 'yes')");
+await sql.run("INSERT INTO medications (id, person_id, display, dose_text, started_on, taking) VALUES ('zl2', 'zed', 'Lisinopril/HCTZ 20/12.5 mg', 'once a day', '2016-05-02', 'yes')");
+const two = await medsNamed(rt, 'zed', 'What dose of lisinopril do I take?', KB_TODAY);
+ok('two current doses: says which started later', /Lisinopril: 2 entries are marked current at different doses: Lisinopril 10 mg tablet \(since Oct 21, 2016\) and Lisinopril\/HCTZ 20\/12\.5 mg \(since May 2, 2016\)\. The newer start is Lisinopril 10 mg tablet\./.test(two), two);
 
 const eyes = await conditionsNamed(rt, ROSA, '¿Tengo problemas de los ojos por la diabetes?', KB_TODAY);
 ok('Spanish "do I have eye problems": YES in code', /answer is YES \(Mild diabetic retinopathy/.test(eyes), eyes);

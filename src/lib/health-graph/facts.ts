@@ -325,6 +325,9 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
         ? labStatus(r.ref_text ? node.name.replace(/report's range [^,]+/i, `report's range ${r.ref_text}`) : node.name, has ? v : null)
         : labStatus(node.name, has ? v : null, r.ref_low, r.ref_high);
       if (said) out.push(said);
+      // No range to compare with: said, so the AI does not call it normal (HDL 37 with no range was called "normal").
+      // (Not when the lab flagged it, "48 mg/dL, Low": the flag is the report's own word.)
+      else if (has && !/,\s*(low|high|abnormal|critical|normal|h|l|a)\s*(,|$)/i.test(node.name)) out.push('their report gives no range for this result');
       // Corrected by the lab: the replaced result says so first, and the correction says what it replaced. Asked
       // "was my potassium ever high?", the AI said 6.1 with no word that the sample was damaged and redone.
       const fix = await rt.query.neighbors(node.id, { rel: 'corrects', dir: 'both', limit: 4 }, ask).catch(() => []);
@@ -344,6 +347,8 @@ export async function codeFact(rt: GraphRuntime, ref: string, ask: Ask, today: s
           const d = Math.round((v - prev.value) * 100) / 100;
           out.push(`was ${prev.value}${r.unit ? ` ${r.unit}` : ''} on ${day(prev.day)} (${d > 0 ? 'up' : d < 0 ? 'down' : 'no change'}${d ? ` ${Math.abs(d)}` : ''})`);
         }
+        // How many, counted in code ("how often have I had this test?").
+        if (at >= 0 && at === pts.length - 1 && pts.length >= 3) out.push(`${pts.length} results saved from ${day(pts[0].day)} to ${day(pts[at].day)}; this is the newest`);
       }
       if (has && r.ref_low != null && r.ref_high != null && Number(r.ref_high) > Number(r.ref_low))
         card = { type: 'range', title: node.name, value: v, unit: r.unit ?? undefined, usual: [Number(r.ref_low), Number(r.ref_high)], date: r.observed_on ?? undefined };
@@ -1139,7 +1144,7 @@ async function newerDoseNotes(rt: GraphRuntime, scope: string, meds: Row[]): Pro
  * The medicines a question names, by brand or generic ("Am I still taking Glucophage 500?"), each saved one
  * said plainly: taking now or STOPPED, in code. Old visit notes listing the old dose made the AI say "yes".
  */
-export async function medsNamed(rt: GraphRuntime, scope: string, question: string): Promise<string> {
+export async function medsNamed(rt: GraphRuntime, scope: string, question: string, today?: string): Promise<string> {
   const q = plainQ(question);
   const rows = await rt.sql.all<Row>('SELECT * FROM medications WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Row[]);
   const words = (r: Row) =>
@@ -1158,7 +1163,7 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     const price = prices.filter((x) => x.medication_id === r.id).sort((a, b) => Number(b.checked_at ?? 0) - Number(a.checked_at ?? 0));
     const cheapest = [...price].sort((a, b) => Number(a.price_cents) - Number(b.price_cents))[0];
     const priced = !stopped && price.length ? `; newest saved price ${usd(Number(price[0].price_cents))} at ${price[0].seller}${price[0].quantity_text ? ` for ${price[0].quantity_text}` : ''} (${day(iso10(price[0].checked_at))})${cheapest && cheapest !== price[0] ? `; cheapest saved ${usd(Number(cheapest.price_cents))} at ${cheapest.seller}${cheapest.quantity_text ? ` for ${cheapest.quantity_text}` : ''} (${day(iso10(cheapest.checked_at))})` : ''}` : '';
-    return `- ${name}: ${stopped ? `STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}, NOT taken now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}` : `TAKING NOW${r.dose_text ? `, ${r.dose_text}` : ''}${r.reason ? `, for ${r.reason}` : ''}${r.started_on ? `, since ${day(String(r.started_on))}` : ''}${r.note ? `; note: ${String(r.note).slice(0, 160)}` : ''}`}${priced}`;
+    return `- ${name}: ${stopped ? `STOPPED${r.stopped_on ? ` on ${day(String(r.stopped_on))}` : ''}, NOT taken now${r.stop_reason ? ` (${String(r.stop_reason).replace(/_/g, ' ')})` : ''}` : `TAKING NOW${r.dose_text ? `, ${r.dose_text}` : ''}${r.reason ? `, for ${r.reason}` : ''}${r.started_on ? `, since ${day(String(r.started_on))}${today ? ` (${yearsSince(today, String(r.started_on))})` : ''}` : ''}${r.note ? `; note: ${String(r.note).slice(0, 160)}` : ''}`}${priced}`;
   });
   // Dose changes and why, from the visit notes that made them ("Has the dose changed?" "Why?").
   const names = [...new Set(all.flatMap(words))].slice(0, 6);
@@ -1168,7 +1173,39 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
         .catch(() => [] as Row[])
     : [];
   const changes = visits.map((v) => `- ${day(String(v.visited_on))}${v.doctor ? `, ${v.doctor}` : ''}: ${v.med_changes}${v.found ? ` (why: ${v.found})` : ''}`);
-  const newerOf = await newerDoseNotes(rt, scope, all.filter((r) => !(r.taking === 'no' || r.stopped_on)));
+  const current = all.filter((r) => !(r.taking === 'no' || r.stopped_on));
+  // One medicine marked current at two strengths: which one started later, worked out in code. Strength is the
+  // numbers with their unit, so "Metformin 1000 mg" and "Metformin HCl 1000 mg" are the same dose.
+  const label = (r: Row) => String(r.display ?? r.raw_text ?? '');
+  const strength = (r: Row) =>
+    [...`${label(r)} ${r.dose_text ?? ''}`.toLowerCase().matchAll(/(\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)*)\s*(mg|mcg|g|units?|ml|iu|%)\b/g)]
+      .map((m) => `${m[1].replace(/\s+/g, '')} ${m[2].replace(/s$/, '')}`)
+      .join(' + ');
+  const genericOf = (r: Row) => plainQ(label(r)).split(' ')[0];
+  const twoDoses = [...generic]
+    .map((gname) => {
+      const cur = current.filter((r) => genericOf(r) === gname && strength(r));
+      if (new Set(cur.map(strength)).size < 2) return '';
+      const by = [...cur].sort((a, b) => String(b.started_on ?? '').localeCompare(String(a.started_on ?? '')));
+      const said = (r: Row) => `${label(r)}${r.started_on ? ` (since ${day(String(r.started_on))})` : ''}`;
+      const dated = by.filter((r) => r.started_on);
+      const newer = dated.length >= 2 && dated[0].started_on !== dated[1].started_on ? `The newer start is ${label(dated[0])}. ` : '';
+      return `\n${gname.replace(/^./, (c) => c.toUpperCase())}: ${cur.length} entries are marked current at different doses: ${by.map(said).join(' and ')}. ${newer}Worth checking with their pharmacist which they take.`;
+    })
+    .join('');
+  // A yes/no question about taking it: the answer, from the saved list (the model said "No" with TAKING NOW above).
+  // A strength in the question ("Glucophage 500") is checked against that strength, not the medicine.
+  const asksTaking = generic.size === 1 && /^(am i (still )?(taking|on)|do i (still )?take|is (my )?\w+ (still )?(current|active)|todavia tomo|sigo tomando|tomo|estoy tomando|eske m (toujou )?(ap )?pran)\b/.test(q);
+  const nums = (q.match(/\b\d+(?:\.\d+)?\b/g) ?? []).filter((n) => Number(n) > 0);
+  const atStrength = nums.length ? all.filter((r) => nums.some((n) => new RegExp(`(^|[^\\d.])${n.replace('.', '\\.')}(?![\\d.])`).test(strength(r)))) : all;
+  const curNamed = atStrength.filter((r) => current.includes(r));
+  const nowNames = current.map(label).join(' and ');
+  const yesNo = !asksTaking || !atStrength.length
+    ? ''
+    : curNamed.length
+      ? `From their saved list: YES, ${curNamed.map(label).join(' and ')} ${curNamed.length > 1 ? 'are' : 'is'} current. Start with yes.\n`
+      : `From their saved list: NO, ${label(atStrength[0])} is STOPPED${atStrength[0].stopped_on ? ` (${day(String(atStrength[0].stopped_on))})` : ''}, not taken now.${current.length ? ` They take ${nowNames} now.` : ''} Start with no.\n`;
+  const newerOf = await newerDoseNotes(rt, scope, current);
   const newer = newerOf.map((x) => x.line);
   // Every medicine taken now, by name: asked "am I on lisinopril?", the AI listed a medicine list from a 2022 note
   // as what they take now.
@@ -1180,7 +1217,7 @@ export async function medsNamed(rt: GraphRuntime, scope: string, question: strin
     // water pill was stopped.
     return `Asked about a dose: your answer's FIRST sentence must be this, nearly word for word:\n"${first.saved.replace(/\s+\d.*$/, '')}: your newest visit note (${first.on}) says ${first.said}. Your saved list still shows ${first.saved}, so you may want to update it."\nNever lead with the older dose. It is taken now, not stopped.\nWhy: the saved list says ${lines.join(' ').replace(/^- /, '')}, and a visit note written after it changed the dose:\n${newer.join('\n')}${nowLine}${changes.length ? `\nEarlier changes made at visits, newest first (asked why a dose changed, give the newest change and its "why"):\n${changes.join('\n')}` : ''}`;
   }
-  return `The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${nowLine}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
+  return `${yesNo}The medicines the question names, from their saved list (this is what they take now; old visit notes may list old doses):\n${lines.join('\n')}${twoDoses}${nowLine}${changes.length ? `\nChanges made at visits, newest first:\n${changes.join('\n')}\nAsked why a dose changed: give the newest change and its "why" from these lines. Older messages or notes about a dose are history, never what to do now.` : ''}`;
 }
 
 /** Their medicines now and the ones stopped, from the saved list, in one line each: for when an old list is quoted. */
@@ -1251,7 +1288,34 @@ export async function conditionsNamed(rt: GraphRuntime, scope: string, question:
     .sort((a, b) => score(b) - score(a))[0];
   const yesNo = /^(do i have|have i got|am i|is there|tengo|tiene|eske m genyen|eske mwen genyen|m genyen)\b/.test(q) && !/\b(family|familia|fanmi)\b/.test(q);
   if (ownHit && yesNo) out.push(`Asked whether they have it: the answer is YES (${ownHit.label}). Start with yes.`);
+  // "Do I have gout?" with no gout saved: said in code, with what is saved (the model explained gout instead).
+  const asksHave = /^(do i have|do i still have|have i got|tengo|todavia tengo|eske m genyen|eske mwen genyen|m genyen)\s+/;
+  if (asksHave.test(plainQ(question)) && !out.length) {
+    const x = plainQ(question).replace(asksHave, '').replace(/^(a|an|the|any|un|una|el|la|yon)\s+/, '').trim();
+    const notIllness = /\b(appointments?|visits?|citas?|randevou|insurance|seguro|asirans|refills?|prescriptions?|recetas?|tests?|labs?|results?|bills?|vaccines?|shots?|vacunas?|doctors?|medicos?|medicines?|medications?|meds|pills?|money|copays?|referrals?|orders?|plans?|time|questions?|allerg\w*|alergi\w*|aleji|fever|fiebre|lafyev|pain|dolor|doule)\b/;
+    if (x && x.split(' ').length <= 5 && !notIllness.test(x) && !/^(to|que|pou|enough|time|room|space)\b/.test(x)) {
+      const own = rows.filter((r) => r.category !== 'family_history' && r.status !== 'rejected').map((r) => `${r.label}${r.clinical_status === 'resolved' || r.resolved_on ? ' (went away)' : ''}`);
+      out.push(`Condition check: "${x}" is NOT on their saved conditions. ${own.length ? `Saved (${own.length}): ${own.join('; ')}.` : 'Their saved condition list is empty.'} Not being saved does not prove they do not have it: say it is not on their saved list of conditions (this is the one case to say so), and that their doctor can tell them more.`);
+      return out.join('\n');
+    }
+  }
   return out.length ? `The conditions the question names, from their saved list:\n${out.join('\n')}` : '';
+}
+
+/** "Am I allergic to sulfa?": whether it is on their saved allergy list, checked in code, with what is saved. */
+const ALLERGY_ASK = /\b(?:allergic|allergy|allergies|alergic[oa]s?|alergia|alergias|aleji)\s+(?:to|a|al|ak|de)\s+(.+)$/;
+export async function allergyAsked(rt: GraphRuntime, scope: string, question: string): Promise<string> {
+  const m = ALLERGY_ASK.exec(plainQ(question));
+  if (!m) return '';
+  const x = m[1].replace(/^(the|a|an|any|el|la|los|las|my|mis)\s+/, '').trim();
+  if (!x || x.split(' ').length > 5 || /^(anything|something|any|anything else|nada|algo|anyen|kichoy|nothing)$/.test(x)) return '';
+  const rows = (await rt.sql.all<Row>('SELECT * FROM allergies WHERE person_id = ? AND deleted_at IS NULL', scope).catch(() => [] as Row[])).filter((r) => r.status !== 'rejected');
+  const want = x.split(' ').filter((w) => w.length >= 4 && !/^(drugs?|medicines?|medications?|pills?|foods?|meds)$/.test(w));
+  const close = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+  const hit = rows.filter((r) => plainQ(String(r.substance ?? '')).split(' ').some((w) => w.length >= 4 && want.some((a) => close(a, w))));
+  const desc = (r: Row) => `${r.substance}${r.type === 'side_effect' ? ' (a side effect, not an allergy)' : r.type === 'intolerance' ? ' (intolerance)' : ''}${r.reaction ? `, reaction: ${r.reaction}` : ''}`;
+  if (hit.length) return `Allergy check: "${x}" IS on their saved allergy list: ${hit.map(desc).join('; ')}.`;
+  return `Allergy check: "${x}" is NOT on their saved allergy list. ${rows.length ? `Saved (${rows.length}): ${rows.map(desc).join('; ')}.` : 'Their saved allergy list is empty.'} Not being saved does not prove they are not allergic: say it is not on their saved list.`;
 }
 
 /** "What did my last refill cost?": their latest fill and the prices saved for each medicine, newest first. */
