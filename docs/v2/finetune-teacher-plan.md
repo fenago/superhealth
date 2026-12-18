@@ -416,6 +416,100 @@ int4 block-32 keeps a LoRA change; channelwise int4 erases it; the mixed m48 rec
 
 ---
 
+## Second session (2026-12-18): small runs, outside judge and grader, computed facts, data-size plan
+
+Owner decisions in force: teacher = Claude Opus as in-session subagents (no API key); judge = Gemini, best of 3 or reject
+all; final blind grader = ChatGPT; Claude never judges or grades, and teacher and judge are never the same model. Reasoning
+is worked out by the app's code and written into the prompt; no model is asked for its reasoning as training data.
+Only made-up people; the kb-testset people and `scripts/blind-eval` stay out of training data. Speed limit: whole-answer
+time within 10% of Google's stock file, exports with `--use_sdpa_composite=True`. No GPU rental without the owner's OK.
+
+### Step 1: the two small Mac runs (lr 5e-5, 342 shortened rows, 1 epoch, LoRA r16, with and without per-layer projections)
+
+Both trained to the end (dev loss 2.36 → 0.87 with, 0.89 without; 27 min each). Each kept checkpoint answered the 74
+unseen dev prompts at bf16 (greedy, the training-side check); `grade.ts` now also prints wrong answers (a forbidden fact
+stated) and loops (a line repeated 3 times).
+
+STEP1_TABLE
+
+### Grader findings on the 74 dev prompts (our keys, not the models)
+- Two redose rows expect one dose where the person has two current rows of the same medicine (lisinopril 10 mg and a
+  lisinopril/HCTZ 20/12.5 mg tablet, both "taking it now"): two right answers, so every model fails them. Fixed in
+  `questions.ts` (no redose question when another current row has the same name); the 74-prompt set keeps them so old
+  numbers stay comparable.
+- One lab-latest key (potassium) expects 5 where the prompt's LATEST row says 4.0; being checked.
+- One edge row (HDL 37) expects "low" but the prompt holds no range for it, so the answer is not in the prompt.
+So about 70 of the 74 are fairly gradeable; stock's 63 is 63 of about 70.
+
+### Step 2: OpenRouter judge and grader (`scripts/finetune/openrouter.py`, `judge_best.py`, `regrade_ceiling.py`)
+- One key, `OPENROUTER_API_KEY` in `~/.superhealth-eval.env`, read at send time; never printed, logged or written.
+- Pinned 2026-12-18: grader **ChatGPT `openai/gpt-6.3-astra`** (version `openai/gpt-6.3-astra-20261211`) on the
+  `openai` endpoint, $8 / $40 per million tokens in / out; judge **Gemini `google/gemini-4-argon`** (version
+  `google/gemini-4-argon-20261013`) on `google-vertex/global`, $4 / $20. Both endpoints are on OpenRouter's
+  zero-data-retention list. Every request: `provider.order` = that one endpoint, `allow_fallbacks: false`, no `models`
+  list, `data_collection: "deny"`, `zdr: true`, `require_parameters: true` (JSON-schema replies), fixed seed. If the
+  endpoint refuses, the script stops; nothing is re-routed. The judge's and grader's own reasoning is excluded from the
+  reply and never stored.
+- Every result row records the model asked for, the pinned version, the model and provider that answered, the
+  generation id and usage.
+- Dry run by default: it writes the first request exactly as it would go (minus the Authorization header), prints the
+  request count and the estimated cost, and sends nothing. `--go` sends, only after the owner's go via the main session.
+
+**First paid job, waiting for the owner's go: ChatGPT re-grade of the ceiling test (v2, records).** 40 questions drawn
+with seed 20261218 in proportion to each person (rosa 20, walt 13, nina 7), the same pairs and the same evidence the
+Claude graders had (the made-up people's records, households together), 5 pairs per request: **9 requests, at most
+about $3.61** (estimate assumes the full 8,000-token output budget is used). `compare` then prints right / partly /
+wrong and "judged better" per model for both graders on the same 40, and every changed grade. Question it answers: did
+the Claude graders lean to Claude-style answers (Claude: strong 119 vs E2B 106 right of 126, strong judged better 114
+times)?
+
+**Judge cost (not yet asked for)**: about $0.017 per prompt with Gemini 4 Argon (3 candidates, app system message
+cached, low reasoning effort), so 1,100 prompts ≈ $19, 3,300 ≈ $56, 11,000 ≈ $185. Gemini 4 Hydrogen would cost about a
+third of that; Argon is the default because the judge's mistakes become training data.
+
+### Step 3: computed facts (sent to the main session; app code lives on `claude/blissful-lamport-6gjmv2`)
+The failing dev cases point at six lines the app's code can write into the prompt (full text with keys:
+side-session-notes `finetune-computed-facts.md`): (1) allergy check, "X is NOT / IS on their saved allergy list";
+(2) condition check, with the saved conditions loaded even when search finds nothing; (3) one medicine current at two
+doses, which started later; (4) a result whose report has no range (only from an approved reference table, else say
+there is none); (5) durations and counts; (6) optionally a one-line YES/NO for yes/no record questions. The range,
+LATEST and TAKING NOW lines already present stay. Once the app change lands: re-harvest (free), re-measure stock on the
+new format, then teacher work.
+
+### Step 4: the data-size test (1k / 3k / 10k rows), planned; bars fixed here before any grading
+
+**Data.** Prompts re-harvested from the computed-facts format. People: the 800 pilot people give 3,378 prompts with a
+passing teacher answer; 10k rows needs about 2,000 more made-up people from `people.ts` (free, Mac). Sets are nested
+(1k ⊂ 3k ⊂ 10k, seeded), so each step only adds rows. Per prompt: 3 teacher answers (Claude subagents), each capped at
+the stock length (≤ 700 characters, about 110 words), then the free code grader and loop check, then the Gemini judge
+picks one or none. Replay rows (base Gemma's own answers on other jobs) at 20% of each set.
+
+**Training.** LoRA r16, 1 epoch, lr and target set from step 1 (the winner of with / without per-layer projections at
+equal quality; the smaller adapter if tied). Checkpoints every ~1/3 epoch; any checkpoint with a loop at bf16 on the 74
+dev prompts is dropped before export. The shortened rows trained at about 4.7 s each here (342 in 27 min), so 1k takes
+about 80 minutes, 3k about 4 hours and 10k about 13 hours on this Mac, all free; no GPU is needed for this test. A
+rented GPU (about 1 hour on one A100 40 GB, ≈ $1.99/h, cap $10) is only worth asking for if the Mac is needed for
+other work; **owner's OK first** either way.
+
+**Export.** int4 block-32 decoder with `--use_sdpa_composite=True`, bundled into Google's file (photos and audio kept).
+
+**Grading.** (a) The free code grader on the sealed set (1,386 prompts from 200 sealed made-up people, outside the
+repo), once per arm. (b) ChatGPT blind A/B of each tuned arm against stock on a seeded 300-prompt sample of the sealed set,
+evidence = the prompt the model saw, about $7 an arm (60 requests). Arms: stock Google file, untuned self-export, 1k, 3k,
+10k. (c) Speed: whole-answer seconds on the native engine on the same prompts.
+
+**Bars (written 2026-12-18, before any of these runs is graded; changing them after a sealed run voids it):**
+- **Pilot (1k) passes** only if, on the native engine with the phone file: more than stock's **63/74** on the dev
+  check; **no more wrong answers** than stock (stock: 3 forbidden facts stated on the 74); **no loops** (0 answers with
+  a line repeated 3 times); and then on the sealed set, code-grader passes above stock with wrong answers ≤ stock's and 0
+  loops; whole-answer time ≤ 1.10 × stock; photos still read.
+- **3k** is run only if 1k passes or is within 2 dev points of stock with 0 loops and no more wrong answers.
+- **10k** (the GPU step) is asked for only if 3k beats 1k on the sealed code grader by at least 3 points with no more
+  wrong answers, and ChatGPT judges 3k better than or the same as stock on at least half of the 300 pairs.
+- A run that loops at bf16 or states more forbidden facts than stock is a no-go whatever its pass count.
+
+---
+
 ## Appendix: the local check of 2026-12-17
 
 Engine: Python `litert_lm` (the native LiteRT-LM C++ core), GPU backend (WebGPU on Metal), f32 activations,

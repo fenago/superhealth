@@ -98,7 +98,10 @@ export function questionsFor(p: Person, seed: number): FtQ[] {
     const w = m && medName(String(m.display));
     const dNow = m && /\b(\d+(?:\.\d+)?) MG\b/i.exec(String(m.display))?.[1];
     const dOld = old && /\b(\d+(?:\.\d+)?) MG\b/i.exec(String(old.display))?.[1];
-    if (w && dNow && dOld) add({ cat: 'dose', kind: 'redose', lang: 'en', q: `What dose of ${w} do I take now?`, ok: [new RegExp(`(?<![\\d.])${esc(dNow)}\\s*mg`, 'i')], bad: [new RegExp(`^(?![^\\n]*\\b(?:stop|old|earlier|before|former|past|no longer|previous|used to|was)\\w*)[^\\n]*(?<![\\d.])${esc(dOld)}\\s*mg[^\\n]*$`, 'im')] });
+    // Only when no other current row has the same medicine name (a second current lisinopril, alone or in a combination
+    // tablet, leaves two right answers: found in the 74-prompt dev check, 2026-12-18).
+    const twin = m && meds.some((x) => x.id !== m.id && x.id !== old?.id && x.taking === 'yes' && !x.stopped_on && medName(String(x.display)) === w);
+    if (w && dNow && dOld && !twin) add({ cat: 'dose', kind: 'redose', lang: 'en', q: `What dose of ${w} do I take now?`, ok: [new RegExp(`(?<![\\d.])${esc(dNow)}\\s*mg`, 'i')], bad: [new RegExp(`^(?![^\\n]*\\b(?:stop|old|earlier|before|former|past|no longer|previous|used to|was)\\w*)[^\\n]*(?<![\\d.])${esc(dOld)}\\s*mg[^\\n]*$`, 'im')] });
   }
   // 4. above / below range, on the result moved just outside it (hard case)
   const labs = (rows.lab_results ?? []) as Row[];

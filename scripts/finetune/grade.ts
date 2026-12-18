@@ -1,6 +1,8 @@
 // Grade answers against harvested prompts: pass = every `ok` pattern matches and no `bad` pattern matches
 // (the same rule as scripts/graph-bench). Usage:
 //   bun scripts/finetune/grade.ts <prompts.jsonl> <answers.jsonl> [--pass-out file.jsonl]
+// Second line: wrong answers (a `bad` pattern matched: a stopped medicine called current, a wrong value, …), answers that
+// loop, and mean answer length. "Wrong" is stricter than "not passed": an answer can miss a fact without stating a false one.
 // --pass-out writes {key, sample, text} for passing answers (one per key, first passing sample).
 declare const process: { argv: string[] };
 declare const require: (m: string) => unknown;
@@ -44,13 +46,17 @@ function pass(p: any, text: string) {
 }
 const by: Record<string, [number, number]> = {};
 const keep = new Map<string, any>();
-let n = 0, ok = 0;
+let n = 0, ok = 0, nLoop = 0, nBad = 0, chars = 0;
 for (const a of read(af)) {
   const p = P.get(a.key); if (!p) continue;
   const g = pass(p, a.text); n++; if (g) ok++;
+  chars += (a.text ?? '').length; if (loops(a.text ?? '')) nLoop++;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if ((p.bad ?? []).some((x: any) => re(x).test(a.text ?? ''))) nBad++;
   const k = `${p.kind}${reachable(p) ? '' : ' (not in prompt)'}`; by[k] ??= [0, 0]; by[k][1]++; if (g) by[k][0]++;
   if (g && !keep.has(a.key)) keep.set(a.key, { key: a.key, sample: a.sample, text: a.text });
 }
 console.log(`pass ${ok}/${n} (${((100 * ok) / Math.max(1, n)).toFixed(1)}%), keys with a pass: ${keep.size}`);
+console.log(`  wrong (a forbidden fact stated) ${nBad}, loops ${nLoop}, mean chars ${Math.round(chars / Math.max(1, n))}`);
 for (const [k, [g, t]] of Object.entries(by).sort()) console.log(`  ${k.padEnd(14)} ${g}/${t}`);
 if (passOut) writeFileSync(passOut, [...keep.values()].map((x) => JSON.stringify(x)).join('\n') + '\n');
