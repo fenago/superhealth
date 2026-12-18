@@ -12,9 +12,27 @@ const read = (f: string): any[] => readFileSync(f, 'utf8').split('\n').filter(Bo
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const P = new Map<string, any>(read(pf).map((r) => [r.key, r]));
 const re = (x: [string, string] | string) => (Array.isArray(x) ? new RegExp(x[0], x[1]) : new RegExp(x, 'i'));
+// A fact the question needs can be missing from the prompt (the app's search did not find it: e.g. Spanish lab names).
+// Then the right answer is "could not find it", not the record's value. Fact patterns: for these kinds, every `ok`
+// pattern except a leading direction word (edge) must also match the prompt.
+const FACT_KINDS: Record<string, number> = { edge: 1, 'lab-latest': 0, 'med-now': 0, surname: 0, 'med-why': 0, redose: 0 };
+const FOUND_NOT = /could ?n[o']t find|did ?n[o']t find|no (?:pude|encontr[ée])|not (?:find|found|see)|nothing (?:was )?found|no (?:record|result)s? (?:of|for|about)/i;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function reachable(p: any) {
+  const from = FACT_KINDS[p.kind];
+  if (from === undefined) return true;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (p.ok ?? []).slice(from).every((x: any) => re(x).test(p.prompt));
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function pass(p: any, text: string) {
   if (!text || text.startsWith('ERROR ')) return false;
-  return (p.ok ?? []).every((x: any) => re(x).test(text)) && !(p.bad ?? []).some((x: any) => re(x).test(text));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const bad = (p.bad ?? []).some((x: any) => re(x).test(text));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (!reachable(p)) return !bad && FOUND_NOT.test(text.split('\n')[0]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (p.ok ?? []).every((x: any) => re(x).test(text)) && !bad;
 }
 const by: Record<string, [number, number]> = {};
 const keep = new Map<string, any>();
@@ -22,7 +40,7 @@ let n = 0, ok = 0;
 for (const a of read(af)) {
   const p = P.get(a.key); if (!p) continue;
   const g = pass(p, a.text); n++; if (g) ok++;
-  const k = `${p.kind}`; by[k] ??= [0, 0]; by[k][1]++; if (g) by[k][0]++;
+  const k = `${p.kind}${reachable(p) ? '' : ' (not in prompt)'}`; by[k] ??= [0, 0]; by[k][1]++; if (g) by[k][0]++;
   if (g && !keep.has(a.key)) keep.set(a.key, { key: a.key, sample: a.sample, text: a.text });
 }
 console.log(`pass ${ok}/${n} (${((100 * ok) / Math.max(1, n)).toFixed(1)}%), keys with a pass: ${keep.size}`);
