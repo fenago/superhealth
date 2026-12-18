@@ -7,12 +7,12 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-108 skills and 14 screens that stay as they are.
+109 skills and 14 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
 | Action skills | 33 |
-| Answer skills | 25 |
+| Answer skills | 26 |
 | Camera skills | 9 |
 | Measurement skills | 33 |
 | Live sessions | 6 |
@@ -89,6 +89,7 @@ Read the graph and answer, often with a visual. They write nothing.
 | **webresearch**: Web research | foundation | person | — | no | — |
 | **fallrisk**: My fall risk signs | doctor | person, vital, medicine | — | no | — |
 | **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
+| **graphlayers**: My health map in rings | foundation | person, medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary, approved | — | no | — |
 | **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | — |
 
 ## Camera skills

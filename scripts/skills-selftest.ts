@@ -26,7 +26,7 @@ for (const id of FEATURES.map((f) => f.id)) ok(skillIds.includes(id) !== not.has
 for (const id of not) ok(allIds.has(id), `NOT_SKILLS ${id} is a real feature`);
 
 const count = (k: string) => SKILLS.filter((s) => s.kind === k).length;
-ok(count('answer') === 25, `25 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49; search my health in 50; fall risk signs in 50; your next step in 2.0.1) (got ${count('answer')})`);
+ok(count('answer') === 26, `26 answer skills (Labcorp OnDemand added; find a specialist in 42; web research in 42; graph doctor in 49; search my health in 50; fall risk signs in 50; your next step in 2.0.1; health map in rings in 2.0.x) (got ${count('answer')})`);
 ok(getSkill('nextsteps')?.writes.length === 0 && getSkill('nextsteps')?.confirm === false, 'your next step writes nothing to the record');
 ok(getSkill('search_my_health')?.kind === 'answer' && getSkill('search_my_health')?.writes.length === 0, 'search my health reads the record and writes nothing');
 ok(count('action') === 33, `33 action skills (health joined in Phase 6; body basics and recently added in build 41; add a record and VA in 42; import files in 48; check these and change history in 49; your life and family health history in 60) (got ${count('action')})`);
@@ -53,6 +53,7 @@ for (const s of SKILLS) {
 
 // Graph tools (build 49): the doctor only reports; answers in Check these and undo in Change history wait for a tap.
 ok(getSkill('graphdoctor')?.kind === 'answer' && !getSkill('graphdoctor')?.confirm, 'graph doctor reports, writes nothing on its own');
+ok(getSkill('graphlayers')?.kind === 'answer' && !getSkill('graphlayers')?.writes.length && getSkill('graphlayers')?.route.startsWith('/health-map'), 'the health map in rings opens the map and writes nothing');
 ok(getSkill('checkthese')?.confirm === true, 'Check these decisions are confirmed by the person');
 ok(getSkill('graphhistory')?.confirm === true, 'history undo is confirmed by the person');
 

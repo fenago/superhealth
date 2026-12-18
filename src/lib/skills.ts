@@ -84,6 +84,8 @@ const ANSWER: Record<string, Def> = {
   // The graph doctor: runs every check on the phone and reports in plain words. Its safe fixes are undoable
   // decisions made by the check itself; anything else waits for the person on the screen (Fix / Show me).
   graphdoctor: { reads: ['medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary'] },
+  // The layered map (graph-tools/layers.ts): rings out from you or a thing, only real links, each with its reason. Writes nothing.
+  graphlayers: { reads: ['person', 'medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary', 'approved'] },
   // Search my health (the magnifying glass): finds records and tools, writes nothing (recent searches are a screen setting).
   search_my_health: { reads: ['medicine', 'supplement', 'prescription', 'condition', 'symptom', 'allergy', 'doctor', 'pharmacy', 'clinic', 'lab', 'lab_result', 'lab_report', 'vital', 'series', 'visit', 'visit_summary', 'document', 'fact'] },
 };

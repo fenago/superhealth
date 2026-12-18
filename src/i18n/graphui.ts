@@ -106,6 +106,8 @@ const en = {
   v_billed_to: 'billed to',
   v_same_as: 'same as',
   v_mentioned_with: 'named with',
+  v_is: 'is a record of',
+  v_earlier_result: 'came after',
 
   // How we know this
   whyTitle: 'How we know this',
@@ -239,6 +241,8 @@ const es: Partial<typeof en> = {
   v_billed_to: 'cobrado a',
   v_same_as: 'es lo mismo que',
   v_mentioned_with: 'aparece con',
+  v_is: 'es un registro de',
+  v_earlier_result: 'vino después de',
 
   whyTitle: 'Cómo lo sabemos',
   whyA11y: 'Cómo lo sabemos. {sentences}',
@@ -368,6 +372,8 @@ const ht: Partial<typeof en> = {
   v_billed_to: 'faktire bay',
   v_same_as: 'menm bagay ak',
   v_mentioned_with: 'parèt ak',
+  v_is: 'se yon dosye pou',
+  v_earlier_result: 'vini apre',
 
   whyTitle: 'Kijan nou konnen sa',
   whyA11y: 'Kijan nou konnen sa. {sentences}',

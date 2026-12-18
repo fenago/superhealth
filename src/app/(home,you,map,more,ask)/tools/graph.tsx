@@ -19,6 +19,7 @@ import { useThemePref } from '@/lib/theme-pref';
 import { useT } from '@/i18n';
 import { clearGraph, embedSupported, graphContext, loadGraph, mapData, removeNode, routeOf, setGraphOn, setVectors, useGraph, type MapData } from '@/lib/graph';
 import { FocusedMap } from '@/components/graph-tools/focused-map';
+import { DEPTHS, YOU, type Depth } from '@/lib/graph-tools/layers';
 import { FixThisSheet } from '@/components/graph-tools/fix-sheet';
 import { useGtWords } from '@/components/graph-tools/words';
 import { useReviewCount } from '@/lib/graph-tools/doctor';
@@ -58,10 +59,14 @@ const readable = (name: string) =>
  * ?show=<reading names, split by |> opens the newest of those readings (the one just taken).
  */
 export default function GraphScreen({ top, needs, glance, below, arrange, card = false }: { top?: ReactNode; needs?: ReactNode; glance?: ReactNode; below?: ReactNode; arrange?: (own: { map: ReactNode }) => ReactNode; card?: boolean } = {}) {
-  const params = useLocalSearchParams<{ focus?: string; open?: string; show?: string; egg?: string }>();
+  const params = useLocalSearchParams<{ focus?: string; open?: string; show?: string; egg?: string; depth?: string }>();
   // Reached by shaking the phone on Home (a hidden surprise): opens spinning in 3D, with a small note.
   const egg = !card && params.egg === '1';
-  const startFocus = card ? undefined : params.focus;
+  // ?focus=you&depth=2: the layered map, walking out in rings from the person (the AI's "graphlayers" skill opens this).
+  const [walk, setWalk] = useState<{ start: string; depth: Depth } | null>(null);
+  const startFocus = card ? undefined : (walk?.start ?? params.focus);
+  const depthParam = card ? undefined : DEPTHS.find((d) => String(d) === params.depth);
+  const startDepth: Depth | undefined = walk?.depth ?? depthParam;
   const c = useTheme();
   const g = useGraph();
   const tr = useT();
@@ -275,10 +280,20 @@ export default function GraphScreen({ top, needs, glance, below, arrange, card =
               {showRef && map.nodes.some((n) => n.ref === showRef) ? tr('care.mapShown', { name: map.nodes.find((n) => n.ref === showRef)!.short }) : tr('care.mapShownSoon')}
             </Text>
           ) : null}
-          {!full ? <FocusedMap onShowAll={() => setFull(true)} showPrivate={showPrivate} start={startFocus} /> : null}
+          {!full ? <FocusedMap key={walk ? `walk-${walk.start}` : `focus-${params.focus ?? ''}-${params.depth ?? ''}`} onShowAll={() => setFull(true)} showPrivate={showPrivate} start={startFocus} startDepth={startDepth} /> : null}
           {full ? (
           <GlassCard gap={8}>
             <GlassButton testID="map-focus" title={gt('focusOne')} variant="glass" onPress={() => setFull(false)} />
+            {/* More than one ring out: your things, what they link to, and the links between those. */}
+            <GlassButton
+              testID="map-layers"
+              title={gt('layersWalk')}
+              variant="glass"
+              onPress={() => {
+                setWalk({ start: YOU, depth: 2 });
+                setFull(false);
+              }}
+            />
             {/* Two (three) drawings of the same graph. */}
             {/* The view buttons, and beside them a switch that spins the flat views in 3D. */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
