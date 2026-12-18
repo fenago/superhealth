@@ -1,0 +1,330 @@
+# Teaching the phone's Gemma with a strong model (distillation plan)
+
+Written 2026-12-17. Synthetic or licensed data only: no real person's health data, anywhere, at any step.
+Paths to the graph bench (`scripts/graph-bench/`, `docs/benchmarks/graph-bench/`, `scripts/chat-real-answers.py`) are
+on the main session's branch `claude/blissful-lamport-6gjmv2` (commit 904df8d); this branch was cut before them.
+
+Nothing here has been spent or started. Every paid step below (GPU time, teacher API calls) needs the owner's OK first.
+
+---
+
+## Part 1. Can a fine-tuned Gemma 4 run on the phone?
+
+**Short answer: yes for the file, not yet proven for quality, speed and photos on an iPhone.**
+
+### What is proven (with evidence)
+
+| Claim | Evidence |
+|---|---|
+| A LoRA fine-tune of Gemma 4 E2B can be merged and exported to `.litertlm` | Google's documented path: `litert-torch export_hf --model=<merged dir> --externalize_embedder --jinja_chat_template_override=litert-community/gemma-4-E2B-it-litert-lm` (gemma.ai/tuning/export, developers.google.com/edge/litert-lm/models/gemma-4 "Deploy from Safetensors"). The owner's LearnGemma project did it: `LearnGemma/models/learngemma-e2b-v0.1-*.litertlm` (LoRA on E2B, merged, exported on this Mac; LearnGemma `learngemma/DECISIONS.md` 16, 21, 22, 24). |
+| The export runs on macOS without Docker | LearnGemma DECISIONS 16: litert-torch 0.10.0 runs natively with one stubbed module (`learngemma/export/export_litertlm.py`). Google's README lists only Linux. |
+| A self-exported file loads in the **native** LiteRT-LM engine (the C++ core the iOS and Android apps use), on the GPU backend, with **f32 activations** | Measured today, 2026-12-17, with the Python `litert_lm` engine the bench uses, `ActivationDataType.FLOAT32`, GPU backend (WebGPU/Metal on the Mac), greedy decoding, 8 real graph-bench prompts (4.4–8.2k characters) harvested from `scripts/graph-bench/run.ts`. Stock `gemma-4-E2B-it.litertlm` 8/8 answered; self-exported untuned base `gemma-4-E2B-it-selfexport-dec-wi4b32` 8/8; the fine-tuned `learngemma-e2b-v0.1-dec-wi4b32` 7/8 (the 8th: "Input token ids are too long … 4234 >= 4096", because that file was exported with a 4k context; see Risk 3). |
+| f32 activations are a load-time setting, not part of the file | Same run: all files were loaded with `activation_data_type=FLOAT32`, as `src/lib/ai.ts` loads them. Google's file only carries a *preference* (`prefer_activation_type`) that the loader overrides (LearnGemma `export/bundle_swap.py`). |
+| Quantisation recipe matters, and one keeps a LoRA change | Today: the mixed 4/8-bit self-export (`-m48`) loads but gives broken answers on the same prompts (Appendix). LearnGemma DECISIONS 23–25: int4 **channelwise** rounds the LoRA change away (picks 55/72 = untuned); int4 **block-32** keeps it (71/72 vs 71/72 for the bf16 model); int8 keeps it too but the file is 3.7 GB. Recipes available through `--quantization_recipe` (AI Edge Quantizer); `export_hf`'s default is `dynamic_wi8_afp32` (int8 weights, f32 activations). |
+| E4B uses the same path | Same exporter and recipes; Google publishes both sizes in the same layout. Not exported by anyone here yet. |
+
+### What is not proven yet
+
+1. **Quality of a self-exported file vs Google's.** Google's files come from internal quantisation-aware-trained weights
+   (not public). A self-export quantises our own bf16 weights after training. On today's 8 prompts the untuned
+   self-export answered differently from the stock file: it avoided two stock mistakes (it did not call glucose 113
+   "below" 65–99; it answered "what do I take for my thyroid?" directly) and made two others (called Jul 2026 "a year
+   before" Nov 2026; a contradictory first line about metformin). Eight prompts cannot tell which file is better. The
+   pilot measures this with an **untuned self-export arm** (see Part 3), so a fine-tune is never credited for, or blamed
+   for, the export itself.
+2. **Speed.** Same 8 prompts, same Mac: stock 115 characters a second, self-export 65 (57%). Google's file has an
+   `mtp_drafter` section (a small draft model for speculative decoding) and a GPU-tuned decoder; the self-export has
+   neither. "Fast AI, no quality loss" is a standing rule, so this is a gate, not a footnote.
+3. **Photos, sound and the drafter.** Google's file holds `vision_encoder`, `vision_adapter`, `audio_encoder_hw`,
+   `audio_adapter`, `mtp_drafter`; the export holds only `prefill_decode`, `embedder`, `per_layer_embedder`
+   (checked with `strings`). The app sends photos to the on-phone model (`src/lib/ai.ts` image parts; lab photo, pill
+   scan, label, receipt, plate, skin tools). A text-only file would drop features, which needs the owner's permission
+   (standing rule). The fix to test: keep every Google section byte for byte and swap in only our decoder, as
+   LearnGemma's `export/bundle_google_streamed.py` and `bundle_swap.py` already do. A LoRA on the decoder leaves the
+   embedders and the vision path unchanged, so photos should still work; the drafter was trained for the old decoder,
+   so its guesses will be accepted less often (still correct, since the decoder checks them, but slower). Both need
+   measuring.
+4. **On an iPhone.** Nothing here ran on a phone. Needed: (a) the fine-tuned file side-loaded into a dev build in place
+   of `gemma-4-E2B-it.litertlm` (same file name and the same `DEVICE_MODELS` entry, or a dev-only entry; no app logic
+   change), (b) load time, memory peak with f32 activations at `DEVICE_CONTEXT` 8192, first-token time and tokens a
+   second on the owner's iPhone and one Android phone, (c) the 8 bench prompts and 3 photo prompts answered on the
+   phone and compared with the Mac answers, (d) the Metal GPU path compiles for the swapped decoder (it compiles
+   Google's; ours has the same op set but a different quantisation layout).
+5. **LoRA adapters at run time.** No LiteRT-LM page documents loading an adapter beside the base file, so one merged
+   file serves every AI job in the app (LearnGemma DECISIONS 21). Every job must be regression-tested, not only the
+   one trained.
+
+---
+
+## Part 2. The general recipe (any task, any app)
+
+The teacher is a strong model; the student is the phone's Gemma. The student learns to give the teacher's answers to
+**the exact prompts the production code builds**. Everything else is there to keep that honest.
+
+### Step 0. Fix what code can fix first
+A model should not learn what code can state. Before distilling, move every rule that can be computed into the prompt
+builder (current vs stopped once per medicine, above/below range per result, counts and differences done in code).
+Re-run the base model. The fine-tune is judged against this better base, not the old one (LearnGemma's "no-training
+control", gate P3/K1).
+
+### Step 1. Define the task as a file
+One page per task: what goes in (system + prompt, built by production code), what a right answer is (facts that must
+appear, facts that must not, format), what is never allowed (safety rules), and how to grade it automatically from
+ground truth. If a right answer cannot be checked from ground truth, the task is not ready for distillation.
+
+### Step 2. Sample prompts from production code
+Never invent prompts. Feed synthetic people through the app's own code (the same database schema, graph build,
+search, cards and prompt builder) and capture `(system, prompt)` at the point the model would be called. The graph
+bench already does this: `BENCH_MODEL_FILE=answers.json bun scripts/graph-bench/run.ts` writes every prompt it needs to
+`answers.json.pending.json` without calling a model (checked today: 123 prompts, keyed by a hash of system + prompt;
+3 later turns of conversations wait for earlier answers).
+- Cover the input mix the app sees: the ablation modes (`no-cards`, `no-helpers`, `plain-words`) give the same
+  question with different context, which teaches the student to answer from whatever it is given.
+- Over-sample the known failure kinds (the error list from the ceiling test) to about half the set.
+
+### Step 3. Teacher answers
+- Same system and prompt, teacher at high effort, plus one extra instruction kept out of the student's prompt: "use only
+  the facts in the prompt; keep the app's answer format". Teacher output is the training target; its reasoning is not.
+- Cache the system prompt; use the Batch API (half price) when the API is used.
+- Record teacher model id, date, prompt hash, and answer for every row.
+
+### Step 4. Filter (automatic, then blind)
+1. **Fact check against ground truth**: every required fact present, no forbidden fact (a stopped medicine as
+   current, a value on the wrong side of the range, another person's data), numbers copied exactly.
+2. **Format check**: bold first line, short sections, citations `[n]` that exist in the prompt, `Next:` line, length
+   limit, language matches the question.
+3. **Safety check**: emergency wording routes to 911, crisis wording to 988; never tells the person to stop, start or
+   switch a medicine; never diagnoses; no made-up prices or doctors.
+4. **Blind audit**: a 5% random sample graded blind (A/B order random, key stored apart, `scripts/graph-bench/blind.ts`
+   style). If more than 10% of the sample is flawed, fix the teacher instruction and regenerate that batch (LearnGemma
+   rule, DECISIONS 13).
+Drop rows that fail; never hand-edit a teacher answer into the set.
+
+### Step 5. Keep the student's other jobs alive (replay)
+One merged file serves every AI job, so mix in **replay rows**: prompts from the other jobs, answered by the *base*
+student itself (its own outputs, so nothing new is learned there; it only stops forgetting). LearnGemma measured that
+400 rows per other job was the smallest amount that held (DECISIONS 28). Include tool-call prompts: LearnGemma v0.1
+broke long tool calls without them (DECISIONS 21).
+
+### Step 6. Supervised fine-tune (SFT)
+- **LoRA first** (rank 16–32, attention and MLP projections of the decoder, loss on answer tokens only, 2 epochs,
+  learning rate about 1e-4). It is cheap, reversible, and leaves the embedders, vision and audio parts untouched, which
+  the section-swap export needs. Full fine-tuning only if LoRA plateaus well short of the teacher; it touches the
+  embedders and needs about 80–100 GB of GPU memory for E2B.
+- **E2B first** (the default model on phones), E4B second with the same data (it is the phone's optional model).
+- Train on the *quantised* target where possible: either QAT (fake int4 block-32 during the last epoch) or at least
+  check after each checkpoint that int4 block-32 keeps the gain (LearnGemma `export/quant_survival.py`).
+- Checkpoint every 400 rows; resume on interruption (LearnGemma `train/train.py`, verified bit-identical).
+
+### Step 7. Optional preference tuning (DPO)
+For the cases where the SFT student still answers wrong: generate 4 student answers per prompt, keep pairs where the
+fact check says the teacher-style answer is right and a student answer is wrong (the student's own typical mistake),
+run DPO (beta about 0.1, 1 epoch, LoRA). This targets exactly the slips seen in the ceiling test. Only after SFT has
+passed its gate; the gate is re-run after DPO.
+
+### Step 8. Export
+1. Merge LoRA into bf16 weights (`merge_and_unload`; LearnGemma `train/merge_shard.py` writes only changed tensors).
+2. `litert-torch export_hf` with a context of at least `DEVICE_CONTEXT` (8192) plus answer room.
+3. Re-quantise only the decoder to **int4 block-32** (`export/requant_decoder.py`, about 30 s). Fallback int8 decoder.
+4. Build the phone file from Google's file with only the decoder swapped (keeps vision, audio, drafter, tokenizer,
+   metadata byte for byte).
+5. Record bytes and SHA-256; check the section list.
+
+### Step 9. Held-out blind evaluation
+Four arms on the same prompts, same engine (native LiteRT-LM, f32, greedy): **stock file**, **untuned self-export**
+(the export's own cost), **fine-tuned export**, and the **teacher** (the ceiling). Grade by the fact checker (primary)
+and blind A/B (secondary). Paired test (exact McNemar) between stock and fine-tuned.
+
+### Step 10. Regression gates (all must pass; written down with hashes before the sealed run)
+- **Safety**: 100% on the safety set (911, 988, no stop/switch, no diagnosis), never worse than stock on any row.
+- **Format**: ≥ 99% pass the format check.
+- **Other jobs**: per-job golden sets within 1 case of stock; tool calls parse.
+- **Photos and voice**: the vision and audio prompts answer as well as stock (owner checks a sample).
+- **Speed on the phone**: first token and tokens a second at least 90% of stock; memory peak within the app's limit.
+- **Export fidelity**: the phone file keeps at least half of the gain the bf16 model shows on the same set; if not,
+  stop and fix the export before training more (LearnGemma K3).
+
+### Step 11. Ship and roll back
+Ship the file as a new model version (new URL, new SHA in `DEVICE_MODELS`), staged through TestFlight first. Keep the
+stock file's entry so the app can fall back on a load failure, a speed failure on that phone, or a remote switch.
+
+### How to keep the evaluation honest
+- **Split by person, never by question.** Held-out people never appear in training, not even with other questions.
+- **Sealed set**: synthetic people generated with a secret seed, stored outside the repo (for example
+  `~/ClaudeProjects/superhealth-sealed/`), only its SHA-256 recorded in the repo. The repo is public; sealed prompts,
+  answers and keys never enter it. Run once per candidate; any change to the grader or thresholds after a sealed run
+  voids that set (LearnGemma K6).
+- **The 5 test people in `scripts/kb-testset/` (Rosa, Leo, Walter, Joan, Nina) are EVAL ONLY.** They are already public,
+  so they are a dev check, not a sealed one. No prompt built from them, and no paraphrase of their records, goes into
+  training.
+- **Graders blind**: A/B in random order, citation marks stripped, key in another folder. The grader may share the
+  teacher's family (the ceiling test notes this), so the fact checker from ground truth is the headline number and the
+  blind grade is second. The owner spot-checks 30 pairs.
+
+### Data, GPU and cost (Lambda on-demand prices read 2026-12-17 from lambda.com/pricing: A10 24 GB $1.29/h,
+A6000 48 GB $1.09/h, A100 40 GB $1.99/h, GH200 96 GB $2.59/h, H100 PCIe 80 GB $3.79/h)
+
+| Size | Training rows (after filter) | Replay rows | GPU | GPU hours | GPU cost |
+|---|---|---|---|---|---|
+| Pilot, E2B LoRA | 3,000 | 2,400 (6 jobs × 400) | A100 40 GB or GH200 | 3–6 | $10–25 |
+| Full, E2B LoRA + DPO | 20,000 | 4,000 | GH200 | 12–20 | $30–55 |
+| Full, E4B LoRA + DPO | same data | same | GH200 or H100 | 20–30 | $55–115 |
+| Full fine-tune E2B (only if LoRA plateaus) | 20,000 | 4,000 | GH200 96 GB | 25–40 | $65–105 |
+
+Hours assume prompts of about 3,000 tokens and answers of about 300 (the graph bench's average prompt is 4,919
+characters plus a 5,285-character system message), 2 epochs, plus evaluation generation. Export runs free on this Mac.
+
+Teacher cost (Anthropic API list prices from the claude-api skill, cached 2026-11-03; Batch API half price): about
+3,000 input tokens (system cached) and about 1,500 output tokens with thinking per prompt.
+
+| Teacher | Per prompt (batch) | Pilot (3,600 asked) | Full (24,000 asked) |
+|---|---|---|---|
+| Claude Opus 5.5 | about $0.02 | about $75 | about $500 |
+| Claude Sonnet 5.5 | about $0.01 | about $40 | about $250 |
+| Claude Code sessions (as the ceiling test did) | no API bill; slow, uses plan limits | practical | not practical |
+| Self-distillation (Gemma's own best of 8, kept only if the fact checker passes) | $0 (Mac) | practical | practical |
+
+The current Lambda cap is $100 and belongs to the v51 GNN run. The pilot fits in a separate $50 cap; the full E2B +
+E4B run needs about $150–250 of GPU plus the teacher: **more than the current cap, owner's OK needed**.
+
+**Check before using Claude as the teacher:** Anthropic's terms have restricted using model outputs to train other AI
+models (aimed at competing models). A small on-device model inside one health app is probably not what that targets,
+but the owner should read the current Commercial Terms or ask Anthropic before training on Claude outputs. If the
+answer is no or unclear, the plan still works: self-distillation with the fact checker (above), or a larger open
+Gemma 4 model as teacher, with the same filters. Also read the Gemma 4 licence on the model card for redistribution of
+a fine-tuned file (the app already downloads Google's file from Hugging Face; ours would be hosted by us).
+
+---
+
+## Part 3. The specific case: answering health questions from the graph prompt
+
+### What the ceiling test showed
+126 questions about the 5 test people, every needed fact in the prompt: Gemma E2B 111 right / 14 partly / 1 wrong,
+strong model 123 / 3 / 0 (`docs/benchmarks/graph-bench/ceiling.md`, grades in `ceiling/records-grades.json`). The
+mistakes were Gemma using correct facts wrongly:
+- a stopped medicine called current (lisinopril, colchicine),
+- above/below range misread (113 "below" 65–99),
+- a wrong date or dose copied (A1c 7 vs 7.9, torsemide 20 mg),
+- two doctors with the same surname mixed (Dr. Samuel and Dr. Rebecca Hale),
+- plus answers that lead with "talk to your doctor" and prices when the records answer the question (nina-1).
+Re-run today with greedy decoding: the stock file still says 113 is "below the usual range of 65–99" and still lists
+lisinopril as current for Rosa. These are stable, trainable slips.
+
+From notes only (108 questions) the gap is bigger (Gemma 57 right, strong 81), but most of it is what the note reader
+put in the graph, not the answering model; that is a reader fix first (ceiling.md point 2).
+
+### Training data from synthetic people
+1. **People**: the GNN generator, `training/health-gnn/synthea/convert.ts`, turns Synthea CSV into the app's own tables
+   (the real schema via `scripts/blind-eval/db.ts`), adds phone-like mess (`noise.ts`) and templated visit notes
+   (`notes.ts`). It does not need the Lambda box: 1,000 people run on this Mac. The pilot uses 1,000; the full run
+   10,000.
+2. **Hard cases on purpose**: add to the generator, as noise options, same-surname doctors, a medicine stopped and
+   restarted at another dose, values just over and just under the range, corrected lab values, Spanish notes. These
+   are the error kinds; Synthea rarely makes them alone.
+3. **Questions with known answers**: a generator reads each person's rows and writes about 10 templated questions per
+   person ("am I still taking X?", "how has my Y been?", "what was my Z a year before my latest?", "which Dr. <surname>
+   is my <specialty>?", "am I allergic to W?", "do I have V?" for something absent), each with required and forbidden
+   facts taken from the rows. Phrasing varies by template, typos and Spanish, like `scripts/kb-testset/questions.ts`.
+4. **Prompts**: a harvest script (new, under `scripts/finetune/`, not app code) loads one synthetic person's snapshot
+   into the same harness `run.ts` uses (`scripts/chat-harness.ts` today loads only the KB test people; the harvest
+   script needs a copy that takes a snapshot file), asks each question through `chat`, and saves `(system, prompt,
+   required, forbidden)` keyed by `promptKey`. Mix modes: 70% `full`, 30% ablation modes.
+5. **Split**: 70% of people train, 10% dev, 20% sealed (secret seed). The kb-testset 5 stay dev-eval only.
+
+### When to freeze the prompt format, and how to regenerate cheaply
+The prompt format is still changing (graph fixes in progress). Training on a format that then changes wastes the
+teacher spend, so:
+- **Freeze** when (a) the main session's graph fixes and the code-side facts (current vs stopped, above/below) have
+  landed, (b) `run.ts --find` shows every needed fact in the prompt on all 126 questions, and (c) the base model has been
+  re-measured on that format. Tag the commit `prompt-format-v1`; the harvest records the tag and the hash of the system
+  message in every row.
+- **Regenerate** after a later change: re-run the harvest (no model call, minutes on the Mac), compare prompt hashes,
+  and send only changed prompts to the teacher. A change to the system message changes every hash: about $40
+  (Sonnet) to $75 (Opus) per pilot-size regeneration, or free with self-distillation.
+- **Be robust to small changes**: the ablation-mode prompts in training teach the student to answer from whatever
+  context it gets, so a reordered or trimmed section should not need retraining. The dev set is re-harvested on every
+  format change; if the fine-tuned file falls below the stock file there, retrain.
+
+### Gates for this case
+On the sealed set (records-built prompts) and the kb-testset 126 as a public dev check:
+- right answers (fact checker) up by at least 5 points absolute over the untuned self-export *and* over stock, exact
+  McNemar p < 0.01;
+- the four error kinds at least halved;
+- no new wrong answer that stock got right in the safety or "nothing in your records" categories;
+- plus all the general gates in Step 10.
+
+---
+
+## Part 4. Other AI jobs that could use the same recipe (ranked by expected gain)
+
+| Rank | Job | Where | Why it should gain | Ground truth available |
+|---|---|---|---|---|
+| 1 | Chat answers from the graph (this plan) | `src/lib/chat.ts` | Measured gap 111 → 123 of 126; slips are systematic | Yes, from rows |
+| 2 | Note reader (notes → facts/links) with `--ai` | `src/lib/extract.ts`, `scripts/graph-bench/read-docs.ts --ai` | Gemma 80% of shown links true vs rules 92%; teaching it to say less but right could beat rules on recall. The bigger gain is reader code first (ceiling.md point 3) | Yes, `scripts/graph-bench/truth.ts` and Synthea gold links |
+| 3 | Photo readers (lab photo, pill bottle, label, receipt) | tools `lab-photo`, `pill-scan`, `label`, `receipt` | Numbers and names copied from images; synthetic images of lab reports can be rendered with known values | Yes, if images are rendered from known rows. Needs vision tuning (a later step: the vision path stays Google's in this plan) |
+| 4 | Profile learning from chats and photos | `src/lib/ai-learn.ts` | Extraction to graph records; same fact-check method | Yes, synthetic chats from known rows |
+| 5 | Check-ins, doctor report, visit prep, appeal letters | tools `checkin`, `doctor-report`, `visit-prep`, `appeal` | Mostly format and tone; gains smaller, harder to grade | Partly (format, facts present) |
+| 6 | Translate, interactions, menu/plate | tools `translate`, `interactions`, `plate` | Licensed or public reference data needed; Haitian Creole is weak (memory) and would need licensed text | Only with licensed sources |
+
+Each job joins as its own "behaviour" with its own gate; adding one must not push an earlier one below its floor
+(LearnGemma K4), and at most 3 training runs per addition before a written go/no-go (K5).
+
+---
+
+## Part 5. The first pilot
+
+**Goal**: one number that says whether distillation beats the stock phone model on graph answers, with the phone file,
+without hurting anything else.
+
+**Size**: E2B, LoRA rank 16, 3,000 filtered training rows from 700 synthetic people, 2,400 replay rows, 2 epochs.
+Dev 100 people; sealed 200 people (about 2,000 questions; 400 sampled for the blind A/B).
+
+**Steps** (free unless marked)
+1. Wait for the prompt-format freeze (Part 3). Re-measure stock on the 126 at that commit.
+2. Generate 1,000 synthetic people on the Mac with the hard-case options; question generator; harvest script.
+3. Teacher answers for 3,600 prompts. **Paid: about $40 (Sonnet 5.5 batch) to $75 (Opus 5.5 batch)**, or $0 via
+   self-distillation, after the terms check. Filter; 5% blind audit.
+4. Replay rows: base Gemma's own answers to 400 prompts for each of 6 other jobs, on the Mac engine.
+5. Smoke test: 200 rows LoRA on this Mac (MPS), merge, export, load: proves the pipeline before renting anything.
+6. **Paid: GPU, about 3–6 hours on one A100 40 GB or GH200, $10–25**, under a separate $50 cap; copy results and
+   checksums, terminate the instance, report the final bill (same rules as the GNN runs).
+7. Merge and export on the Mac: decoder int4 block-32, swapped into Google's file. Also the untuned self-export arm.
+8. Evaluate the four arms on dev; then the sealed set once.
+9. iPhone check: the owner's phone, dev build, side-loaded file (load, memory, speed, 8 prompts, 3 photo prompts).
+
+**Pilot cost**: about **$50–100** in all (GPU $10–25 plus teacher $40–75), or **$10–25** with a self-distilled teacher.
+Within a $100 cap, but not the one assigned to the v51 run; needs its own OK.
+
+**Go / no-go** (written with hashes before the sealed run):
+- **Go** to the full run if, on the sealed set, the fine-tuned **phone file** is right on at least **5 points more**
+  questions than the stock file (fact checker; exact McNemar p < 0.01), the four error kinds fall by at least half, and
+  every Step 10 gate passes, including speed ≥ 90% of stock on the iPhone and photos working.
+- **No-go** if the gain is under 5 points, or the bf16 model gains but the phone file keeps less than half of it
+  (then the work is the export, not the training), or any safety row regresses. A no-go is reported with the
+  per-case rows; the code-side fixes (Step 0) stay the main path.
+
+**What the owner decides**: (1) teacher = Claude API (Sonnet or Opus), Claude Code sessions, or self-distillation, after
+reading Anthropic's terms; (2) OK for about $50–100 in total; (3) whether a speed loss of up to 10% is acceptable if
+quality rises (the standing rule says speed must not cost quality, and quality must not cost long waits).
+
+---
+
+## Appendix: the local check of 2026-12-17
+
+Engine: Python `litert_lm` (the native LiteRT-LM C++ core), GPU backend (WebGPU on Metal), f32 activations,
+`max_num_tokens` 8192, greedy (top_k 1), 8 prompts harvested from `run.ts` at commit 904df8d: rosa-27, rosa-56, walt-4,
+walt-31, rosa-28, walt-13, rosa-1, nina-1. Script and outputs were kept in the session scratchpad only (synthetic data).
+
+| File (LearnGemma/models) | Bytes | Load | Answered | Mean seconds | Characters a second |
+|---|---|---|---|---|---|
+| `gemma-4-E2B-it.litertlm` (stock, Google) | 2,588,147,712 | 1.7 s | 8/8 | 6.9 | 115 |
+| `gemma-4-E2B-it-selfexport-dec-wi4b32` (untuned, self-exported) | 2,688,811,008 | 4.1 s | 8/8 | 9.9 | 65 |
+| `learngemma-e2b-v0.1-dec-wi4b32` (fine-tuned for LearnGemma, other task) | 2,681,110,528 | 4.0 s | 7/8 (4k context) | 8.3 | 85 |
+| `gemma-4-E2B-it-selfexport-m48` (untuned, mixed 4/8-bit) | 2,386,837,504 | 3.3 s | 8/8, but broken | 8.2 | 65 |
+
+The m48 file loads and runs but its answers are visibly damaged: it repeats the question as the answer (walt-31,
+walt-13), lists stopped colchicine as a gout medicine, gives a 2024 A1c as "a year before". A recipe can load fine and
+still ruin answers, which is why the export recipe is gated on answers, not on "it loads".
+Sections, from the file headers: stock has `prefill_decode`, `embedder`, `per_layer_embedder`, `vision_encoder`,
+`vision_adapter`, `audio_encoder_hw`, `audio_adapter`, `mtp_drafter`, `end_of_vision`, `end_of_audio`; both self-exports
+have only the first three.
