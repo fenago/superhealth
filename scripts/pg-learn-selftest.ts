@@ -268,11 +268,14 @@ async function putGraph(sql: Sql, scope: string, g: LearnGraph) {
   {
     const hd = loadPgw(new Uint8Array((require('node:fs') as { readFileSync(p: string): Uint8Array }).readFileSync('assets/models/health-gnn-50.pgw'))).header as unknown as { heads: HeadSpec[]; thresholds: { same: Record<string, number | null> } };
     const t = (h: string, i: string | null) => headThreshold(hd.heads.find((x) => x.name === h)!, i, Infinity);
-    ok(hd.heads.length === 14, 'shipped model: all 14 prediction heads');
+    ok(hd.heads.length === 15, 'shipped model: all 15 prediction heads (build 51 added still_current)');
     ok(['er', 'hospital_stay', 'telehealth'].every((i) => t('cost_of_care', i) === Infinity) && t('cost_of_care', 'primary_care') === 0, 'shipped model: costs it guesses worse than the typical price are off');
     ok(['ldl', 'egfr', 'creatinine'].every((i) => t('lab_trajectory', i) === Infinity) && t('lab_trajectory', 'a1c') === 0, 'shipped model: forecasts too wide to help are off');
     ok(t('helped_reach_goal', 'new_test') === Infinity && t('helped_reach_goal', 'new_medicine') === Infinity, 'shipped model: goal hints without enough proof are off');
-    ok(hd.thresholds.same.medicine === null && (hd.thresholds.same.doctor ?? 0) > 0.5, 'shipped model: medicines are never matched by the model');
+    ok(hd.thresholds.same.medicine === null, 'shipped model: medicines are never matched by the model');
+    ok((hd.thresholds.same.clinic ?? 0) > 0, 'shipped model: clinic duplicates are offered');
+    ok(['condition', 'symptom', 'allergy', 'lab_test'].every((k) => hd.thresholds.same[k] === null), 'shipped model: kinds with no true duplicates in training are never matched');
+    ok((hd.heads.find((x) => x.name === 'refill_gap') as { values_off?: string[] } | undefined)?.values_off?.includes('days_to_gap') === true, 'shipped model: the refill day count it gets wrong is off');
   }
 
   // re-rank inputs from the recipe

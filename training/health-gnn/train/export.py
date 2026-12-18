@@ -149,6 +149,8 @@ def heads_header(fit: dict | None) -> list[dict]:
         th = f.get('thresholds') or {}
         if th:
             e['thresholds'] = th['*'] if list(th) == ['*'] else th
+        if f.get('values_off'):
+            e['values_off'] = f['values_off']  # value outputs the phone never shows (gate_heads.py)
         for k in ('phrasing', 'note'):
             if sp.get(k):
                 e[k] = sp[k]

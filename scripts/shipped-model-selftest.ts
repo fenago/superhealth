@@ -82,7 +82,10 @@ for (const who of KB.people as { id: string; birth_year?: number | null; sex?: s
     ok(out.er === null && [out.year, out.doctor].every((c: any) => c === null || usefulRange(c.lo, c.hi)), `${W}: no meaningless dollar range`);
     if (!known) ok(!out.labs.length && !out.early.length && lines.every((l) => !/your age/.test(l.why)), `${W}: nothing that leans on an age we do not have`);
     ok((where ?? []).every((w) => ['primary_care', 'telehealth'].includes(w.place) && w.conditions.every((x) => routineCondition(x) && !H.isSensitiveThing(x))), `${W}: where to go only for everyday, not private, conditions`);
-    if (known && who.id === 'rosa') ok([out.a1c, out.sbp, out.dbp].every((f: any) => f && f.lo < f.mean && f.mean < f.hi), `${W}: a likely range for the next A1c and blood pressure`);
+    // Blood pressure always; the A1c only when its range is narrow enough to help (build 51 gives Rosa 4.6-7.9, which
+    // forecastFits hides, as it should): never a range too wide to mean anything.
+    const fits = (f: any) => f && f.lo < f.mean && f.mean < f.hi;
+    if (known && who.id === 'rosa') ok([out.sbp, out.dbp].every(fits) && (out.a1c === null || (fits(out.a1c) && out.a1c.hi - out.a1c.lo <= 1.5)), `${W}: a likely range for the next blood pressure, and an A1c range only when it is narrow`);
     if (!known || who.id === 'leo') ok(!out.a1c && !out.sbp && !out.dbp && !where?.length, `${W}: no forecast or place without a known adult age`);
     const skipped = out.ask && (await H.nextQuestion(who.id, { skip: new Set([out.ask.factKind]) }));
     ok(!skipped || skipped.factKind !== out.ask.factKind, `${W}: a question put off is not asked again`);

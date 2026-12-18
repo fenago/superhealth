@@ -910,7 +910,9 @@ export async function refillGapRisk(personId: string, o: { surface?: Surface } =
   const h = await runFor('refillGap', personId);
   if (!h) return null;
   const nm = nameIn(h);
-  const daysOut = (h.spec.outputs ?? []).find((x) => x.kind === 'value');
+  // The model file can switch the day count off (gate_heads.py: v51 was off by about 121 days); the reminder stays.
+  const off = (h.spec as { values_off?: string[] }).values_off ?? [];
+  const daysOut = (h.spec.outputs ?? []).find((x) => x.kind === 'value' && !off.includes(x.name));
   const surface = o.surface ?? 'home';
   const rows = h.rows.filter((r) => r.node_id && passes(h, r) && !isSupply(nm(r.node_id)) && surfaceOk(nm(r.node_id), surface));
   return stamp(h, personId, surface, rows, (r) => {
