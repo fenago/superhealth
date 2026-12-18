@@ -1,0 +1,190 @@
+| link | true links | found (recall) | graph links | true (precision) | dates right |
+|---|---|---|---|---|---|
+| allergic to | 3 | 2 (67%) | 5 | 2 (40%) | 0/0 |
+| covered by | 4 | 0 (0%) | 0 | 0 (—) | 0/0 |
+| done by | 2 | 0 (0%) | 3 | 0 (0%) | 0/0 |
+| filled at | 27 | 8 (30%) | 8 | 8 (100%) | 3/6 |
+| for | 21 | 8 (38%) | 14 | 8 (57%) | 0/0 |
+| ordered by | 42 | 34 (81%) | 33 | 30 (91%) | 34/34 |
+| prescribed by | 28 | 14 (50%) | 17 | 14 (82%) | 13/14 |
+| tested at | 54 | 37 (69%) | 53 | 37 (70%) | 35/37 |
+| treats | 20 | 5 (25%) | 7 | 4 (57%) | 0/0 |
+| works at | 11 | 10 (91%) | 11 | 10 (91%) | 0/1 |
+| **all** | **212** | **118 (56%)** | **151** | **113 (75%)** | **85/92** |
+
+true links their notes state (both ends named in one document): 126, found 86 (68%)
+
+suggested links (not counted above; the person confirms them): 1, 1 of them true
+
+things: 62/78 in the graph, 57/78 with the right current/former state
+
+## Suggested, for the person to confirm (1, 1 true)
+walt: Dr. Rebecca Hale -treats-> Chronic kidney disease stage 3b (true)
+
+## Missed (94)
+rosa: medicine:Metformin -prescribed by-> doctor:Dr. Anita Patel  (medications med-metformin1000 and med-metformin1000-bottle prescriber_id cc-patel; doc-visit-pcp-2023-07-18 "Increase metformin ... to 1000 mg"; rx-met1000-sun, rx-met1000-mp)
+rosa: medicine:Atorvastatin -prescribed by-> doctor:Dr. Anita Patel  (prescriptions rx-ator-mp prescriber_id cc-patel (written 2025-01-21); MedPost slips list "Prescriber: PATEL, ANITA" for atorvastatin)
+rosa: supplement:Vitamin D3 -prescribed by-> doctor:Dr. Harold Brennan  (medications med-vitd prescriber_id cc-brennan; doc-va-bluebutton "CHOLECALCIFEROL (VIT D3) 2000 UNIT CAP ... Prescribed By: BRENNAN, HAROLD", issue 20 Jun 2024)
+rosa: medicine:Glucose tablets -prescribed by-> hospital:St. Lucia Regional Medical Center [no thing for a]  (medications med-glucose-tabs prescriber_id cc-er (no doctor contact on the row); doc-discharge-2025-08-24 "NEW: Glucose tablets 4 g.")
+rosa: medicine:Metformin -filled at-> pharmacy:MedPost Mail Pharmacy  (medications med-metformin1000 pharmacy_id cc-medpost; rx-met1000-mp; Sunbelt ended 2025-03 "switched to mail order with the new insurance" (care_contacts cc-sunbelt ended_on/end_reason); first MedPost shipment 2025-03-10 (doc-mailorder-2025-03-10))
+rosa: medicine:Losartan -filled at-> pharmacy:MedPost Mail Pharmacy  (medications med-losartan pharmacy_id cc-medpost; rx-los-mp; Sunbelt ended 2025-03 "switched to mail order with the new insurance" (care_contacts cc-sunbelt ended_on/end_reason); first MedPost shipment 2025-03-10 (doc-mailorder-2025-03-10))
+rosa: medicine:Atorvastatin -filled at-> pharmacy:MedPost Mail Pharmacy  (medications med-atorvastatin pharmacy_id cc-medpost; rx-ator-mp; Sunbelt ended 2025-03 "switched to mail order with the new insurance" (care_contacts cc-sunbelt ended_on/end_reason); first MedPost shipment 2025-03-10 (doc-mailorder-2025-03-10))
+rosa: medicine:Sitagliptin -filled at-> pharmacy:MedPost Mail Pharmacy  (medications med-sitagliptin pharmacy_id cc-medpost; rx-jan-mp; Sunbelt ended 2025-03 "switched to mail order with the new insurance" (care_contacts cc-sunbelt ended_on/end_reason); first MedPost shipment 2025-03-10 (doc-mailorder-2025-03-10))
+rosa: medicine:Metformin -for-> condition:Type 2 diabetes  (medications med-metformin500 / med-metformin1000 reason "diabetes"; condition cond-t2d)
+rosa: medicine:Lisinopril -for-> condition:High blood pressure [no thing for b]  (medications med-lisinopril reason "blood pressure"; condition cond-htn)
+rosa: medicine:Losartan -for-> condition:High blood pressure [no thing for b]  (medications med-losartan reason "blood pressure"; condition cond-htn)
+rosa: medicine:Atorvastatin -for-> condition:High cholesterol [no thing for b]  (medications med-atorvastatin reason "cholesterol"; condition cond-hld; doc-visit-pcp-2022-01-18 "LDL 162. Start Lipitor")
+rosa: lab_test:HGB A1C -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-a1c-2022-06-15 .. lr-va-a1c-2026-06-17 (lab_id cc-va-clinic; reports rep-va-*, ordering_doctor "BRENNAN, HAROLD"))
+rosa: lab_test:LDL-CHOLESTEROL (CALC) -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-ldl-2022-06-15 .. lr-va-ldl-2026-06-17 (lab_id cc-va-clinic; reports rep-va-*, ordering_doctor "BRENNAN, HAROLD"))
+rosa: lab_test:HIV-1/2 AG/AB SCREEN (4TH GEN) -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-hiv-2023-06-14 (lab_id cc-va-clinic; report rep-va-2023-06-14); doc-va-bluebutton "Ordering Provider: BRENNAN, HAROLD")
+rosa: lab_test:HEPATITIS C AB -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-hcv-2023-06-14 (lab_id cc-va-clinic; report rep-va-2023-06-14); doc-va-bluebutton ordering provider BRENNAN)
+rosa: lab_test:CHLAMYDIA TRACHOMATIS RNA, TMA (URINE) -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-ct-2023-06-14 (lab_id cc-va-clinic); doc-va-bluebutton "Ordering Provider: BRENNAN, HAROLD")
+rosa: lab_test:NEISSERIA GONORRHOEAE RNA, TMA (URINE) -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-gc-2023-06-14 (lab_id cc-va-clinic); doc-va-bluebutton "Ordering Provider: BRENNAN, HAROLD")
+rosa: lab_test:25-HYDROXY VITAMIN D -tested at-> clinic:Gulf Palms VA Clinic [no thing for a]  (lab_results lr-va-vitd-2024-06-12 (lab_id cc-va-clinic; report rep-va-2024-06-12); doc-va-bluebutton ordering provider BRENNAN)
+rosa: lab_test:25-HYDROXY VITAMIN D -ordered by-> doctor:Dr. Harold Brennan [no thing for a]  (lab_results lr-va-vitd-2024-06-12 (lab_id cc-va-clinic; report rep-va-2024-06-12); doc-va-bluebutton ordering provider BRENNAN)
+rosa: lab_test:FECAL IMMUNOCHEMICAL TEST (FIT) -ordered by-> doctor:Dr. Harold Brennan  (lab_results lr-va-fit-2024-06-24 and lr-va-fit-2025-06-30 (lab_id cc-va-clinic); doc-va-bluebutton "Ordering Provider: BRENNAN, HAROLD")
+rosa: doctor:Dr. Harold Brennan -works at-> clinic:Gulf Palms VA Clinic  (care_contacts cc-brennan notes "VA primary care, Gulf Palms VA Clinic"; doc-va-bluebutton "Facility: GULF PALMS VA CLINIC ... Provider: BRENNAN, HAROLD MD")
+rosa: doctor:Dr. Miguel Ruiz -treats-> condition:Type 2 diabetes  (Ruiz prescribed metformin (med-metformin500, reason diabetes); doc-visit-pcp-2022-04-19 assessment "A1c improving slowly. Continue Glucophage")
+rosa: doctor:Dr. Miguel Ruiz -treats-> condition:High blood pressure [no thing for b]  (Ruiz prescribed lisinopril (med-lisinopril, reason blood pressure); Ruiz visit notes "Hypertension. BP ...")
+rosa: doctor:Dr. Miguel Ruiz -treats-> condition:High cholesterol [no thing for b]  (Ruiz prescribed atorvastatin (med-atorvastatin, reason cholesterol); doc-visit-pcp-2022-01-18 "LDL 162. Start Lipitor")
+rosa: doctor:Dr. Anita Patel -treats-> condition:Type 2 diabetes  (doc-visit-pcp-2023-07-18 assessment "HbA1c 8.2% ... Increase metformin"; med-metformin1000 prescriber cc-patel)
+rosa: doctor:Dr. Anita Patel -treats-> condition:High blood pressure [no thing for b]  (doc-visit-pcp-2024-04-16 "Start losartan 50 mg"; med-losartan prescriber cc-patel, reason blood pressure)
+rosa: doctor:Dr. Anita Patel -treats-> condition:High cholesterol [no thing for b]  (prescriptions rx-ator-mp prescriber cc-patel for med-atorvastatin (reason cholesterol))
+rosa: doctor:Dr. Anita Patel -treats-> condition:Dry cough  (doc-visit-pcp-2024-04-16 assessment "Dry cough for 3 months ... Likely ACE inhibitor cough from lisinopril. Stop lisinopril")
+rosa: doctor:Dr. Daniel Kim -treats-> condition:Mild diabetic retinopathy, right eye [no thing for b]  (doc-visit-eye-2025-06-03 IMPRESSION "Mild nonproliferative diabetic retinopathy, right eye" by Daniel Kim, MD; cond-npdr)
+rosa: doctor:Dr. Harold Brennan -treats-> condition:Type 2 diabetes  (doc-va-bluebutton VA NOTES by BRENNAN, HAROLD MD, assessment "DM2: A1c ..." each year; VA problem list Type 2 diabetes, Provider BRENNAN)
+rosa: doctor:Dr. Harold Brennan -treats-> condition:High blood pressure [no thing for b]  (doc-va-bluebutton VA NOTES by BRENNAN, assessment "HTN: ..." (2022, 2023, 2024); problem list Essential hypertension, Provider BRENNAN)
+rosa: person:Rosa Delgado -covered by-> insurance:Seabright Health Plan [no thing for a] [no thing for b]  (coverages cov-employer start_on 2019-08-01 end_on 2024-12-31; doc-letter-seabright-term-2024 "will end on 12/31/2024")
+rosa: person:Rosa Delgado -covered by-> insurance:Harborview Health [no thing for a] [no thing for b]  (coverages cov-marketplace start_on 2025-01-01; doc-card-harborview-front-2025 "Effective: 01/01/2025")
+rosa: person:Rosa Delgado -covered by-> insurance:VA health care [no thing for a] [no thing for b]  (coverages cov-va (Veterans Health Administration, Priority Group 5) start_on 1996-02-01; doc-card-va)
+rosa: allergy:Sulfa drugs (sulfamethoxazole) -allergic to-> substance:Sulfa drugs (sulfamethoxazole) [no thing for a]  (allergies alg-sulfa (rash); doc-va-bluebutton "Allergy Name: SULFAMETHOXAZOLE")
+rosa: procedure:Emergency room visit: low blood sugar -done by-> hospital:St. Lucia Regional Medical Center [no thing for a]  (procedures proc-er-2025-08-23 facility "St. Lucia Regional Medical Center"; doc-er-2025-08-23)
+rosa: procedure:Stool test for colon cancer (FIT) -done by-> clinic:Gulf Palms VA Clinic [no thing for a]  (procedures proc-fit-2024 (2024-06-24) and proc-fit-2025 (2025-06-30) facility "Gulf Palms VA Clinic")
+leo: medicine:Fluticasone -for-> condition:Asthma  (medications med-leo-fluticasone reason "asthma (controller)"; condition cond-leo-asthma)
+leo: person:Leo Delgado -covered by-> insurance:Florida Medicaid [no thing for a] [no thing for b]  (coverages cov-leo-medicaid (Sunshine Kids Medicaid) start_on 2014-10-01; doc-leo-card-medicaid)
+walt: medicine:Warfarin -prescribed by-> doctor:Dr. Samuel Hale  (medications med-w-warfarin prescriber_id cc-w-hale-cardio)
+walt: medicine:Warfarin -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-warfarin pharmacy_id cc-w-larkspur)
+walt: medicine:Warfarin -for-> condition:Atrial fibrillation  (medications med-w-warfarin reason "atrial fibrillation (blood thinner)")
+walt: medicine:Apixaban -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-apixaban pharmacy_id cc-w-larkspur)
+walt: medicine:Apixaban -for-> condition:Atrial fibrillation  (medications med-w-apixaban reason "atrial fibrillation (blood thinner)")
+walt: medicine:Furosemide -prescribed by-> doctor:Dr. Samuel Hale  (medications med-w-furosemide prescriber_id cc-w-hale-cardio)
+walt: medicine:Furosemide -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-furosemide pharmacy_id cc-w-larkspur)
+walt: medicine:Torsemide -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-torsemide pharmacy_id cc-w-larkspur)
+walt: medicine:Metoprolol -prescribed by-> doctor:Dr. Samuel Hale  (medications med-w-metoprolol prescriber_id cc-w-hale-cardio)
+walt: medicine:Metoprolol -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-metoprolol pharmacy_id cc-w-larkspur)
+walt: medicine:Metoprolol -for-> condition:Heart failure with reduced ejection fraction  (medications med-w-metoprolol reason "heart failure and heart rate")
+walt: medicine:Sacubitril / Valsartan -prescribed by-> doctor:Dr. Samuel Hale  (medications med-w-entresto prescriber_id cc-w-hale-cardio)
+walt: medicine:Sacubitril / Valsartan -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-entresto pharmacy_id cc-w-larkspur)
+walt: medicine:Allopurinol -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-allopurinol pharmacy_id cc-w-larkspur)
+walt: medicine:Allopurinol -for-> condition:Gout  (medications med-w-allopurinol reason "gout")
+walt: medicine:Colchicine -prescribed by-> doctor:Dr. Lucille Moreau  (medications med-w-colchicine prescriber_id cc-w-moreau)
+walt: medicine:Colchicine -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-colchicine pharmacy_id cc-w-larkspur)
+walt: medicine:Colchicine -for-> condition:Gout  (medications med-w-colchicine reason "gout flare")
+walt: medicine:Potassium chloride -prescribed by-> doctor:Dr. Samuel Hale  (medications med-w-kcl prescriber_id cc-w-hale-cardio)
+walt: medicine:Potassium chloride -filled at-> pharmacy:Larkspur Pharmacy [no thing for b]  (medications med-w-kcl pharmacy_id cc-w-larkspur)
+walt: medicine:Ondansetron -prescribed by-> doctor:Dr. Lucille Moreau [no thing for a]  (medications med-w-ondansetron prescriber_id cc-w-moreau)
+walt: medicine:Ondansetron -filled at-> pharmacy:Larkspur Pharmacy [no thing for a] [no thing for b]  (medications med-w-ondansetron pharmacy_id cc-w-larkspur)
+walt: lab_test:Creatinine -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-creat-2024-03-04, lr-w-creat-2025-03-10, lr-w-creat-2026-10-05 lab_id cc-w-tidewater)
+walt: lab_test:eGFR -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-egfr-2024-03-04, lr-w-egfr-2025-03-10, lr-w-egfr-2026-10-05 lab_id cc-w-tidewater)
+walt: lab_test:INR -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-inr-2023-06-12, lr-w-inr-2023-11-06, lr-w-inr-2024-01-22 lab_id cc-w-tidewater)
+walt: lab_test:Uric acid -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-uric-2022-07-20, lr-w-uric-2026-03-09 lab_id cc-w-tidewater)
+walt: lab_test:BNP (B-type natriuretic peptide) -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-bnp-2026-09-02 lab_id cc-w-tidewater)
+walt: lab_test:Potassium -tested at-> lab:Tidewater Labs [no thing for b]  (lab_results lr-w-k-2026-10-05 lab_id cc-w-tidewater)
+walt: lab_test:HIV-1/2 antigen/antibody screen -tested at-> lab:Tidewater Labs [no thing for a] [no thing for b]  (lab_results lr-w-hiv-2025-04-14 lab_id cc-w-tidewater)
+walt: lab_test:Hepatitis C antibody -tested at-> lab:Tidewater Labs [no thing for a] [no thing for b]  (lab_results lr-w-hcv-2025-04-14 lab_id cc-w-tidewater)
+walt: lab_test:Urine drug screen (9 panel) -tested at-> lab:Tidewater Labs [no thing for a] [no thing for b]  (lab_results lr-w-uds-2026-02-17 lab_id cc-w-tidewater)
+walt: doctor:Dr. Samuel Hale -treats-> condition:Atrial fibrillation  (doc-w-cardio-2024-02-12 "atrial fibrillation follow-up, anticoagulation" by Samuel Hale, MD; prescribes warfarin/apixaban)
+walt: doctor:Dr. Lucille Moreau -treats-> condition:Gout  (doc-w-gout-2022-07-20 "Gouty arthritis flare" by Lucille Moreau, MD; prescribes allopurinol and colchicine for gout)
+joan: medicine:Alendronate -for-> condition:Osteoporosis [no thing for a] [no thing for b]  (medications med-j-alendronate reason "osteoporosis"; condition cond-j-osteo)
+nina: medicine:Levothyroxine -prescribed by-> doctor:Dr. Marcus Webb  (medications med-n-levo prescriber_id cc-n-webb)
+nina: medicine:Levothyroxine -filled at-> pharmacy:CareRite Pharmacy [no thing for b]  (medications med-n-levo pharmacy_id cc-n-carerite)
+nina: medicine:Prenatal vitamin -prescribed by-> doctor:Dr. Elena Vidal  (medications med-n-prenatal prescriber_id cc-n-vidal)
+nina: medicine:Prenatal vitamin -filled at-> pharmacy:CareRite Pharmacy [no thing for b]  (medications med-n-prenatal pharmacy_id cc-n-carerite)
+nina: medicine:Prenatal vitamin -for-> condition:Pregnancy  (medications med-n-prenatal reason "pregnancy")
+nina: medicine:Labetalol -filled at-> pharmacy:CareRite Pharmacy [no thing for b]  (medications med-n-labetalol pharmacy_id cc-n-carerite)
+nina: medicine:Ondansetron -prescribed by-> doctor:Dr. Elena Vidal [no thing for a]  (medications med-n-ondansetron prescriber_id cc-n-vidal)
+nina: medicine:Ondansetron -filled at-> pharmacy:CareRite Pharmacy [no thing for a] [no thing for b]  (medications med-n-ondansetron pharmacy_id cc-n-carerite)
+nina: medicine:Ferrous sulfate -filled at-> pharmacy:CareRite Pharmacy [no thing for b]  (medications med-n-iron pharmacy_id cc-n-carerite)
+nina: medicine:Ferrous sulfate -for-> condition:Iron deficiency anemia  (medications med-n-iron reason "iron deficiency anemia")
+nina: lab_test:hCG, quantitative (pregnancy test) -tested at-> lab:Biscayne Lab Services [no thing for a] [no thing for b]  (lab_results lr-n-hcg-2026-06-10 lab_id cc-n-lab)
+nina: lab_test:RPR (syphilis screen) -tested at-> lab:Biscayne Lab Services [no thing for a] [no thing for b]  (lab_results lr-n-rpr-2026-06-10 lab_id cc-n-lab)
+nina: lab_test:HIV-1/2 antigen/antibody screen -tested at-> lab:Biscayne Lab Services [no thing for a] [no thing for b]  (lab_results lr-n-hiv-2026-06-10 lab_id cc-n-lab)
+nina: lab_test:Chlamydia trachomatis NAAT -tested at-> lab:Biscayne Lab Services [no thing for a] [no thing for b]  (lab_results lr-n-ct-2026-06-10 lab_id cc-n-lab)
+nina: lab_test:TSH -tested at-> lab:Biscayne Lab Services [no thing for b]  (lab_results lr-n-tsh-2025-11-04, lr-n-tsh-2026-06-10 lab_id cc-n-lab)
+nina: lab_test:Hemoglobin -tested at-> lab:Biscayne Lab Services [no thing for b]  (lab_results lr-n-hgb-2026-09-22 lab_id cc-n-lab)
+nina: lab_test:Ferritin -tested at-> lab:Biscayne Lab Services [no thing for b]  (lab_results lr-n-ferritin-2026-09-22 lab_id cc-n-lab)
+nina: doctor:Dr. Marcus Webb -treats-> condition:Hypothyroidism  (doc-n-pcp-2025-11-04 "Hypothyroidism. TSH 5.6 ... increase levothyroxine" by Marcus Webb, MD; med-n-levo prescriber cc-n-webb)
+nina: doctor:Dr. Elena Vidal -treats-> condition:Pregnancy  (doc-n-ob-2026-09-22 "Prenatal visit, 20 weeks pregnant" by Elena Vidal, MD; med-n-prenatal prescriber cc-n-vidal, reason pregnancy)
+nina: doctor:Dr. Elena Vidal -treats-> condition:Iron deficiency anemia  (doc-n-ob-2026-09-22 "iron deficiency anemia (Hgb 10.4, ferritin 9)" ... "Start ferrous sulfate" by Elena Vidal, MD)
+
+## In the graph, not in the truth (38)
+rosa: procedure:Dilated diabetic eye exam -done by-> doctor:Dr. Daniel Kim
+rosa: procedure:Eye exam with dilation (92014) -done by-> doctor:Dr. Daniel Kim
+rosa: procedure:Diabetic eye exam with dilated fundus exam (tropicamide 1% / phenylephrine 2.5%) -done by-> doctor:Dr. Daniel Kim
+rosa: doctor:Dr. Samuel Ortiz -works at-> clinic:St. Lucia Regional Medical Center
+rosa: medicine:Cholecalciferol -prescribed by-> doctor:Dr. Harold Brennan
+rosa: medicine:Sitagliptin -for-> condition:Type 2 diabetes mellitus without complications (E11.9; changed to E11.3291 on 2025-06-18)
+rosa: medicine:Insulin Glargine -for-> condition:Type 2 diabetes mellitus without complications (E11.9; changed to E11.3291 on 2025-06-18)
+rosa: doctor:Dr. Grace Okafor -treats-> condition:Type 2 diabetes mellitus without complications (E11.9; changed to E11.3291 on 2025-06-18)
+rosa: allergy:Allergy: Sulfa -allergic to-> substance:Sulfa
+rosa: medicine:Atorvastatin -for-> condition:Essential (primary) hypertension
+rosa: doctor:Dr. Miguel Ruiz -treats-> condition:Essential (primary) hypertension
+rosa: medicine:Insulin -prescribed by-> doctor:Dr. Grace Okafor
+rosa: lab_test:Hemoglobin A1c -tested at-> clinic:Ruiz Family Medicine
+rosa: allergy:Allergy: Sulfamethoxazole -allergic to-> substance:Sulfamethoxazole
+rosa: medicine:Sitagliptin -for-> condition:Type 2 diabetes mellitus with mild nonproliferative diabetic retinopathy without macular edema, right eye
+rosa: medicine:Insulin Glargine -for-> condition:Type 2 diabetes mellitus with mild nonproliferative diabetic retinopathy without macular edema, right eye
+rosa: doctor:Dr. Grace Okafor -treats-> condition:Type 2 diabetes mellitus with mild nonproliferative diabetic retinopathy without macular edema, right eye
+rosa: lab_test:Hemoglobin A1c -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Glucose -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Creatinine -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:eGFR (Estimated Glomerular Filtration Rate) -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Sodium -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Potassium -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Total Cholesterol -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:HDL Cholesterol -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:BUN (Blood Urea Nitrogen) -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Chloride -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Carbon Dioxide (CO2) -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Triglycerides -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Urine Albumin/Creatinine Ratio (UACR) -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Vitamin D, 25-Hydroxy -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:TSH (Thyroid Stimulating Hormone) -tested at-> clinic:Gulf Palms Va Clinic
+rosa: lab_test:Hemoglobin A1c -ordered by-> doctor:Dr. Palm Crest Primary Care Patel
+rosa: lab_test:Total Cholesterol -ordered by-> doctor:Dr. Palm Crest Primary Care Patel
+rosa: lab_test:eGFR (Estimated Glomerular Filtration Rate) -ordered by-> doctor:Dr. Palm Crest Primary Care Patel
+leo: allergy:Allergy: Peanut -allergic to-> substance:Peanut
+walt: medicine:Metoprolol -for-> condition:Atrial Fibrillation
+nina: medicine:Levotiroxina -prescribed by-> doctor:Dr. Marcus Webb
+
+## Dates (7)
+rosa: Metformin -prescribed by-> Dr. Miguel Ruiz: truth 2021-03-02..2023-07-18, graph ?..2021-03-02
+rosa: Metformin -filled at-> Sunbelt Pharmacy #212: truth 2021-03-02..2025-03-10, graph ?..2021-03-02
+rosa: Losartan -filled at-> Sunbelt Pharmacy #212: truth 2024-04-16..2025-03-10, graph ?..now
+rosa: Atorvastatin -filled at-> Sunbelt Pharmacy #212: truth 2022-01-18..2025-03-10, graph 2022-01-18..now
+rosa: HGB A1C -tested at-> Gulf Palms VA Clinic: truth 2022-06-15..2026-06-17, graph 2023-06-14..now
+rosa: FECAL IMMUNOCHEMICAL TEST (FIT) -tested at-> Gulf Palms VA Clinic: truth 2024-06-24..2025-06-30, graph 2024-06-24..now
+rosa: Dr. Miguel Ruiz -works at-> Ruiz Family Medicine: truth ?..2023-06-30, graph ?..now
+
+## State (21)
+rosa: medicine:Glucose tablets not in the graph (med-glucose-tabs taking as_needed, no stop; doc-note-medlist-2026-12-11 "glucose tabs if under 70")
+rosa: condition:High blood pressure not in the graph (conditions cond-htn clinical_status active)
+rosa: condition:High cholesterol not in the graph (conditions cond-hld clinical_status active)
+rosa: condition:Dry cough is former, graph says current/current/current (conditions cond-cough clinical_status resolved, resolved_on 2024-06)
+rosa: condition:Mild diabetic retinopathy, right eye not in the graph (conditions cond-npdr clinical_status active; doc-visit-eye-2026-05-19 "stable")
+rosa: doctor:Dr. Miguel Ruiz is former, graph says current (care_contacts cc-ruiz active 0, ended_on 2023-06, end_reason retired)
+rosa: pharmacy:Sunbelt Pharmacy #212 is former, graph says current (care_contacts cc-sunbelt active 0, ended_on 2025-03, end_reason "switched to mail order with the new insurance")
+rosa: clinic:Ruiz Family Medicine is former, graph says current (doc-msg-ruiz-retire-2023-05-01 Dr. Ruiz retires June 30, 2023, records transferred to Palm Crest)
+rosa: insurance:Seabright Health Plan not in the graph (coverages cov-employer end_on 2024-12-31; doc-letter-seabright-term-2024)
+rosa: insurance:Harborview Health not in the graph (coverages cov-marketplace start_on 2025-01-01, no end)
+rosa: insurance:VA health care not in the graph (coverages cov-va rank 2, no end)
+leo: insurance:Florida Medicaid not in the graph (coverages cov-leo-medicaid, no end)
+walt: medicine:Colchicine is former, graph says current (medications med-w-colchicine stopped_on 2022-09-01)
+walt: medicine:Ondansetron not in the graph (medications med-w-ondansetron stopped_on 2025-03-01)
+walt: pharmacy:Larkspur Pharmacy not in the graph (care_contacts cc-w-larkspur active 1)
+walt: lab:Tidewater Labs not in the graph (care_contacts cc-w-tidewater; latest result 2026-10-05)
+joan: medicine:Alendronate not in the graph (medications med-j-alendronate taking yes, no stop)
+joan: condition:Osteoporosis not in the graph (conditions cond-j-osteo clinical_status active)
+nina: medicine:Ondansetron not in the graph (medications med-n-ondansetron stopped_on 2026-08-15)
+nina: pharmacy:CareRite Pharmacy not in the graph (care_contacts cc-n-carerite active 1)
+nina: lab:Biscayne Lab Services not in the graph (care_contacts cc-n-lab)

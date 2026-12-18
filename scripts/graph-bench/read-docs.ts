@@ -39,8 +39,20 @@ const { cleanRow } = require('@/lib/lab-import') as typeof import('@/lib/lab-imp
 const { bottleFound, labContacts } = require('@/lib/found-plan') as typeof import('@/lib/found-plan');
 const { TODAY } = require('../chat-harness') as typeof import('../chat-harness');
 
+// The ceiling test (with --ai and BENCH_MODEL_FILE=answers.json): the same prompts answered by another model, from
+// that file keyed by a hash of system + prompt; unanswered prompts go to <file>.pending.json (see run.ts).
+const MODEL_FILE = process.env.BENCH_MODEL_FILE;
+const modelAnswers: Record<string, string> = MODEL_FILE && (await Bun.file(MODEL_FILE).exists()) ? JSON.parse(await Bun.file(MODEL_FILE).text()) : {};
+const pending: Record<string, { system: string; prompt: string }> = {};
+const promptKey = (system: string, prompt: string) => new Bun.CryptoHasher('sha1').update(`${system}\n\u0000\n${prompt}`).digest('hex').slice(0, 16);
 if (useAI)
   harness.model = async (system, prompt) => {
+    if (MODEL_FILE) {
+      const k = promptKey(system, prompt);
+      if (modelAnswers[k] != null) return modelAnswers[k];
+      pending[k] = { system, prompt };
+      return '';
+    }
     const r = await fetch('http://127.0.0.1:8765', { method: 'POST', body: JSON.stringify({ system, prompt }) });
     return String(((await r.json()) as { text?: string }).text ?? '');
   };
@@ -115,6 +127,10 @@ for (const [i, d] of docs.entries()) {
   if (useAI) console.error(`  ${i + 1}/${docs.length} ${d.id} (${Math.round((Date.now() - t0) / 1000)} s)`);
 }
 await Bun.write(out, JSON.stringify(rows));
+if (MODEL_FILE) {
+  await Bun.write(`${MODEL_FILE}.pending.json`, JSON.stringify(pending, null, 1));
+  console.error(`${Object.keys(pending).length} prompts still need an answer → ${MODEL_FILE}.pending.json`);
+}
 console.log(`read ${docs.length} documents (${Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ')})${useAI ? `, ${pieces} pieces to the AI` : ''}`);
 console.log(`rows: ${Object.entries(rows).map(([t, r]) => `${t} ${r.length}`).join(', ')}`);
 process.exit(0);

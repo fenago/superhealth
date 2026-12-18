@@ -1,0 +1,506 @@
+{
+ "rosa-1": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-2": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-3": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-4": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-5": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-6": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-7": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-8": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-9": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-10": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-11": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-12": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-13": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-14": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-15": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-16": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-17": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-18": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-19": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-20": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-21": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-22": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-23": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-24": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-25": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-26": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-27": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-28": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-29": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-30": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-31": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-32": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-33": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-34": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-35": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-36": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-37": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-38": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-39": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-40": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-41": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-42": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-43": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-44": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-45": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-46": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-47": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-48": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-49": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-50": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-51": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-52": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-53": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-54": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-55": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-56": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-57": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-58": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-59": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-60": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-61": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "rosa-62": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-63": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "rosa-64": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-1": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-2": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-3": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-4": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-5": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-6": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-7": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-8": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-9": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-10": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-11": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-12": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-13": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-14": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-15": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-16": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-17": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-18": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-19": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-20": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-21": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-22": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-23": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-24": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-25": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-26": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-27": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-28": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-29": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-30": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-31": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-32": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-33": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-34": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-35": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-36": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-37": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "walt-38": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-39": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "walt-40": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-1": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-2": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-3": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-4": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-5": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-6": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-7": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-8": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-9": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-10": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-11": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-12": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-13": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-14": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-15": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-16": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-17": {
+  "A": "strong-full",
+  "B": "gemma-full"
+ },
+ "nina-18": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-19": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-20": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-21": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ },
+ "nina-22": {
+  "A": "gemma-full",
+  "B": "strong-full"
+ }
+}

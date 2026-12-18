@@ -86,7 +86,21 @@ async function plainPassages(x: BenchQ, mode: Mode): Promise<string[]> {
 const plainPrompt = (q: string, ps: string[]) =>
   `Today is ${TODAY}.\n\nPassages from their own records. Answer only from these; cite the number like [2]. If they do not answer the question, say you could not find it.\n${ps.map((p, i) => `[${i + 1}] ${p.replace(/\s+/g, ' ').slice(0, 1200)}`).join('\n')}\n\n${q}\n\nAnswer this now, and only this: "${q}"`;
 
+// The ceiling test (BENCH_MODEL_FILE=answers.json): the exact same system and prompt go to another model instead of
+// Gemma. Answers come from that file, keyed by a hash of system + prompt; a prompt with no answer yet is written to
+// <file>.pending.json (answer those, then run again: a conversation's later turns need its earlier answers first).
+const MODEL_FILE = process.env.BENCH_MODEL_FILE;
+const modelAnswers: Record<string, string> = MODEL_FILE && (await Bun.file(MODEL_FILE).exists()) ? JSON.parse(await Bun.file(MODEL_FILE).text()) : {};
+const pending: Record<string, { system: string; prompt: string }> = {};
+export const promptKey = (system: string, prompt: string) => new Bun.CryptoHasher('sha1').update(`${system}\n\u0000\n${prompt}`).digest('hex').slice(0, 16);
+
 async function gemma(system: string, prompt: string): Promise<{ text: string; s: number }> {
+  if (MODEL_FILE) {
+    const k = promptKey(system, prompt);
+    if (modelAnswers[k] != null) return { text: modelAnswers[k], s: 0 };
+    pending[k] = { system, prompt };
+    return { text: '', s: 0 };
+  }
   const r = await fetch('http://127.0.0.1:8765', { method: 'POST', body: JSON.stringify({ system, prompt }) });
   const x = (await r.json()) as { text?: string; error?: string; s: number };
   if (x.error) throw new Error(x.error);
@@ -195,6 +209,10 @@ for (const mode of modes) {
   if (!find) await Bun.write(`${OUT}/${label(arg('--label') ?? TODAY)}-${mode}.json`, JSON.stringify(rs, null, 1));
 }
 benchSwitches.graphSearch = benchSwitches.recordFacts = benchSwitches.helpers = benchSwitches.cards = true;
+if (MODEL_FILE) {
+  await Bun.write(`${MODEL_FILE}.pending.json`, JSON.stringify(pending, null, 1));
+  console.error(`${Object.keys(pending).length} prompts still need an answer → ${MODEL_FILE}.pending.json`);
+}
 console.log(`\n${qs.length} questions, ${find ? 'what reached the model (no answers written)' : 'answers graded'}\n`);
 console.log(summary(all, find ? 'found' : 'ok'));
 if (find && args.includes('--misses')) for (const r of all.filter((r) => !r.found && r.mode === modes[0])) console.log(`  miss ${r.id} ${r.cat}: ${r.q}`);
