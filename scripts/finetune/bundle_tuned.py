@@ -1,4 +1,4 @@
-"""Put a fine-tuned text model into Google's Gemma 4 E2B file, keeping Google's photo and audio parts.
+"""Put a fine-tuned text model into Google's Gemma 4 E2B or E4B file, keeping Google's photo and audio parts.
 
 Only the text weights change in a LoRA run, so the new file takes our three text sections (embedder, per-layer embedder,
 decoder) and Google's own everything else: LlmMetadata (chat template, sampler), the SentencePiece tokenizer, and the
@@ -25,19 +25,35 @@ ap.add_argument("google"); ap.add_argument("work"); ap.add_argument("out"); ap.a
 ap.add_argument("--drafter", action="store_true")
 ap.add_argument("--emb", nargs=2); ap.add_argument("--ple", nargs=2)
 x = ap.parse_args()
-GOOGLE_SIZE = 2588147712  # gemma-4-E2B-it.litertlm the offsets below were read from (litert-lm-peek)
-if os.path.getsize(x.google) != GOOGLE_SIZE:
-    raise SystemExit(f"{x.google} is not the file these offsets belong to ({GOOGLE_SIZE} bytes)")
-# name, begin, end, model_type, backend_constraint, prefer_activation_type
-G = {"llm_metadata.pb": (16384, 28576, None, None, None),
-     "sp.model": (32768, 4721781, None, None, None),
-     "audio_encoder_hw.tflite": (1393082368, 1487134648, "audio_encoder_hw", "cpu", None),
-     "audio_adapter.tflite": (1487142912, 1496584156, "audio_adapter", "cpu", None),
-     "end_of_audio.tflite": (1496596480, 1496603252, "end_of_audio", None, None),
-     "vision_encoder.tflite": (1496612864, 1720750800, "vision_encoder", None, "fp16"),
-     "vision_adapter.tflite": (1720762368, 1725505296, "vision_adapter", "cpu", None),
-     "end_of_vision.tflite": (1725513728, 1725520500, "end_of_vision", None, None),
-     "mtp_drafter.tflite": (2543812608, 2588138320, "mtp_drafter", None, None)}
+# Section layouts read with litert-lm-peek, keyed by the exact size of Google's file (offsets are byte positions in it).
+# name: (begin, end, model_type, backend_constraint, prefer_activation_type)
+LAYOUTS = {
+    2588147712: {  # gemma-4-E2B-it.litertlm (the app's E2B download)
+        "llm_metadata.pb": (16384, 28576, None, None, None),
+        "sp.model": (32768, 4721781, None, None, None),
+        "audio_encoder_hw.tflite": (1393082368, 1487134648, "audio_encoder_hw", "cpu", None),
+        "audio_adapter.tflite": (1487142912, 1496584156, "audio_adapter", "cpu", None),
+        "end_of_audio.tflite": (1496596480, 1496603252, "end_of_audio", None, None),
+        "vision_encoder.tflite": (1496612864, 1720750800, "vision_encoder", None, "fp16"),
+        "vision_adapter.tflite": (1720762368, 1725505296, "vision_adapter", "cpu", None),
+        "end_of_vision.tflite": (1725513728, 1725520500, "end_of_vision", None, None),
+        "mtp_drafter.tflite": (2543812608, 2588138320, "mtp_drafter", None, None)},
+    3310938740: {  # gemma-4-E4B-it-gpu.litertlm (LearnGemma's copy; NOT the app's 3.7 GB E4B download). Its text model
+                   # is one fused GPU decoder (Section 2, tf_lite_artisan_text_decoder) that we replace; no drafter.
+        "llm_metadata.pb": (16384, 24803, None, None, None),
+        "sp.model": (32768, 4721781, None, None, None),
+        "vision_encoder.tflite": (2969059328, 3193197264, "vision_encoder", "gpu,cpu", "fp16"),
+        "vision_adapter.tflite": (3193208832, 3201097488, "vision_adapter", "cpu", None),
+        "end_of_vision.tflite": (3201105920, 3201116788, "end_of_vision", None, None),
+        "audio_encoder_hw.tflite": (3201122304, 3295174584, "audio_encoder_hw", None, None),
+        "audio_adapter.tflite": (3295182848, 3310915548, "audio_adapter", "cpu", None),
+        "end_of_audio.tflite": (3310927872, 3310938740, "end_of_audio", None, None)},
+}
+G = LAYOUTS.get(os.path.getsize(x.google))
+if G is None:
+    raise SystemExit(f"{x.google}: no section layout for a file of this size; read it with litert-lm-peek and add it")
+if x.drafter and "mtp_drafter.tflite" not in G:
+    raise SystemExit("this Google file has no drafter")
 sc = pathlib.Path(x.scratch); sc.mkdir(parents=True, exist_ok=True)
 with open(x.google, "rb") as f:
     for name, (a, e, *_) in G.items():
