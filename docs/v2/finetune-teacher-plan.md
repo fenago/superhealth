@@ -799,3 +799,27 @@ still ruin answers, which is why the export recipe is gated on answers, not on "
 Sections, from the file headers: stock has `prefill_decode`, `embedder`, `per_layer_embedder`, `vision_encoder`,
 `vision_adapter`, `audio_encoder_hw`, `audio_adapter`, `mtp_drafter`, `end_of_vision`, `end_of_audio`; both self-exports
 have only the first three.
+
+## Stock E4B on the same checks (2026-12-19)
+
+The app gives phones with 7.5 GB or more memory Google's stock E4B. To see whether tuned E2B could replace it, stock E4B
+ran the round-2 checks: phone engine, f32, greedy, GPU, the same prompts and length cap. File used:
+`LearnGemma/models/gemma-4-E4B-it-gpu.litertlm` (3,310,938,740 bytes). This is **not** the app's E4B download
+(`gemma-4-E4B-it.litertlm`, 3.7 GB, sha256 0b2a8980…), which isn't on the Mac; scores could differ a little. Cost $0.
+
+| Check | Stock E2B | Round 2 E2B | Stock E4B |
+|---|---|---|---|
+| Dev, 74 | 70, 3 wrong | 72, 0 wrong | 70, 0 wrong |
+| Sealed, 1,364: pass | 88.7% | **93.3%** | 82.3% |
+| Sealed: wrong / loops / mean chars | 42 / 0 / 440 | 32 / 0 / 323 | **21** / 0 / 460 |
+| "Do I have X?" with nothing on record (201) | 155 | **198** | 46 |
+| Blind Claude A/B, round 2 vs E4B (300): right/partly/wrong | | 269 / 12 / 19 | 223 / 68 / **9** |
+| Blind Claude "better" | | **196** | 47 (57 same) |
+| Whole answer (74 dev) | 1.54 s | **1.18 s** | 2.54 s |
+| Decode / prefill tok/s | 122 / 5,350 | 114 / 7,730 | 91 / 1,990 |
+| Photos (label, lab report) | read | read | read |
+
+E4B loses its sealed points almost all on one kind of question: asked "Do I have gout?" with no such condition in the
+records, it says "I cannot tell you" and explains the disease instead of saying the records don't list it. Elsewhere
+it is level with stock E2B, and it states the fewest forbidden facts on both graders (21 code, 9 Claude vs round 2's
+32 and 19). So round 2 is more useful and twice as fast, but E4B is the more careful of the two.
