@@ -127,14 +127,18 @@ batch (no shared context), each told only: read `rules.txt` and `in/bNNN`, write
 ```bash
 python3 scripts/finetune/judge_best.py parse $T/judge $T/pass-all.jsonl $T/chosen.jsonl
 ```
-Round 1: 923 kept, 22 rejected, 1 without a line (dropped). Rules 1–3: nothing invented (no added schedule, range,
+The judge sees only the request and the candidate answers, never the teachers' written reasoning: in round 2 one
+batch carrying the reasoning was stopped by Anthropic's reasoning-extraction safeguard (dropped, not retried). The
+reasoning stays in `chosen.jsonl`; it is not sent to Claude and is not training target.
+Round 1: 923 kept, 22 rejected, 1 without a line (dropped). Round 2: 2,444 kept, 96 rejected, 32 dropped. Rules 1–3: nothing invented (no added schedule, range,
 "normal" call, phone number, doctor's instruction), answer first, follow the instructions. Rule 4 (added for round 2):
 don't leave out a fact the answer needs (value with unit and date, the range behind an in/out-of-range call, strength,
 current vs stopped, which doctor).
 
 ### Step 6. Training rows (free)
 Hold out 40 chosen answers (seeded) for the loss check. Add stock answers to general questions as replay (about 18%),
-so the model doesn't forget ordinary chat; only replay rows with no loops.
+so the model doesn't forget ordinary chat; only replay rows with no loops. Only 280 stock general answers exist; round 2 used each
+twice (keys suffixed `#2`), 498 rows, about 13%. Round 2 also carried round 1's chosen answers (a second `--pass`).
 ```bash
 python3 scripts/finetune/build_rows.py $V/data/v5/roundN/rows.jsonl \
   --pass $T/prompts.jsonl:$V/data/v5/roundN/chosen-train.jsonl \
@@ -172,6 +176,9 @@ drops under 4 GB.
 OUT=$V/phone zsh $R/scripts/finetune/bundle_bench.sh $V/runs/rN/export rN \
   --prompts $V/data/v5/check-dev.jsonl --n 74
 ```
+`EMB` defaults to `runs/smoke2/selfexport-unpacked`; that folder was gone by round 2. The embedders don't change in a
+LoRA run, so they were unpacked from the round-1 phone file instead (`litert-lm-builder unpack --input phone/r1.litertlm
+--output runs/emb-from-r1`) and linked under the expected names in `runs/emb-r1`; run with `EMB=$V/runs/emb-r1`.
 Our decoder and embedders + Google's tokenizer, chat template, vision and audio parts, byte for byte. The drafter is
 left out (it was trained for Google's decoder). For the speed check, list stock and tuned twice, alternating
 (`bench_speed.py ... stock tuned stock tuned --reps 1 --prompts dev --n 74`), so both see the same load. The number
@@ -283,6 +290,11 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
     `~/ClaudeProjects/superhealth-finetune`.
 17. **macOS tools differ:** `awk` has no `strftime`; use `date` in the shell.
 18. **On a rented GPU, terminate, don't stop,** and copy with checksums first; the box's disk goes with it.
+19. **Never send the teachers' reasoning to a Claude judge.** It can trip Anthropic's reasoning-extraction safeguard
+    and the batch is lost. The judge only needs the request and the answers.
+20. **Keep the bundle's inputs under `superhealth-finetune`.** The unpacked embedders vanished between rounds; any
+    earlier phone file holds them and can be unpacked again.
+21. **Swap fills the disk.** A 5-hour MPS run with other apps open used 46 GB of swap; close apps before training.
 
 ## 9. Scripts
 
@@ -313,5 +325,7 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
 | Round 1 harvest (1,100 prompts × 3) | $19.81 |
 | Round 1 ChatGPT side-by-side (300 pairs) | $3.68 |
 | **Total after round 1** | **$29.92** |
-| Round 2 harvest (3,000 × 3), estimate | $131 (expected real about $57) |
+| Round 2 harvest (3,000 × 3; estimate $131) | $45.84 |
+| Round 2 ChatGPT side-by-side (300 pairs) | $3.71 |
+| **Total after round 2** | **$79.47** |
 | Training, judge, export, checks | $0 (Mac and in-session) |

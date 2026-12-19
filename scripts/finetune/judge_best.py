@@ -3,7 +3,8 @@
 Owner's rules (2026-12-18): teachers are open-licence models through OpenRouter (Kimi, DeepSeek, Gemma 4 31B), reasoning
 included; the judge is a Claude subagent with no shared context, separate from the session running this and from the
 graders; the final blind grader is ChatGPT. The judge
-- sees the request (the app's system message and prompt) and the 3 teacher answers, each with its written reasoning;
+- sees the request (the app's system message and prompt) and the 3 teacher answers only; the teachers' written reasoning is
+  never sent to Claude (round 2: one judge was stopped by Anthropic's reasoning-extraction safeguard), it stays in the training data;
 - returns only KEEP A, B or C, or REJECT, plus one line naming the deciding fact or rule;
 - never writes, edits or adds to an answer.
 Nothing the judge writes is training text: `pick` copies the chosen teacher's own answer and reasoning, byte for byte.
@@ -25,12 +26,11 @@ SEED = 20261218
 LETTERS = 'ABC'
 RULES = """You are the judge for training answers of a small on-phone health assistant. The people are made up (test data).
 For each item you get the assistant's instructions, the message it got (the person's question with the records and the
-facts the app worked out), and up to three candidate answers (A, B, C), each with the candidate's written reasoning.
+facts the app worked out), and up to three candidate answers (A, B, C).
 
 Keep one candidate only if all of these hold:
 1. Every fact it states is in the message or is plain general knowledge; nothing invented, no wrong value, date, dose,
-   doctor or status (stopped vs current, in range vs out of range). Its reasoning reaches the answer from those facts
-   without a wrong step. Reject a candidate that adds anything the message does not give: a schedule or frequency
+   doctor or status (stopped vs current, in range vs out of range). Reject a candidate that adds anything the message does not give: a schedule or frequency
    ("once a day", "with meals") when only the strength is saved, an instruction or plan attributed to a doctor or the
    record, a normal range or a "normal / high / low" call when the message gives no range, a phone number, address,
    symptom, date or follow-up plan that is not there.
@@ -73,7 +73,7 @@ def split(pf, af, d, size, max_chars):
                 p = P[k]
                 f.write(f'##### ITEM key={k}\n=== INSTRUCTIONS: {sys_ids[p["system"]]} (above) ===\n=== MESSAGE ===\n{p["prompt"]}\n')
                 for L, c in zip(LETTERS, cs):
-                    f.write(f'=== CANDIDATE {L}: REASONING ===\n{c.get("reasoning") or "(none)"}\n=== CANDIDATE {L}: ANSWER ===\n{c["text"]}\n')
+                    f.write(f'=== CANDIDATE {L}: ANSWER ===\n{c["text"]}\n')
                 f.write('\n')
     json.dump(order, open(f'{d}/order.json', 'w'))
     print(f'{len(keys)} prompts with candidates, {n + 1} batches of up to {size}; answers over {max_chars} chars left out')

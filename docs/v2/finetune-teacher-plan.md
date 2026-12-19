@@ -726,6 +726,42 @@ chars/s); answers are a third shorter, so whole answers are 37% faster. Open poi
 than for stock (46 vs 41), while the code grader counts 4 fewer (38 vs 42). Real cost for the round: $23.49
 (harvest $19.81, ChatGPT side-by-side $3.68); total to date **$29.92**.
 
+## Round 2 (2026-12-18 and 19): same teachers, 3,000 prompts, stricter judge, Mac training
+
+**Data.** 3,000 new train-split prompts (made-up people), three candidates each (Kimi at temperature 0, Kimi at 0.8,
+DeepSeek). Real harvest cost $45.84. 7,388 answers came back; the code grader passed 6,921 (102 wrong, 0 loops). 2,572
+prompts went to in-session Claude judges with judge rule 4 added (don't leave out a fact the answer needs): 2,444 kept,
+96 rejected, 32 dropped. One batch (30 prompts) was stopped by Anthropic's reasoning-extraction safeguard because the
+batches still carried the teachers' written reasoning; it was dropped, not retried, and from now on the judge sees only
+the request and the candidate answers (`judge_best.py`). The reasoning stays in our data; it is never training target.
+
+**Training.** 2,404 new chosen answers + round 1's 883 + 498 replay rows (the 280 stock general answers, each used twice:
+about 13%, short of 18% because there are only 280), 80 held-out answers for the loss. Same settings as round 1
+(LoRA r16, per-layer targets, lr 5e-5, 1 epoch), 5.2 h on the Mac. Dev loss ends at 0.46 (round 1: 0.65). Checkpoints
+at 952/1896/2840 and the last are kept in `superhealth-finetune/runs/r2`.
+
+**Results (phone file `phone/r2.litertlm`).**
+
+| Check | Round 2 | Round 1 | Stock |
+|---|---|---|---|
+| Dev check, 74 (native) | 72, 0 wrong, 0 loops, 323 chars | 72, 1 wrong | 70, 3 wrong |
+| Sealed set, 1,364 (native, code grader) | **1,273 (93.3%)**, **32 wrong**, 0 loops | 1,241 (91.0%), 38 wrong | 1,210 (88.7%), 42 wrong |
+| ChatGPT side-by-side vs stock, same 300 sealed pairs: right / partly / wrong | **241 / 28 / 31** | 236 / 18 / 46 | 174 / 85 / 41 (r2 run) |
+| ChatGPT judged better than stock | **236** to 59 (5 same) | 206 to 80 | |
+| Whole answer, 74 dev prompts (alternating) | 1.18 s, 323 chars | 1.08 s, 290 chars | 1.55 s, 440 chars |
+| Decode speed | 114 tok/s | 114 tok/s | 122 tok/s |
+| Photos (label, lab report) | both read correctly | both read correctly | both read correctly |
+
+bf16 checks of every checkpoint: 70–71/74, 0 loops; the one extra miss is "high blood pressure" where the key wants
+"essential hypertension" (right, but not the saved words). The last checkpoint was exported (0 wrong, lowest loss).
+
+**Pass rule.** Beats stock and round 1 on the sealed set; fewer wrong answers than stock and than round 1 on both
+graders (code 32 vs 42 and 38; ChatGPT 31 vs 41 and 46), which closes round 1's open point; 0 loops; whole answers 24%
+faster than stock; photos read. Dev ties round 1 (72/74). Round 2 passes.
+
+**Cost.** Harvest $45.84 + ChatGPT side-by-side $3.71 = **$49.55**; total to date **$79.47** (cap about $215).
+A direct round-2 vs round-1 ChatGPT comparison was not run: the OpenRouter credit is down to about $0.60.
+
 ## Appendix: the local check of 2026-12-17
 
 Engine: Python `litert_lm` (the native LiteRT-LM C++ core), GPU backend (WebGPU on Metal), f32 activations,
