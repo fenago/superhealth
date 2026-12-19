@@ -1,12 +1,25 @@
 # Runbook: teaching the phone's Gemma (distillation and fine-tune), start to finish
 
-Written 2026-12-18 after round 1. This is the "how to do it again" guide. The "why" and every measurement live in
+Written 2026-12-18 after round 1, updated 2026-12-19 after round 2. This is the "how to do it again" guide. The "why" and every measurement live in
 `docs/v2/finetune-teacher-plan.md`; this file gives the steps, the commands, the money and GPU rules, and the lessons
 learned. Anyone (a person or a Claude session) should be able to run a round from this page alone.
 
-**Where we are:** round 1 beat Google's stock file on every check (dev 72 vs 70/74, sealed 91.0% vs 88.7%, 0 loops,
-whole answers 37% faster, photos still read, ChatGPT prefers it 206 to 80). Round 2 is running. Total spend $29.92 at
-the end of round 1.
+**Where we are (2026-12-19): round 2 is done and passes.** It is the candidate for app build 2.0.11 (65).
+
+| Check | Round 2 | Round 1 | Stock |
+|---|---|---|---|
+| Dev, 74 (phone engine) | 72, 0 wrong, 0 loops | 72, 1 wrong | 70, 3 wrong |
+| Sealed set, 1,364 (code grader) | **93.3%, 32 wrong**, 0 loops | 91.0%, 38 wrong | 88.7%, 42 wrong |
+| ChatGPT, 300 sealed pairs vs stock: wrong | **31** | 46 | 41 |
+| Claude blind A/B, 300 pairs: wrong (vs stock / vs round 1) | **17 / 18** | 26 | 25 |
+| Whole answer, 74 dev prompts | 1.18 s | 1.08 s | 1.55 s |
+| Decode speed | 114 tok/s | 114 tok/s | 122 tok/s |
+| Photos (label, lab report) | read | read | read |
+
+Phone file `phone/r2.litertlm`, 3,020,832,768 bytes, SHA-256
+`0662265f5d88006442ee318f1790c957ff0e6e5b158d4219b2a337ff1df06fdc`. Not yet run on a real iPhone.
+**Total spend to date: $79.47** (round 1 $23.49, round 2 $49.55, earlier tests $6.43). Next round needs OpenRouter credit.
+Base model: section 11. Shipping it in the app: section 12.
 
 ---
 
@@ -50,8 +63,9 @@ prompts (made-up people) ─► teachers via OpenRouter ─► code grader ─�
 | Data, runs, phone files (outside the repo, never committed) | `~/ClaudeProjects/superhealth-finetune/` |
 | Prompts | `data/v5/pilot-prompts.jsonl` (5,460 train/dev), `data/v5/check-dev.jsonl` (74 dev), `data/v5/general-*.jsonl` (280 general questions with stock answers, for replay) |
 | Round data | `data/v5/teach/` (round 1), `data/v5/teach2/` (round 2), `data/v5/round1/` (rows) |
-| Training runs | `runs/r1/` (adapter checkpoints, merged model, export, logs) |
-| Phone files | `phone/r1.litertlm` (3,020,832,768 bytes) |
+| Training runs | `runs/r1/`, `runs/r2/` (adapter checkpoints, merged model, export, logs, check results) |
+| Phone files | `phone/r1.litertlm`, `phone/r2.litertlm` (3,020,832,768 bytes each) |
+| Embedders for bundling | `runs/emb-r1/` (links into `runs/emb-from-r1/`, unpacked from `phone/r1.litertlm`) |
 | Spend log | `spend.log` (every dry run, cap and real cost) |
 | Sealed set | `~/ClaudeProjects/superhealth-sealed/v5/` (scores only) |
 | Base weights | `~/ClaudeProjects/LearnGemma/learngemma/models/hf/gemma-4-E2B-it` |
@@ -82,8 +96,14 @@ prompts (made-up people) ─► teachers via OpenRouter ─► code grader ─�
 4. **LearnGemma venvs.** `.venv` (torch + transformers + peft, MPS) for training and merging, `.venv-export` (LiteRT
    torch export + `litert_lm_builder`) for export and bundling. The base weights are already there.
 5. **Phone engine.** `uv tool install litert-lm` gives `~/.local/share/uv/tools/litert-lm/bin/python` with `litert_lm`.
-6. **Embedder sections, once.** Unpack the self-exported embedders into
-   `runs/smoke2/selfexport-unpacked/` (already done; `bundle_bench.sh` uses them). Embedders don't change in a LoRA run.
+6. **Embedder sections, once.** The bundle needs our embedder and per-layer embedder (graph + weights). They don't
+   change in a LoRA run, so any earlier phone file of ours holds them. The original folder
+   `runs/smoke2/selfexport-unpacked/` was gone by round 2; they now come from the round-1 phone file:
+   ```bash
+   cd $LG && .venv-export/bin/litert-lm-builder unpack --input $V/phone/r1.litertlm --output $V/runs/emb-from-r1
+   ```
+   and `runs/emb-r1/` links Section2/11 (embedder) and Section3/12 (per-layer embedder) under the names
+   `bundle_bench.sh` expects. Pass `EMB=$V/runs/emb-r1`.
 7. **Disk.** About 60 GB free before a round: merged model 3.5 GB, export needs 35–40 GB while it runs, phone file 3 GB.
 
 ## 5. A round, step by step (with the real commands)
@@ -206,9 +226,26 @@ python3 scripts/finetune/blind_ab.py score $Z/ab-rN
 ```
 300 seeded sealed pairs, random A/B order, 5 per request. If the network drops, run `send` again: it resumes.
 
+### Step 12b. Free option: blind Claude A/B (when there is no OpenRouter credit)
+```bash
+python3 scripts/finetune/claude_ab.py make $Z/sealed-prompts.jsonl $Z/cab-rN --keys $Z/ab-r1/keys.json --per 12 \
+  --pair $Z/sealed-rN.jsonl tuned-rN $Z/sealed-stock.jsonl stock \
+  --pair $Z/sealed-rN.jsonl tuned-rN $Z/sealed-r<N-1>.jsonl tuned-r<N-1>
+```
+This writes `cab-rN/rules.txt` and `cab-rN/in/bNNN.txt` (12 items each, both comparisons shuffled together, A/B order
+seeded per pair, no model names, each prompt's fact list: must say / must not say). The key is written beside the
+folder (`cab-rN.key.json`), not inside it. Start one fresh subagent per batch, told only to read `rules.txt` and its
+batch and write `out/bNNN.txt`, one line per item:
+`ID <id> A <right|partly|wrong> B <right|partly|wrong> BETTER <A|B|same>`. Verdicts only: never ask for reasoning,
+and never put teacher reasoning in a batch (Anthropic's safeguard). Then `python3 scripts/finetune/claude_ab.py score
+$Z/cab-rN`. Check the A/B split for a position lean (round 2: A 196, B 211, same 193).
+**Bias caveat:** Claude also picked the training answers, so its "better" count may lean toward the tuned style. Use
+its **wrong** count (judged against the fact list) for the pass rule, not its preference. Cost $0; 51 batches took
+about 3 minutes.
+
 ### Step 13. Decide, write down, report
 Pass only if: dev and sealed beat stock and the last round; wrong answers no more than stock or the last round on
-**both** graders; 0 loops; whole answer ≤ 1.10 × stock; photos read. Then add a "Round N" section to the plan doc,
+**both** graders (code grader, plus ChatGPT or the blind Claude A/B); 0 loops; whole answer ≤ 1.10 × stock; photos read. Then add a "Round N" section to the plan doc,
 total the real cost from the reply rows, secret-scan, commit, push both branches, and send the report to the main session.
 
 ## 6. OpenRouter, in detail
@@ -290,11 +327,29 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
     `~/ClaudeProjects/superhealth-finetune`.
 17. **macOS tools differ:** `awk` has no `strftime`; use `date` in the shell.
 18. **On a rented GPU, terminate, don't stop,** and copy with checksums first; the box's disk goes with it.
+
+**Round 2**
 19. **Never send the teachers' reasoning to a Claude judge.** It can trip Anthropic's reasoning-extraction safeguard
     and the batch is lost. The judge only needs the request and the answers.
 20. **Keep the bundle's inputs under `superhealth-finetune`.** The unpacked embedders vanished between rounds; any
     earlier phone file holds them and can be unpacked again.
 21. **Swap fills the disk.** A 5-hour MPS run with other apps open used 46 GB of swap; close apps before training.
+22. **Rebuild the phone file from the round-1 embedders when the unpacked folder is missing.** `bundle_bench.sh` failed
+    with "Tflite model file not found … smoke2/selfexport-unpacked"; unpacking `phone/r1.litertlm` and linking its
+    embedder sections (setup step 6) gave a file of exactly the same size that passed every check.
+23. **More data helped more than anything else.** 2,404 new answers (plus round 1's 883) took sealed from 91.0% to
+    93.3% and wrong answers from 38 to 32, at the same settings, and closed round 1's ChatGPT gap (46 → 31 wrong).
+24. **Replay runs out.** Only 280 stock general answers exist; round 2 used each twice (about 13%, not 18%), with no
+    loss of ordinary chat. Make more before round 3.
+25. **The bf16 dev check can miss by a word.** "High blood pressure" where the key wants "essential hypertension" is a
+    grader miss, not a wrong answer; read every new failure before calling a checkpoint worse.
+26. **Pick the last checkpoint when they tie.** All four round-2 checkpoints scored 70–71/74 with 0 loops; the last had
+    the lowest dev loss (0.46) and 0 wrong.
+27. **Check the credit before a paid step.** The ChatGPT side-by-side needed $3.71 with $4.31 left; a hard cap
+    (`OR_RUN_CAP_USD`) under the balance kept it safe. When credit runs out, the blind Claude A/B (step 12b) is the
+    free second grader.
+28. **The judge never sees reasoning, the grader never gives it.** Both Claude steps send only the request, facts and
+    answers and ask for verdicts only.
 
 ## 9. Scripts
 
@@ -314,6 +369,7 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
 | `answer.py` | Answers on the phone engine |
 | `photo_check.py` | Photos still read |
 | `blind_ab.py` | ChatGPT blind side-by-side: make (dry run), send, score |
+| `claude_ab.py` | Free blind A/B by in-session Claude subagents: make batches, score their verdict lines |
 | `swap_sections.py` | Swap sections between files to find where a speed gap comes from |
 | `regrade_ceiling.py`, `ceiling_io.py` | ChatGPT re-grade of the ceiling test |
 
@@ -328,4 +384,31 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
 | Round 2 harvest (3,000 × 3; estimate $131) | $45.84 |
 | Round 2 ChatGPT side-by-side (300 pairs) | $3.71 |
 | **Total after round 2** | **$79.47** |
+| Round 2 blind Claude A/B (600 pairs, in-session) | $0 |
 | Training, judge, export, checks | $0 (Mac and in-session) |
+
+## 11. The base model
+
+- **Weights:** Google's `gemma-4-E2B-it` (instruction-tuned, Hugging Face format, bf16), already on the Mac at
+  `~/ClaudeProjects/LearnGemma/learngemma/models/hf/gemma-4-E2B-it`. Never re-download them without the owner's OK.
+  Training reads them read-only; `merge_shard.py` hard-links them into `runs/rN/merged` and writes only the changed
+  shards, so a merge costs about 3.5 GB, not a second copy.
+- **Google's phone file:** `~/ClaudeProjects/LearnGemma/models/gemma-4-E2B-it.litertlm` (2,588,147,712 bytes, the file the
+  app downloads today). `bundle_tuned.py` checks that size, because it copies sections by their byte offsets.
+- **Why our export goes inside Google's file:** a LoRA run only changes the text model. Google's file also holds the
+  tokenizer, the chat template and sampler settings, the photo encoder and the audio encoder, built with tools we don't
+  have; our own full export of those parts is worse (the untuned self-export scores 59/74 against Google's 63–70). So
+  we export only our text decoder (int4 block-32, f32 activations, SDPA composite), take our embedders from the same
+  export family, and copy everything else from Google's file byte for byte. Photos and voice keep working, and the
+  chat template is exactly the one the app was written for. Google's speculative drafter is left out: it was trained
+  against Google's decoder.
+- **Licence:** the tuned file is a derivative of Gemma 4; ship it with the base model's licence and terms.
+
+## 12. Shipping a round's file in the app
+
+The app side (model URL, checksum, size, the ready flag keyed by checksum, cleaning up the old file, Hugging Face
+hosting) is written up in `docs/v2/on-device-model.md` on the main session's branch `claude/blissful-lamport-6gjmv2`.
+From this side, each round hands over: the phone file under `phone/rN.litertlm`, its exact byte size and SHA-256
+(`shasum -a 256`), the check table above, and one reminder: the app must load it with `activationDataType: 'f32'`
+(half precision corrupts numbers). The file must be on a public HTTPS host that serves byte ranges; GitHub release
+assets (2 GiB cap) are too small for a 3 GB file.

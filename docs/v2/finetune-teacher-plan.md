@@ -6,7 +6,11 @@ Written 2026-12-17. Synthetic or licensed data only: no real person's health dat
 Paths to the graph bench (`scripts/graph-bench/`, `docs/benchmarks/graph-bench/`, `scripts/chat-real-answers.py`) are
 on the main session's branch `claude/blissful-lamport-6gjmv2` (commit 904df8d); this branch was cut before them.
 
-Nothing here has been spent or started. Every paid step below (GPU time, teacher API calls) needs the owner's OK first.
+**Status 2026-12-19:** rounds 1 and 2 are done; round 2 passes and is the candidate for app build 2.0.11 (65): dev
+72/74 with 0 wrong, sealed 93.3% with 32 wrong (stock 88.7%, 42), ChatGPT 31 wrong (stock 41), blind Claude 17–18 wrong
+(stock 25, round 1 26), whole answers 1.18 s vs stock 1.55 s, photos read. Real spend to date **$79.47**. Details in
+"Round 2" below; shipping in `docs/v2/on-device-model.md` (branch `claude/blissful-lamport-6gjmv2`) and runbook
+section 12. (Parts 1–5 below were written before anything was spent.)
 
 ---
 
@@ -770,7 +774,7 @@ preference may lean toward round 2's style; the pass rule uses wrong answers, ju
 | Round 2 vs stock | **269 / 14 / 17** vs 200 / 75 / 25 | **237** to 28 (35 same) |
 | Round 2 vs round 1 | **271 / 11 / 18** vs 254 / 20 / 26 | **112** to 30 (158 same) |
 
-Wrong answers on all three graders: code 32 (r1 38, stock 42), ChatGPT 31 (r1 46, stock 41), Claude 17–18 (r1 26,
+The free grading option (no OpenRouter credit) is runbook step 12b. Wrong answers on all three graders: code 32 (r1 38, stock 42), ChatGPT 31 (r1 46, stock 41), Claude 17–18 (r1 26,
 stock 25). Round 2 passes and is the candidate for app build 2.0.11 (65).
 
 **Cost.** Harvest $45.84 + ChatGPT side-by-side $3.71 = **$49.55**; total to date **$79.47** (cap about $215).
