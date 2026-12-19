@@ -57,6 +57,13 @@ export const MODEL: DeviceModel = { ...DEVICE_MODELS[0] };
 const MODEL_KEY = 'hsl-ai-device-model';
 // E2B keeps the original key so people who already downloaded it are not asked again.
 const readyKey = (id: string) => (id === 'e2b' ? 'hsl-ai-ready' : `hsl-ai-ready-${id}`);
+// The flag holds the checksum of the file that loaded, so a new model file (same size name, new address)
+// counts as not downloaded: the Wi-Fi and free-space checks run again before the bigger download.
+const readyFor = (id: string) => DEVICE_MODELS.find((x) => x.id === id)?.sha256 ?? '1';
+/** Earlier files for a size, removed once the new one loads so the phone doesn't keep both. */
+const OLD_URLS: Record<string, string[]> = {
+  e2b: ['https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm'],
+};
 
 /**
  * LiteRT-LM runs Gemma 4 on iPhone and on Android (arm64, API 26+; the config plugin sets that up).
@@ -204,7 +211,7 @@ export async function loadEngine() {
     getOllamaKey().catch(() => null),
     cloudReady,
   ]);
-  const first = dm ? null : defaultDeviceModel(deviceRamGB(), modelOnPhone('e2b') || (await AsyncStorage.getItem(readyKey('e2b')).catch(() => null)) === '1');
+  const first = dm ? null : defaultDeviceModel(deviceRamGB(), modelOnPhone('e2b') || !!(await AsyncStorage.getItem(readyKey('e2b')).catch(() => null)));
   let m = DEVICE_MODELS.find((x) => x.id === (dm ?? first)) ?? DEVICE_MODELS[0];
   // The bigger size was chosen on a phone without enough memory for it: use the smaller one, and say why.
   let tooBig = false;
@@ -463,7 +470,13 @@ export async function startAI() {
       }
     }
     if (mine !== gen || id !== MODEL.id) return; // the size changed while this one loaded
-    await AsyncStorage.setItem(readyKey(id), '1');
+    await AsyncStorage.setItem(readyKey(id), readyFor(id));
+    for (const old of OLD_URLS[id] ?? []) {
+      if (old === MODEL.url) continue;
+      try {
+        if (L.ModelRegistry?.isCached?.(old)) L.ModelRegistry.deleteFile(old);
+      } catch {}
+    }
     cellularOK = false;
     watchNet(false);
     set({ status: 'ready', progress: 1, offWifi: false });
@@ -511,7 +524,7 @@ export function modelOnPhone(id: DeviceModel['id']): boolean {
 }
 /** Was the model downloaded before? (Then it can load without a big download.) */
 export async function aiDownloaded() {
-  return modelOnPhone(MODEL.id) || (await AsyncStorage.getItem(readyKey(MODEL.id))) === '1';
+  return modelOnPhone(MODEL.id) || (await AsyncStorage.getItem(readyKey(MODEL.id))) === readyFor(MODEL.id);
 }
 
 /** Delete one size's file from the phone (e.g. the bigger one on a phone that can't run it). */
