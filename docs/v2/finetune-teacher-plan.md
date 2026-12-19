@@ -759,6 +759,20 @@ bf16 checks of every checkpoint: 70–71/74, 0 loops; the one extra miss is "hig
 graders (code 32 vs 42 and 38; ChatGPT 31 vs 41 and 46), which closes round 1's open point; 0 loops; whole answers 24%
 faster than stock; photos read. Dev ties round 1 (72/74). Round 2 passes.
 
+**Claude blind grade (2026-12-19, $0, in place of a paid round-2 vs round-1 ChatGPT run).** Same 300 sealed keys,
+each prompt's fact list (must say / must not say) added, A/B order seeded per pair, no model names, verdicts only (no
+reasoning asked for, no teacher reasoning in any batch); 51 batches, one fresh subagent each (`claude_ab.py`).
+A was preferred 196 times, B 211, same 193 (no position lean). Claude also picked the training answers, so its
+preference may lean toward round 2's style; the pass rule uses wrong answers, judged against the fact list.
+
+| Pair (300 each) | Right / partly / wrong | Judged better |
+|---|---|---|
+| Round 2 vs stock | **269 / 14 / 17** vs 200 / 75 / 25 | **237** to 28 (35 same) |
+| Round 2 vs round 1 | **271 / 11 / 18** vs 254 / 20 / 26 | **112** to 30 (158 same) |
+
+Wrong answers on all three graders: code 32 (r1 38, stock 42), ChatGPT 31 (r1 46, stock 41), Claude 17–18 (r1 26,
+stock 25). Round 2 passes and is the candidate for app build 2.0.11 (65).
+
 **Cost.** Harvest $45.84 + ChatGPT side-by-side $3.71 = **$49.55**; total to date **$79.47** (cap about $215).
 A direct round-2 vs round-1 ChatGPT comparison was not run: the OpenRouter credit is down to about $0.60.
 
