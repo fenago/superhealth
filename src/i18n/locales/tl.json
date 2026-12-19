@@ -2589,7 +2589,7 @@
   "ai.setupMemoryTitle": "Masyadong malaki ang model na ito para sa phone na ito",
   "ai.setupErrorTitle": "Hindi nagsimula ang AI helper",
   "ai.noteDismiss": "Sige",
-  "ai.tooBigUseSmaller": "May mga {ram} GB na memory ang phone na ito. Kailangan ng 3.7 GB na model ng mga {need} GB, kaya hindi ito tatakbo rito. Maayos ang 2.6 GB na model sa phone na ito.",
+  "ai.tooBigUseSmaller": "May mga {ram} GB na memory ang phone na ito. Kailangan ng 3.7 GB na model ng mga {need} GB, kaya hindi ito tatakbo rito. Maayos ang 3.0 GB na model sa phone na ito.",
   "ai.removeUnused": "Alisin para magbakante ng {size} GB",
   "care.addDoctorSub": "Doktor, klinika o botika. Kami ang maglalagay ng address at telepono.",
   "ai.dlNoMemory": "Mga {ram} GB ang memory ng teleponong ito. Kailangan ng Gemma sa telepono ng mga {need} GB, kaya hindi ito tatakbo rito. Puwede mong gamitin ang sarili mong AI key (Google, Anthropic o Ollama; may libreng key ang Google). Nasa AI settings ito.",

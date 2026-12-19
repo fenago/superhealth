@@ -257,7 +257,7 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     what: 'Ask questions in plain words, like “Why is ApoB on my list?” or “What should I ask my doctor about my cholesterol?”. The AI already knows what you put in My list (age, conditions, medicines, lab numbers and your top items), so answers are about you. You can type or use the microphone.',
     source: 'Gemma 4, Google’s free open AI model, running on your phone. Or, if you add your own Google AI key, a larger Gemma or Gemini model you choose. Answers are education, not medical advice, and every answer has a Report button.',
     privacy: 'With the free on-phone AI, the photo and your words never leave your phone. If you add your own Google AI key in AI settings, they are sent to Google to answer, under Google’s terms for your key.',
-    needs: 'A one-time 2.6 GB download for the on-phone AI (Wi-Fi recommended), or your own Google AI key. Full app only.',
+    needs: 'A one-time 3 GB download for the on-phone AI (Wi-Fi recommended), or your own Google AI key. Full app only.',
     fullAppOnly: true,
     group: 'ai',
     next: ['report'],

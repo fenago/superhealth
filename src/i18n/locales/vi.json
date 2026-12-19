@@ -2589,7 +2589,7 @@
   "ai.setupMemoryTitle": "Mô hình này quá lớn cho điện thoại này",
   "ai.setupErrorTitle": "Trợ lý AI chưa khởi động được",
   "ai.noteDismiss": "Đã hiểu",
-  "ai.tooBigUseSmaller": "Điện thoại này có khoảng {ram} GB bộ nhớ. Mô hình lớn 3,7 GB cần khoảng {need} GB nên không chạy được ở đây. Mô hình nhỏ 2,6 GB chạy tốt.",
+  "ai.tooBigUseSmaller": "Điện thoại này có khoảng {ram} GB bộ nhớ. Mô hình lớn 3,7 GB cần khoảng {need} GB nên không chạy được ở đây. Mô hình nhỏ 3,0 GB chạy tốt.",
   "ai.removeUnused": "Xóa để giải phóng {size} GB",
   "care.addDoctorSub": "Bác sĩ, phòng khám hoặc nhà thuốc. Chúng tôi điền địa chỉ và số điện thoại.",
   "ai.dlNoMemory": "Điện thoại này có khoảng {ram} GB bộ nhớ. Gemma trên điện thoại cần khoảng {need} GB, nên không chạy được ở đây. Bạn có thể dùng khóa AI của riêng mình (Google, Anthropic hoặc Ollama; Google có khóa miễn phí). Cài đặt trong phần Cài đặt AI.",

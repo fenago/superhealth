@@ -39,9 +39,10 @@ export const DEVICE_MODELS: DeviceModel[] = [
     id: 'e2b',
     name: 'Gemma 4 E2B',
     blurb: phoneWords('Smaller and faster. Works on most iPhones.'),
-    url: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm',
-    sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
-    sizeGB: 2.6,
+    // Fine-tuned round 2 (docs/v2/on-device-model.md): Google's Gemma 4 E2B with our LoRA patch, full precision.
+    url: 'https://huggingface.co/socrates73/superhealth-gemma-4-e2b/resolve/main/superhealth-gemma-4-e2b-r2.litertlm',
+    sha256: '0662265f5d88006442ee318f1790c957ff0e6e5b158d4219b2a337ff1df06fdc',
+    sizeGB: 3.0,
   },
   {
     id: 'e4b',
@@ -408,7 +409,7 @@ export async function startAI() {
   const mine = ++gen;
   const id = MODEL.id;
   try {
-    // Android phones with too little memory: say so kindly before a 2.6 GB download that can't run.
+    // Android phones with too little memory: say so kindly before a 3 GB download that can't run.
     if (!deviceFits()) {
       set({ status: 'off', hold: 'memory', ramGB: deviceRamGB() ?? 0, needRamGB: needRamGB(MODEL.id), waitingWifi: false, error: '' });
       return;

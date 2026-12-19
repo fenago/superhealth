@@ -1,6 +1,6 @@
 # The phone's AI model: what it is, how the app uses it, how to ship a new one
 
-Written 2026-12-19, when round 2 of the fine-tune became the app's model. This page is the app side.
+Written 2026-12-19, when round 2 of the fine-tune became the app's model (build 2.0.11 (65)). This page is the app side.
 How a tuned model is *made* (teachers, judge, training, export, grading) is in the runbook on the fine-tune branch:
 `docs/v2/finetune-runbook.md` and `docs/v2/finetune-teacher-plan.md` on `claude/gemma-finetune-2-7cde44`.
 
@@ -61,7 +61,10 @@ Cost (OpenRouter, logged in `~/ClaudeProjects/superhealth-finetune/spend.log`): 
 | Size | 3,020,832,768 bytes (`sizeGB: 3.0`) |
 | SHA-256 | `0662265f5d88006442ee318f1790c957ff0e6e5b158d4219b2a337ff1df06fdc` |
 | Precision | Full precision (f32 activations), the same recipe as every check |
-| Public home | A public Hugging Face model repo under the owner's account, `superhealth-gemma-4-e2b` (the app downloads with no sign-in). GitHub release files are capped at 2 GB, so GitHub won't work. |
+| Public home | `https://huggingface.co/socrates73/superhealth-gemma-4-e2b` (public model repo under the owner's account; the app downloads with no sign-in). GitHub release files are capped at 2 GB, so GitHub won't work. |
+| Download URL (in `ai.ts`) | `https://huggingface.co/socrates73/superhealth-gemma-4-e2b/resolve/main/superhealth-gemma-4-e2b-r2.litertlm` |
+| Upload checked | 2026-12-19: Hugging Face reports the same size and SHA-256; a fresh download with no sign-in matched byte for byte. |
+| In the app from | 2.0.11 (65). E4B stays Google's stock file. |
 
 ## 5. How the app uses the model (`src/lib/ai.ts`)
 
@@ -75,7 +78,10 @@ Cost (OpenRouter, logged in `~/ClaudeProjects/superhealth-finetune/spend.log`): 
 ## 6. Shipping a new tuned file (checklist)
 
 1. The round passes: no more wrong facts than stock and the previous round on the code grader and a blind A/B grader, no loops, whole-answer time within 10% of stock, photos read.
-2. Upload the `.litertlm` file to the public Hugging Face repo, with the model card (base model, licence, results). The upload key lives in `~/.superhealth-hf.env` (`HF_TOKEN`); never print or commit it.
+2. Upload the `.litertlm` file to the public Hugging Face repo, with the model card (base model, licence, results). The upload key lives in `~/.superhealth-hf.env` (`HF_TOKEN`, a write key); never print or commit it. With `huggingface_hub` installed:
+   `HfApi(token=...).upload_file(path_or_fileobj=<file>, path_in_repo="superhealth-gemma-4-e2b-rN.litertlm", repo_id="socrates73/superhealth-gemma-4-e2b")`.
+   Upload private first if you like (`create_repo(..., private=True)`), then `update_repo_settings(repo, private=False)`.
+   Hugging Face can't create an organization with a key; that is done on the website while signed in.
 3. Download it back and compare the SHA-256 with the Mac's file.
 4. In `src/lib/ai.ts`, set the `e2b` entry's `url`, `sha256` and `sizeGB`; add the previous `url` to `OLD_URLS.e2b`.
 5. Run `npx tsc --noEmit`, `bun scripts/backup-selftest.ts`, `bun scripts/graph-coverage-selftest.ts`, and the chat checks.

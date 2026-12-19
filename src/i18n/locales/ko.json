@@ -2589,7 +2589,7 @@
   "ai.setupMemoryTitle": "이 모델은 이 휴대폰에 너무 커요",
   "ai.setupErrorTitle": "AI 도우미가 시작되지 않았어요",
   "ai.noteDismiss": "알겠어요",
-  "ai.tooBigUseSmaller": "이 휴대폰의 메모리는 약 {ram}GB예요. 3.7GB 큰 모델은 약 {need}GB가 필요해 여기서 실행할 수 없어요. 2.6GB 작은 모델은 잘 돌아가요.",
+  "ai.tooBigUseSmaller": "이 휴대폰의 메모리는 약 {ram}GB예요. 3.7GB 큰 모델은 약 {need}GB가 필요해 여기서 실행할 수 없어요. 3.0GB 작은 모델은 잘 돌아가요.",
   "ai.removeUnused": "삭제해서 {size}GB 확보",
   "care.addDoctorSub": "의사, 병원 또는 약국. 주소와 전화번호를 채워 드려요.",
   "ai.dlNoMemory": "이 휴대폰의 메모리는 약 {ram}GB입니다. 휴대폰의 Gemma에는 약 {need}GB가 필요해서 여기서는 실행할 수 없습니다. 대신 내 AI 키(Google, Anthropic 또는 Ollama, Google은 무료 키 제공)를 쓸 수 있습니다. AI 설정에서 설정하세요.",

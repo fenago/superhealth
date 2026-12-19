@@ -2589,7 +2589,7 @@
   "ai.setupMemoryTitle": "这个模型对这部手机来说太大了",
   "ai.setupErrorTitle": "AI 助手没有启动",
   "ai.noteDismiss": "知道了",
-  "ai.tooBigUseSmaller": "这部手机大约有 {ram} GB 内存。3.7 GB 的大模型需要约 {need} GB，无法在这里运行。2.6 GB 的小模型在这部手机上运行良好。",
+  "ai.tooBigUseSmaller": "这部手机大约有 {ram} GB 内存。3.7 GB 的大模型需要约 {need} GB，无法在这里运行。3.0 GB 的小模型在这部手机上运行良好。",
   "ai.removeUnused": "删除以释放 {size} GB",
   "care.addDoctorSub": "医生、诊所或药房。我们会填好地址和电话。",
   "ai.dlNoMemory": "这部手机大约有 {ram} GB 内存。手机上的 Gemma 需要大约 {need} GB，所以无法在这里运行。你可以改用自己的 AI 密钥（Google、Anthropic 或 Ollama；Google 有免费密钥）。在 AI 设置中设置。",

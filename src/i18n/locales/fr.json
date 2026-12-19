@@ -2589,7 +2589,7 @@
   "ai.setupMemoryTitle": "Ce modèle est trop gros pour ce téléphone",
   "ai.setupErrorTitle": "L’assistant IA n’a pas démarré",
   "ai.noteDismiss": "Compris",
-  "ai.tooBigUseSmaller": "Ce téléphone a environ {ram} Go de mémoire. Le grand modèle de 3,7 Go demande environ {need} Go : il ne peut pas tourner ici. Le petit modèle de 2,6 Go marche bien.",
+  "ai.tooBigUseSmaller": "Ce téléphone a environ {ram} Go de mémoire. Le grand modèle de 3,7 Go demande environ {need} Go : il ne peut pas tourner ici. Le petit modèle de 3,0 Go marche bien.",
   "ai.removeUnused": "Le supprimer pour libérer {size} Go",
   "care.addDoctorSub": "Un médecin, une clinique ou une pharmacie. Nous ajoutons l'adresse et le téléphone.",
   "ai.dlNoMemory": "Ce téléphone a environ {ram} Go de mémoire. Gemma sur le téléphone a besoin d’environ {need} Go, il ne peut donc pas fonctionner ici. Vous pouvez utiliser votre propre clé IA (Google, Anthropic ou Ollama ; Google propose des clés gratuites). Cela se règle dans les réglages IA.",
