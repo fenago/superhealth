@@ -1,0 +1,7 @@
+name = "superhealth-data"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = false   # no request logs: nothing about who asked is kept

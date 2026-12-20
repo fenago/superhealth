@@ -1,0 +1,10 @@
+{
+  "name": "superhealth-mcp-server",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "bun test-local.ts"
+  }
+}

@@ -92,3 +92,24 @@ Cost (OpenRouter, logged in `~/ClaudeProjects/superhealth-finetune/spend.log`): 
 
 Put the stock `url`, `sha256` (`181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`) and `sizeGB: 2.6`
 back in the `e2b` entry and remove the stock address from `OLD_URLS.e2b`. Phones download the stock file again on their next start.
+
+## 8. Answer tools (added after round 2)
+
+Round 2's 32 wrong facts on the sealed set were mostly of two kinds the model can't reliably work out in its head:
+- 10 range calls: is a result above, below or inside the report's range.
+- 8 "is it listed" answers: allergies, stopped medicines, a relative's condition.
+
+Two phone tools now answer these in code (`src/lib/record-tools.ts`, wired in `src/lib/sensor-tools.ts`, test
+`scripts/record-tools-selftest.ts`):
+
+| Tool | Answers |
+|---|---|
+| `check_result_range` | newest saved result for a test, and ABOVE / BELOW / INSIDE the range printed on the report (same `labStatus` code the graph uses), plus the previous value |
+| `find_in_records` | allergy, condition, medicine or lab: yes with details (taking now or stopped and when, past, suspected, a relative's), or a plain "not in your records" |
+
+Private rows (HIV, mental health and so on) are hidden from a cloud AI unless the person allowed it, and the
+answer says so. Round 3 should train the model to call these two tools instead of answering from the prompt.
+
+Public data (prices, FDA shortages and recalls, RxNorm, lab prices, MedlinePlus) is also served by a free
+Cloudflare Worker, `mcp-server/` (live at `https://superhealth-data.socrates73.workers.dev/mcp`). It never
+receives anything about a person.
