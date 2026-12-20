@@ -65,10 +65,10 @@ Read the graph and answer, often with a visual. They write nothing.
 
 | Skill | Promise | Reads | Writes | Confirm | Tools |
 |---|---|---|---|---|---|
-| **interactions**: Can I take these together? | medicine | medicine, supplement, allergy, condition, approved | — | no | get_medicines, lookup_medicine |
+| **interactions**: Can I take these together? | medicine | medicine, supplement, allergy, condition, approved | — | no | get_medicines, lookup_medicine, find_in_records |
 | **explain**: Explain a letter or form | labs | document, coverage, bill, approved | — | no | health_topic |
 | **lookups**: Ask the FDA and NIH | extra | medicine, doctor | — | no | check_drug_recalls, lookup_medicine, find_doctor |
-| **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test |
+| **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test, check_result_range |
 | **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, family_history, approved | — | no | recommended_screenings, family_screenings, graph_model_hints |
 | **hometests**: Home tests from the drugstore | labs | condition, symptom, approved | — | no | — |
 | **labcorp**: Labcorp OnDemand tests | labs | condition, lab_result, price, approved | — | no | — |
@@ -90,7 +90,7 @@ Read the graph and answer, often with a visual. They write nothing.
 | **fallrisk**: My fall risk signs | doctor | person, vital, medicine | — | no | — |
 | **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
 | **graphlayers**: My health map in rings | foundation | person, medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary, approved | — | no | — |
-| **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | — |
+| **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | find_in_records, check_result_range |
 
 ## Camera skills
 

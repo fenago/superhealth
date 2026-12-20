@@ -50,10 +50,11 @@ export type Skill = {
 type Def = { reads: PointKind[]; writes?: PointKind[]; autoSaves?: PointKind[]; tools?: string[]; drafts?: boolean; parked?: boolean };
 
 const ANSWER: Record<string, Def> = {
-  interactions: { reads: ['medicine', 'supplement', 'allergy', 'condition', 'approved'], tools: ['get_medicines', 'lookup_medicine'] },
+  interactions: { reads: ['medicine', 'supplement', 'allergy', 'condition', 'approved'], tools: ['get_medicines', 'lookup_medicine', 'find_in_records'] },
   explain: { reads: ['document', 'coverage', 'bill', 'approved'], tools: ['health_topic'] },
   lookups: { reads: ['medicine', 'doctor'], tools: ['check_drug_recalls', 'lookup_medicine', 'find_doctor'] },
-  labresults: { reads: ['lab_result', 'lab_report', 'condition', 'supplement', 'approved'], tools: ['explain_lab_test'] },
+  // + check_result_range (record-tools.ts): above, below or inside the report's range, said in code.
+  labresults: { reads: ['lab_result', 'lab_report', 'condition', 'supplement', 'approved'], tools: ['explain_lab_test', 'check_result_range'] },
   // + family_screenings (family-screening.ts): screenings to ask about earlier because of relatives' history.
   prevention: { reads: ['person', 'vaccine', 'procedure', 'lab_result', 'condition', 'family_history', 'approved'], tools: ['recommended_screenings', 'family_screenings', 'graph_model_hints'] },
   hometests: { reads: ['condition', 'symptom', 'approved'] },
@@ -87,7 +88,7 @@ const ANSWER: Record<string, Def> = {
   // The layered map (graph-tools/layers.ts): rings out from you or a thing, only real links, each with its reason. Writes nothing.
   graphlayers: { reads: ['person', 'medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary', 'approved'] },
   // Search my health (the magnifying glass): finds records and tools, writes nothing (recent searches are a screen setting).
-  search_my_health: { reads: ['medicine', 'supplement', 'prescription', 'condition', 'symptom', 'allergy', 'doctor', 'pharmacy', 'clinic', 'lab', 'lab_result', 'lab_report', 'vital', 'series', 'visit', 'visit_summary', 'document', 'fact'] },
+  search_my_health: { reads: ['medicine', 'supplement', 'prescription', 'condition', 'symptom', 'allergy', 'doctor', 'pharmacy', 'clinic', 'lab', 'lab_result', 'lab_report', 'vital', 'series', 'visit', 'visit_summary', 'document', 'fact'], tools: ['find_in_records', 'check_result_range'] },
 };
 
 const ACTION: Record<string, Def> = {

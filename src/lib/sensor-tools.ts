@@ -319,6 +319,55 @@ export const SENSOR_TOOLS: SensorTool[] = [
     },
   },
   {
+    name: 'check_result_range',
+    consent: 'health',
+    label: '🧪 Your result',
+    description:
+      'The person’s newest saved result for one lab test and whether it is ABOVE, BELOW or INSIDE the range printed on their report, worked out in code. Use it for any "is my ___ normal / high / low / in range?" question instead of comparing numbers yourself. Give the test name as they said it, e.g. "A1c", "LDL", "vitamin D".',
+    parameters: { type: 'object', properties: { test: { type: 'string', description: 'Test name, e.g. "A1c" or "eGFR"' } }, required: ['test'] },
+    run: async (a, ctx) => {
+      const { labResults } = require('@/lib/repo') as typeof import('@/lib/repo');
+      const { matchLabTest } = require('@/lib/lab-name') as typeof import('@/lib/lab-name');
+      const { checkResultRange } = require('@/lib/record-tools') as typeof import('@/lib/record-tools');
+      const test = String(a.test ?? '').trim();
+      if (!test) return { result: 'Say which test to check.' };
+      const t = matchLabTest(test);
+      return checkResultRange(test, await labResults.list(activeId()), { aliases: t ? [t.name, ...t.aliases] : [], hide: hideSensitiveFor(!!ctx?.cloud) });
+    },
+  },
+  {
+    name: 'find_in_records',
+    consent: 'health',
+    label: '📋 Your records',
+    description:
+      'Checks whether an allergy, condition, medicine or lab test is in the person’s saved records: yes with the details (taking now or stopped, past or current, a relative’s condition), or a plain "not in your records". Use it for "Do I have ___?", "Am I allergic to ___?", "Am I taking / did I stop ___?" before answering.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['allergy', 'condition', 'medicine', 'lab'], description: 'What to look for' },
+        name: { type: 'string', description: 'The name as they said it, e.g. "penicillin", "gout", "metformin"' },
+      },
+      required: ['kind', 'name'],
+    },
+    run: async (a, ctx) => {
+      const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+      const { matchLabTest } = require('@/lib/lab-name') as typeof import('@/lib/lab-name');
+      const { findInRecords } = require('@/lib/record-tools') as typeof import('@/lib/record-tools');
+      const kind = String(a.kind ?? '') as 'allergy' | 'condition' | 'medicine' | 'lab';
+      const name = String(a.name ?? '').trim();
+      if (!['allergy', 'condition', 'medicine', 'lab'].includes(kind) || !name) return { result: 'Give a kind (allergy, condition, medicine or lab) and a name.' };
+      const id = activeId();
+      const t = kind === 'lab' ? matchLabTest(name) : null;
+      const [labs, conditions, allergies, medicines] = await Promise.all([
+        kind === 'lab' ? repo.labResults.list(id) : [],
+        kind === 'condition' ? repo.conditions.list(id) : [],
+        kind === 'allergy' ? repo.allergies.list(id) : [],
+        kind === 'medicine' ? repo.medications.list(id) : [],
+      ]);
+      return findInRecords(kind, name, { labs, conditions, allergies, medicines }, { aliases: t ? [t.name, ...t.aliases] : [], hide: hideSensitiveFor(!!ctx?.cloud) });
+    },
+  },
+  {
     name: 'check_coverage',
     consent: 'list',
     label: '🪪 Coverage',
