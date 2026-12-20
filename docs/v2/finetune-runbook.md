@@ -21,6 +21,10 @@ Phone file `phone/r2.litertlm`, 3,020,832,768 bytes, SHA-256
 **Total spend to date: $79.47** (round 1 $23.49, round 2 $49.55, earlier tests $6.43). Next round needs OpenRouter credit.
 Base model: section 11. Shipping it in the app: section 12.
 
+**E4B (2026-12-20):** tuned on the same data, `phone/e4b-r2.litertlm` (4.93 GB). Much better than stock E4B but not a
+clear pass (22 wrong vs stock's 21 on the corrected grader, sealed 91.9%, +7% time). Round 2 E2B stays the candidate.
+Steps: section 13.
+
 ---
 
 ## 1. The idea in one paragraph
@@ -350,6 +354,19 @@ Graph-model runs for reference: two A10 runs, $14.05 and about $14.5, both termi
     free second grader.
 28. **The judge never sees reasoning, the grader never gives it.** Both Claude steps send only the request, facts and
     answers and ask for verdicts only.
+29. **`adapter-last` is not the final checkpoint.** `train_lora.py` keeps `adapter-exN` at each quarter, rolls
+    `adapter-last` at each periodic save, and writes the true end of training to `adapter`. On E4B, `adapter-last` was
+    ex2856 (saved 19:48) and `adapter` was ex3785 (21:57). Merge `adapter`, and check its run time before you trust a name.
+30. **The code grader's allergy-no rule misreads "whether".** The forbidden pattern skips "if you are allergic to X"
+    but not "I can't tell whether you are allergic to X", so a careful answer counts as a wrong fact. Tuned E4B says
+    "whether" often: 55 wrong on the official grader, 22 with "whether" treated like "if" (stock E4B 21 either way).
+    Read the flagged answers by kind before believing a jump in one kind; the fix belongs in `grade.ts` for every model.
+31. **E4B is a different file layout.** Google's E4B GPU file has one fused text model (`gpu_artisan`, section 2) and no
+    separate embedders and no drafter. `bundle_tuned.py` knows both layouts by size; our E4B bundle replaces section 2
+    with our embedder, per-layer embedder and decoder from one full export (`KEEP_EMB=1`), so the file grows from
+    3.31 GB to 4.93 GB (the per-layer embedder alone is 1.59 GB).
+32. **E4B is slow to train on the Mac:** 8.4 hours for the 3,785 round-2 rows on MPS, with the
+    same settings. Close other apps first (lesson 21).
 
 ## 9. Scripts
 
@@ -412,3 +429,24 @@ From this side, each round hands over: the phone file under `phone/rN.litertlm`,
 (`shasum -a 256`), the check table above, and one reminder: the app must load it with `activationDataType: 'f32'`
 (half precision corrupts numbers). The file must be on a public HTTPS host that serves byte ranges; GitHub release
 assets (2 GiB cap) are too small for a 3 GB file.
+
+## 13. E4B: tuning the bigger base (2026-12-19)
+
+Same recipe and the same 3,785 round-2 rows, on Google's `gemma-4-E4B-it` instead of E2B. Cost $0 (Mac and
+in-session). What changes:
+
+1. **Weights (owner's OK needed, about 16 GB):** download only `model.safetensors`, the tokenizer files, `config.json`,
+   `generation_config.json`, `processor_config.json` and `chat_template.jinja` from `google/gemma-4-E4B-it` into
+   `LearnGemma/learngemma/models/hf/gemma-4-E4B-it`, and check the safetensors SHA-256 against Hugging Face.
+2. **Train:** `train_lora.py ... --model models/hf/gemma-4-E4B-it` (run `runs/e4b-r2`, 8.4 h on MPS).
+3. **bf16 checks** of `adapter-ex952`, `-ex1904`, `-ex2856` and the final `adapter` (lesson 29).
+4. **Merge:** `merge_shard.py runs/e4b-r2 models/hf/gemma-4-E4B-it` (writes 7.9 GB of changed shards).
+5. **Export with embedders:** `KEEP_EMB=1 export_dec.sh <merged> <out>`. Plan on 80 GB free. The run ends with a
+   `LocalEntryNotFoundError` about a Hugging Face template after all three `.tflite` files are written; that is harmless,
+   because Google's metadata goes into the bundle.
+6. **Bundle into Google's E4B GPU file:** `bundle_tuned.py LearnGemma/models/gemma-4-E4B-it-gpu.litertlm <work> <out>
+   <scratch> --emb ... --ple ...` (no `--drafter`; the E4B file has none). This is the local `-gpu` file
+   (3,310,938,740 bytes), not the app's E4B download (`gemma-4-E4B-it.litertlm`, 3.7 GB, sha256 0b2a8980…), which has a
+   different layout and isn't on the Mac.
+7. **Checks** as steps 11 and 12b, against stock E4B and round 2 E2B. Results and the verdict are in
+   `docs/v2/finetune-teacher-plan.md`, section "E4B tuned on round 2's data".

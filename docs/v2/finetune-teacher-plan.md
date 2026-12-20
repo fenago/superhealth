@@ -823,3 +823,51 @@ E4B loses its sealed points almost all on one kind of question: asked "Do I have
 records, it says "I cannot tell you" and explains the disease instead of saying the records don't list it. Elsewhere
 it is level with stock E2B, and it states the fewest forbidden facts on both graders (21 code, 9 Claude vs round 2's
 32 and 19). So round 2 is more useful and twice as fast, but E4B is the more careful of the two.
+
+## E4B tuned on round 2's data (2026-12-19/20)
+
+The owner asked to tune E4B too. Same recipe and the same 3,785 rows as round 2, base `google/gemma-4-E4B-it`
+(downloaded with the owner's OK, sha256 `cfbd3d2f…5503`, checked against Hugging Face). Training on the Mac took
+13:35 to 21:57 EST (8.4 h); dev loss 1.674 → 0.406. All four checkpoints scored 71–72/74 in bf16 with 0 loops; the
+final one (ex3785) was used. Phone file `superhealth-finetune/phone/e4b-r2.litertlm`, 4,932,354,048 bytes, SHA-256
+`9ab6574e60bc06c1cc33352af7dd11bea28d530ae221ac4e2960df5c7d17acb9`, built inside the local
+`gemma-4-E4B-it-gpu.litertlm`, **not** the app's E4B download (3.7 GB, sha256 0b2a8980…). Cost $0.
+
+| Check (phone engine, f32, greedy) | Stock E2B | Round 2 E2B | Stock E4B | **Tuned E4B** |
+|---|---|---|---|---|
+| Dev, 74 | 70, 3 wrong | 72, 0 wrong | 70, 0 wrong | 71, 3 wrong (72, 2 with the "whether" fix) |
+| Sealed, 1,364, official grader | 88.7%, 42 wrong | **93.3%**, 32 wrong | 82.3%, **21** wrong | 89.5%, 55 wrong |
+| Sealed, "whether" read like "if" (all models) | 88.7%, 42 wrong | **93.5%**, 30 wrong | 82.3%, **21** wrong | 91.9%, 22 wrong |
+| Loops | 0 | 0 | 0 | 0 |
+| "Do I have X?" with nothing on record (201) | 155 | **198** | 46 | 180 |
+| Claude blind, vs stock E4B (300): right/partly/wrong | | | 225 / 62 / 13 | **267 / 21 / 12** |
+| Claude "better", vs stock E4B | | | 34 | **193** (73 same) |
+| Claude blind, vs round 2 E2B (300): right/partly/wrong | | 257 / 25 / 18 | | **268 / 21 / 11** |
+| Claude "better", vs round 2 E2B | | 64 | | **101** (135 same) |
+| Whole answer (74 dev, alternating ×2) | 1.54 s | **1.19 s** | 2.54 s | 2.72 s (+7%) |
+| Decode / prefill tok/s | 122 / 5,350 | 113 / 7,770 | 92 / 1,130–1,970 | 70 / 2,300 |
+| Mean answer chars (sealed–dev) | 440 | 323 | 460–479 | 403–425 |
+| Photos (label, lab report) | read | read | read | read |
+| File size | 2.59 GB | 3.02 GB | 3.31 GB | **4.93 GB** |
+| Mac memory, dev run (peak footprint / max resident) | | | 1.34 GB / – | 3.90 / 4.22 GB |
+
+**The "whether" caveat.** The official grader's allergy-no rule counts "I can't tell whether you are allergic to X" as
+stating the allergy (it only allows "if"). Tuned E4B uses "whether" a lot: 37 of its 55 official "wrong" answers are
+that one kind (other models 2–5). With "whether" treated like "if" for every model, it has 22 wrong against stock
+E4B's 21. The fix belongs in `grade.ts`; it changes round 2 only by two (32 → 30).
+
+**Pass rule, as set by the main session:**
+
+| Rule | Result |
+|---|---|
+| No more wrong facts than stock E4B (21 sealed / 9 Claude) | **Borderline.** Sealed 22 vs 21 (corrected grader; 55 official). Claude, same 300 pairs graded together: 12 vs stock's 13 (stock had 9 in the earlier, separate run against round 2). |
+| Sealed pass at or near round 2's 93.3% | **Short:** 91.9% corrected, 89.5% official. |
+| No loops | **Pass:** 0. |
+| Whole answer within 10% of stock E4B | **Pass:** 2.72 s vs 2.54 s, +7% (limit 2.79 s). |
+
+**What it means.** Tuning fixed E4B's big weakness (the "Do I have X?" slice went 46 → 180 of 201), made answers
+shorter and more often right, and Claude prefers it to stock E4B 193 to 34 and to round 2 E2B 101 to 64. But it doesn't
+clearly pass the rule: one more wrong fact than stock on the corrected grader, sealed below round 2, and the file is
+1.6 GB bigger than Google's because our per-layer embedder (1.59 GB) replaces Google's fused text model. Round 2 E2B
+is still the best all-round file: highest sealed score, 2.3× faster, 1.9 GB smaller. Not run on a real iPhone, and
+the 4.9 GB file needs checking against phone memory before anyone ships it.
