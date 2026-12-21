@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checked": "2026-12-15",
+  "checked": "2026-12-21",
   "tests": [
     {
       "slug": "tuberculosis-test",
@@ -1244,26 +1244,12 @@
       "fasting": false,
       "hsa": true,
       "parts": [
+        "Complete Blood Count (CBC)",
         "Ferritin",
-        "Vitamin B12",
-        "Folate (Folic Acid)",
-        "Red Blood Count",
-        "White Blood Count",
-        "Hemoglobin",
-        "Hematocrit",
-        "Platelet Count",
         "Iron",
-        "Total Iron Binding Capacity",
-        "Reticulocyte Count",
-        "Immature Granulocytes",
-        "Monocytes",
-        "Lymphs",
-        "Neutrophils",
-        "Immature Cells",
-        "Eosinophils",
-        "Basophils",
-        "Mean Corpuscular Volume",
-        "Mean Corpuscular Hemoglobin"
+        "Total Iron Binding Capacity (TIBC)",
+        "Vitamin B12",
+        "Folate (Folic Acid)"
       ],
       "checks": "Blood count, iron, ferritin, B12, folate and more.",
       "why": "Pale, tired or short of breath? This looks for anemia and its most common causes in one test."
