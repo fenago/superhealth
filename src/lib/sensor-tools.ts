@@ -26,7 +26,8 @@ import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 /**
  * Small functions the AI can call on its own to "check the room" before it answers:
  * where you are, the weather, your steps and motion, Apple Health, your readings, medicines,
- * reminders and coverage. Gemma 4 on the phone calls them natively; Gemini (with a key)
+ * reminders and coverage. For Gemma 4 on the phone the app runs the ones a question clearly calls for first (ai-prefetch.ts)
+ * and describes a few more it may ask for (ai-tools.ts); Gemini (with a key)
  * calls them through Google's function calling. Each one only reads.
  */
 export type SensorTool = {
@@ -71,6 +72,15 @@ const qtyOf = (v: unknown) => {
 };
 
 let lastFix: { at: number; lat: number; lon: number; city?: string; region?: string } | null = null;
+/** Has the person already allowed location? Never asks. */
+export async function locationAllowed(): Promise<boolean> {
+  try {
+    return (await require('expo-location').getForegroundPermissionsAsync()).granted === true;
+  } catch {
+    return false;
+  }
+}
+
 async function locate() {
   if (lastFix && Date.now() - lastFix.at < 10 * 60_000) return lastFix;
   const Location = require('expo-location');
@@ -688,9 +698,6 @@ export async function runTool(name: string, args: Record<string, unknown> = {}, 
     return { error: e?.message ?? 'Could not read that.' };
   }
 }
-
-/** For Gemma 4 on the phone (LiteRT tool definitions). */
-export const LITERT_TOOLS = SENSOR_TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJson: JSON.stringify(t.parameters) }));
 
 /** For Gemini with a key (function declarations): only the tools the person allowed for Google. */
 export const geminiTools = () => [{ functionDeclarations: SENSOR_TOOLS.filter((t) => toolAllowed(t, true)).map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.parameters.properties).length ? { parameters: t.parameters } : {}) })) }];

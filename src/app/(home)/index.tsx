@@ -8,7 +8,8 @@ import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breathe, Icon } from '@/components/calm';
-import { openVoiceMode, useFabSpace } from '@/lib/voice-mode';
+import { onFloatScroll, useFloatSpace } from '@/lib/float-buttons';
+import { openVoiceMode } from '@/lib/voice-mode';
 import { CareCheckIn } from '@/components/care-check-in';
 import { DueChecksCard } from '@/components/due-checks-card';
 import { EggGreeting, HomeEggs } from '@/components/easter-eggs';
@@ -78,7 +79,7 @@ export default function Home() {
   const start = useStart();
   const firstRun = useAck(ACK.firstRun).done;
   const [opened, setOpened] = useState(startOpened);
-  const fabSpace = useFabSpace();
+  const fabSpace = useFloatSpace();
   const next = useNextSteps('home');
   const highlight = useHighlight();
   // The model's ideas the next-step card is already showing: "For you" doesn't say them twice.
@@ -117,6 +118,8 @@ export default function Home() {
       <ScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={onFloatScroll}
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 + fabSpace }}>
         <Entrance index={0} style={{ paddingHorizontal: 20, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

@@ -6,11 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/calm';
 import { GlassButton, useReduceMotion } from '@/components/glass';
 import { EmergencyLink } from '@/components/safety-bar';
+import { OnScene } from '@/components/scene';
 import { BottomTabInset, Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { lastCheckLog, phoneFacts } from '@/lib/check-log';
 import { note, noteReport, recentErrors, sendWaiting } from '@/lib/error-report';
+import { useFloatShown } from '@/lib/float-buttons';
 import { press } from '@/lib/haptics';
 import { sendProblem, type Problem } from '@/lib/problem-send';
 import { setReportFlag, useReportFlag } from '@/lib/report-flag';
@@ -30,6 +32,26 @@ async function takePicture(): Promise<string | null> {
     console.warn('report picture', e);
     return null;
   }
+}
+
+/** The same button for the top row of a setup screen, where the floating one stays away. Opens the form that is there already. */
+export function ReportTop() {
+  const t = useT();
+  if (!useReportFlag()) return null;
+  return (
+    <Pressable
+      testID="report-top"
+      accessibilityRole="button"
+      accessibilityLabel={t('problem.button')}
+      accessibilityHint={t('problem.hint')}
+      onPress={() => {
+        press();
+        openReport();
+      }}
+      style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Icon sf="exclamationmark.bubble" size={20} color={OnScene.soft} />
+    </Pressable>
+  );
 }
 
 /** Calls back when the person takes a screenshot. Android before 14 would need access to all photos for this, so it's left out there. */
@@ -59,6 +81,7 @@ export function ReportProblem({ active = true, header }: { active?: boolean; hea
   const t = useT();
   const insets = useSafeAreaInsets();
   const flag = useReportFlag();
+  const shown = useFloatShown();
   const { fab } = useVoicePrefs();
   const segments = useSegments();
   // The kind of screen ("/thing/[id]"), not which record is open.
@@ -124,7 +147,7 @@ export function ReportProblem({ active = true, header }: { active?: boolean; hea
   );
   return (
     <>
-      {header ? button : flag ? (
+      {header ? button : flag && shown ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', right: 25, bottom: insets.bottom + (onAsk ? BottomTabInset + 4 : (Platform.OS === 'android' ? 92 : 62) + (fab ? 68 : 0)) }}>
           {button}
         </View>

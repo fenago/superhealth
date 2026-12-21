@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/calm";
 import { IconBadge } from "@/components/feature-ui";
+import { MedCheck, swapMed, useMedCheck } from "@/components/med-check";
 import { FreeScene, Frost, OnScene, sceneShadow } from "@/components/scene";
 import {
   FadeIn,
@@ -933,6 +934,7 @@ export function ProfileInvite() {
   const [conds, setConds] = useState<string[]>([]);
   const med = useRef("");
   const [medText, setMedText] = useState("");
+  const medCheck = useMedCheck();
   const header = useRef<ComponentRef<typeof Text>>(null);
 
   useEffect(() => {
@@ -1079,6 +1081,7 @@ export function ProfileInvite() {
       );
     }
     const name = med.current.trim();
+    if (name && medCheck.check([name])) return;
     return finish(name ? () => applyProfile({ meds: [name] }) : undefined);
   };
 
@@ -1165,6 +1168,7 @@ export function ProfileInvite() {
             onChangeText={(s) => {
               med.current = s;
               setMedText(s);
+              medCheck.clear();
             }}
             // Commit what the keyboard really holds (dictation and autocorrect can land late).
             onEndEditing={(e) => {
@@ -1176,6 +1180,15 @@ export function ProfileInvite() {
             placeholder={t("onboarding.inviteMedPh")}
             placeholderTextColor={OnScene.faint}
             style={field}
+          />
+        ) : null}
+        {ask === "meds" ? (
+          <MedCheck
+            check={medCheck}
+            onPick={(typed, name) => {
+              med.current = swapMed(med.current, typed, name);
+              setMedText(med.current);
+            }}
           />
         ) : null}
 

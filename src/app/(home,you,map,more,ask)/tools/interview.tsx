@@ -8,7 +8,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconBadge } from '@/components/feature-ui';
 import { Icon } from '@/components/calm';
 import { FadeIn, GlassButton, PressableScale } from '@/components/glass';
+import { MedCheck, swapMed, useMedCheck } from '@/components/med-check';
 import { MicButton } from '@/components/mic-button';
+import { ReportTop } from '@/components/report-problem';
 import { Frost, OnScene, Scene, sceneShadow } from '@/components/scene';
 import { Muted } from '@/components/ui';
 import { BottomTabInset, Radius, Spacing, Type } from '@/constants/theme';
@@ -23,6 +25,7 @@ import { setNeeds, useNeeds, type NeedId } from '@/lib/needs';
 import { usePeople } from '@/lib/people';
 import { dbAvailable } from '@/lib/db';
 import { medications } from '@/lib/repo';
+import { splitMeds } from '@/lib/rx';
 import { splitAnswer } from '@/lib/tell';
 
 
@@ -187,8 +190,9 @@ export default function Interview() {
     await refreshMemory();
   }
 
+  const medCheck = useMedCheck();
   const busy = useRef(false);
-  const next = async () => {
+  const next = async (skipping = false) => {
     if (busy.current) return;
     busy.current = true;
     try {
@@ -197,6 +201,9 @@ export default function Interview() {
       // Then let that and the re-render land before reading the answers.
       Keyboard.dismiss();
       await new Promise((r) => setTimeout(r, 120));
+      if (!skipping && screens[step] === 'meds' && medCheck.check(splitMeds(latest.current.meds))) return;
+      medCheck.clear();
+      setNeed(false);
       if (screens[step + 1] === 'done') await save(latest.current);
       setStep((x) => Math.min(x + 1, screens.length - 1));
     } finally {
@@ -210,7 +217,7 @@ export default function Interview() {
     if (id === 'coverage') set({ coverage: '' });
     if (id === 'doctor') set({ doctor: '' });
     if (id === 'income') set({ income: '' });
-    await next();
+    await next(true);
   };
 
   /** What to do first, from the answers. Plain rules, so it works before the AI is ready. */
@@ -231,6 +238,8 @@ export default function Interview() {
 
   const s: ScreenId = screens[Math.min(step, screens.length - 1)];
   const total = screens.length - 1;
+  /** Next was tapped with nothing chosen. */
+  const [need, setNeed] = useState(false);
   const required = (s === 'sex' && !a.sex) || (s === 'coverage' && !a.coverage) || (s === 'doctor' && !a.doctor) || (s === 'income' && !a.income);
   const name = { name: person.name };
 
@@ -398,6 +407,7 @@ export default function Interview() {
       body: (
         <View style={{ gap: 12 }}>
           {words('meds', t('onboarding.ivMedsPh'), { multiline: true, testID: 'iv-meds' })}
+          <MedCheck check={medCheck} onPick={(typed, name) => set({ meds: swapMed(latest.current.meds, typed, name) })} />
           {tiles([{ id: 'none', label: t('onboarding.ivNone') }], () => a.noMeds, () => set({ noMeds: !a.noMeds, meds: '' }))}
         </View>
       ),
@@ -471,9 +481,12 @@ export default function Interview() {
                 style={{ height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
                 <View style={{ width: `${((step + 1) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
               </View>
-              <Text accessible={false} importantForAccessibility="no" style={[Type.footnote, { color: OnScene.soft }, sceneShadow]}>
-                {t('onboarding.ivProgress', { n: step + 1, total })}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text accessible={false} importantForAccessibility="no" style={[Type.footnote, { color: OnScene.soft }, sceneShadow]}>
+                  {t('onboarding.ivProgress', { n: step + 1, total })}
+                </Text>
+                <ReportTop />
+              </View>
               <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
                 {Q[s].title}
               </Text>
@@ -513,10 +526,19 @@ export default function Interview() {
           onLayout={(e) => setFooterH(Math.ceil(e.nativeEvent.layout.height))}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.three, paddingTop: 12, paddingBottom: footerPad, gap: 6 }}>
           <LinearGradient colors={['rgba(8,10,18,0)', 'rgba(8,10,18,0.72)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          <GlassButton testID={last ? 'iv-finish' : 'iv-next'} title={last ? t('onboarding.ivFinish') : t('onboarding.ivNext')} size="lg" disabled={required} onPress={next} />
+          {need && required ? (
+            <Text testID="iv-need" accessibilityRole="alert" style={[Type.subheadline, { color: '#FFFFFF', textAlign: 'center' }]}>
+              {t('onboarding.stPickNeed')}
+            </Text>
+          ) : null}
+          <GlassButton testID={last ? 'iv-finish' : 'iv-next'} title={last ? t('onboarding.ivFinish') : t('onboarding.ivNext')} size="lg" variant={required ? 'glass' : 'primary'} onPress={() => (required ? setNeed(true) : next())} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
             {step > 0 ? (
-              <PressableScale testID="iv-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setStep((x) => Math.max(0, x - 1))} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <PressableScale testID="iv-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => {
+                  setNeed(false);
+                  medCheck.clear();
+                  setStep((x) => Math.max(0, x - 1));
+                }} style={{ minHeight: 44, justifyContent: 'center' }}>
                 <Text style={[Type.callout, { color: OnScene.soft }, sceneShadow]}>{t('onboarding.ivBack')}</Text>
               </PressableScale>
             ) : (

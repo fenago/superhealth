@@ -11,6 +11,7 @@ import { promiseColor, ScenePill, Sparkline, useReviewT } from '@/components/wee
 import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
 import { useT } from '@/i18n';
 import { aiReady, useAI } from '@/lib/ai';
+import { onFloatScroll, useFloatSpace } from '@/lib/float-buttons';
 import { success } from '@/lib/haptics';
 import { useLang } from '@/lib/i18n';
 import { askPermission } from '@/lib/reminders';
@@ -59,6 +60,7 @@ export default function WeekReview() {
   const rt = useReviewT();
   const { lang } = useLang();
   const insets = useSafeAreaInsets();
+  const floatSpace = useFloatSpace();
   const reduce = useReduceMotion();
   const ai = useAI();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -142,7 +144,9 @@ export default function WeekReview() {
       <Scene kind="night" dim />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + BottomTabInset + 32, gap: 14, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' }}>
+        scrollEventThrottle={32}
+        onScroll={onFloatScroll}
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + BottomTabInset + 32 + floatSpace, gap: 14, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' }}>
         <Entrance index={0} style={{ gap: 6 }}>
           <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, fontWeight: '700', letterSpacing: -0.4, ...sceneShadow }}>
             {t('weekly.title')}

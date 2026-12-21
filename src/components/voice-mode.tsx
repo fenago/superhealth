@@ -11,6 +11,7 @@ import { EmergencyLink } from '@/components/safety-bar';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { useFloatShown } from '@/lib/float-buttons';
 import { useChatLearning } from '@/lib/ai-learn';
 import { chatForPerson, setChatEnd, useChat } from '@/lib/chat';
 import { press } from '@/lib/haptics';
@@ -28,6 +29,7 @@ export function VoiceModeHost() {
   const { fab } = useVoicePrefs();
   const path = usePathname();
   const onAsk = path === '/ask' || path.startsWith('/ask/') || path.startsWith('/tools/chat');
+  const shown = useFloatShown();
   const { active } = usePeople();
   const { lang } = useLang();
   const chat = useChat();
@@ -41,7 +43,7 @@ export function VoiceModeHost() {
 
   return (
     <>
-      {fab && !open && !onAsk ? <VoiceFab /> : null}
+      {fab && !open && !onAsk && shown ? <VoiceFab /> : null}
       {open ? <ChatSheet /> : null}
     </>
   );

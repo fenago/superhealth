@@ -82,9 +82,21 @@ export async function medlinePlus(term: string, spanish = false, max = 2): Promi
 export type Clinician = { name: string; credential?: string; specialty?: string; address: string; phone?: string; npi: string };
 
 /** Licensed clinicians from the national NPI Registry, by specialty or name, near a city/state or ZIP. */
+/** The registry's own words for a specialty ("cardiology" finds only pharmacists there). */
+const REGISTRY_WORDS: [RegExp, string][] = [
+  [/cardiolog|heart/i, 'Cardiovascular Disease'],
+  [/oncolog|cancer/i, 'Medical Oncology'],
+  [/pulmonolog|lung/i, 'Pulmonary Disease'],
+  [/orthop/i, 'Orthopaedic Surgery'],
+  [/obgyn|ob-gyn|ob\/gyn|gyn[ae]+colog/i, 'Obstetrics & Gynecology'],
+  [/primary care|family doctor/i, 'Family Medicine'],
+];
+
 export async function findClinicians(o: { specialty?: string; first?: string; last?: string; city?: string; state?: string; zip?: string }): Promise<Clinician[]> {
-  const p = new URLSearchParams({ version: '2.1', limit: '8', enumeration_type: 'NPI-1' });
-  if (o.specialty) p.set('taxonomy_description', clean(o.specialty));
+  // Psychiatry and neurology share one heading in the registry: ask for more and keep the right ones.
+  const only = /psychiatr/i.test(o.specialty ?? '') ? /, .*psychiatry/i : /neurolog/i.test(o.specialty ?? '') ? /neurology$|neurology.*neurology/i : null;
+  const p = new URLSearchParams({ version: '2.1', limit: only ? '80' : '8', enumeration_type: 'NPI-1' });
+  if (o.specialty) p.set('taxonomy_description', clean(REGISTRY_WORDS.find(([re]) => re.test(o.specialty!))?.[1] ?? o.specialty));
   if (o.first) p.set('first_name', clean(o.first));
   if (o.last) p.set('last_name', clean(o.last));
   if (o.zip) p.set('postal_code', o.zip.replace(/\D/g, '').slice(0, 5));
@@ -106,5 +118,5 @@ export async function findClinicians(o: { specialty?: string; first?: string; la
       phone: loc.telephone_number,
       npi: String(r.number),
     };
-  });
+  }).filter((x: Clinician) => !only || only.test(x.specialty ?? '')).slice(0, 8);
 }

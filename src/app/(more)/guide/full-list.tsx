@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chip, Hero, Muted, Pill } from '@/components/ui';
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { onFloatScroll, useFloatSpace } from '@/lib/float-buttons';
 import Engine, { CATEGORIES, type Row } from '@/lib/engine';
 import { t, useLang } from '@/lib/i18n';
 import { translateOr, useT, type MessageKey } from '@/i18n';
@@ -70,6 +71,7 @@ export default function FullList() {
   const { lang } = useLang();
   const tr = useT();
   const insets = useSafeAreaInsets();
+  const floatSpace = useFloatSpace();
   const params = useLocalSearchParams<{ q?: string }>();
   const [q, setQ] = useState(params.q ?? '');
   const [cat, setCat] = useState('');
@@ -159,6 +161,8 @@ export default function FullList() {
     <FlatList
       style={{ flex: 1, backgroundColor: c.background }}
       contentInsetAdjustmentBehavior="automatic"
+      scrollEventThrottle={32}
+      onScroll={onFloatScroll}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       data={items}
@@ -179,7 +183,7 @@ export default function FullList() {
       }
       contentContainerStyle={{
         paddingTop: insets.top + Spacing.two,
-        paddingBottom: insets.bottom + BottomTabInset + Spacing.five,
+        paddingBottom: insets.bottom + BottomTabInset + Spacing.five + floatSpace,
         paddingHorizontal: Spacing.three,
         width: '100%',
         maxWidth: MaxContentWidth,

@@ -19,7 +19,7 @@ import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/th
 import { useTheme } from '@/hooks/use-theme';
 import { LanguageRow } from '@/components/language-picker';
 import { fwd, rtl } from '@/lib/rtl';
-import { useFabSpace } from '@/lib/voice-mode';
+import { onFloatScroll, useFloatSpace } from '@/lib/float-buttons';
 
 export function Screen({
   children,
@@ -31,7 +31,7 @@ export function Screen({
   ScrollViewProps & { noTopInset?: boolean; backdrop?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
-  const fab = useFabSpace();
+  const fab = useFloatSpace();
   return (
     <View style={{ flex: 1, backgroundColor: c.meshBase }}>
     {backdrop ? <Scene dim /> : null}
@@ -52,7 +52,12 @@ export function Screen({
         alignSelf: 'center',
         gap: Spacing.three,
       }}
-      {...rest}>
+      {...rest}
+      scrollEventThrottle={rest.scrollEventThrottle ?? 32}
+      onScroll={(e) => {
+        onFloatScroll(e);
+        rest.onScroll?.(e);
+      }}>
       <Stagger>{children}</Stagger>
     </ScrollView>
     {noTopInset ? null : <StatusBarBackdrop />}

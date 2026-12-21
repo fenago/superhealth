@@ -57,7 +57,7 @@ export default function Ask() {
       const ctx = await listContext();
       const note = safetyNoteForAI(flag);
       const prompt = `About the person (private, from their Super Health list): ${ctx}\n${history ? `Earlier in this chat:\n${history}\n` : ''}Their question: ${t}${note ? `\n\n${note}` : ''}`;
-      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, undefined, {});
+      const out = await runAI([{ type: 'text', text: prompt }], setLive, undefined, undefined, { tools: true, question: t, about: [...msgs].reverse().find((m) => m.role === 'me')?.text });
       setMsgs((m) => [...m, { role: 'ai', text: out }]);
     } catch (e: any) {
       setErr(e?.message ?? tr('toolsa.somethingWrong'));

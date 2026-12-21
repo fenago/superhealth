@@ -10,12 +10,13 @@ import { askCloud, cleanAnswer, getEngine, getKey, setEngine as saveEngine } fro
 import { engineKind } from '@/lib/ai-engine';
 import { askAnthropic, getAnthropicKey } from '@/lib/anthropic-ai';
 import { askOllama, getOllamaKey } from '@/lib/ollama-ai';
-import { composeSystem, profileBlock } from '@/lib/ai-profile';
+import { composeSystem, PROFILE_HEADER, profileBlock } from '@/lib/ai-profile';
 import { cloudAllows, cloudConsent, cloudReady, setActiveCloud, type CloudProvider } from '@/lib/consent';
 import { isSensitiveName } from '@/lib/sensitive';
 import { hideSensitiveFor } from '@/lib/sensitive-cloud';
 import { onModelError, refreshStaleModels } from '@/lib/model-cache';
-import { LITERT_TOOLS, runTool, toolByName, type SensorTool } from '@/lib/sensor-tools';
+import { runTool, textToolCalls, toolByName, type SensorTool } from '@/lib/sensor-tools';
+import { hideToolText, pickTools, TOOL_ANSWER_MAX, TOOL_ROOM, toolBlock, withChecks, withTools } from '@/lib/ai-tools';
 import { defaultDeviceModel, fitForPhone, isTooLong, phoneBudget, PHONE_CHARS_PER_TOKEN } from '@/lib/ai-fit';
 import Engine from '@/lib/engine';
 import { inExpoGo } from '@/lib/native';
@@ -439,10 +440,12 @@ export async function startAI() {
     // Full precision, always. Left unset, the graphics chip rounds to half precision and long prompts come back
     // with wrong numbers (glucose 113 read as 13, 1000 mg as 10000). Measured with scripts/chat-real-answers.ts.
     // The simulator reports a made-up 4 GB, so the memory check is skipped there (never on a phone).
+    // No tools here: the library fixes them for as long as the model is loaded, so all 30 went with every question and
+    // pushed the person's records out of the window. ask() describes the few that fit each question (ai-tools.ts).
     const load = (ctx: number, extra: Record<string, unknown> = {}) =>
       llm.loadModel(
         MODEL.url,
-        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, tools: LITERT_TOOLS, speculativeDecodingMode: specMode, activationDataType: 'f32', ...(Device.isDevice ? {} : { forceLoad: true }), ...extra },
+        { backend: backendFor(), systemPrompt: SYSTEM, maxContextTokens: ctx, maxOutputTokens: phoneAnswerFor(ctx), temperature: 0.4, speculativeDecodingMode: specMode, activationDataType: 'f32', ...(Device.isDevice ? {} : { forceLoad: true }), ...extra },
         {
           sha256: MODEL.sha256,
           onProgress: (p: number) => {
@@ -613,6 +616,10 @@ export type RunOpts = {
   keep?: { id: string; continued: Part[] };
   /** The person's question, for fetching the sensor data it needs before Gemma answers (ai-prefetch.ts). */
   question?: string;
+  /** The earlier question a follow-up leans on ("what about 90 pills?"), for picking checks and tools. */
+  about?: string;
+  /** Tools with no arguments to run first for a brief nobody asked a question for; ones that fail are left out. */
+  checks?: string[];
   /** The warm-up: reads the instructions ahead of the first question. Runs only when the AI is idle. */
   warm?: boolean;
   /**
@@ -931,15 +938,13 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   return ask(parts, onToken, system, opts);
 }
 
-/** Letters the functions (sensor tools) take in Gemma's window; they are sent with every question. */
-const TOOLS_CHARS = JSON.stringify(LITERT_TOOLS).length;
 /** An image costs Gemma about 260 tokens. */
 const IMAGE_CHARS = 260 * PHONE_CHARS_PER_TOKEN;
 
 /** Trim the instructions and the longest text part so the whole call fits the phone model (ai-fit.ts). */
-function fitParts(parts: Part[], system: string, shrink: number, cap: number = PHONE_PROMPT_CAP): { parts: Part[]; system: string } {
+function fitParts(parts: Part[], system: string, shrink: number, cap: number = PHONE_PROMPT_CAP, keepFree = 0): { parts: Part[]; system: string } {
   // The window minus the reply, but never more than the cap: a 64K window must not make every answer slow.
-  const budget = phoneBudget(Math.min(phoneContext, cap + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), TOOLS_CHARS, shrink);
+  const budget = phoneBudget(Math.min(phoneContext, cap + phoneAnswerFor(phoneContext)), phoneAnswerFor(phoneContext), keepFree, shrink);
   let longest = -1;
   let other = 0;
   parts.forEach((p, i) => {
@@ -965,28 +970,48 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
   try {
     const stream = (base: string) => (tok: string) => {
       base += tok;
-      onToken?.(cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(base) : base));
+      onToken?.(cleanAnswer(hideToolText(L?.stripToolCalls ? L.stripToolCalls(base) : base)));
     };
     const toNative = (ps: Part[]) => ps.map((p) => (p.type === 'image' ? { type: 'image', path: p.path.replace(/^file:\/\//, '') } : p));
-    // Sensor data the question clearly needs, fetched first, so Gemma answers in one pass.
-    let extra: Part[] = [];
-    if (opts.question && opts.tools !== false) {
-      const { prefetch } = require('@/lib/ai-prefetch') as typeof import('@/lib/ai-prefetch');
-      const block = await prefetch(opts.question, (n) => runTool(n, {}), (n) => {
+    // What the question clearly calls for is checked by code first (ai-prefetch.ts), so Gemma answers in one pass
+    // from real numbers. It goes right before the question (withChecks) and is never trimmed: the records are.
+    let checked = '';
+    let offered: SensorTool[] = [];
+    if (opts.tools) {
+      const asked = opts.question ?? '';
+      const { checksFor, prefetch } = require('@/lib/ai-prefetch') as typeof import('@/lib/ai-prefetch');
+      const { matchLabTest } = require('@/lib/lab-name') as typeof import('@/lib/lab-name');
+      const checks = [
+        ...(opts.checks ?? []).map((name) => ({ name, args: {}, quiet: true })),
+        ...(asked ? checksFor(asked, { about: opts.about, isTest: (n) => !!matchLabTest(n), spanish: /[¿¡ñ]|\b(que|mis?|cuando|cuanto|donde|necesito)\b/i.test(asked) }) : []),
+      ];
+      const block = await prefetch(checks, (n, a) => runTool(n, a), (n) => {
         const t = toolByName(n);
         if (t) opts.onTool?.(t);
       });
-      if (block) extra = [{ type: 'text', text: block }];
+      checked = block;
+      // Then a few tools it may still ask for. Without a question (the daily brief), the prompt's own words pick them.
+      const words = asked || parts.map((p) => (p.type === 'text' ? p.text.slice(-900) : '')).join(' ');
+      offered = pickTools(words, { about: opts.about, done: checks.map((c) => c.name) }).flatMap((n) => toolByName(n) ?? []);
+      system = withTools(system, toolBlock(offered), PROFILE_HEADER);
     }
+    /** The checks go into the last text part, right before its question. */
+    const addChecks = (ps: Part[]): Part[] => {
+      if (!checked) return ps;
+      const last = ps.findLastIndex((p) => p.type === 'text');
+      return last < 0 ? [...ps, { type: 'text', text: checked }] : ps.map((p, i) => (i === last && p.type === 'text' ? { ...p, text: withChecks(p.text, checked) } : p));
+    };
     let exec: (p: any[], cb: (t: string) => void) => Promise<string> = (p, cb) => llm.execute(p, cb);
     let reply = '';
     let done = false;
+    /** Letters in Gemma's window so far, so a tool's answer is cut to what still fits. */
+    let sent = 0;
     // The open conversation: instructions already read, so only the new question is sent.
     // The kept conversation is off (KEEP_CHAT): on build 46 it repeated earlier answers on a real phone.
     if (KEEP_CHAT && opts.keep && llm.createConversation) {
       const k = opts.keep;
       const room = (phoneContext - phoneAnswerFor(phoneContext)) * PHONE_CHARS_PER_TOKEN * 0.8;
-      const cont = [...k.continued, ...extra];
+      const cont = addChecks(k.continued);
       const contFit = fitParts(cont, '', 1, PHONE_CHAT_CAP).parts;
       const size = (ps: Part[]) => ps.reduce((n, p) => n + (p.type === 'text' ? p.text.length : IMAGE_CHARS), 0);
       const open = !!kept && kept.id === k.id && kept.system === system && kept.chars + size(contFit) < room;
@@ -994,8 +1019,8 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
       if (open) send = contFit;
       else {
         dropKept();
-        const fitted = fitParts([...parts, ...extra], system, 1, PHONE_CHAT_CAP);
-        kept = { id: k.id, system, handle: llm.createConversation({ systemPrompt: fitted.system, speculativeDecoding: specMode }), chars: fitted.system.length + TOOLS_CHARS, used: Date.now() };
+        const fitted = fitParts(addChecks(parts), system, 1, PHONE_CHAT_CAP);
+        kept = { id: k.id, system, handle: llm.createConversation({ systemPrompt: fitted.system, speculativeDecoding: specMode }), chars: fitted.system.length, used: Date.now() };
         send = fitted.parts;
       }
       const mine = kept!;
@@ -1020,10 +1045,12 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
     if (!done)
       for (let i = 0; i < shrinks.length; i++) {
         const shrink = shrinks[i];
-        const fitted = fitParts([...parts, ...extra], system, shrink, PHONE_PROMPT_CAP);
+        const f = fitParts(parts, system, shrink, PHONE_PROMPT_CAP, checked.length + (offered.length ? TOOL_ROOM : 0));
+        const fitted = { ...f, parts: addChecks(f.parts) };
         llm.resetConversation(undefined, fitted.system);
         try {
           reply = await llm.execute(toNative(fitted.parts), stream(''));
+          sent = fitted.system.length + fitted.parts.reduce((n, p) => n + (p.type === 'text' ? p.text.length : IMAGE_CHARS), 0) + reply.length;
           break;
         } catch (e: any) {
           if (specMode !== 'off' && !isTooLong(e) && !/CANCELLED/i.test(String(e?.code ?? e?.message))) {
@@ -1034,20 +1061,31 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
           if (!isTooLong(e) || shrink === 0.4) throw e;
         }
       }
-    for (let step = 0; step < 4 && L?.parseToolCalls; step++) {
-      const calls: { name: string; arguments: Record<string, unknown> }[] = L.parseToolCalls(reply);
+    // Gemma asked for a tool: run it and hand back the result, up to 3 times. Then it must answer.
+    const ran = new Set<string>();
+    for (let step = 0; step < 3 && offered.length; step++) {
+      const calls = textToolCalls(reply).slice(0, 3);
       if (!calls.length) break;
+      const room = Math.max(300, (phoneContext - phoneAnswerFor(phoneContext) - 200) * PHONE_CHARS_PER_TOKEN - sent - 200);
+      const each = Math.min(TOOL_ANSWER_MAX, Math.floor(room / calls.length));
       const results = await Promise.all(
         calls.map(async (c) => {
+          const key = JSON.stringify([c.name, c.args]);
+          if (ran.has(key)) return `${c.name}: already checked above.`;
+          ran.add(key);
           const t = toolByName(c.name);
           if (t) opts.onTool?.(t);
-          const r = opts.tools === false ? { error: 'Not available here.' } : await runTool(c.name, c.arguments);
-          return L.toolResultPart(c.name, r);
+          return `Result of ${c.name}: ${JSON.stringify(await runTool(c.name, c.args)).slice(0, each)}`;
         }),
       );
-      reply = await exec(results, stream(''));
+      const back = `${results.join('\n')}\nNow answer the person${opts.question ? `: "${opts.question.slice(0, 300)}"` : ''}. Use these results, and never write about tools.`;
+      reply = await exec([{ type: 'text', text: back }], stream(''));
+      sent += back.length + reply.length;
     }
-    return cleanAnswer(L?.stripToolCalls ? L.stripToolCalls(reply) : reply);
+    const answer = cleanAnswer(hideToolText(L?.stripToolCalls ? L.stripToolCalls(reply) : reply));
+    if (answer || !offered.length) return answer;
+    // It only wrote another tool request: ask once more for the words.
+    return cleanAnswer(hideToolText(await exec([{ type: 'text', text: 'Answer the person now, in words, from what you have. No tools.' }], stream(''))));
   } finally {
     set({ busy: false });
   }

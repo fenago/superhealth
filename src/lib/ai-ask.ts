@@ -194,6 +194,7 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     profile: ownProfile,
     signal: stop.signal,
     question: text,
+    about: about ?? undefined,
     keep: input.chatId ? { id: `${input.chatId}:${input.hub ?? ''}:${lang}:${ownProfile ? 1 : 0}`, continued: [{ type: 'text', text: continued }] } : undefined,
     // Words must start soon. Your own key streams, so 15 seconds. Gemma on the phone reads everything
     // before its first word, so it gets longer until it is measured on real phones (build 46).

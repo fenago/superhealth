@@ -7,7 +7,9 @@
  * Pure: no imports from the app's storage, so the self-test (scripts/record-tools-selftest.ts) runs anywhere.
  * The tool wrappers load the rows and pass them in.
  */
+import { allergyClash } from '@/lib/allergy-check';
 import { labStatus } from '@/lib/health-graph/facts';
+import { BRANDS, genericName, sameAs } from '@/lib/kb/vocab';
 
 export type RangeRow = {
   test_key: string;
@@ -139,21 +141,44 @@ export function checkResultRange(test: string, labs: readonly RangeRow[], o: { a
   };
 }
 
+/** Words in a "same meaning" group that are too wide to be the condition itself ("blood pressure" is not high blood pressure). */
+const TOO_WIDE = new Set(['blood pressure', 'bp', 'presion', 'tansyon', 'sugar', 'blood sugar', 'azucar', 'sik', 'sik nan san', 'glucose', 'glucosa', 'lipid', 'lipids', 'kidney', 'kidneys', 'renal', 'rinon', 'rinones', 'ren', 'egfr', 'thyroid', 'tiroides', 'tiwoyid', 'tsh', 'heart', 'cardiac', 'corazon', 'ke', 'weight', 'peso']);
+
+/** Other names for what was asked: "high blood pressure" is hypertension, Lipitor is atorvastatin (and the other way). */
+export function otherNames(kind: RecordKind, name: string): string[] {
+  if (kind === 'condition') return sameAs(name).filter((w) => !TOO_WIDE.has(w) && w !== norm(name));
+  if (kind === 'lab') return [];
+  const g = genericName(name);
+  if (!g) return [];
+  return [...new Set([g, ...Object.keys(BRANDS).filter((b) => BRANDS[b] === g)])].filter((w) => w !== norm(name));
+}
+
 const ended = (m: MedRow) => !!m.stopped_on || m.taking === 'no' || m.taking === 'never_started';
 
 /** Is this allergy, condition, medicine or lab in the person's records? Yes with the details, or a plain no. */
 export function findInRecords(kind: RecordKind, name: string, rec: Records, o: { aliases?: readonly string[]; hide?: boolean } = {}): RecordAnswer {
-  const asked = [name, ...(o.aliases ?? [])];
+  const asked = [name, ...(o.aliases ?? []), ...otherNames(kind, name)];
   const any = (names: (string | null | undefined)[]) => asked.some((a) => nameMatches(a, names));
-  const notFound = (what: string, hid: boolean): RecordAnswer => ({
+  /** `have` is what the records do list, so a name said another way is still seen. */
+  const notFound = (what: string, hid: boolean, have = ''): RecordAnswer => ({
     found: false,
-    answer: `${what} is not in their saved records${hid ? ` (${HIDDEN_NOTE})` : ''}. Say so plainly ("I don't see ${name} in your records"); do not guess, and suggest they add it if it is missing.`,
+    answer: `${what} is not in their saved records${hid ? ` (${HIDDEN_NOTE})` : ''}.${have ? ` ${have}` : ''} Say so plainly ("I don't see ${name} in your records"); do not guess, and suggest they add it if it is missing.`,
   });
 
   if (kind === 'allergy') {
     const { shown, hid } = usable(rec.allergies, false);
     const hits = shown.filter((a) => any([a.substance]));
-    if (!hits.length) return notFound(`An allergy to ${name}`, hid);
+    if (!hits.length) {
+      const list = shown.map((a) => `${a.substance}${a.reaction ? ` (${a.reaction})` : ''}`).join('; ');
+      // Asked about amoxicillin with penicillin on the list: the same family, never a plain "no".
+      const kin = allergyClash(`can i take ${name}`, shown);
+      if (kin.length)
+        return {
+          found: true,
+          answer: `${name} itself is not listed, but their records list an allergy to ${kin.map((k) => `${k.substance}${k.reaction ? ` (${k.reaction})` : ''}`).join('; ')}, and ${name} is in the same family. Say that first, and to ask a pharmacist or doctor before taking it.`,
+        };
+      return notFound(`An allergy to ${name}`, hid, list ? `Allergies that are on record: ${list}. The app found no family link between ${name} and those, so do not say they are related.` : 'No allergies are saved at all, which does not mean they have none.');
+    }
     return {
       found: true,
       answer: `Yes: their records list an allergy to ${hits.map((a) => `${a.substance}${a.reaction ? ` (reaction: ${a.reaction})` : ''}${a.severity && a.severity !== 'unknown' ? `, ${a.severity}` : ''}`).join('; ')}.`,
@@ -162,12 +187,16 @@ export function findInRecords(kind: RecordKind, name: string, rec: Records, o: {
   }
   if (kind === 'condition') {
     const { shown, hid } = usable(rec.conditions, !!o.hide);
-    const hits = shown.filter((c) => any([c.label, c.code]));
+    // "High blood pressure" must not match "High eye pressure": blood counts here.
+    const blood = (s: string) => /\bblood\b/.test(norm(s));
+    const hits = shown.filter((c) => asked.some((a) => nameMatches(a, [c.label, c.code]) && (!blood(a) || blood(c.label))));
     const own = hits.filter((c) => !c.relative);
     const family = hits.filter((c) => !!c.relative);
     if (!own.length) {
       const fam = family.length ? ` Their family history lists it for: ${family.map((c) => c.relative).join(', ')} (that is a relative's condition, not theirs).` : '';
-      return { ...notFound(name, hid), answer: notFound(name, hid).answer + fam };
+      const mine = shown.filter((c) => !c.relative).map((c) => c.label);
+      const no = notFound(name, hid, mine.length ? `Conditions that are on record: ${mine.slice(0, 12).join('; ')}${mine.length > 12 ? `, and ${mine.length - 12} more` : ''}.` : '');
+      return { ...no, answer: no.answer + fam };
     }
     const c = own[0];
     const past = /resolved|inactive|remission/i.test(String(c.clinical_status ?? '')) || !!c.resolved_on;

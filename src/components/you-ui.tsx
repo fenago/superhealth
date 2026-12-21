@@ -7,6 +7,7 @@ import { DoseEditor, useDoseText } from "@/components/dose-times";
 import { TechniqueLink } from "@/components/technique-link";
 import { CodeSuggest } from "@/components/lab-words-ui";
 import { GlassButton, GlassCard, PressableScale } from "@/components/glass";
+import { MedCheck, swapMed, useMedCheck } from "@/components/med-check";
 import { useAgeSex } from "@/components/motion-check-ui";
 import { numberInWords, rangeText } from "@/components/number-meaning";
 import { QuietLinks } from "@/components/quiet-links";
@@ -124,6 +125,7 @@ export function RowForm({
   const nameKey = fields[0]?.key ?? "";
   const [picked, setPicked] = useState<Suggestion | null>(null);
   const label = (k: string) => t(`you.f_${k}` as never);
+  const medCheck = useMedCheck();
   const medTitle = row?.title ?? "";
   const startRead = kind === "meds" ? readStart(vals.started_on ?? "", new Date(), row?.stoppedOn).date : null;
 
@@ -173,6 +175,8 @@ export function RowForm({
     const renamed = !!lab && lab !== was("test_key").trim();
     // Filed under the test it is ("LDL" → ldl), so a typed result joins the same test from a report.
     if (kind === "labs" && "test_key" in out) out = { ...out, test_key: renamed ? labKeyOrSlug(lab) : (row?.values.test_key ?? "") };
+    // A new or changed name we don't know: ask before it is saved.
+    if (kind === "meds" && (!row || vals.raw_text !== was("raw_text")) && !picked && medCheck.check([(vals.raw_text ?? "").trim()])) return;
     setBusy(true);
     try {
       const extra = kind === "contacts" ? { kind: ck } : { ...codeColumns(), ...(renamed ? { name: lab } : {}) };
@@ -215,7 +219,10 @@ export function RowForm({
             onSubmitEditing={only ? save : undefined}
             accessibilityLabelledBy={`lbl-${kind}-${f.key}`}
             value={vals[f.key]}
-            onChangeText={(v) => setVals((x) => ({ ...x, [f.key]: v }))}
+            onChangeText={(v) => {
+              if (f.key === "raw_text") medCheck.clear();
+              setVals((x) => ({ ...x, [f.key]: v }));
+            }}
             multiline={f.multiline}
             keyboardType={f.numeric ? "decimal-pad" : "default"}
             placeholder={f.key === "started_on" ? t("you.startPlaceholder") : DATE_FIELDS.has(f.key) ? t("rowlink.datePlaceholder") : f.key === "dose_text" ? t("rowlink.dosePlaceholder") : undefined}
@@ -245,6 +252,7 @@ export function RowForm({
               }}
             />
           ) : null}
+          {kind === "meds" && f.key === "raw_text" ? <MedCheck check={medCheck} onPick={(typed, name) => setVals((x) => ({ ...x, raw_text: swapMed(x.raw_text ?? "", typed, name) }))} /> : null}
         </View>
       ))}
       {kind === "contacts" ? (

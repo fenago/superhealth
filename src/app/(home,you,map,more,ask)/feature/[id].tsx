@@ -11,6 +11,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { getFeature, type Feature } from '@/lib/features';
+import { onFloatScroll } from '@/lib/float-buttons';
 import { useLang } from '@/lib/i18n';
 import { inExpoGo } from '@/lib/native';
 
@@ -44,6 +45,8 @@ export default function FeatureDetail() {
       <Scene dim kind={sceneFor(f.route.split('?')[0])} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        scrollEventThrottle={32}
+        onScroll={onFloatScroll}
         contentContainerStyle={{ padding: Spacing.three, paddingBottom: footer + 80, gap: 14, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' }}>
         <FadeIn index={0} style={{ alignItems: 'center', gap: 12, paddingTop: 8 }}>
           <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.glassStroke, alignItems: 'center', justifyContent: 'center' }}>

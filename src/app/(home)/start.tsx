@@ -10,7 +10,9 @@ import { toolName } from '@/components/feature-ui';
 import { FirstSteps, HealthKinds, kindList } from '@/components/first-steps';
 import { LanguageChips } from '@/components/first-run';
 import { FadeIn, GlassButton, PressableScale } from '@/components/glass';
+import { MedCheck, swapMed, useMedCheck } from '@/components/med-check';
 import { MicButton } from '@/components/mic-button';
+import { ReportTop } from '@/components/report-problem';
 import { Frost, OnScene, Scene, sceneShadow, timeOfDay } from '@/components/scene';
 import { BottomTabInset, Colors } from '@/constants/theme';
 import { useT, type MessageKey } from '@/i18n';
@@ -107,6 +109,9 @@ export default function Start() {
   const [meds, setMeds] = useState('');
   const medsRef = useRef('');
   const [noMeds, setNoMeds] = useState(false);
+  const medCheck = useMedCheck();
+  /** Next was tapped with nothing chosen: say what is missing instead of doing nothing. */
+  const [need, setNeed] = useState(false);
   const [conds, setConds] = useState<string[]>([]);
   const [zip, setZip] = useState(start.zip);
   const [care, setCare] = useState<string[]>([]);
@@ -214,6 +219,9 @@ export default function Start() {
       Keyboard.dismiss();
       // Let the keyboard's last text (dictation, autocorrect) land first.
       await new Promise((r) => setTimeout(r, 100));
+      // "Metfo"? Ask before it is saved, priced and planned for.
+      if (saveIt && s === 'meds' && medCheck.check(splitMeds(medsRef.current))) return;
+      setNeed(false);
       if (saveIt && !saved.current.has(s)) {
         saved.current.add(s);
         await save(s).catch(() => {});
@@ -267,6 +275,7 @@ export default function Start() {
                 style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
                 <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
               </View>
+              <ReportTop />
               <PressableScale testID="st-skip-all" accessibilityRole="button" accessibilityHint={t('onboarding.stSkipAllHint')} hitSlop={8} haptic="selection" onPress={skipAll} style={{ minHeight: 44, justifyContent: 'center' }}>
                 <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stSkipAll')}</Text>
               </PressableScale>
@@ -313,6 +322,7 @@ export default function Start() {
                       onChangeText={(x) => {
                         medsRef.current = x;
                         setMeds(x);
+                        medCheck.clear();
                         if (x) setNoMeds(false);
                       }}
                       onEndEditing={(e) => {
@@ -346,12 +356,21 @@ export default function Start() {
                       }}
                     />
                   </View>
+                  <MedCheck
+                    check={medCheck}
+                    onPick={(typed, name) => {
+                      const v = swapMed(medsRef.current, typed, name);
+                      medsRef.current = v;
+                      setMeds(v);
+                    }}
+                  />
                   <Option
                     testID="st-meds-none"
                     label={t('onboarding.stMedsNone')}
                     on={noMeds}
                     onPress={() => {
                       setNoMeds(!noMeds);
+                      medCheck.clear();
                       medsRef.current = '';
                       setMeds('');
                     }}
@@ -377,10 +396,11 @@ export default function Start() {
                   maxLength={5}
                   autoComplete="postal-code"
                   textContentType="postalCode"
-                  placeholder="33101"
+                  // Words, not an example ZIP: a gray 33101 looked like it was already filled in.
+                  placeholder={t('onboarding.stZipPh')}
                   placeholderTextColor={OnScene.faint}
                   onSubmitEditing={() => zip.length === 5 && go(true)}
-                  style={[field, { width: 180, alignSelf: 'center', textAlign: 'center', fontSize: 32, fontWeight: '600', letterSpacing: 2 }]}
+                  style={[field, { width: 180, alignSelf: 'center', textAlign: 'center' }, zip ? { fontSize: 32, fontWeight: '600', letterSpacing: 2 } : { minHeight: 64 }]}
                 />
               ) : null}
               {s === 'care' ? (
@@ -436,6 +456,11 @@ export default function Start() {
         {s !== 'reveal' ? (
           <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: kb ? 12 : bottom, gap: 6 }}>
             <LinearGradient colors={['rgba(8,10,18,0.35)', 'rgba(8,10,18,0.72)']} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
+            {need && !canNext ? (
+              <Text testID="st-need" accessibilityRole="alert" style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 21, textAlign: 'center' }}>
+                {t(s === 'zip' ? 'onboarding.stZipNeed' : s === 'meds' ? 'onboarding.stMedsNeed' : 'onboarding.stPickNeed')}
+              </Text>
+            ) : null}
             <GlassButton
               testID="st-next"
               title={
@@ -448,12 +473,17 @@ export default function Start() {
                       : t('onboarding.ivNext')
               }
               size="lg"
-              disabled={!canNext}
-              onPress={() => go(true)}
+              // See-through until there is an answer; a tap then says what is missing.
+              variant={canNext ? 'primary' : 'glass'}
+              onPress={() => (canNext ? go(true) : setNeed(true))}
             />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
               {i > 0 ? (
-                <PressableScale testID="st-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => setI((x) => Math.max(0, x - 1))} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <PressableScale testID="st-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => {
+                    setNeed(false);
+                    medCheck.clear();
+                    setI((x) => Math.max(0, x - 1));
+                  }} style={{ minHeight: 44, justifyContent: 'center' }}>
                   <Text style={{ color: OnScene.soft, fontSize: 16, ...sceneShadow }}>{t('onboarding.ivBack')}</Text>
                 </PressableScale>
               ) : (
