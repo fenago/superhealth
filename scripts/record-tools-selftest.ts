@@ -1,14 +1,14 @@
 // Self-test for the AI's answer tools (src/lib/record-tools.ts): result vs the report's range, and "is it in my records".
 // Run: bun scripts/record-tools-selftest.ts
-import { checkResultRange, findInRecords, nameMatches, type Records } from '../src/lib/record-tools';
+import { markDone, shotsHeadline, trend, checkResultRange, findInRecords, nameMatches, type Records } from '../src/lib/record-tools';
 
 let pass = 0;
 let fail = 0;
-const ok = (c: unknown, what: string) => {
+const ok = (c: unknown, what: string, got?: unknown) => {
   if (c) pass++;
   else {
     fail++;
-    console.log('FAIL', what);
+    console.log('FAIL', what, got ?? '');
   }
 };
 
@@ -91,6 +91,44 @@ ok(findInRecords('medicine', 'atorvastatin', rec).taking_now === false, 'taking:
 ok(!findInRecords('medicine', 'warfarin', rec).found, 'unlisted medicine not found');
 ok(findInRecords('lab', 'A1c', rec).found, 'lab kind finds A1c');
 ok(!findInRecords('lab', 'PSA', rec).found, 'lab kind: missing PSA');
+
+// Which way a number moved, said in code (the model said kidneys were "working better" when eGFR went down).
+const eg = trend('eGFR', 77, { value: 86, observed_on: '2024-10-08' });
+ok(/^Down from 86 on 2024-10-08/.test(eg) && /wrong direction/.test(eg), 'eGFR down is the wrong direction', eg);
+ok(/right direction/.test(trend('Hemoglobin A1c', 6.1, { value: 6.8 })), 'A1c down is the right direction');
+ok(/wrong direction/.test(trend('Cholesterol, HDL', 38, { value: 45 })), 'HDL down is the wrong direction, not read as cholesterol');
+ok(/do not call/.test(trend('Vitamin D', 40, { value: 30 })), 'no better/worse for a test without a clear direction');
+ok(/^Same as/.test(trend('LDL', 100, { value: 100 })), 'same value');
+ok(trend('LDL', 100, { value: null }) === '', 'no earlier number, nothing said');
+const kid = checkResultRange('eGFR', [
+  { test_key: 'egfr', name: 'eGFR', value: 77, unit: 'mL/min/1.73m2', ref_low: 60, observed_on: '2026-11-03' },
+  { test_key: 'egfr', name: 'eGFR', value: 86, unit: 'mL/min/1.73m2', ref_low: 60, observed_on: '2024-10-08' },
+]);
+ok(/INSIDE/.test(kid.answer) && /Down from 86/.test(kid.answer) && /wrong direction/.test(kid.answer), 'range answer carries the direction', kid.answer);
+// Shots and screenings the records already show.
+const recs = [
+  { name: 'INFLUENZA (FLU) VACCINE', given_on: '2026-11-10' },
+  { name: 'Zoster recombinant (Shingrix), dose 1', given_on: '2024-05-02' },
+  { name: 'Zoster recombinant (Shingrix), dose 2', given_on: '2024-09-11' },
+  { name: 'Colonoscopy', done_on: '2021-03-01' },
+  { name: 'Tdap', given_on: '2012-01-01' },
+];
+const items = [{ title: 'Get your flu shot' }, { title: 'Shingles vaccine' }, { title: 'Colon cancer screening' }, { title: 'Tetanus booster (Tdap)' }, { title: 'Get your blood pressure checked' }, { title: 'Pneumococcal vaccine' }];
+const m = markDone(items, recs, '2026-12-21');
+ok(/^DONE this flu season/.test(m[0].inRecords ?? ''), 'flu given in November is done this season', m[0].inRecords);
+ok(/^DONE: 2 doses/.test(m[1].inRecords ?? ''), 'two shingles doses are done', m[1].inRecords);
+ok(/^DONE on 2021-03-01/.test(m[2].inRecords ?? '') && /2031/.test(m[2].inRecords ?? ''), 'colonoscopy lasts 10 years', m[2].inRecords);
+ok(/may be due/.test(m[3].inRecords ?? ''), 'a 2012 Tdap may be due', m[3].inRecords);
+ok(m[4].inRecords === undefined, 'an unknown item is left alone');
+ok(/No date/.test(m[5].inRecords ?? ''), 'nothing in the records says so');
+ok(/before this season/.test(markDone([{ title: 'Flu vaccine' }], recs, '2027-09-15')[0].inRecords ?? ''), 'last year\'s flu shot: due this season');
+ok(/^DONE this flu season/.test(markDone([{ title: 'Flu vaccine' }], [{ name: 'flu shot', given_on: '2026-10-01' }], '2027-03-01')[0].inRecords ?? ''), 'October shot still counts in March');
+ok(/second dose/.test(markDone([{ title: 'Shingles vaccine' }], [{ name: 'Shingrix', given_on: '2026-10-01' }], '2026-12-21')[0].inRecords ?? ''), 'one shingles dose: the second may be due');
+ok(!markDone([{ title: 'Flu vaccine' }], [{ name: 'flu shot', given_on: '2026-11-01', status: 'rejected' }], '2026-12-21')[0].inRecords?.startsWith('DONE'), 'a rejected row does not count');
+
+const hl = shotsHeadline(m);
+ok(hl === 'Your records show your flu shot, shingles vaccine and colon cancer screening are done. Here is what may still be due for your age.', 'headline names what is done', hl);
+ok(shotsHeadline([{ title: 'Get your flu shot' }]) === 'Your records do not show any of these yet.', 'nothing done');
 
 console.log(`record-tools: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -552,11 +552,21 @@ export const SENSOR_TOOLS: SensorTool[] = [
       if (!r) return { result: 'No list available right now.' };
       // Private topics (HIV, STIs, pregnancy, drug use) are left out for a cloud AI, unless allowed (sensitive-cloud.ts).
       const items = lw.forAI(r.items, hideSensitiveFor(!!ctx?.cloud));
+      // What their own records already show, worked out in code, so a shot given last month is not called due.
+      const { vaccines, procedures } = require('@/lib/repo') as typeof import('@/lib/repo');
+      const { markDone, shotsHeadline } = require('@/lib/record-tools') as typeof import('@/lib/record-tools');
+      const id = activeId();
+      const [vx, pr] = await Promise.all([vaccines.list(id).catch(() => []), procedures.list(id).catch(() => [])]);
+      const marked = markDone(items, [...vx, ...pr] as never, new Date().toLocaleDateString('en-CA'));
       return {
         source: r.source,
         checked: r.checked,
         forAge: age,
-        screenings: items.map((x) => ({ title: x.title, type: x.kind, url: x.url, homeTest: x.homeTest, labTest: x.labTest })),
+        // Two lists, so the model cannot call a done shot "due" (it did, even when told it was done).
+        mayBeDue: marked.filter((x) => !x.inRecords?.startsWith('DONE')).map((x) => ({ title: x.title, type: x.kind, url: x.url, homeTest: x.homeTest, labTest: x.labTest, ...(x.inRecords ? { inRecords: x.inRecords } : {}) })),
+        alreadyDone: marked.filter((x) => x.inRecords?.startsWith('DONE')).map((x) => ({ title: x.title, inRecords: x.inRecords })),
+        startWith: shotsHeadline(marked),
+        rule: 'Start your answer with startWith, in the language of the question. Only mayBeDue items can be due. alreadyDone items are done: never call them due.',
         note: 'General list for this age and sex, not a diagnosis. Most insurance covers these at no cost; community health centers charge by income.',
       };
     },

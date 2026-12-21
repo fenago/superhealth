@@ -19,8 +19,12 @@ what I saw, and ran six real questions for a made-up person through the app's ow
 - **A1.** Each question sends at most 5 tools. Code runs the clearly needed checks first and puts the results right before the
   question. In an 8K space the made-up person's facts now all fit: A1C 12 of 12, penicillin 10 of 10, ibuprofen 11 of 11, kidneys 12 of 12,
   next appointment 23 of 23. "What medicines do I take?" is answered by code. Test: `scripts/ai-tools-selftest.ts`.
-  Still open: on a Mac, the tuned small model still called flu and shingles shots "due" when the records show them done, and
-  said kidneys were "working better" when the number went down. The standard larger model and a real iPhone were not tested.
+  Later the same day: the tuned small model called flu and shingles shots "due" when the records showed them done, and said
+  kidneys were "working better" when the number went down. Both are now worked out in code. Shots and screenings are
+  checked against saved vaccines and procedures: flu by season, shingles by doses, others by how long they last. They come
+  back as "may be due" and "already done", with a first sentence to start from. A result now says which way it moved and,
+  for tests with a clear direction (eGFR, HDL up is better; A1c, LDL, creatinine down is better), whether that is better
+  or worse. On the Mac the tuned model then answered both correctly. The standard larger model and a real iPhone were not tested.
 - **A2.** The ZIP box says "5 digits". Next is see-through until there is an answer, and tapping it says what is missing.
 - **A3.** The two floating buttons stay off setup. On other pages they tuck away while scrolling down and come back when scrolling up or at
   the end, where there is room for them. At rest they can still sit on something until the page moves. Report a problem is in setup's top row. The tab

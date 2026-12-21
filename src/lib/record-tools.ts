@@ -122,6 +122,7 @@ export function checkResultRange(test: string, labs: readonly RangeRow[], o: { a
   const said = numeric ? labStatus(r.ref_text ? `report's range ${r.ref_text}` : name, Number(r.value), r.ref_low, r.ref_high) : '';
   const where: RangeAnswer['position'] = /^ABOVE/.test(said) ? 'above' : /^BELOW/.test(said) ? 'below' : /^INSIDE/.test(said) ? 'inside' : 'no range to compare';
   const prev = hits.find((h, i) => i > 0 && h.observed_on !== r.observed_on);
+  const move = numeric && prev ? trend(name, Number(r.value), prev) : '';
   return {
     found: true,
     test: name,
@@ -130,15 +131,94 @@ export function checkResultRange(test: string, labs: readonly RangeRow[], o: { a
     date: r.observed_on ?? 'date not saved',
     range: r.ref_text ?? (r.ref_low != null || r.ref_high != null ? `${r.ref_low ?? ''}-${r.ref_high ?? ''}` : 'no range on the report'),
     position: where,
-    answer: numeric
+    answer: (numeric
       ? said
         ? `${name} ${r.value}${r.unit ? ` ${r.unit}` : ''} on ${r.observed_on ?? 'an unsaved date'}: ${said}.`
         : `${name} ${r.value}${r.unit ? ` ${r.unit}` : ''}: their report gives no range, so do not call it high, low or normal.`
-      : `${name}: ${r.value_text ?? 'no value'}${r.interpretation ? ` (${r.interpretation} on the report)` : r.flag ? ` (flag ${r.flag})` : ''}.`,
+      : `${name}: ${r.value_text ?? 'no value'}${r.interpretation ? ` (${r.interpretation} on the report)` : r.flag ? ` (flag ${r.flag})` : ''}.`) + (move ? ` ${move}` : ''),
     ...(r.flag ? { lab_flag: r.flag } : {}),
     ...(prev ? { previous: { value: prev.value ?? prev.value_text, date: prev.observed_on } } : {}),
     rule: 'Use this position as given. It compares against the range printed on their report, not a general range.',
   };
+}
+
+/** Tests where a higher number is better, and where a lower one is: the direction a small model got backwards. */
+const HIGHER_BETTER = /\b(egfr|gfr|glomerular|hdl)\b/i;
+const LOWER_BETTER = /\b(a1c|ldl|triglycerides?|cholesterol|creatinine|psa|crp|uacr|albumin.?creatinine)\b/i;
+
+/** "Down from 83 on 2026-05-02. For eGFR a higher number is better, so this change is in the wrong direction." Said in code. */
+export function trend(name: string, now: number, prev: { value: number | null; observed_on?: string | null }): string {
+  const was = Number(prev.value);
+  if (prev.value == null || Number.isNaN(was)) return '';
+  const when = prev.observed_on ? ` on ${prev.observed_on}` : '';
+  if (now === was) return `Same as the one before${when} (${was}).`;
+  const up = now > was;
+  const head = `${up ? 'Up' : 'Down'} from ${was}${when}.`;
+  // Total cholesterol is not "HDL": test the HDL rule first.
+  const better = HIGHER_BETTER.test(name) ? up : !/\bhdl\b/i.test(name) && LOWER_BETTER.test(name) ? !up : null;
+  if (better === null) return `${head} Say only that it went ${up ? 'up' : 'down'}; do not call the change better or worse.`;
+  return `${head} For ${name} a ${HIGHER_BETTER.test(name) ? 'higher' : 'lower'} number is better, so this change is ${better ? 'in the right direction, an improvement' : 'in the wrong direction, not an improvement'}. Say it that way, together with where it sits against the range.`;
+}
+
+export type ShotRow = { name: string; given_on?: string | null; done_on?: string | null; status?: string };
+type ShotRule = { re: RegExp; label: string; years?: number; season?: true; doses?: number };
+/** Which saved shot or test answers a recommended item, and how long one lasts. Unknown items are left as they are. */
+const SHOT_RULES: ShotRule[] = [
+  { re: /\b(flu|influenza)\b/i, label: 'flu shot', season: true },
+  { re: /\b(shingles|zoster|shingrix)\b/i, label: 'shingles vaccine', doses: 2 },
+  { re: /\b(pneumo\w*|pcv\d*|ppsv\d*|prevnar)\b/i, label: 'pneumonia vaccine' },
+  { re: /\b(tdap|tetanus|td)\b/i, label: 'tetanus shot', years: 10 },
+  { re: /\b(covid|sars.?cov)/i, label: 'COVID-19 shot', years: 1 },
+  { re: /\b(rsv)\b/i, label: 'RSV vaccine' },
+  { re: /\b(hepatitis b|hep b)\b/i, label: 'hepatitis B vaccine' },
+  { re: /\b(hpv)\b/i, label: 'HPV vaccine' },
+  { re: /\bcolonoscop/i, label: 'colonoscopy', years: 10 },
+  { re: /\b(fit|fecal|stool|cologuard)\b/i, label: 'stool test for colon cancer', years: 1 },
+  { re: /\bmammogra/i, label: 'mammogram', years: 2 },
+];
+const COLON = /\b(colon|colorectal)\b/i;
+
+/**
+ * Recommended shots and screenings, each marked with what the records show: done this flu season, done within its
+ * interval, or on record but old. The model called flu and shingles "due" when the records showed them given.
+ * `today` is YYYY-MM-DD.
+ */
+export function markDone<T extends { title: string }>(items: readonly T[], rows: readonly ShotRow[], today: string): (T & { inRecords?: string; doneAs?: string })[] {
+  const live = rows.filter((r) => r.status !== 'rejected');
+  const yr = Number(today.slice(0, 4));
+  // A flu season starts in August: from then the season is this year's, before then last year's.
+  const seasonStart = `${today.slice(5) >= '08-01' ? yr : yr - 1}-08-01`;
+  return items.map((it) => {
+    const found = SHOT_RULES.find((x) => x.re.test(it.title)) ?? (COLON.test(it.title) ? { re: /\b(colonoscop\w*|fit|fecal|stool|cologuard)\b/i, label: 'colon cancer screening' } : null);
+    if (!found) return it;
+    let rule: ShotRule = found;
+    const hits = live
+      .map((r) => ({ name: r.name, on: r.given_on ?? r.done_on ?? '' }))
+      .filter((r) => rule.re.test(r.name))
+      .sort((a, b) => b.on.localeCompare(a.on));
+    if (!hits.length) return { ...it, inRecords: 'No date in their records.' };
+    const last = hits[0];
+    // "Colon cancer screening" lasts as long as the test that was done: 10 years for a colonoscopy, 1 for a stool test.
+    if (!rule.years && !rule.season && !rule.doses && COLON.test(it.title)) rule = SHOT_RULES.find((x) => x.years && x.re.test(last.name)) ?? rule;
+    if (!last.on) return { ...it, inRecords: `In their records (${last.name}), no date saved. Do not call it due; suggest checking the date.` };
+    let says: string;
+    if (rule.season) says = last.on >= seasonStart ? `DONE this flu season, on ${last.on}. Not due.` : `Last one on ${last.on}, before this season: this season's shot is due.`;
+    else if (rule.doses) says = hits.length >= rule.doses ? `DONE: ${hits.length} doses in their records, the last on ${last.on}. Not due.` : `1 dose in their records, on ${last.on}. The second dose may be due: suggest asking.`;
+    else if (rule.years) {
+      const until = `${Number(last.on.slice(0, 4)) + rule.years}${last.on.slice(4)}`;
+      says = until > today ? `DONE on ${last.on}. Not due again until about ${until.slice(0, 7)}.` : `Last one on ${last.on}, more than ${rule.years} year${rule.years > 1 ? 's' : ''} ago: it may be due again.`;
+    } else says = `DONE on ${last.on} (${last.name}). Not due unless their doctor says so.`;
+    return { ...it, inRecords: says, ...(says.startsWith('DONE') ? { doneAs: COLON.test(it.title) ? 'colon cancer screening' : rule.label } : {}) };
+  });
+}
+
+/** One opening sentence from the marked list, for the model to start with: "Your records show your flu shot and shingles vaccine are done." */
+export function shotsHeadline(marked: readonly { title?: string; doneAs?: string }[]): string {
+  const done = [...new Set(marked.map((x) => x.doneAs).filter((x): x is string => !!x))];
+  const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const left = marked.length - marked.filter((x) => x.doneAs).length;
+  if (!done.length) return left ? 'Your records do not show any of these yet.' : '';
+  return `Your records show your ${list(done)} ${done.length > 1 ? 'are' : 'is'} done.${left ? ' Here is what may still be due for your age.' : ''}`;
 }
 
 /** Words in a "same meaning" group that are too wide to be the condition itself ("blood pressure" is not high blood pressure). */

@@ -111,7 +111,7 @@ function skip(c: Check, r: { found?: boolean }): boolean {
 
 /** How to read a result, where the small models read it wrong. */
 const HOW: Record<string, string> = {
-  recommended_screenings: ' (a general list for their age and sex, not what is overdue: say one is done when their records show a date for it)',
+  recommended_screenings: ' (a general list for their age and sex, split into what may be due and what their records show is already done)',
   get_saved_readings: ' (newest first)',
 };
 
