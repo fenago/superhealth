@@ -337,11 +337,8 @@ Next: Call your clinic today.`;
 
 // Build 42: which on-phone size a first run starts with.
 {
-  check('a 12 GB phone starts with the bigger size', defaultDeviceModel(12, false) === 'e4b');
-  check('an 8 GB phone starts with the bigger size', defaultDeviceModel(8, false) === 'e4b');
-  check('a 6 GB phone starts with the smaller size', defaultDeviceModel(6, false) === 'e2b');
-  check('unknown memory: the smaller size', defaultDeviceModel(null, false) === 'e2b');
-  check('someone who already has the smaller size keeps it', defaultDeviceModel(12, true) === 'e2b');
+  check('a new install starts with the smaller, tuned size', defaultDeviceModel(false) === 'e2b');
+  check('someone who already has the bigger size on the phone keeps it', defaultDeviceModel(true) === 'e4b');
 }
 
 // Own Ollama key (Ollama's cloud): engine ids, the default-model rule and the request shape.

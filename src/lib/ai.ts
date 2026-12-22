@@ -213,7 +213,7 @@ export async function loadEngine() {
     getOllamaKey().catch(() => null),
     cloudReady,
   ]);
-  const first = dm ? null : defaultDeviceModel(deviceRamGB(), modelOnPhone('e2b') || !!(await AsyncStorage.getItem(readyKey('e2b')).catch(() => null)));
+  const first = dm ? null : defaultDeviceModel(!modelOnPhone('e2b') && (modelOnPhone('e4b') || !!(await AsyncStorage.getItem(readyKey('e4b')).catch(() => null))));
   let m = DEVICE_MODELS.find((x) => x.id === (dm ?? first)) ?? DEVICE_MODELS[0];
   // The bigger size was chosen on a phone without enough memory for it: use the smaller one, and say why.
   let tooBig = false;

@@ -72,12 +72,13 @@ export function fitForPhone(system: string, text: string, budget: number): { sys
 export const isTooLong = (e: unknown) => /too long|exceed|maximum number of tokens|context/i.test(String((e as any)?.message ?? e));
 
 /**
- * First run with no size chosen: a phone with plenty of memory (about 8 GB or more, like recent Pro
- * iPhones) starts with the bigger, smarter size. Others, and anyone who already has a size, keep theirs.
+ * First run with no size chosen: the smaller, tuned size (fewer misses on the sealed test, about half the time
+ * per answer, a smaller download; docs/audits/2026-12-21-usability-and-ai.md C3). The bigger stock size stays a
+ * choice in AI settings. Someone who already has the bigger one on the phone, from the old default, keeps it, so
+ * an update never makes them download again.
  */
-export function defaultDeviceModel(ramGB: number | null, e2bOnPhone: boolean): 'e2b' | 'e4b' {
-  if (e2bOnPhone) return 'e2b';
-  return ramGB !== null && ramGB >= 7.5 ? 'e4b' : 'e2b';
+export function defaultDeviceModel(e4bOnPhone: boolean): 'e2b' | 'e4b' {
+  return e4bOnPhone ? 'e4b' : 'e2b';
 }
 
 /** The smallest window Gemma 4 is loaded with on a phone (ai-context.ts DEVICE_CONTEXT). */

@@ -165,6 +165,7 @@ questions, especially in Spanish and Kreyòl, are what it needs.
 - These scores were measured on the Mac with the full records and no tool list, so they don't show the trimming in A1. Phones with 8K space will do worse until A1 is fixed.
 - **Recommendation:** make tuned E2B the default on new installs. It is faster, smaller, passes more, and gives 8 GB phones the 16K space. The cost:
   it stated 32 wrong facts to stock E4B's 21, so ship it together with C1. Keep E4B as a choice.
+- **Done December 21:** new installs start with tuned E2B on every phone. Stock E4B stays a choice in AI settings; anyone who already has E4B on the phone keeps it.
 - **Round 3**, if wanted: teach it to use the answers code hands it, and to say when something isn't in the records. Test it with the
   same trimming a phone does.
 
