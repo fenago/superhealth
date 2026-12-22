@@ -38,8 +38,10 @@ export const CATEGORIES = [
 ] as const;
 
 export type LabcorpTest = {
-  /** The page name in https://www.ondemand.labcorp.com/lab-tests/<slug>. */
+  /** The page name in https://www.ondemand.labcorp.com/lab-tests/<slug> (or …/at-home-test-kits/<slug> for a kit). */
   slug: string;
+  /** A kit mailed to the person: they collect the sample at home and mail it back (Labcorp's at-home test kits). */
+  kit?: boolean;
   sku: string;
   name: string;
   /** Cash price in USD, read from the test's own page. For a build-your-own test, the lowest price. */
@@ -73,7 +75,8 @@ export type LabcorpFile = {
   tests: LabcorpTest[];
 };
 
-export const testUrl = (slug: string) => `${LABCORP_SITE}/lab-tests/${slug}`;
+export const testUrl = (slug: string, kit?: boolean) =>
+  kit ? `${LABCORP_SITE}/content/labcorp-ondemand/us/en/at-home-test-kits/${slug}` : `${LABCORP_SITE}/lab-tests/${slug}`;
 
 /* ------------------------------ reading the pages ------------------------------ */
 
@@ -89,14 +92,16 @@ const money = (s: string | undefined) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : NaN;
 };
 
-export type ListingItem = { slug: string; sku: string; name: string; price: number; upTo?: number };
+export type ListingItem = { slug: string; sku: string; name: string; price: number; upTo?: number; kit?: boolean };
 
 /** The "All tests" page: one card per test with its name, page and price. */
 export function parseListing(html: string): ListingItem[] {
   const out: ListingItem[] = [];
   const seen = new Set<string>();
   for (const card of html.split(/class="productcollection__item"/).slice(1)) {
-    const slug = card.match(/href="[^"]*\/lab-tests\/([A-Za-z0-9-]+)(?:\.html)?"/)?.[1];
+    const link = card.match(/href="[^"]*\/(lab-tests|at-home-test-kits)\/([A-Za-z0-9-]+)(?:\.html)?"/);
+    const slug = link?.[2];
+    const kit = link?.[1] === 'at-home-test-kits';
     const sku = card.match(/data-sku="([^"]+)"/)?.[1] ?? '';
     const name = card.match(/title="([^"]+)"/)?.[1];
     const price = money(card.match(/data-price="([^"]*)"/)?.[1] ?? card.match(/<span>\s*\$([\d,.]+)\s*<\/span>/)?.[1]);
@@ -104,7 +109,7 @@ export function parseListing(html: string): ListingItem[] {
     seen.add(slug);
     // A bundle: the card's add-to-cart button carries the highest price you can build it up to.
     const max = /data-isbundleproduct="true"/.test(card) ? money(card.match(/data-finalPriceMax="([^"]*)"/)?.[1]) : NaN;
-    out.push({ slug, sku, name: decode(name).trim(), price, ...(max > price ? { upTo: max } : {}) });
+    out.push({ slug, sku, name: decode(name).trim(), price, ...(max > price ? { upTo: max } : {}), ...(kit ? { kit: true } : {}) });
   }
   return out;
 }
@@ -172,6 +177,7 @@ export function validLabcorpFile(x: any): x is LabcorpFile {
     slugs.add(t.slug);
     if (typeof t.name !== 'string' || !t.name || t.name.length > 120 || !num(t.price)) return false;
     if (t.upTo !== undefined && !(num(t.upTo) && t.upTo > t.price)) return false;
+    if (t.kit !== undefined && typeof t.kit !== 'boolean') return false;
     if (!Array.isArray(t.categories) || !t.categories.every((c: unknown) => typeof c === 'string' && c.length < 60)) return false;
     for (const k of ['sample', 'collection', 'age', 'results', 'fastHours', 'checks', 'why', 'sku'] as const) if (!str(t[k])) return false;
     if (t.parts !== undefined && !(Array.isArray(t.parts) && t.parts.every((p: unknown) => typeof p === 'string' && p.length < 120))) return false;

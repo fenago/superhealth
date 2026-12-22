@@ -7,11 +7,11 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-109 skills and 15 screens that stay as they are.
+111 skills and 15 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 33 |
+| Action skills | 35 |
 | Answer skills | 26 |
 | Camera skills | 9 |
 | Measurement skills | 33 |
@@ -30,6 +30,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **cheaper**: Lower prices for the medicines you take | medicine | medicine, price, pharmacy, coverage, approved | price | yes | price_lookup, fair_price, cheaper_in_family |
 | **labtests**: Get lab tests | labs | person, lab_result, condition, medicine, family_history, vital, price, order, approved | order | yes | lab_tests_for_me |
 | **labday**: Lab day | labs | order, lab, price | order | yes | — |
+| **hometests**: Home tests from the drugstore | labs | person, condition, symptom, lab_result, vital, price, approved | lab_report, lab_result, fact, vital | yes | — |
 | **telehealth**: See a doctor by video | doctor | coverage, condition, symptom, price | visit | yes | — |
 | **nearby**: Find care near me | doctor | person, coverage | clinic, pharmacy, doctor | yes | get_location, find_care_nearby, find_care |
 | **visitprep**: Visit prep | doctor | condition, symptom, medicine, supplement, lab_result, visit_summary, order | fact | yes | — |
@@ -55,6 +56,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **pharmacy**: Pharmacy arrival tip | medicine | pharmacy, medicine, price | pharmacy | yes | — |
 | **requestlabs**: Request my lab results (drafts, never sends) | labs | doctor, lab, lab_report | order | yes | — |
 | **adddoctor**: Add my doctor | doctor | doctor | doctor | yes | find_doctor |
+| **foodlabel**: Check a food label | extra | person, condition, medicine, allergy, lab_result, vital, fact | fact | yes | — |
 | **health**: Connect Apple Health | foundation | person, series, vital | series, vital, lab_result, medicine, condition, allergy, vaccine, procedure | yes | get_health_trends |
 | **checkthese**: Check these | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, visit_summary, document | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result | yes | — |
 | **graphhistory**: Change history | foundation | document, visit_summary, medicine, condition, doctor, lab_result | medicine, condition, doctor, lab_result, document | yes | — |
@@ -70,7 +72,6 @@ Read the graph and answer, often with a visual. They write nothing.
 | **lookups**: Ask the FDA and NIH | extra | medicine, doctor | — | no | check_drug_recalls, lookup_medicine, find_doctor |
 | **labresults**: Your lab results | labs | lab_result, lab_report, condition, supplement, approved | — | no | explain_lab_test, check_result_range |
 | **prevention**: Screenings and shots for you | labs | person, vaccine, procedure, lab_result, condition, family_history, approved | — | no | recommended_screenings, family_screenings, graph_model_hints |
-| **hometests**: Home tests from the drugstore | labs | condition, symptom, approved | — | no | — |
 | **labcorp**: Labcorp OnDemand tests | labs | condition, lab_result, price, approved | — | no | — |
 | **card**: Understand your insurance card | doctor | coverage, document | — | no | check_coverage |
 | **coverage**: See what coverage you can get | doctor | person, coverage | — | no | check_coverage |
@@ -90,6 +91,7 @@ Read the graph and answer, often with a visual. They write nothing.
 | **fallrisk**: My fall risk signs | doctor | person, vital, medicine | — | no | — |
 | **graphdoctor**: Check my graph | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary | — | no | — |
 | **graphlayers**: My health map in rings | foundation | person, medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, lab_report, document, visit_summary, approved | — | no | — |
+| **sugarfoods**: Food for your blood sugar | extra | condition, medicine, lab_result, fact | — | no | — |
 | **search_my_health**: Search my health | foundation | medicine, supplement, prescription, condition, symptom, allergy, doctor, pharmacy, clinic, lab, lab_result, lab_report, vital, series, visit, visit_summary, document, fact | — | no | find_in_records, check_result_range |
 
 ## Camera skills

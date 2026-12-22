@@ -57,7 +57,6 @@ const ANSWER: Record<string, Def> = {
   labresults: { reads: ['lab_result', 'lab_report', 'condition', 'supplement', 'approved'], tools: ['explain_lab_test', 'check_result_range'] },
   // + family_screenings (family-screening.ts): screenings to ask about earlier because of relatives' history.
   prevention: { reads: ['person', 'vaccine', 'procedure', 'lab_result', 'condition', 'family_history', 'approved'], tools: ['recommended_screenings', 'family_screenings', 'graph_model_hints'] },
-  hometests: { reads: ['condition', 'symptom', 'approved'] },
   labcorp: { reads: ['condition', 'lab_result', 'price', 'approved'] },
   card: { reads: ['coverage', 'document'], tools: ['check_coverage'] },
   coverage: { reads: ['person', 'coverage'], tools: ['check_coverage'] },
@@ -88,6 +87,9 @@ const ANSWER: Record<string, Def> = {
   // The layered map (graph-tools/layers.ts): rings out from you or a thing, only real links, each with its reason. Writes nothing.
   graphlayers: { reads: ['person', 'medicine', 'supplement', 'condition', 'doctor', 'pharmacy', 'clinic', 'lab_result', 'lab_report', 'document', 'visit_summary', 'approved'] },
   // Search my health (the magnifying glass): finds records and tools, writes nothing (recent searches are a screen setting).
+  // Food for high blood sugar (sugar-foods.ts): who it is for and the keto caution for their own medicine, worked out in
+  // code. The AI writes nothing; the person's own "I'm trying this" tap on the screen saves the way they eat (eat:way fact).
+  sugarfoods: { reads: ['condition', 'medicine', 'lab_result', 'fact'] },
   search_my_health: { reads: ['medicine', 'supplement', 'prescription', 'condition', 'symptom', 'allergy', 'doctor', 'pharmacy', 'clinic', 'lab', 'lab_result', 'lab_report', 'vital', 'series', 'visit', 'visit_summary', 'document', 'fact'], tools: ['find_in_records', 'check_result_range'] },
 };
 
@@ -98,6 +100,10 @@ const ACTION: Record<string, Def> = {
   // + lab_tests_for_me (lab-picks.ts): what the person is due for and the three big panels, from fixed rules on their record.
   labtests: { reads: ['person', 'lab_result', 'condition', 'medicine', 'family_history', 'vital', 'price', 'order', 'approved'], writes: ['order'], tools: ['lab_tests_for_me'] },
   labday: { reads: ['order', 'lab', 'price'], writes: ['order'] },
+  // Drugstore home tests (home-tests.ts, home-test-save.ts): every result is saved after a tap, from the screen or a
+  // chat confirm. Body results → lab results (one row per thing measured, Invalid kept as Invalid); tap water, radon,
+  // product checks, ancestry and paternity → fact records. Sensitive ones stay private and never go to a cloud AI.
+  hometests: { reads: ['person', 'condition', 'symptom', 'lab_result', 'vital', 'price', 'approved'], writes: ['lab_report', 'lab_result', 'fact', 'vital'] },
   telehealth: { reads: ['coverage', 'condition', 'symptom', 'price'], writes: ['visit'] },
   nearby: { reads: ['person', 'coverage'], writes: ['clinic', 'pharmacy', 'doctor'], tools: ['get_location', 'find_care_nearby', 'find_care'] },
   visitprep: { reads: ['condition', 'symptom', 'medicine', 'supplement', 'lab_result', 'visit_summary', 'order'], writes: ['fact'] },
@@ -133,6 +139,10 @@ const ACTION: Record<string, Def> = {
   pharmacy: { reads: ['pharmacy', 'medicine', 'price'], writes: ['pharmacy'] },
   requestlabs: { reads: ['doctor', 'lab', 'lab_report'], writes: ['order'], drafts: true },
   adddoctor: { reads: ['doctor'], writes: ['doctor'], tools: ['find_doctor'] },
+  // Food label check (food-label.ts): a Nutrition Facts panel read on the phone (or typed in the chat) checked in code
+  // against allergies, medicines, conditions, labs, readings and saved preferences. Writes a food fact (looked at, or
+  // "I ate this") only after the person's tap; an eaten food is linked to the sugar reading 1–3 hours after it.
+  foodlabel: { reads: ['person', 'condition', 'medicine', 'allergy', 'lab_result', 'vital', 'fact'], writes: ['fact'] },
   // Devices and hospital records (Phase 6): watch, cuff, scale and meter readings become series points;
   // a hospital records file (FHIR) comes in as suggestions to confirm, with where each came from.
   health: { reads: ['person', 'series', 'vital'], writes: ['series', 'vital', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'], tools: ['get_health_trends'] },

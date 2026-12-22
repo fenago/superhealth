@@ -97,7 +97,11 @@ const qs = (url: string) => Object.fromEntries(new URL(url).searchParams.entries
   const ids = new Set(LAB_TESTS.map((t) => t.id));
   check('every mapped catalog id exists', Object.keys(CATALOG_LOINC).every((id) => ids.has(id)), Object.keys(CATALOG_LOINC).filter((id) => !ids.has(id)));
   check('every mapped code is a LOINC code', Object.values(CATALOG_LOINC).every((c) => !!cleanCode({ system: 'loinc', code: c })));
-  check('most catalog tests have a code', Object.keys(CATALOG_LOINC).length >= LAB_TESTS.length - 5, LAB_TESTS.filter((t) => !CATALOG_LOINC[t.id]).map((t) => t.id));
+  // Drugstore home-test rows (data/home-tests.ts) never come from a lab report or FHIR file: no code needed.
+  const { HOME_TESTS } = require('@/data/home-tests') as typeof import('@/data/home-tests');
+  const homeOnly = new Set(LAB_TESTS.filter((t) => t.extra && HOME_TESTS.some((h) => [...(h.catalog ?? []), ...(h.alt?.catalog ?? [])].includes(t.id))).map((t) => t.id));
+  const coded = LAB_TESTS.filter((t) => !homeOnly.has(t.id));
+  check('most catalog tests have a code', coded.filter((t) => CATALOG_LOINC[t.id]).length >= coded.length - 5, coded.filter((t) => !CATALOG_LOINC[t.id]).map((t) => t.id));
   for (const t of LAB_TESTS.filter((x) => x.sensitive && CATALOG_LOINC[x.id])) check(`private catalog test has a private code: ${t.id}`, isSensitiveCode(loincFor(t.id)));
   check('A1c is not private', !isSensitiveCode({ system: 'loinc', code: '4548-4' }));
   check('HIV (B20), pregnancy (Z33.1), STI (A54.9), opioid use (F11.20) codes are private', ['B20', 'Z33.1', 'A54.9', 'F11.20'].every((c) => isSensitiveCode({ system: 'icd10', code: c })));

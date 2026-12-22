@@ -23,6 +23,24 @@ export const LABCORP_WHY: Record<string, LabcorpWhy> = {
     why: 'For healthy adults who want to know if their DNA raises their risk, so they can start screenings earlier. You only need it once. A genetic counselor call is included. If cancer or heart disease runs strongly in your family, ask a doctor for a different genetic test.',
   },
 
+  /* ------------------------------ at-home kits (mailed to you) ------------------------------ */
+  'colofit-colon-cancer-test': {
+    checks: 'Hidden blood in stool (FIT), from a kit you use at home and mail back.',
+    why: 'A yearly colon cancer screening for adults 45 and up who are at average risk, with no clinic visit. A positive result does not mean cancer, but it does mean you need a follow-up test, often a colonoscopy.',
+  },
+  'mens-rapid-fertility-test': {
+    checks: 'Sperm count and semen volume, read at home the same day.',
+    why: 'For couples trying for a baby who want a private first check. A low result is a reason to see a doctor, not a final answer: one test can be off, so a doctor will often repeat it.',
+  },
+  'mens-rapid-fertility-test-refill-kit': {
+    checks: 'Refill for the Men’s Rapid Fertility Test: sperm count and semen volume.',
+    why: 'To repeat the home fertility check, since sperm counts change from week to week. Needs the reader from the first kit.',
+  },
+  'first-to-know-syphilis-test': {
+    checks: 'Syphilis antibodies from a finger-stick, with a result at home in about 15 minutes.',
+    why: 'For anyone who may have been exposed. A positive result needs a clinic test to confirm; syphilis is cured with antibiotics. Free testing is also at gettested.cdc.gov.',
+  },
+
   /* ------------------------------ checkups and panels ------------------------------ */
   'expanded-mens-health-test': {
     checks: 'Cholesterol, blood count, kidney and liver, A1C, testosterone, thyroid, PSA, inflammation and more.',

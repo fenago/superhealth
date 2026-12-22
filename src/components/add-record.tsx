@@ -156,7 +156,7 @@ export function AddRecordSheet({ visible, onClose }: { visible: boolean; onClose
             <Text style={{ color: c.textSecondary, fontSize: 15, marginBottom: 4 }}>{t('care.addSub')}</Text>
             {/* First (owner): the most common thing to add, and teeth and eyes live there. */}
             {row('add-body', 'scalemass', t('home.topBodyLabel'), t('home.topBodyHint'), () => go('/you/profile?edit=1'))}
-            {row('add-photo', 'camera.fill', t('care.addPhoto'), t('care.addPhotoSub'), () => go('/tools/snap'))}
+            {row('add-photo', 'camera.fill', t('screens.tileSnap'), t('care.addPhotoSub'), () => go('/tools/snap'))}
             {row('add-photos', 'photo.on.rectangle', t('care.addPhotos'), t('care.addPhotosSub'), fromPhotos)}
             {row('add-file', 'doc.fill', t('care.addFile'), t('care.addFileSub'), pickFile)}
             {row('add-paste', 'doc.on.clipboard', t('care.addPaste'), t('care.addPasteSub'), pasteCopied)}

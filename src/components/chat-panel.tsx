@@ -22,7 +22,7 @@ import { describeSuggestion } from '@/lib/agent';
 import { aiDownloaded, aiReady, aiSupported, cloudProvider, DEVICE_MODELS, startAI, useAI, usingCloud } from '@/lib/ai';
 import { warmAI } from '@/lib/ai-ask';
 import { noteChatCorrection, tapInAnswer, type RatedAnswer } from '@/lib/answer-feedback';
-import { answerMemory, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
+import { answerHomeTest, answerMemory, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
 import { cloudAllows } from '@/lib/consent';
 import type { Cite } from '@/lib/graph';
 import { press } from '@/lib/haptics';
@@ -398,6 +398,19 @@ function Answer({ m, asked, last, personId, personName, onQuick, model, useProfi
         </View>
       ) : null}
       {m.learned ? <LearnedChip count={m.learned} personId={personId} /> : null}
+      {m.homeTest && !m.homeSaved ? (
+        <View testID="hometest-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
+          <Text style={[Type.headline, { color: c.text }]}>{t('hometests.chatSaveQ')}</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <GlassButton testID="hometest-save" title={t('hometests.chatSave')} onPress={() => void answerHomeTest(m.at, true)} style={{ flex: 1 }} />
+            <GlassButton title={t('hometests.chatNotNow')} variant="glass" onPress={() => void answerHomeTest(m.at, false)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : m.homeSaved ? (
+        <Text testID="hometest-saved" accessibilityLiveRegion="polite" style={{ color: m.homeSaved === 'fail' ? c.danger : c.textSecondary, fontSize: 13 }}>
+          {t(m.homeSaved === 'yes' ? 'hometests.chatSaved' : m.homeSaved === 'no' ? 'hometests.chatNotSaved' : 'hometests.saveFail')}
+        </Text>
+      ) : null}
       {m.memory && !m.saved ? (
         <View testID="remember-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
           <Text style={[Type.headline, { color: c.text }]}>{personId === 'me' ? t('toolsa.chatRememberYou') : t('toolsa.chatRememberName', { name: personName })}</Text>

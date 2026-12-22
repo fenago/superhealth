@@ -98,14 +98,15 @@ export function AddRecordButton(p: CornerProps) {
 }
 
 /**
- * The top bar of a screen without a header, the same four everywhere, with words: Add · Ask · Search · SOS.
- * Snap and Body basics are inside Add; every tool is in Search and on Home.
+ * The top bar of a screen without a header, the same everywhere, with words: Add · Snap · Ask · Search · SOS.
+ * Magic Snap is always one tap away; Body basics are inside Add; every tool is in Search and on Home.
  */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
   const t = useT();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }, style]}>
       <AddRecordButton name={t('home.topAdd')} />
+      <SnapButton name={t('home.topSnap')} />
       <TalkButton name={t('home.topAskWord')} />
       <SearchButton name={t('home.topSearch')} />
       <EmergencyLink />
@@ -114,13 +115,14 @@ export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 /**
- * The header's buttons: the same set as every top bar, Add · Ask · Search · SOS. The back arrow and SOS always stay.
+ * The header's buttons: the same set as every top bar, Add · Snap · Ask · Search · SOS. The back arrow, Snap and SOS
+ * always stay.
  * Ask is left out while the floating chat button is on (it opens the same chat: one way in per screen), and Add goes
  * when the title needs the room (large text on a narrow phone).
  */
 export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean } {
   const title = 10 * 11 * Math.max(1, fontScale);
-  const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* SOS */ - n * 44;
+  const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* SOS */ - 44 /* Snap */ - n * 44;
   const talk = !fab && room(3) >= title;
   const add = room(talk ? 3 : 2) >= title;
   return { add, talk };
@@ -129,7 +131,7 @@ export function headerButtonsFor(width: number, fontScale: number, fab: boolean)
 /** The widest a header title can be next to the buttons (back arrow on the left, glass group on the right). */
 export function headerTitleWidth(width: number, fontScale: number, fab: boolean): number {
   const show = headerButtonsFor(width, fontScale, fab);
-  const n = 1 + [show.add, show.talk].filter(Boolean).length;
+  const n = 2 + [show.add, show.talk].filter(Boolean).length;
   return Math.max(84, width - 76 - 28 - (n * 46 + 52));
 }
 
@@ -160,6 +162,7 @@ export function HeaderActions() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       {show.add ? <AddRecordButton compact /> : null}
+      <SnapButton compact />
       {show.talk ? <TalkButton compact /> : null}
       <SearchButton compact />
       <EmergencyLink compact />

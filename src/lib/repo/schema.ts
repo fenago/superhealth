@@ -791,6 +791,7 @@ export const ADD_COLUMNS: Record<string, [string, string][]> = {
     ['category', 'TEXT'], // fear | preference | lifestyle | caregiving | access | goal | other (care-parse.ts LOOSE_CATEGORIES)
     ['tags', 'TEXT'], // JSON string[] ("labcorp", "billing", "callback")
     SOURCE_DETAIL,
+    SENSITIVE, // a private fact (home paternity test, a product drug check): kept from cloud AI, Home and sharing
   ],
   documents: [
     ['subkind', 'TEXT'], // email | pasted_text | pdf | prescription | eob | discharge | referral | visit_notes | voice_note | chat | pill_bottle | lab_report | bill | insurance_card_back | id_card | other

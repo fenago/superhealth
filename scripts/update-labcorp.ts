@@ -86,7 +86,7 @@ async function main() {
       const old = prev.get(item.slug);
       const why = LABCORP_WHY[item.slug];
       try {
-        const html = await get(testUrl(item.slug));
+        const html = await get(testUrl(item.slug, item.kit));
         const p = parseProduct(html);
         if (!p || !Number.isFinite(p.price)) throw new Error('details not found on page');
         if (dumpAt > 0) dump.push(`##### ${item.slug} | ${p.name} | $${p.price}\n${pageText(html).slice(0, 6000)}`);
@@ -98,7 +98,7 @@ async function main() {
         if (!old) log.push(`  + ${item.slug}: $${price}${why ? '' : ' (no why line yet: add it to src/data/labcorp-why.ts)'}`);
         read++;
         const upTo = item.upTo && item.upTo > price ? { upTo: item.upTo } : {};
-        return { slug: item.slug, ...p, price, ...upTo, ...(why ?? {}) };
+        return { slug: item.slug, ...(item.kit ? { kit: true } : {}), ...p, price, ...upTo, ...(why ?? {}) };
       } catch (e) {
         if (old) {
           log.push(`  ? ${item.slug}: ${(e as Error).message}, kept last week's`);
@@ -107,7 +107,7 @@ async function main() {
         // A new test whose page can't be read: use the card on the list page if it has a price.
         if (!Number.isFinite(item.price)) return log.push(`  ? ${item.slug}: ${(e as Error).message}, skipped`), null;
         log.push(`  ? ${item.slug}: ${(e as Error).message}, used the list price $${item.price}`);
-        return { slug: item.slug, sku: item.sku, name: item.name, price: item.price, ...(item.upTo ? { upTo: item.upTo } : {}), categories: [], ...(why ?? {}) };
+        return { slug: item.slug, ...(item.kit ? { kit: true } : {}), sku: item.sku, name: item.name, price: item.price, ...(item.upTo ? { upTo: item.upTo } : {}), categories: [], ...(why ?? {}) };
       }
     })
   ).filter((t): t is LabcorpTest => !!t);

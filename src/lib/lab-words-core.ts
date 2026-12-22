@@ -86,6 +86,8 @@ export const CATALOG_LOINC: Record<string, string> = {
   'u-urine-pregnancy-test': '2106-3', 'u-24-hour-urine-protein': '2889-4', 'u-chlamydia-gonorrhea': '80360-1', 'u-trichomonas': '70167-2', 'st-fit': '29771-3',
   'st-stool-dna-test': '77353-1', 'st-h-pylori-stool-antigen': '17780-8', 'st-stool-culture-gi-pathogen-panel': '625-4', 'st-c-difficile-toxin': '34713-8', 'st-ova-parasites': '10704-5',
   'st-calprotectin': '38445-3', 'sw-rapid-strep-test': '78012-2', 'sw-influenza-a-b': '80382-5', 'sw-covid-19': '94500-6', 'sw-rsv': '40988-8', 'sw-pap-test': '10524-7',
+  // Home test rows (2026-12-21): rapid antigen, upper respiratory specimen.
+  'sw-influenza-a-antigen': '80382-5', 'sw-influenza-b-antigen': '80381-7',
   'sw-hpv-test': '21440-3', 'u-creatinine': '2161-8', 'u-albumin': '14957-5',
 };
 

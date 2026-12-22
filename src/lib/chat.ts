@@ -43,6 +43,11 @@ import { bloodWords, doctorToCall, priceWords, resultsWords, tookWords, videoWor
 import { medReply, offlineIntent, sayPhone, speakable, voiceIntent, type VoiceIntent } from '@/lib/voice-intent';
 import { closeVoiceMode, sayOut, setVoicePrefs, stopSaying, voicePrefs } from '@/lib/voice-mode';
 import { saveSourceText } from '@/lib/you';
+import { getHomeTest } from '@/data/home-tests';
+import { ROW_LABEL, homeTestSaid, saidPicks, type HomeSaid } from '@/lib/home-test-results';
+import { saveHomeBody } from '@/lib/home-test-save';
+import { isSugarFoodQuestion, sugarAnswer, sugarSafety } from '@/lib/sugar-foods';
+import { analyzeFood, foodAnswer, isLabelQuestion, labelFromWords, loadFoodPerson, NO_ONE } from '@/lib/food-label';
 
 /** A button under an answer: opens a screen, or dials. Nothing opens or dials without a tap (or a "yes"). */
 export type ChatLink = { label: string; href?: string; tel?: string };
@@ -64,6 +69,13 @@ export type Msg = {
   by: 'ai' | 'app';
   /** Their saved lists, shown under a whole-health answer (copied by the app, not read aloud). */
   lists?: string;
+  /** A home test result said in chat, offered to save (home-test-results.ts): saved only after a tap. */
+  homeTest?: HomeSaid;
+  /** "Home test" in their language: the lab name the saved result gets. */
+  homeLab?: string;
+  homeSaved?: 'yes' | 'no' | 'fail';
+  /** A private message (a sensitive home test result): never sent on to an AI as history. */
+  private?: boolean;
 };
 export type ChatState = {
   personId: string;
@@ -225,7 +237,11 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
   const my = ++run;
   const alive = () => my === run;
   const person = state.personId;
-  const history = state.msgs.slice(state.from).slice(-6).map((m) => ({ role: m.role, text: m.text }));
+  const history = state.msgs
+    .slice(state.from)
+    .filter((m) => !m.private)
+    .slice(-6)
+    .map((m) => ({ role: m.role, text: m.text }));
   const red = detectRedFlags(said);
   const waiting = offer;
   const wasMed = wantMed;
@@ -248,6 +264,10 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
       // An unknown word or two is a medicine only if the drug lists know it ("Leqembi" yes, "knee hurts" no).
       if (med) i = med.sure || (await normalize(med.med).catch(() => ({ ok: false }))).ok ? { kind: 'cheaper', med: med.med } : { kind: 'ask', text: said };
     }
+    // "My covid test came back positive": the app offers to save it as a home test (a tap saves it), with
+    // what to do next. Answered by the app itself, so a private result never reaches any AI.
+    const home = !red.level && i.kind !== 'emergency' ? homeTestSaid(said) : null;
+    if (home) return void offerHomeTest(home);
     switch (i.kind) {
       case 'emergency':
         if (!red.level) {
@@ -317,6 +337,10 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
 
     // A double dose: Poison Control first, at once, whatever the AI is doing.
     // A low blood sugar now: the rule of 15 and when to call 911, at once.
+    // Food for blood sugar, safety first (sugar-foods.ts sugarSafety): a low sugar now, or sick with diabetes, keto or an
+    // SGLT2 medicine, gets what to do and a 911 button before any food answer (the guide, a food label) can run.
+    const sugarSafe = sugarSafety(said);
+    if (sugarSafe) return void reply({ text: t(sugarSafe === 'low' ? 'sugar.safeLow' : 'sugar.safeSick'), links: [{ label: t('voice.cxCall911'), tel: 'tel:911' }] });
     if (isLowSugar(said)) return void reply({ text: t('voice.cxLowSugar'), links: [{ label: t('voice.cxCall911'), tel: 'tel:911' }] });
     if (isExtraDose(said)) return void reply({ text: t('voice.cxPoison'), links: [{ label: t('voice.callBtn', { name: t('voice.cxPoisonName') }), tel: 'tel:+18002221222' }] });
     // Two hidden surprises, answered straight away without the AI (src/lib/easter-eggs.ts, words in i18n/eggs.ts).
@@ -325,6 +349,21 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
     if (isAreYouDoctor(said)) return void reply({ text: t('eggs.notDoctor'), links: [openLink(t('voice.cxVideo'), '/doctor?tele=1')] });
     const small = smallTalk(said, [...history].reverse().find((m) => m.role === 'ai')?.text);
     if (small) return void reply({ text: t(small === 'hello' ? 'voice.cxHello' : small === 'ok' ? 'voice.cxOk' : 'voice.cxWelcome'), quick: small === 'hello' ? [t('voice.cxStart_whole'), t('voice.start_medicine'), t('voice.start_labs')] : undefined });
+
+    // Food for high blood sugar ("what can I eat with high sugar", "is keto ok", "are Quest bars ok"): the app's own guide
+    // at once, the plate drawn, and the keto caution for their own medicine first (sugar-foods.ts). Works with the AI off.
+    if (!red.level && isSugarFoodQuestion(said)) return void reply({ text: sugarAnswer(said, meds, t), links: [openLink(t('sugar.chatBtn'), '/tools/sugar-foods')] });
+
+    // A food label typed in ("tuna, sodium 230 mg, carbs 7 g, is this ok for me?"): the same check in code as Magic Snap's
+    // food label, against their own record (food-label.ts), with bars. After the 911/988 and low-sugar answers above.
+    // Nothing is saved from the chat; the button opens the camera.
+    if (!red.level && isLabelQuestion(said)) {
+      const d = new Date();
+      const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const who = await loadFoodPerson(person, day).catch(() => ({ ...NO_ONE(day, Date.now()), meds }));
+      if (!alive()) return;
+      return void reply({ text: foodAnswer(analyzeFood(labelFromWords(said) ?? {}, who, t), t), links: [openLink(t('food.chatBtn'), '/tools/snap?food=1')] });
+    }
 
     // Only a list is wanted: the saved list itself, word for word, at once.
     if (state.useProfile && isJustList(said)) {
@@ -398,6 +437,25 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
     reply({ text: t('voice.cxWhyError', { why: e?.message ?? t('toolsa.somethingWrong') }), quick: [said] });
   } finally {
     if (alive()) set({ asking: false, stage: '', live: '', checking: [], early: null });
+  }
+
+  function offerHomeTest(h: HomeSaid) {
+    const test = getHomeTest(h.test);
+    if (!test) return;
+    if (h.sensitive) set({ msgs: state.msgs.map((m, k) => (k === state.msgs.length - 1 ? { ...m, private: true } : m)) });
+    const word = (v: string) => (/^[A-Z][a-z]+$/.test(v) ? t(`hometests.${v.toLowerCase()}` as MessageKey) : v);
+    const results = h.rows.map((r) => `${t(`hometests.r_${ROW_LABEL[r.id] ?? 'd_other'}` as MessageKey)} ${word(r.value)}`).join(', ');
+    const name = t(`hometests.n_${h.test}` as MessageKey);
+    const text = [
+      h.rows.length ? t('hometests.chatHeard', { test: name, results }) : '',
+      t(`hometests.then_${h.test}` as MessageKey),
+      h.sensitive ? t('hometests.chatPrivate') : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const links: ChatLink[] = [{ label: t('hometests.chatOpen'), href: `/tools/home-tests?test=${h.test}` }];
+    if (test.emergency) links.unshift({ label: t('voice.cxCall911'), tel: 'tel:911' });
+    reply({ text, links, homeTest: h.rows.length ? h : undefined, homeLab: t('hometests.homeLab'), private: h.sensitive || undefined });
   }
 
   /** The AI can't answer now: what the records say, the reason, and what to tap. */
@@ -478,6 +536,18 @@ async function savedLabs(person: string): Promise<RangeRow[]> {
   } catch {
     return [];
   }
+}
+
+/** Save (or not) a home test result offered in chat. Nothing is saved without this tap. */
+export async function answerHomeTest(at: number, yes: boolean) {
+  const m = state.msgs.find((x) => x.at === at);
+  if (!m?.homeTest || m.homeSaved) return;
+  const mark = (homeSaved: Msg['homeSaved']) => set({ msgs: state.msgs.map((x) => (x.at === at ? { ...x, homeSaved } : x)) });
+  if (!yes) return mark('no');
+  const test = getHomeTest(m.homeTest.test);
+  if (!test) return mark('fail');
+  const r = await saveHomeBody(state.personId, test, saidPicks(m.homeTest), m.homeLab ?? 'Home test').catch(() => null);
+  mark(r?.ok ? 'yes' : 'fail');
 }
 
 async function learn(person: string, said: string, answer: string, at: number) {

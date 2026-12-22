@@ -6,6 +6,7 @@ import { shortMed } from '@/lib/home-picks';
 import { labKeyOrSlug } from '@/lib/lab-name';
 import { meaningKey, normFor, placeOf, urgentFor } from '@/lib/number-meaning';
 import { isSensitiveName } from '@/lib/sensitive';
+import { isSugarCondition, sugarMedKind } from '@/lib/sugar-foods';
 import { vitalNumbers } from '@/lib/vital-numbers';
 import type { DoseSchedule } from '@/lib/dose-times';
 import type { YouRow } from '@/lib/you';
@@ -41,6 +42,8 @@ export type Subject =
   | (Base & { kind: 'reading'; name: string; value: string; context?: string | null; date: string | null; newest: boolean; /** Shown right after the check. */ fresh?: boolean })
   | (Base & { kind: 'visit'; doctor: boolean; date: boolean; followUp: string | null })
   | (Base & { kind: 'contact'; phone: boolean })
+  /** A blood sugar condition (diabetes, prediabetes): food help, and its start date if missing. Other conditions are a 'gap'. */
+  | (Base & { kind: 'condition'; name: string; since: boolean })
   | (Base & { kind: 'gap'; field: string; label: MessageKey });
 
 export type LinkContext = { facts: StepFacts; steps: NextStep[]; log: LogEntry[]; now: number; sex?: string | null; /** A very high blood pressure this week stands alone: rows only ask for what they lack. */ urgent?: boolean };
@@ -84,6 +87,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     const note = careNoteForMed(s.name);
     if (note) out.push(L(s, note.area === 'dental' ? 'dentist' : 'eyedoc', 'doctor', 2, note.area === 'dental' ? 'mouth' : 'eye', note.area === 'dental' ? 'tellDentist' : 'tellEyeDoc', { route: '/you/profile' }, { step: steps.find((p) => p.id === `care:tell:${note.key}`) }));
     if (f.prices.length > 1) out.push(L(s, 'safe', 'medicine', 1, 'checkmark.shield', 'safe', { route: '/tools/interactions' }));
+    // A diabetes medicine: food for blood sugar (sugar-foods.ts; the keto part names this medicine when it matters).
+    if (sugarMedKind(s.name)) out.push(L(s, 'food', 'medicine', 2, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
     return out;
   }
 
@@ -105,6 +110,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
       if (due) out.push(L(s, 'due', 'labs', 4, 'drop.fill', 'labDue', { route: due.route }, { step: due, vars: { price: due.vars.price } }));
       else out.push(L(s, 'again', 'labs', out1 && daysBetween(s.date, f.today) > 90 ? 3 : 1, 'drop.fill', 'labPrice', { route: `/tools/lab-tests?test=${test.id}` }));
     }
+    // A high A1c or blood sugar: food that helps (sugar-foods.ts).
+    if (out1 && /^(a1c|glu|glucose)$/i.test(s.test)) out.push(L(s, 'food', 'labs', 3, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
     return out;
   }
 
@@ -113,6 +120,9 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     const [v, v2] = vitalNumbers(s.value);
     const age = s.date && ISO.test(s.date) ? daysBetween(s.date, f.today) : null;
     if (key && v != null && urgentFor(key, v, v2)) return [];
+    // A fever in the last 3 days: a home COVID, flu and RSV test (tools/home-tests.tsx), °F or °C.
+    if (key === 'temp' && v != null && s.newest && (age == null || age <= 3) && (v >= 100.4 || (v >= 38 && v < 45)))
+      out.push(L(s, 'hometest', 'labs', 3, 'testtube.2', 'homeTest', { route: '/tools/home-tests?test=rsvcombo' }));
     const rule = checkFor(s.name);
     const guess = key === 'bpest' || key === 'spo2est';
     const norm = key && !guess && key !== 'sugar' ? normFor(key, { age: f.age, sex: x.sex }, s.context) : null;
@@ -131,6 +141,12 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     if (days != null && days >= 0 && days <= 14) out.push(L(s, 'prep', 'doctor', 4, 'checklist', 'prep', { route: '/tools/visit-prep' }, { sig: due }));
     if (!s.doctor) out.push(L(s, 'doctor', 'doctor', 3, 'plus.circle', 'visitDoctor', { ask: 'doctor' }, { gap: true }));
     if (!s.date) out.push(L(s, 'date', 'doctor', 3, 'calendar', 'visitDate', { ask: 'visited_on' }, { gap: true }));
+    return out;
+  }
+  if (s.kind === 'condition') {
+    // The start date asked as before (same id, so a rested ask stays rested), then food for blood sugar.
+    if (!s.since) out.push({ ...L(s, 'since', 'doctor', 2, 'plus.circle', '', { ask: 'since' }, { gap: true }), id: `link:gap:${s.id}:since`, label: 'rowlink.since' });
+    out.push(L(s, 'food', 'doctor', 2, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
     return out;
   }
   if (s.kind === 'contact') return s.phone ? [] : [L(s, 'phone', 'doctor', 3, 'plus.circle', 'phone', { route: `/you/doctor/${s.id}` }, { gap: true })];
@@ -157,7 +173,8 @@ export function subjectOf(row: YouRow, o: { dose?: DoseSchedule | null; newest?:
     case 'allergies':
       return gap('reaction', 'reaction');
     case 'conditions':
-      return row.unconfirmed ? null : gap('since', 'since');
+      if (row.unconfirmed) return null;
+      return isSugarCondition(row.title, v.code) ? { kind: 'condition', id, name: row.title, since: has('since') } : gap('since', 'since');
     case 'procedures':
       return gap('done_on', 'doneOn');
     case 'vaccines':

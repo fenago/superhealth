@@ -9,11 +9,11 @@ import { db, makeRepo, now, sameText, withStatus, write, type RowBase, type With
 
 // ---- Loose facts (anything worth remembering, with a date and where it came from) ---------------
 export type LooseFactRow = RowBase &
-  WithStatus & { text: string; happened_on: string | null; source_label: string | null; category?: string | null; tags?: string | null /* JSON string[] */ };
+  WithStatus & { text: string; happened_on: string | null; source_label: string | null; category?: string | null; tags?: string | null /* JSON string[] */; sensitive?: number };
 export const looseFacts = withStatus(
   makeRepo<LooseFactRow>({
     table: 'loose_facts',
-    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_detail', 'source_ref', 'category', 'tags'],
+    cols: ['text', 'happened_on', 'source_label', 'status', 'source', 'source_detail', 'source_ref', 'category', 'tags', 'sensitive'],
     hasStatus: true,
     order: 'created_at DESC, id',
   }),

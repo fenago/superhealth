@@ -93,7 +93,7 @@ function TestCard({ x, featured }: { x: LabcorpTest; featured?: boolean }) {
         title={featured ? t('labcorp.open', { price: priceText(t, x) }) : t('labcorp.openShort')}
         variant={featured ? 'primary' : 'glass'}
         icon="arrow.up.right.square"
-        onPress={() => openLink(testUrl(x.slug))}
+        onPress={() => openLink(testUrl(x.slug, x.kit))}
         testID={`labcorp-open-${x.slug}`}
       />
     </GlassCard>

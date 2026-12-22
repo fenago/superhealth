@@ -1,15 +1,21 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { IconBadge } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
+import { FoodLabelCard } from '@/components/food-label-card';
 import { Markdown } from '@/components/markdown';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { parseJSON, runAI } from '@/lib/ai';
+import { aiReady, parseJSON, runAI, useAI } from '@/lib/ai';
+import { aiPrompt, analyzeFood, labelFromAI, loadFoodPerson, looksLikePanel, mergeLabel, NO_ONE, parseLabelText, saveFoodScan, type FoodAnalysis, type FoodLabel, type FoodPerson } from '@/lib/food-label';
+import { aiLanguageName } from '@/lib/languages';
+import { useLang } from '@/lib/i18n';
+import { ocrAvailable, ocrImages } from '@/lib/ocr';
+import { todayLocal } from '@/lib/use-care';
 import { getFeature } from '@/lib/features';
 import { openDocument } from '@/lib/open-document';
 import { ingest } from '@/lib/graph';
@@ -31,7 +37,7 @@ import { addWin, celebrate } from '@/lib/wins';
 import { ANY_INPUT_LANGUAGE } from '@/lib/ai-language';
 import { translate, useT, type MessageKey, type Vars } from '@/i18n';
 
-type Kind = 'pill_bottle' | 'bill' | 'lab_report' | 'insurance_card' | 'meter' | 'eye_rx' | 'dental' | 'menu' | 'fridge' | 'plate' | 'other';
+type Kind = 'pill_bottle' | 'bill' | 'lab_report' | 'insurance_card' | 'meter' | 'eye_rx' | 'dental' | 'food_label' | 'menu' | 'fridge' | 'plate' | 'other';
 type Lab = { name?: string; value?: number | string; unit?: string };
 type Snap = {
   type: Kind;
@@ -68,6 +74,8 @@ type Snap = {
     office?: string;
     done?: string;
     codes?: string[];
+    /** food_label: the Nutrition Facts panel and ingredients as printed (lib/food-label.ts FoodLabel). */
+    food?: Record<string, unknown>;
   };
 };
 
@@ -121,6 +129,14 @@ const KIND: Record<Kind, { emoji: string; label: string; labelKey: MessageKey; n
     next: ['chat'],
     ask: 'Explain in plain words what was done at this dental visit or what this estimate is for, what each item usually means, and how to pay less (dental schools, community health centers, a cash discount, a payment plan, asking which work can wait safely). No diagnosis.',
   },
+  food_label: {
+    emoji: '🏷️',
+    label: 'Food label',
+    labelKey: 'food.snapKind',
+    next: ['sugarfoods', 'chat'],
+    // Not used: a food label is checked in code (lib/food-label.ts) and the AI gets aiPrompt.
+    ask: '',
+  },
   menu: {
     emoji: '🍽️',
     label: 'Menu',
@@ -152,7 +168,7 @@ const KIND: Record<Kind, { emoji: string; label: string; labelKey: MessageKey; n
 };
 
 const READ_PROMPT = `Look at this photo. Decide what it is and read what matters. ${ANY_INPUT_LANGUAGE} Reply with ONLY JSON:
-{"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"eye_rx"|"dental"|"menu"|"fridge"|"plate"|"other",
+{"type": "pill_bottle"|"bill"|"lab_report"|"insurance_card"|"meter"|"eye_rx"|"dental"|"food_label"|"menu"|"fridge"|"plate"|"other",
  "title": "a short name for what this is, like 'Metformin 500 mg' or 'Hospital bill from St. Mary's'",
  "data": {
    pill_bottle: "name" (the medicine only, never the patient's name), "strength", "directions", "refills", "patient" (the patient's name as printed), "prescriber" (the doctor's name as printed), "pharmacy" (the pharmacy's name as printed)
@@ -162,9 +178,10 @@ const READ_PROMPT = `Look at this photo. Decide what it is and read what matters
    meter: "kind" ("bp" or "glucose"), "sys", "dia", "pulse", "mgdl" (mmol/L × 18)
    eye_rx (a glasses or contact lens prescription): "rx_kind" ("glasses" or "contacts"), "right" and "left" exactly as printed for OD and OS (like "-2.25 -0.50 x 180 add +2.00"), "date" (YYYY-MM-DD), "office"
    dental (a dental receipt, statement, estimate or visit summary): "date" (YYYY-MM-DD of the visit), "office", "done" (the work listed, in a few words), "codes" (every CDT code printed, like "D1110")
+   food_label (ANY packaged food or drink: a Nutrition Facts panel, an ingredients list, or the front of a package, even if only part shows): "food": {"name", "brand", "serving" (as printed, like "2 oz (56g)"), "servingG", "servingMl", "servings" (servings per container), "servingsAbout" (true if it says "about"), per serving: "calories", "fat", "satFat", "transFat", "cholesterol" (mg), "sodium" (mg), "carbs" (g), "fiber", "sugars", "addedSugars", "sugarAlcohols", "protein", "potassium" (mg), "phosphorus" (mg), "vitD", "calcium", "iron", "ingredients" (the whole list exactly as printed), "contains" (the allergen line after "Contains:"), "claims" (words like "no sugar added", "keto", "low sodium"), "frontOnly" (true when only the front of the package shows and no Nutrition Facts numbers)}
    menu, fridge, plate: "items": [up to 15 short names]
  }}
-Only include fields you can actually read. Never guess a number.`;
+Pick food_label, not fridge or other, for a single packaged food or drink. Only include fields you can actually read. Numbers exactly as printed, never guessed: leave a number out if you can't see it.`;
 
 const num = (v: unknown) => {
   const n = parseFloat(String(v ?? '').replace(/[$,]/g, ''));
@@ -244,18 +261,88 @@ export default function MagicSnap() {
   const [did, setDid] = useState<Did[]>([]);
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState<string[]>([]);
+  const [food, setFood] = useState<{ label: FoodLabel; a: FoodAnalysis; person: FoodPerson; saved?: string } | null>(null);
+  const ai = useAI();
+  const { lang } = useLang();
+  const params = useLocalSearchParams<{ food?: string; devLabel?: string; devPerson?: string }>();
 
-  const go = async (from: 'camera' | 'library') => {
-    press();
-    const p = await pickPhoto(from);
-    if (!p) return;
+  /**
+   * A food label, checked in code against their record (lib/food-label.ts); the scanned product is saved to the graph;
+   * then, with the AI on, a few sentences on top that start from the code's findings.
+   */
+  const checkFood = async (label: FoodLabel, person?: FoodPerson) => {
+    const today = todayLocal();
+    const who = person ?? (await loadFoodPerson(activeId(), today).catch(() => NO_ONE(today)));
+    const a = analyzeFood(label, who, t);
+    let saved: string | undefined;
+    if (a.status === 'ok' && !person)
+      saved = await saveFoodScan(activeId(), label, a, today)
+        .then(() => t('food.savedScan'))
+        .catch((e) => (e?.code === 'norecord' ? undefined : t('food.savedScanFail', { why: e?.message ?? String(e) })));
+    setFood({ label, a, person: who, saved });
+    setSnap((x) => x ?? { type: 'food_label', title: a.title });
+    track('snap');
+    if (a.status !== 'ok' || !aiReady(ai)) return setStage('done');
+    setStage('explaining');
+    try {
+      const out = await runAI([{ type: 'text', text: aiPrompt(a, aiLanguageName(lang)) }], (so) => setAnswer(so), undefined, chatSystem(), { tools: false });
+      setAnswer(out);
+    } catch {}
+    setStage('done');
+    ingest(`${a.title}: ${a.facts}`, 'Magic Snap', a.title);
+  };
+
+  // Developer check on the web preview: /tools/snap?devLabel={...}&devPerson={...} (never in a release build).
+  useEffect(() => {
+    if (!__DEV__ || !params.devLabel) return;
+    try {
+      const l = JSON.parse(String(params.devLabel)) as FoodLabel;
+      const dp = params.devPerson ? (JSON.parse(String(params.devPerson)) as { conditions?: string[]; meds?: string[]; allergies?: string[] }) : null;
+      const person = dp ? { ...NO_ONE(todayLocal(), Date.now()), conditions: (dp.conditions ?? []).map((label) => ({ label })), meds: dp.meds ?? [], allergies: dp.allergies ?? [] } : undefined;
+      const id = setTimeout(() => void checkFood(l, person ?? NO_ONE(todayLocal(), Date.now())), 0);
+      return () => clearTimeout(id);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.devLabel, params.devPerson]);
+
+  /** The phone's own text reading of the photo, as a panel, or null (no OCR in this build, or not a panel). */
+  const readPanel = async (uri: string): Promise<{ label: FoodLabel; sure: boolean } | null> => {
+    if (!ocrAvailable()) return null;
+    const text = await ocrImages([uri]).catch(() => null);
+    if (!text) return null;
+    const label = parseLabelText(text);
+    return { label, sure: looksLikePanel(text, label) };
+  };
+
+  const reset = (p: Photo) => {
     setPhoto(p);
     setSnap(null);
     setDid([]);
     setAnswer('');
     setChecked([]);
+    setFood(null);
     setStage('reading');
+  };
+
+  /** With the AI off: the phone reads the panel and the code checks it. */
+  const goOffline = async (from: 'camera' | 'library') => {
+    press();
+    const p = await pickPhoto(from);
+    if (!p) return;
+    reset(p);
+    const r = await readPanel(p.uri);
+    await checkFood(r?.label ?? {});
+  };
+
+  const go = async (from: 'camera' | 'library') => {
+    press();
+    const p = await pickPhoto(from);
+    if (!p) return;
+    reset(p);
     try {
+      // A Nutrition Facts panel the phone can read itself: exact numbers, no AI needed to read it.
+      const ocr = await readPanel(p.uri);
+      if (ocr?.sure && ocr.label.ingredients) return void (await checkFood(ocr.label));
       const raw = await runAI(
         [
           { type: 'image', path: p.uri, base64: p.base64 },
@@ -267,7 +354,14 @@ export default function MagicSnap() {
         { tools: false },
       );
       const s = parseJSON<Snap>(raw);
+      // The phone read a panel the AI didn't name: still a food label.
+      if ((!s?.type || !KIND[s.type] || s.type === 'other' || s.type === 'fridge') && ocr?.sure) return void (await checkFood(ocr.label));
       if (!s?.type || !KIND[s.type]) throw new Error('unreadable');
+      // A food label: the phone's numbers win, the AI fills the gaps (name, ingredients), then the code checks it.
+      if (s.type === 'food_label') {
+        setSnap(s);
+        return void (await checkFood(mergeLabel(ocr?.label ?? {}, labelFromAI(s.data?.food))));
+      }
       // A lab report goes to the lab importer, which reads and saves every result (and takes more pages).
       if (s.type === 'lab_report') {
         setStage('idle');
@@ -304,30 +398,9 @@ export default function MagicSnap() {
   };
 
   const k = snap ? KIND[snap.type] : null;
-  return (
-    <Screen noTopInset>
-      <FadeIn index={0} style={{ gap: 6 }}>
-        <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
-          {t('toolsc.snapTitle')}
-        </Text>
-        <Muted style={{ fontSize: 15.5 }}>
-          {t('toolsc.snapIntro')}
-        </Muted>
-      </FadeIn>
-      <AIGate>
-        <GlassCard gap={12} tint="primary">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-            {(['pill_bottle', 'bill', 'lab_report', 'insurance_card', 'meter', 'eye_rx', 'dental', 'menu', 'fridge', 'plate'] as Kind[]).map((x) => (
-              <View key={x} style={{ alignItems: 'center', width: 72 }}>
-                <Text style={{ fontSize: 26 }}>{KIND[x].emoji}</Text>
-                <Text style={[Type.caption1, { color: c.textSecondary, textAlign: 'center' }]}>{t(KIND[x].labelKey)}</Text>
-              </View>
-            ))}
-          </View>
-          <GlassButton testID="snap-camera" title={t('toolsc.snapTake')} icon="camera.fill" size="lg" onPress={() => go('camera')} disabled={stage === 'reading' || stage === 'explaining'} />
-          <GlassButton testID="snap-library" title={t('toolsc.snapChoose')} variant="glass" icon="photo" onPress={() => go('library')} disabled={stage === 'reading' || stage === 'explaining'} />
-        </GlassCard>
-
+  const busy = stage === 'reading' || stage === 'explaining';
+  const results = (
+    <>
         {photo ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('share.docOpen')} accessibilityHint={t('share.docOpenHint')} onPress={() => openDocument({ uri: photo.uri, mime: 'image/jpeg' })}>
             <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 220, borderRadius: Radius.md }} resizeMode="cover" accessibilityIgnoresInvertColors />
@@ -366,9 +439,10 @@ export default function MagicSnap() {
               </View>
             ) : null}
             {checked.length ? <Muted style={{ fontSize: 13 }}>{t('toolsc.snapChecked', { list: checked.join(' · ') })}</Muted> : null}
-            {stage === 'explaining' && !answer ? <Muted>{t('toolsc.snapThinking')}</Muted> : null}
-            {answer ? <Markdown text={answer} busy={stage === 'explaining'} /> : null}
-            {stage === 'done' ? (
+            {food ? <FoodLabelCard label={food.label} a={food.a} person={food.person} savedNote={food.saved} ai={answer} aiBusy={stage === 'explaining'} /> : null}
+            {!food && stage === 'explaining' && !answer ? <Muted>{t('toolsc.snapThinking')}</Muted> : null}
+            {!food && answer ? <Markdown text={answer} busy={stage === 'explaining'} /> : null}
+            {stage === 'done' && !food ? (
               <View style={{ gap: 8 }}>
                 <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('toolsc.snapGoFurther')}</Text>
                 {k.next
@@ -385,6 +459,49 @@ export default function MagicSnap() {
             ) : null}
           </GlassCard>
         ) : null}
+    </>
+  );
+  return (
+    <Screen noTopInset>
+      <FadeIn index={0} style={{ gap: 6 }}>
+        <Text accessibilityRole="header" style={[Type.title1, { color: c.text }]}>
+          {t('toolsc.snapTitle')}
+        </Text>
+        <Muted style={{ fontSize: 15.5 }}>
+          {t('toolsc.snapIntro')}
+        </Muted>
+      </FadeIn>
+      {/* A food label works without the AI: the phone reads the panel and the code checks it (lib/food-label.ts). */}
+      {!aiReady(ai) ? (
+        <>
+          <GlassCard gap={10} testID="snap-food-offline">
+            <Text style={[Type.headline, { color: c.text }]}>🏷️ {t('food.offlineTitle')}</Text>
+            <Muted>{ocrAvailable() ? t('food.offlineBody') : t('food.noOcr')}</Muted>
+            {ocrAvailable() ? (
+              <>
+                <GlassButton testID="snap-food-camera" title={t('toolsc.snapTake')} icon="camera.fill" onPress={() => goOffline('camera')} disabled={busy} />
+                <GlassButton testID="snap-food-library" title={t('toolsc.snapChoose')} variant="glass" icon="photo" onPress={() => goOffline('library')} disabled={busy} />
+              </>
+            ) : null}
+          </GlassCard>
+          {results}
+        </>
+      ) : null}
+      <AIGate>
+        <GlassCard gap={12} tint="primary">
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+            {(['food_label', 'pill_bottle', 'bill', 'lab_report', 'insurance_card', 'meter', 'eye_rx', 'dental', 'menu', 'fridge', 'plate'] as Kind[]).map((x) => (
+              <View key={x} style={{ alignItems: 'center', width: 72 }}>
+                <Text style={{ fontSize: 26 }}>{KIND[x].emoji}</Text>
+                <Text style={[Type.caption1, { color: c.textSecondary, textAlign: 'center' }]}>{t(KIND[x].labelKey)}</Text>
+              </View>
+            ))}
+          </View>
+          <GlassButton testID="snap-camera" title={t('toolsc.snapTake')} icon="camera.fill" size="lg" onPress={() => go('camera')} disabled={busy} />
+          <GlassButton testID="snap-library" title={t('toolsc.snapChoose')} variant="glass" icon="photo" onPress={() => go('library')} disabled={busy} />
+        </GlassCard>
+
+        {results}
       </AIGate>
     </Screen>
   );

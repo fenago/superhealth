@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checked": "2026-12-14",
+  "checked": "2026-12-22",
   "tests": [
     {
       "slug": "tuberculosis-test",
@@ -291,6 +291,30 @@
       ],
       "checks": "Kidney and liver, blood count, urine, cholesterol, A1C and thyroid (TSH).",
       "why": "A basic yearly checkup for women. It catches common silent problems like high sugar, high cholesterol or a slow thyroid."
+    },
+    {
+      "slug": "colofit-colon-cancer-test",
+      "kit": true,
+      "sku": "182949",
+      "name": "ColoFIT Home Collection Test",
+      "price": 89,
+      "categories": [
+        "General Health",
+        "Annual Wellness",
+        "Women's Health",
+        "Men's Health"
+      ],
+      "sample": "Fecal",
+      "collection": "Home collection. Mail sample to lab for results",
+      "age": "18-100",
+      "results": "3 – 4 days",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Fecal Immunochemical Test (FIT)"
+      ],
+      "checks": "Hidden blood in stool (FIT), from a kit you use at home and mail back.",
+      "why": "A yearly colon cancer screening for adults 45 and up who are at average risk, with no clinic visit. A positive result does not mean cancer, but it does mean you need a follow-up test, often a colonoscopy."
     },
     {
       "slug": "custom-micronutrient-panel",
@@ -1244,26 +1268,12 @@
       "fasting": false,
       "hsa": true,
       "parts": [
+        "Complete Blood Count (CBC)",
         "Ferritin",
-        "Vitamin B12",
-        "Folate (Folic Acid)",
-        "Red Blood Count",
-        "White Blood Count",
-        "Hemoglobin",
-        "Hematocrit",
-        "Platelet Count",
         "Iron",
-        "Total Iron Binding Capacity",
-        "Reticulocyte Count",
-        "Immature Granulocytes",
-        "Monocytes",
-        "Lymphs",
-        "Neutrophils",
-        "Immature Cells",
-        "Eosinophils",
-        "Basophils",
-        "Mean Corpuscular Volume",
-        "Mean Corpuscular Hemoglobin"
+        "Total Iron Binding Capacity (TIBC)",
+        "Vitamin B12",
+        "Folate (Folic Acid)"
       ],
       "checks": "Blood count, iron, ferritin, B12, folate and more.",
       "why": "Pale, tired or short of breath? This looks for anemia and its most common causes in one test."
@@ -2094,6 +2104,29 @@
       ],
       "checks": "AMH, FSH and estradiol.",
       "why": "A fuller look at egg supply than AMH alone, for family planning."
+    },
+    {
+      "slug": "mens-rapid-fertility-test",
+      "kit": true,
+      "sku": "CON001",
+      "name": "Men's Rapid Fertility Test",
+      "price": 199,
+      "categories": [
+        "Men's Health",
+        "Fertility"
+      ],
+      "sample": "Semen",
+      "collection": "Home collection. Same day results",
+      "age": "18-100",
+      "results": "Same day at home",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Sperm Concentration",
+        "Semen Volume"
+      ],
+      "checks": "Sperm count and semen volume, read at home the same day.",
+      "why": "For couples trying for a baby who want a private first check. A low result is a reason to see a doctor, not a final answer: one test can be off, so a doctor will often repeat it."
     },
     {
       "slug": "homocysteine-test",
@@ -3300,6 +3333,28 @@
       "why": "Helps find Graves’ disease, a common cause of an overactive thyroid."
     },
     {
+      "slug": "mens-rapid-fertility-test-refill-kit",
+      "kit": true,
+      "sku": "CON002",
+      "name": "Men's Rapid Fertility Test Refill Kit",
+      "price": 99,
+      "categories": [
+        "Fertility"
+      ],
+      "sample": "Semen",
+      "collection": "Home collection. Same day results",
+      "age": "18-100",
+      "results": "Same day at home",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Sperm Concentration",
+        "Semen Volume"
+      ],
+      "checks": "Refill for the Men’s Rapid Fertility Test: sperm count and semen volume.",
+      "why": "To repeat the home fertility check, since sperm counts change from week to week. Needs the reader from the first kit."
+    },
+    {
       "slug": "vitamin-a-test",
       "sku": "017509",
       "name": "Vitamin A Test",
@@ -3397,6 +3452,28 @@
       "upTo": 426,
       "checks": "You pick from nutrients plant-based eaters can run low on.",
       "why": "Vegan or vegetarian? Check the nutrients plant diets can lack."
+    },
+    {
+      "slug": "first-to-know-syphilis-test",
+      "kit": true,
+      "sku": "CON003",
+      "name": "First To Know® Syphilis Test",
+      "price": 39,
+      "categories": [
+        "Immunity & Infectious Disease",
+        "Sexual Health"
+      ],
+      "sample": "Blood",
+      "collection": "Home collection. Same day results",
+      "age": "18-100",
+      "results": "Same day at home (within 15 minutes)",
+      "fasting": false,
+      "hsa": true,
+      "parts": [
+        "Syphilis"
+      ],
+      "checks": "Syphilis antibodies from a finger-stick, with a result at home in about 15 minutes.",
+      "why": "For anyone who may have been exposed. A positive result needs a clinic test to confirm; syphilis is cured with antibiotics. Free testing is also at gettested.cdc.gov."
     },
     {
       "slug": "d-dimer-test",

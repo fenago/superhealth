@@ -350,6 +350,18 @@ reset();
 asked = [];
 a = await say('I took my metformin twice by accident');
 ok(/1-800-222-1222/.test(a.text) && a.links?.[0]?.tel === 'tel:+18002221222' && asked.length === 0, 'a double dose: Poison Control at once, with a call button');
+// Food for blood sugar, safety first: a low sugar now, or sick on keto or an SGLT2 medicine, gets what to do and 911.
+for (const [q, want] of [['my sugar is low and I feel shaky, what should I eat?', /15 grams/], ["I'm on Jardiance and started keto, now I keep throwing up and my belly hurts, what should I eat?", /Get care now/], ['on keto with farxiga, breathing fast and feel sick, what snacks are ok', /Get care now/]] as const) {
+  reset();
+  a = await say(q);
+  ok(a.by === 'app' && asked.length === 0 && want.test(a.text) && a.links?.[0]?.tel === 'tel:911', `"${q}": safety answer with 911: ${a.text.slice(0, 60)}`);
+}
+// Food for high blood sugar (lib/sugar-foods.ts): the app's own guide at once, the plate drawn, a button to the screen.
+for (const [lang, q] of [['en', 'what can I eat with high sugar'], ['es', 'qué puedo comer con azúcar alta'], ['ht', 'kisa m ka manje si sik mwen wo'], ['en', 'is keto good for diabetes'], ['en', 'are Quest bars ok']] as const) {
+  reset();
+  a = await say(q, lang);
+  ok(a.by === 'app' && asked.length === 0 && a.links?.[0]?.href === '/tools/sugar-foods' && (/```chart/.test(a.text) || /Quest/.test(a.text)), `[${lang}] "${q}": the food guide at once: ${a.text.slice(0, 60)}`);
+}
 ok(/no emergency sign/.test(answerNotes('I have a headache', null, false)) && /no emergency sign/.test(answerNotes('since yesterday', 'I have a headache', false)) && answerNotes('chest pain', null, true) === '', 'a plain symptom is not a 911 answer; a flagged one is left to the safety rules');
 reset();
 a = await say('mwen gen tèt fè mal', 'ht');

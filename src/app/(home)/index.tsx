@@ -123,10 +123,11 @@ export default function Home() {
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingBottom: insets.bottom + BottomTabInset + 24 + fabSpace }}>
         <Entrance index={0} style={{ paddingHorizontal: 20, gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {/* The same top bar as every screen, with words: Add · Search · SOS. Ask is the box right under the greeting,
-                so it isn't here twice. Snap and Body basics are inside Add; every tool is in Search and at the bottom. */}
+            {/* The same top bar as every screen, with words: Add · Snap · Search · SOS. Ask is the box right under the
+                greeting, so it isn't here twice. Magic Snap stays one tap away (it's a main feature, used in the store). */}
             <Frost radius={24} style={{ flex: 1, flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: 4 }}>
               <TopButton testID="home-add" sf="plus" name={t('home.topAdd')} label={t('care.addTitle')} hint={t('care.addSub')} onPress={() => setAddOpen(true)} />
+              <TopButton testID="home-snap" sf="camera.fill" name={t('home.topSnap')} label={t('screens.tileSnap')} hint={t('screens.tileSnapSub')} onPress={() => router.push('/tools/snap' as never)} />
               <TopButton testID="home-search" sf="magnifyingglass" name={t('home.topSearch')} label={t('search.title')} hint={t('search.hint')} onPress={() => router.push('/search' as never)} />
               <TopButton testID="home-sos" sf="cross.case.fill" name={t('safety.sosShort')} label={t('safety.emergencyLink')} hint={t('safety.emergencyLinkHint')} color="#FF8A8A" onPress={() => setSosOpen(true)} />
             </Frost>
