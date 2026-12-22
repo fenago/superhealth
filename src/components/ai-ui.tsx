@@ -323,7 +323,8 @@ export function PhotoPreview({ uri }: { uri: string }) {
  * "Open <feature>" chips under an AI answer (from askAI's `actions`). Each one navigates to the feature.
  * Shared by the Ask tab and hub agents.
  */
-export function FeatureChips({ features }: { features: Feature[] }) {
+/** onOpen: told which one was tapped (the chat keeps it with the answer, answer-feedback.ts). */
+export function FeatureChips({ features, onOpen }: { features: Feature[]; onOpen?: (f: Feature) => void }) {
   const c = useTheme();
   const t = useT();
   const { lang } = useLang();
@@ -342,6 +343,7 @@ export function FeatureChips({ features }: { features: Feature[] }) {
             hitSlop={4}
             onPress={() => {
               press();
+              onOpen?.(f);
               closeVoiceMode(); // the chat over a page closes, so the screen that opens is what you see
               router.push(f.route as never);
             }}

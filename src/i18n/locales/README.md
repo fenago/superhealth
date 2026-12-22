@@ -34,6 +34,9 @@ text never shows; `bun scripts/i18n-export.ts --missing <lang>` lists them with 
 
 - `profile.languageNote` (2026-12-13): no longer says only Español and Kreyòl are new.
 - `onboarding.moreLangs` (2026-12-13): now points to the full language list instead of "more languages are coming".
+- `medicine.listCheck` (2026-12-21): names the store and says the month plainly; new `{store}` placeholder.
+- `doctor.teleCircleNote` (2026-12-21): now says Circle Medical is one choice that costs more than a one-time visit.
+- `labres.impPrivacy` (2026-12-21): now says Labcorp, Quest and MyChart reports are read without the AI.
 
 ## Plurals
 

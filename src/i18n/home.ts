@@ -1,7 +1,7 @@
 /** Home screen. Source: docs/audits/2026-12-12/words.md ("Home") and imagineer.md D2 ("The loop closes"). */
 const en = {
   question: 'What do you need help with?',
-  askQuestion: 'Or ask a question',
+  askQuestion: 'Ask a question',
   moreWays: 'More ways to help',
   getStarted: 'Get started: {done} of {total} done',
   askLabel: 'Ask a question',
@@ -84,6 +84,7 @@ const en = {
   pickWhyListed: 'Because {name} is on your list.',
   pickWhyAge: 'Because of your age.',
   pickWhyRecords: 'Based on the records on this phone.',
+  pickWhyMany: 'Many adults need this. Check if it fits you.',
   pickLabGo: 'See lab prices',
   pickBpGo: 'Log my blood pressure',
   pickVisitGo: 'See a doctor',
@@ -185,7 +186,7 @@ const en = {
 // NEEDS NATIVE REVIEW
 const es: Partial<typeof en> = {
   question: '¿Con qué le ayudamos hoy?',
-  askQuestion: 'O haga una pregunta',
+  askQuestion: 'Haga una pregunta',
   moreWays: 'Más formas de ayudar',
   getStarted: 'Para empezar: {done} de {total}',
   askLabel: 'Hacer una pregunta',
@@ -262,6 +263,7 @@ const es: Partial<typeof en> = {
   pickWhyListed: 'Porque {name} está en su lista.',
   pickWhyAge: 'Por su edad.',
   pickWhyRecords: 'Según los datos guardados en este teléfono.',
+  pickWhyMany: 'Muchos adultos lo necesitan. Vea si es para usted.',
   pickLabGo: 'Ver precios de laboratorio',
   pickBpGo: 'Anotar mi presión',
   pickVisitGo: 'Ver a un médico',
@@ -359,7 +361,7 @@ const es: Partial<typeof en> = {
 // NEEDS NATIVE REVIEW
 const ht: Partial<typeof en> = {
   question: 'Ak kisa nou ka ede w jodi a?',
-  askQuestion: 'Oswa poze yon kesyon',
+  askQuestion: 'Poze yon kesyon',
   moreWays: 'Lòt fason nou ka ede',
   getStarted: 'Pou kòmanse: {done} sou {total} fèt',
   askLabel: 'Poze yon kesyon',
@@ -436,6 +438,7 @@ const ht: Partial<typeof en> = {
   pickWhyListed: 'Paske {name} sou lis ou.',
   pickWhyAge: 'Poutèt laj ou.',
   pickWhyRecords: 'Dapre dosye ki sou telefòn sa a.',
+  pickWhyMany: 'Anpil granmoun bezwen sa. Gade si li bon pou ou.',
   pickLabGo: 'Gade pri laboratwa',
   pickBpGo: 'Note tansyon mwen',
   pickVisitGo: 'Wè yon doktè',

@@ -35,11 +35,15 @@ export async function ensureLearn(sql: Sql): Promise<void> {
   await sql.exec(LEARN_DDL);
 }
 
-/** Forget one scope's personal layer and cached vectors (decisions stay: they are the person's fixes). */
-export async function dropLearn(sql: Sql, scope: string, o: { vectors?: boolean; learner?: string } = {}): Promise<void> {
+/**
+ * Forget one scope's personal layer and cached vectors (decisions stay: they are the person's fixes). `log`: also the
+ * Yes / No answers and "shown" notes in pg_learn_log (the scoreboard and the declared heads' layers start again).
+ */
+export async function dropLearn(sql: Sql, scope: string, o: { vectors?: boolean; learner?: string; log?: boolean } = {}): Promise<void> {
   await ensureLearn(sql);
   const lw = o.learner ? ' AND learner = ?' : '';
   const args = o.learner ? [scope, o.learner] : [scope];
   await sql.run(`DELETE FROM pg_learn WHERE scope = ?${lw}`, ...args);
   if (o.vectors !== false) await sql.run(`DELETE FROM pg_learn_vec WHERE scope = ?${lw}`, ...args);
+  if (o.log) await sql.run('DELETE FROM pg_learn_log WHERE scope = ?', scope);
 }

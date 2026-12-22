@@ -469,7 +469,7 @@ export default function AISettings() {
         {DEVICE_MODELS.map((m) => (
           <View key={m.id} style={{ gap: 2 }}>
             <Chip
-              label={`${m.name} · ${m.sizeGB} GB`}
+              label={t(m.id === 'e4b' ? 'ai.modelE4b' : 'ai.modelE2b')}
               selected={ai.engine === 'device' && ai.deviceModel === m.id}
               onPress={() => pickDevice(m.id)}
             />
@@ -530,7 +530,7 @@ export default function AISettings() {
         {ai.status === 'downloading' && !downloaded ? <Muted style={{ fontSize: 13.5 }}>{t('ai.privateDownloading', { pct: Math.round(ai.progress * 100) })}</Muted> : null}
         {downloaded ? (
           <Button
-            title={`Remove ${MODEL.name} (frees ${MODEL.sizeGB} GB)`}
+            title={`Remove the AI from this phone (frees ${MODEL.sizeGB} GB)`}
             variant="ghost"
             onPress={async () => {
               await removeAI();

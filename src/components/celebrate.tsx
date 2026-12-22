@@ -8,10 +8,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Dimensions, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 
 import { useReduceMotion } from '@/components/glass';
-import { Radius, Type, type ThemeColor } from '@/constants/theme';
+import { BottomTabInset, Radius, Type, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { announce, success } from '@/lib/haptics';
@@ -73,6 +74,7 @@ export function Celebrations() {
   const c = useTheme();
   const t = useT();
   const reduce = useReduceMotion();
+  const insets = useSafeAreaInsets();
   const wins = useWins();
   const winsRef = useRef(wins);
   const tRef = useRef(t);
@@ -128,7 +130,7 @@ export function Celebrations() {
           ))}
         </View>
       ) : null}
-      <View style={styles.wrap}>
+      <View style={[styles.wrap, win.low ? { top: undefined, bottom: insets.bottom + BottomTabInset + 16 } : null]}>
         <View
           accessibilityLiveRegion="polite"
           style={[styles.card, { backgroundColor: c.glassFillOpaque, borderColor: c.line, boxShadow: `0px 10px 30px ${c.shadow}` }]}>

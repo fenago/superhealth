@@ -10,7 +10,7 @@ export { encode, encodeAll, updateEncode, lastLayer, msgEdges, type EncState } f
 export { linkLogits, sameLogits, rerankScores, runHead, readHead, poolOf, type HeadOut, type HeadRow } from './heads';
 export { linkCandidates, sameCandidates, oddCandidates } from './candidates';
 export { GraphLearner, createLearner, type LearnerOpts } from './infer';
-export { labelsOf, fitLayer, applyLayer, viaOf, decisionRows, loadLayers, saveLayers, PERSONAL_DEFAULTS, type Label, type PersonalLayer, type PersonalOpts } from './personal';
+export { labelsOf, fitLayer, applyLayer, viaOf, decisionRows, loadLayers, saveLayers, headKey, parseHeadKey, logAnswers, PERSONAL_DEFAULTS, type Label, type LogAnswer, type PersonalLayer, type PersonalOpts } from './personal';
 export { LEARN_DDL, LEARN_TABLES, ensureLearn, dropLearn } from './ddl';
 export { readGraph } from './read';
 export { baseline, median, mad, BASELINE_DEFAULTS, type Reading, type BaselineOpts, type BaselineResult } from './baseline';

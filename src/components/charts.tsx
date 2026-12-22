@@ -483,11 +483,11 @@ export function parseCompare(body: string): PriceCompareProps | null {
   return { title: str(j.title), unit: str(j.unit), items, note: str(j.note) };
 }
 
-/** ```range {"title","value","unit","usual":[low,high],"source"} (model-given ranges are marked "from the answer"). */
+/** ```range {"title","value","unit","usual":[low,high],"source"} (model-given ranges are marked "from the answer"; the app's own, from src/data/ranges.ts or the report, carry "from":"app-ranges"). */
 export function parseRange(body: string): RangeGaugeProps | null {
   const j = jsonIn(body);
   if (!j || !Array.isArray(j.usual) || j.usual.length < 2) return null;
-  const p: RangeGaugeProps = { title: str(j.title), value: n(j.value), unit: str(j.unit), usual: [n(j.usual[0]), n(j.usual[1])], source: str(j.source), fromAnswer: true };
+  const p: RangeGaugeProps = { title: str(j.title), value: n(j.value), unit: str(j.unit), usual: [n(j.usual[0]), n(j.usual[1])], source: str(j.source), fromAnswer: j.from !== 'app-ranges' };
   return validRange(p) ? p : null;
 }
 

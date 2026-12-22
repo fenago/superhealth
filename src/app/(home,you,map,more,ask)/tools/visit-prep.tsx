@@ -4,6 +4,7 @@ import { Share, Switch, Text, View } from 'react-native';
 
 import { AIAnswer, AIGate } from '@/components/ai-ui';
 import { NextSteps } from '@/components/feature-ui';
+import { AskDoctorNotes } from '@/components/model-notes';
 import { Field } from '@/components/tool-ui';
 import { Button, Card, Muted, Screen } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -142,6 +143,7 @@ Reply with ONLY JSON: {"questions": ["...", "..."], "bring": ["things to bring"]
           </Card>
         </AIGate>
       ) : null}
+      <AskDoctorNotes />
       <NextSteps id="visitprep" />
     </Screen>
   );

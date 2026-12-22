@@ -537,5 +537,108 @@ for (const [typed, cand, want] of [
   ['tylenol', 'Tylenol', true], ['water pill', 'water', true], ['advair diskus', 'Advair', true], ['sleep better please', 'My Way', false],
 ] as const) ok(nameMatches(typed, cand) === want, `nameMatches(${typed}, ${cand}) should be ${want}`);
 
+// ---------- 9. day one, no AI: cost, lab number, sick now, never internal rows (docs/audits/2026-12-21 §1) ----------
+{
+  const off = require('@/lib/offline-answer') as typeof import('@/lib/offline-answer');
+  const { recordsSay, isInternalRow } = require('@/lib/chat-records') as typeof import('@/lib/chat-records');
+  const mine = ['Lisinopril 10 mg', 'Metformin 500 mg', 'Atorvastatin 20 mg'];
+  // 1. a medicine's cost said by what it is for
+  ok(off.medsForCost('my blood pressure pill costs $60', mine)?.[0] === 'Lisinopril 10 mg', 'blood pressure pill → lisinopril');
+  ok(off.medsForCost('my sugar medicine is too expensive', mine)?.[0] === 'Metformin 500 mg', 'sugar medicine → metformin');
+  ok(off.medsForCost('cuánto cuesta mi pastilla de la presión', mine)?.[0] === 'Lisinopril 10 mg', 'Spanish: presión → lisinopril');
+  ok(off.medsForCost('my cholesterol pills cost too much', ['Lipitor 20 mg'])?.[0] === 'Lipitor 20 mg', 'a brand name is matched by its generic');
+  ok(off.medsForCost('my blood pressure pill costs $60', ['Metformin 500 mg'])?.length === 0, 'none of theirs: an empty list, not a wrong medicine');
+  ok(off.medsForCost('my blood pressure pills cost too much', ['Lisinopril 10 mg', 'Amlodipine 5 mg'])?.length === 2, 'two of theirs: both, to ask which');
+  ok(off.medsForCost('how much does a blood pressure check cost', mine) === null, 'a check is not a medicine');
+  ok(off.medsForCost('is my blood pressure ok', mine) === null, 'no cost words: not a cost question');
+  ok(off.paidAmount('my pill costs $60') === 60 && off.paidAmount('pago 45 dolares') === 45 && off.paidAmount('no number') === null, 'what they pay now');
+  // 2. a lab number
+  const a1c = off.labInQuestion('My A1C came back 7.2, what does that mean?');
+  ok(a1c?.key === 'a1c' && a1c.value === 7.2, `A1c 7.2 parsed: ${JSON.stringify(a1c)}`);
+  ok(off.labInQuestion('mi A1c salió 7,2')?.value === 7.2, 'Spanish decimal comma');
+  ok(off.labInQuestion('my b12 is 150')?.key === 'b12' && off.labInQuestion('my b12 is 150')?.value === 150, 'B12 is not 12');
+  ok(off.labInQuestion('my LDL was 130')?.key === 'ldl', 'LDL before cholesterol');
+  ok(off.labInQuestion('when is my next A1c due') === null, 'no number: not parsed');
+  ok(off.labInQuestion('an a1c test costs $49') === null, 'an impossible A1c (49%) is not a result');
+  const s = off.labPosition(a1c!, []);
+  ok(s.position === 'above' && s.from === 'usual' && /4–5\.6%/.test(s.range), `A1c 7.2 above the usual range: ${JSON.stringify(s)}`);
+  ok(off.labPosition(off.labInQuestion('my hdl is 70')!, []).higherIsBetter, 'HDL: higher is better');
+  ok(off.labPosition(off.labInQuestion('my a1c is 5.2')!, []).position === 'inside', 'A1c 5.2 inside');
+  const row = (v: number, d: string) => ({ test_key: 'a1c', name: 'Hemoglobin A1c', value: v, unit: '%', ref_low: 4.8, ref_high: 5.6, observed_on: d });
+  const withSaved = off.labPosition(a1c!, [row(7.2, '2026-12-01'), row(6.8, '2026-06-01')]);
+  ok(withSaved.from === 'report' && withSaved.before?.value === 6.8, `same result saved: the report's range and the one before: ${JSON.stringify(withSaved)}`);
+  ok(off.labFromSaved('what does my A1c mean', [row(6.8, '2026-06-01')])?.value === 6.8, 'no number: their saved A1c');
+  ok(off.labFromSaved('when is my next A1c due', [row(6.8, '2026-06-01')]) === null, 'a due date question is not a meaning question');
+  const sugar = off.labInQuestion('my blood sugar is 450');
+  ok(off.labPosition(sugar!, []).urgent?.level === 'now', 'a sugar of 450 says call now');
+  ok(/```range\n\{"title":"Your A1c","value":7.2,"unit":"%","usual":\[4,5.6\]/.test(off.rangeBlock(s, 'Your A1c')), 'a range bar block');
+  // 3. sick now
+  ok(off.isSickNow('my son has a fever, where should I go') && off.isSickNow('I have a sore throat') && off.isSickNow('¿a dónde debo ir?'), 'sick now');
+  ok(!off.isSickNow('what is my health situation') && !off.isSickNow('what are the side effects of metformin'), 'not sick now');
+  // 4. internal rows
+  ok(isInternalRow('Came for: lab tests') && isInternalRow('Step goal: 7000 steps a day') && !isInternalRow('Hemoglobin A1c: 7.2 %'), 'internal rows known');
+  const said = recordsSay({ groups: [{ table: 'loose_facts', items: [{ label: 'Came for: lab tests' }, { label: 'Came for: lower medicine prices' }] }] } as never, 'WHY', (k) => k);
+  ok(!/Came for/.test(said) && /cxNotFound/.test(said), `"Came for:" rows are never an answer: ${said}`);
+
+  // End to end, AI off.
+  aiOn = false;
+  status = 'off';
+  meds = ['Lisinopril 10 mg', 'Metformin 1000 mg'];
+  reset();
+  a = await say('My blood pressure pill costs $60');
+  ok(/PRICE Lisinopril/.test(a.text) && /Lisinopril/.test(a.text) && /\$60/.test(a.text) && a.links?.some((l) => l.href === '/tools/cheaper?q=Lisinopril%2010%20mg') === true, `AI off: blood pressure pill → its price: ${a.text}`);
+  reset();
+  a = await say('my pressure medicine is too expensive');
+  ok(/PRICE Lisinopril/.test(a.text) && a.links?.some((l) => l.href === '/tools/ai-settings') === true, `AI off, a cost question the commands miss: its price and the AI button: ${a.text}`);
+  meds = ['Lisinopril 10 mg', 'Amlodipine 5 mg', 'Metformin 1000 mg'];
+  reset();
+  a = await say('My blood pressure pills cost too much');
+  ok(/Which medicine/.test(a.text) && a.quick?.join() === 'Lisinopril 10 mg,Amlodipine 5 mg', `two blood pressure medicines: asks which, offering only those: ${a.quick}`);
+  meds = ['Lisinopril 10 mg', 'Metformin 1000 mg'];
+  reset();
+  a = await say('My A1C came back 7.2, what does that mean?');
+  ok(/above the usual range/.test(a.text) && /```range/.test(a.text) && /talk to your doctor/i.test(a.text) && !/Came for/.test(a.text), `AI off: A1c 7.2 → above the usual range, a bar, the doctor: ${a.text}`);
+  ok(!/diabetes|prediabetes/i.test(a.text.replace(/American Diabetes Association/g, '')), 'never names a disease on the number');
+  ok(a.links?.some((l) => l.href === '/doctor?tele=1') === true, 'a doctor button');
+  a = await say('Mi A1c salió 7,2. ¿Qué significa?', 'es');
+  ok(/por encima del rango usual/.test(a.text) && /médico/.test(a.text), `AI off, Spanish A1c: ${a.text.slice(0, 120)}`);
+  reset();
+  a = await say('My son has a fever, where should I go?');
+  ok(/Where to go/.test(a.text) && /911/.test(a.text) && /988/.test(a.text) && a.links?.[0]?.href === '/tools/triage', `AI off: sick now → Where to go: ${a.text}`);
+  reset();
+  await chat.sendChat('I have chest pain and my arm is numb', { lang: 'en' });
+  const last = chat.chatState().msgs[chat.chatState().msgs.length - 1];
+  ok(/911/.test(last.text) && !/Where to go/.test(last.text), `AI off, red flag: 911 first: ${last.text}`);
+  // The AI on: these still go to the AI.
+  aiOn = true;
+  status = 'ready';
+  reset();
+  a = await say('My A1C came back 7.2, what does that mean?');
+  ok(a.by === 'ai', 'AI on: the lab question goes to the AI');
+  meds = ['Metformin 1000 mg', 'Losartan 50 mg', 'Atorvastatin 40 mg'];
+}
+
+// ---------- loop 10: answers rated "Not right" re-rank the search and tighten the prompt (answer-feedback.ts) ----------
+{
+  const { benchSwitches } = require('@/lib/bench-switches') as typeof import('@/lib/bench-switches');
+  const F = require('@/lib/health-graph/answer-feedback') as typeof import('@/lib/health-graph/answer-feedback');
+  const q = 'What was my last cholesterol?';
+  const before = await askContext(q, { id: ROSA });
+  benchSwitches.selfLearn = true;
+  try {
+    const same = await askContext(q, { id: ROSA });
+    ok(same.cites.length === before.cites.length, 'self-learning on, nothing rated yet: the same records are read');
+    const first = before.cites[0]?.ref ?? '';
+    for (let i = 0; i < 3; i++) await F.rateAnswer(sql, ROSA, { answerAt: 9e12 + i, question: q, refs: [first], model: 'test' }, 'wrong', null);
+    const after = await askContext(q, { id: ROSA });
+    ok(/Answer only from the numbered facts/.test(after.prompt), 'three "Not right" on lab answers: the careful rule is in the prompt');
+    ok(after.cites.length > 0, 'the records are still read after the re-rank');
+  } finally {
+    benchSwitches.selfLearn = false;
+    await sql.run('DELETE FROM sh_answer WHERE scope = ?', ROSA).catch(() => {});
+    await sql.run('DELETE FROM sh_learn_event WHERE scope = ?', ROSA).catch(() => {});
+  }
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

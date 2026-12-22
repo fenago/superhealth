@@ -1,4 +1,5 @@
 import { router, Stack } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, Platform, ScrollView, Text, View } from 'react-native';
 
@@ -64,14 +65,32 @@ export default function Triage() {
   const best: CareId = places.find((p) => openNow(p)) ?? places[0] ?? 'tele';
   const morning = !openNow(best);
 
-  // Each new question starts at the top, and VoiceOver moves to its title.
+  // Each new question starts at the top, so the question shows before its answers, and VoiceOver moves to it.
+  // iPhone's header is see-through. This page does not let iOS shift it under the header (that made "the top" a moving
+  // target); it starts with a spacer the header's height instead, so the top is always y 0.
+  const headerH = useHeaderHeight();
+  const top = 0;
+  const titleText = useRef('');
+  const question =
+    step === 'red' ? t('safety.firstCheck') : step === 'problem' ? t('doctor.qProblem') : step === 'age' ? t('doctor.qAge') : step === 'long' ? t('doctor.qLong') : step === 'ins' ? t('doctor.qIns') : '';
+  // Kept in a ref (updated first) so the step effect below runs only when the step changes.
   useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    titleText.current = question;
+  });
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: top, animated: false });
+    // Once more after the new page has laid out (its height changes with the question).
+    const again = setTimeout(() => scroll.current?.scrollTo({ y: top, animated: false }), 60);
     const id = setTimeout(() => {
       if (title.current && Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(title.current as never, 'focus');
+      // The result is announced on its own (below); a question is read out by name.
+      if (step !== 'result' && titleText.current) AccessibilityInfo.announceForAccessibility(titleText.current);
     }, 400);
-    return () => clearTimeout(id);
-  }, [step]);
+    return () => {
+      clearTimeout(again);
+      clearTimeout(id);
+    };
+  }, [step, top]);
 
   // The win: remember it for "How did it go?" on Home, and say it out loud.
   useEffect(() => {
@@ -127,16 +146,17 @@ export default function Triage() {
     body = (
       <>
         <QuestionTitle ref={title}>{t('safety.firstCheck')}</QuestionTitle>
-        <BigOption tone="danger" testID="triage-yes-911" label={t('safety.yesCall911')} onPress={() => Linking.openURL('tel:911').catch(() => {})} />
-        <BigOption testID="triage-fast" label={t('fast.sheetRow')} onPress={() => router.push('/tools/fast' as never)} />
-        <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('safety.erByLaw')}</Text>
-        <BigOption testID="triage-no" label={t('safety.noneOfThese')} onPress={() => go('problem')} />
-        <Card>
+        {/* The signs come first, so they are read before the answer buttons. */}
+        <Card testID="triage-signs">
           <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 17 }}>
             {t('doctor.signsTitle')}
           </Text>
           <Bullets items={RED.map((k) => t(k))} />
         </Card>
+        <BigOption tone="danger" testID="triage-yes-911" label={t('safety.yesCall911')} onPress={() => Linking.openURL('tel:911').catch(() => {})} />
+        <BigOption testID="triage-fast" label={t('fast.sheetRow')} onPress={() => router.push('/tools/fast' as never)} />
+        <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('safety.erByLaw')}</Text>
+        <BigOption testID="triage-no" label={t('safety.noneOfThese')} onPress={() => go('problem')} />
         <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>{t('safety.crisisLine')}</Text>
         <GlassButton title={t('safety.callPoisonControl')} variant="glass" icon="phone.fill" onPress={() => openLink('tel:18002221222')} />
         <Muted>{t('doctor.intro')}</Muted>
@@ -199,6 +219,10 @@ export default function Triage() {
         {long === 'week' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>{t('doctor.longNote')}</Text> : null}
         {ins === 'yes' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>{t('doctor.insYesNote')}</Text> : null}
         {ins === 'no' && best !== 'chc' ? <Text style={{ color: c.text, fontSize: 16, lineHeight: 22 }}>{t('doctor.insNoNote')}</Text> : null}
+        {/* When to go to the ER instead (a child who is floppy, can't keep fluids down…) comes before the prices. */}
+        <Card style={{ borderColor: c.danger }} testID="triage-er-instead">
+          <Bullets title={t('doctor.erInstead')} color={c.danger} items={[t('doctor.erIfWorse'), t('doctor.erIfFluids'), t('doctor.erIfChild'), t('doctor.erIfWorried')]} />
+        </Card>
         <CostBars
           testID="triage-ladder"
           title={t('doctor.chartTitle')}
@@ -219,9 +243,6 @@ export default function Triage() {
         />
         <GlassButton title={t('doctor.findCare')} variant="glass" onPress={() => router.push('/tools/nearby?inperson=1' as never)} />
         <GlassButton title={t('doctor.callScript')} variant="glass" onPress={() => router.push('/tools/call')} />
-        <Card style={{ borderColor: c.danger }}>
-          <Bullets title={t('doctor.erInstead')} color={c.danger} items={[t('doctor.erIfWorse'), t('doctor.erIfFluids'), t('doctor.erIfChild'), t('doctor.erIfWorried')]} />
-        </Card>
         <Muted>{t('doctor.askPrice')}</Muted>
         <GlassButton title={t('doctor.startOver')} variant="glass" icon="arrow.counterclockwise" onPress={restart} />
         <NextSteps id="triage" />
@@ -232,7 +253,8 @@ export default function Triage() {
   return (
     <View style={{ flex: 1, backgroundColor: c.meshBase }}>
       <Stack.Screen options={{ title: t('doctor.screenTitle') }} />
-      <Screen noTopInset scrollRef={scroll}>
+      <Screen noTopInset scrollRef={scroll} contentInsetAdjustmentBehavior="never">
+        {Platform.OS === 'ios' ? <View style={{ height: Math.max(0, headerH - 12) }} /> : null}
         {body}
         <View style={{ height: dockH }} />
       </Screen>

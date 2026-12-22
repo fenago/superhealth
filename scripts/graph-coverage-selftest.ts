@@ -263,6 +263,8 @@ const TABLES: Record<string, [Kind, string]> = {
   sh_learn_gap: ['setting', 'words asked about that search could not find, with a count: what is NOT in the graph yet'],
   sh_learn_miss: ['setting', 'per kind of question, how many answers cited numbers not in their source: counts only'],
   sh_learn_event: ['setting', 'what the app changed on its own (switched off, learned a word, rolled back), shown so the person can undo it'],
+  sh_answer: ['setting', 'labels on AI answers (Helpful, Not right, a correction, led to a step done) with the cited record refs: how to rank, not a health fact; a fact said in "What was wrong?" goes to the I noticed inbox and becomes a record on Yes'],
+  sh_answer_tap: ['setting', 'which screen a button in an AI answer opened, matched later to a next step marked Done'],
   step_log: ['setting', 'which next-step cards were shown, opened, done or put off: behaviour, no names or health values; never in a prompt, a backup or sent'],
 };
 

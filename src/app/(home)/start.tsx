@@ -2,7 +2,7 @@ import { LearnIntroCard } from '@/components/learn-intro';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/calm';
@@ -34,10 +34,12 @@ import { celebrate } from '@/lib/wins';
 type Screen = StartStep | 'health' | 'features' | 'reveal';
 /** Screens that aren't one of the six profile questions (not counted in the progress bar). */
 const EXTRA: Screen[] = ['health', 'features', 'reveal'];
-type Ins = '' | 'yes' | 'none' | 'some' | 'notsure';
+type Ins = '' | 'yes' | 'medicare' | 'medicaid' | 'none' | 'some' | 'notsure';
 
 const INS: { id: Exclude<Ins, ''>; key: MessageKey; sf: string }[] = [
   { id: 'yes', key: 'onboarding.stInsYes', sf: 'checkmark.shield' },
+  { id: 'medicare', key: 'onboarding.stInsMedicare', sf: 'building.columns' },
+  { id: 'medicaid', key: 'onboarding.stInsMedicaid', sf: 'building.columns' },
   { id: 'some', key: 'onboarding.stInsSome', sf: 'dollarsign.circle' },
   { id: 'none', key: 'onboarding.stInsNone', sf: 'heart' },
   { id: 'notsure', key: 'onboarding.stInsNotSure', sf: 'questionmark.circle' },
@@ -86,6 +88,8 @@ export default function Start() {
   const t = useT();
   const { lang } = useLang();
   const insets = useSafeAreaInsets();
+  // Large text (Dynamic Type): the ZIP box grows with it, so all five digits show.
+  const { fontScale, width: winW } = useWindowDimensions();
   const mem = useMemory();
   const start = useStart();
   const savedNeeds = useNeeds();
@@ -144,7 +148,7 @@ export default function Start() {
     if (ins === 'none' || ins === 'notsure') ids.push('triage', 'nearby', 'coverage');
     if (ins === 'some') ids.push('cheaper', 'bill');
     // Insured: video visits that take many plans, and cash prices that can beat a copay.
-    if (ins === 'yes') ids.push(TELE_ID, 'cheaper', 'labtests');
+    if (ins === 'yes' || ins === 'medicare' || ins === 'medicaid') ids.push(TELE_ID, 'cheaper', 'labtests');
     if (meds.trim()) ids.push('cheaper', 'refills');
     if (conds.some((c) => LAB_CONDS.includes(c))) ids.push('labtests');
     if (care.some((c) => c !== 'me')) ids.push('reminders');
@@ -166,7 +170,9 @@ export default function Start() {
       if (ins === 'some') await applyProfile({ on: ['i_under'] });
       if (ins === 'notsure') await saveBasics({ insurance: 'unknown' });
       if (ins === 'yes') await saveBasics({ insurance: 'other' });
-      const text = ins === 'yes' ? 'Has health insurance' : ins === 'none' ? 'No insurance' : ins === 'some' ? 'Insurance, but high deductibles or copays' : 'Not sure what coverage they have';
+      // people.insurance takes medicare and medicaid; the fact row says it in words for the graph and chat.
+      if (ins === 'medicare' || ins === 'medicaid') await saveBasics({ insurance: ins });
+      const text = ins === 'yes' ? 'Has health insurance' : ins === 'medicare' ? 'Has Medicare' : ins === 'medicaid' ? 'Has Medicaid' : ins === 'none' ? 'No insurance' : ins === 'some' ? 'Insurance, but high deductibles or copays' : 'Not sure what coverage they have';
       await addFacts([{ kind: 'insurance', text }], 'interview');
       markAnswered('insurance');
     }
@@ -244,8 +250,17 @@ export default function Start() {
     markStartDone();
     leave();
   };
+  // "Someone is sick right now": straight to Where to go now. Setup is not marked done, so Home's
+  // "Finish your profile" (and the next launch) picks it up again. Replace, so Back goes to Home.
+  const sickNow = () => router.replace('/tools/triage' as never);
 
   const bottom = insets.bottom + BottomTabInset + 12;
+  const backupLink =
+    Platform.OS !== 'web' ? (
+      <PressableScale testID="st-have-backup" accessibilityRole="button" hitSlop={8} haptic="selection" onPress={() => router.push('/more/backup' as never)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
+        <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline', ...sceneShadow }}>{t('backup.haveBackup')}</Text>
+      </PressableScale>
+    ) : null;
   const canNext =
     (s === 'insurance' && !!ins) ||
     (s === 'meds' && (!!meds.trim() || noMeds)) ||
@@ -264,48 +279,62 @@ export default function Start() {
           'padding' on both: Android apps are edge-to-edge, so the window no longer resizes for the keyboard
           (docs.expo.dev/guides/keyboard-handling) and Next/Back/Skip stayed under it. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        {/* The top bar stays put under the status bar (safe-area inset), so "Skip for now" never scrolls under it. */}
+        {s !== 'reveal' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: insets.top + 8, paddingBottom: 4 }}>
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : s === 'health' ? t('steps.hQ') : t('onboarding.stProgress', { n: qn, total })}
+              style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
+              <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
+            </View>
+            <ReportTop />
+            <PressableScale testID="st-skip-all" accessibilityRole="button" accessibilityHint={t('onboarding.stSkipAllHint')} hitSlop={8} haptic="selection" onPress={skipAll} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stSkipAll')}</Text>
+            </PressableScale>
+          </View>
+        ) : null}
         <ScrollView
           key={s}
           style={{ flex: 1 }}
           contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 12, paddingBottom: s === 'reveal' ? bottom + 24 : 24, gap: 18 }}>
-          {s !== 'reveal' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View
-                accessible
-                accessibilityRole="progressbar"
-                accessibilityLabel={s === 'features' ? t('onboarding.stFeatQ') : s === 'health' ? t('steps.hQ') : t('onboarding.stProgress', { n: qn, total })}
-                style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
-                <View style={{ width: `${(Math.min(qn, total) / total) * 100}%`, height: '100%', backgroundColor: '#FFFFFF' }} />
-              </View>
-              <ReportTop />
-              <PressableScale testID="st-skip-all" accessibilityRole="button" accessibilityHint={t('onboarding.stSkipAllHint')} hitSlop={8} haptic="selection" onPress={skipAll} style={{ minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stSkipAll')}</Text>
-              </PressableScale>
-            </View>
-          ) : null}
-          {qn === 1 && s !== 'reveal' && Platform.OS !== 'web' ? (
-            <PressableScale testID="st-have-backup" accessibilityRole="button" hitSlop={8} haptic="selection" onPress={() => router.push('/more/backup' as never)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
-              <Text style={{ color: OnScene.text, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline', ...sceneShadow }}>{t('backup.haveBackup')}</Text>
-            </PressableScale>
-          ) : null}
-
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: s === 'reveal' ? insets.top + 12 : 12, paddingBottom: s === 'reveal' ? bottom + 24 : 24, gap: 18 }}>
           {s === 'reveal' ? (
             <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds.filter((c) => c !== 'none') : mem.form.on} pinned={pinned} onHome={leave} />
           ) : (
             <FadeIn style={{ gap: 18 }}>
               {s === 'lang' && i === 0 && resume !== '1' ? (
                 <View style={{ gap: 10 }}>
+                  {/* What the app is for, in one line, before anything is asked. */}
+                  <Text testID="st-purpose" style={{ color: OnScene.text, fontSize: 18, lineHeight: 25, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stPurpose')}</Text>
+                  <PressableScale
+                    testID="st-sick-now"
+                    accessibilityRole="link"
+                    accessibilityLabel={t('onboarding.stSickNow')}
+                    accessibilityHint={t('onboarding.stSickNowHint')}
+                    hitSlop={8}
+                    haptic="selection"
+                    onPress={sickNow}
+                    style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
+                    <Text style={{ color: OnScene.text, fontSize: 16, fontWeight: '600', textDecorationLine: 'underline', ...sceneShadow }}>
+                      {t('onboarding.stSickNow')} {Platform.OS === 'web' ? '→' : '›'}
+                    </Text>
+                  </PressableScale>
                   <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stKicker')}</Text>
-                  <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody', { n: total })}</Text>
                 </View>
               ) : null}
               <Question s={s} />
+              {/* Resuming on another question: the backup link stays on the first screen shown. */}
+              {qn === 1 && s !== 'lang' ? backupLink : null}
               {s === 'lang' ? (
                 <View style={{ gap: 16 }}>
                   <LanguageChips />
+                  {/* Under the buttons, so large text doesn't push the language choice off the screen. */}
+                  {i === 0 && resume !== '1' ? <Text style={{ color: OnScene.soft, fontSize: 17, lineHeight: 24, ...sceneShadow }}>{t('onboarding.stIntroBody', { n: total })}</Text> : null}
+                  {qn === 1 ? backupLink : null}
                   <Text style={{ color: OnScene.soft, fontSize: 14, lineHeight: 20, ...sceneShadow }}>{t('safety.emergencyLine')}</Text>
                 </View>
               ) : null}
@@ -404,7 +433,7 @@ export default function Start() {
                   placeholder={t('onboarding.stZipPh')}
                   placeholderTextColor={OnScene.faint}
                   onSubmitEditing={() => zip.length === 5 && go(true)}
-                  style={[field, { width: 180, alignSelf: 'center', textAlign: 'center' }, zip ? { fontSize: 32, fontWeight: '600', letterSpacing: 2 } : { minHeight: 64 }]}
+                  style={[field, { width: Math.min(winW - 40, Math.round(180 * Math.max(1, fontScale))), alignSelf: 'center', textAlign: 'center' }, zip ? { fontSize: 32, fontWeight: '600', letterSpacing: 2 } : { minHeight: 64 }]}
                 />
               ) : null}
               {s === 'care' ? (
@@ -481,7 +510,7 @@ export default function Start() {
               variant={canNext ? 'primary' : 'glass'}
               onPress={() => (canNext ? go(true) : setNeed(true))}
             />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16 }}>
               {i > 0 ? (
                 <PressableScale testID="st-back" accessibilityRole="button" hitSlop={10} haptic="selection" onPress={() => {
                     setNeed(false);
@@ -538,7 +567,7 @@ function Question({ s }: { s: Exclude<Screen, 'reveal'> }) {
   }, [q, t]);
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ color: OnScene.text, fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
         {t(q)}
       </Text>
       {why ? <Text style={{ color: OnScene.soft, fontSize: 16, lineHeight: 22, ...sceneShadow }}>{t(why)}</Text> : null}
@@ -588,7 +617,8 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-  useEffect(() => () => celebrate(tRef.current('onboarding.stCelebrate'), '✨'), []);
+  // Low, above the tab bar: at the top it covered Home's greeting and SOS (first-time audit, large text).
+  useEffect(() => () => celebrate(tRef.current('onboarding.stCelebrate'), '✨', { low: true }), []);
 
   const pinNames = pinned.map((id) => PICKABLE.find((f) => f.id === id)).flatMap((f) => (f ? [toolName(f, lang)] : []));
 

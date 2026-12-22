@@ -215,7 +215,10 @@ export function Hub({ id }: { id: HubId }) {
   const { tele } = useLocalSearchParams<{ tele?: string }>();
   const [showTele, setShowTele] = useState(id === "doctor" && tele === "1");
   const need = getNeed(id)!;
-  const { start, also } = hubTools(id);
+  const tools = hubTools(id);
+  const start = tools.start;
+  // Labs: "I have results, explain them" (Add lab results) sits at the top of the page, so it isn't repeated here.
+  const also = id === "labs" ? tools.also.filter((f) => f.id !== "labphoto") : tools.also;
 
   useFocusEffect(
     useCallback(() => {
@@ -269,6 +272,45 @@ export function Hub({ id }: { id: HubId }) {
         </View>
       </View>
 
+      {/* Doctor leads with "Where to go now" (someone may be sick right now), with the 911 line above it.
+          Medicine and Labs start in their top cards: no second "Start here" further down. */}
+      {id === "doctor" ? (
+        <View key="start" style={{ gap: 8 }}>
+          <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
+          {start ? (
+            <View style={{ gap: 8 }}>
+              <SectionLabel>{t("tools.startHere")}</SectionLabel>
+              <GlassCard tint={need.tint} gap={10}>
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+                >
+                  <IconBadge
+                    sf={start.sf}
+                    emoji={start.icon}
+                    tint={need.tint}
+                    size={44}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Type.title3, { color: c.text }]}>
+                      {startTitle}
+                    </Text>
+                    <Text style={[Type.subheadline, { color: c.textSecondary }]}>
+                      {startSub}
+                    </Text>
+                  </View>
+                </View>
+                <GlassButton
+                  testID="hub-start"
+                  title={id === "doctor" ? t("doctor.start") : t("tools.start")}
+                  size="lg"
+                  onPress={() => router.push(start.route as never)}
+                />
+              </GlassCard>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* What this person could do next here, and why. Labs has its own (LabPicksTop). Always in the list, so Screen's stagger stays fixed. */}
       {id !== "labs" ? (
         <View key="next">
@@ -314,7 +356,11 @@ export function Hub({ id }: { id: HubId }) {
             <Text style={[Type.subheadline, { color: c.textSecondary }]}>
               {t("doctor.teleTopSub")}
             </Text>
-            {/* Circle Medical first (Dr. Lee's pick): a regular doctor by video, cash or many insurance plans. */}
+            {/* Circle Medical first (Dr. Lee's pick): a regular doctor by video, cash or many insurance plans. Its price is
+                said before its button, as one choice that costs more than the one-time visits in the headline. */}
+            <Text style={[Type.subheadline, { color: c.text }]} testID="hub-tele-circle-note">
+              {t("doctor.teleCircleNote", teleVars())}
+            </Text>
             <GlassButton
               testID="hub-tele-circle"
               title={t("doctor.teleCircleBtn")}
@@ -323,9 +369,6 @@ export function Hub({ id }: { id: HubId }) {
               variant={myDoc ? "glass" : "primary"}
               onPress={() => openLink(CIRCLE_URL)}
             />
-            <Text style={[Type.footnote, { color: c.textSecondary }]}>
-              {t("doctor.teleCircleNote", teleVars())}
-            </Text>
             <GlassButton
               testID="hub-tele-start"
               title={showTele ? t("doctor.teleTopHide") : t("doctor.teleTopMore")}
@@ -398,48 +441,8 @@ export function Hub({ id }: { id: HubId }) {
         <HubAgent hub={id} />
       </View>
 
-      {/* Medicine and Labs say it in their top cards, so it isn't repeated here. */}
-      {id === "doctor" ? (
-        <View key="intro">
-          <Text style={[Type.body, { color: c.text }]}>{t(need.introKey)}</Text>
-        </View>
-      ) : null}
-
       {/* One stable block: "For you" loads later, and Screen's stagger animation needs a fixed list of children. */}
       <View key="sections" style={{ gap: 16 }}>
-        {/* Medicine and Labs start in their top cards: no second "Start here" further down. */}
-        {start && id === "doctor" ? (
-          <View key="start" style={{ gap: 8 }}>
-            <SectionLabel>{t("tools.startHere")}</SectionLabel>
-            <GlassCard tint={need.tint} gap={10}>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
-              >
-                <IconBadge
-                  sf={start.sf}
-                  emoji={start.icon}
-                  tint={need.tint}
-                  size={44}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={[Type.title3, { color: c.text }]}>
-                    {startTitle}
-                  </Text>
-                  <Text style={[Type.subheadline, { color: c.textSecondary }]}>
-                    {startSub}
-                  </Text>
-                </View>
-              </View>
-              <GlassButton
-                testID="hub-start"
-                title={id === "doctor" ? t("doctor.start") : t("tools.start")}
-                size="lg"
-                onPress={() => router.push(start.route as never)}
-              />
-            </GlassCard>
-          </View>
-        ) : null}
-
         {cards.length ? (
           <View key="foryou" style={{ gap: 8 }}>
             <SectionLabel>

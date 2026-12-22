@@ -16,6 +16,10 @@
  *      that keeps missing gets a stricter copy-the-numbers rule in its prompt.
  *   8. Rollback: a newer model whose suggestions this person accepts clearly less often than the one before is
  *      switched off, and the phone goes back to the one before.
+ *  10. Answers they rate (answer-feedback.ts): "Helpful", "Not right", a correction typed right after an answer, and
+ *      an answer whose button led to a next step marked Done. Records cited in good answers rank higher in later
+ *      searches, records cited in wrong ones lower (fading over 90 days); a kind of question with many "Not right"
+ *      gets a stay-with-the-facts rule in its prompt (undoable on the screen).
  * (6, thinking at idle, is the model pass in learn.ts; 9, every training run, is the retrain gate in training/.)
  */
 import type { Sql } from '@/lib/pocket-graph/core/sql';
@@ -47,8 +51,17 @@ CREATE TABLE IF NOT EXISTS sh_learn_event (
   scope TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER,
   PRIMARY KEY (scope, kind, detail)
 );
+CREATE TABLE IF NOT EXISTS sh_answer (
+  scope TEXT NOT NULL, answer_at INTEGER NOT NULL, kind TEXT NOT NULL, route TEXT, model TEXT, refs TEXT NOT NULL,
+  verdict TEXT, note TEXT, verdict_at INTEGER, acted_at INTEGER,
+  PRIMARY KEY (scope, answer_at)
+);
+CREATE TABLE IF NOT EXISTS sh_answer_tap (
+  scope TEXT NOT NULL, answer_at INTEGER NOT NULL, target TEXT NOT NULL, promise TEXT, at INTEGER NOT NULL, done_at INTEGER,
+  PRIMARY KEY (scope, answer_at, target)
+);
 `;
-export const SELF_LEARN_TABLES = ['sh_learn_forecast', 'sh_learn_word', 'sh_learn_gap', 'sh_learn_miss', 'sh_learn_event'] as const;
+export const SELF_LEARN_TABLES = ['sh_learn_forecast', 'sh_learn_word', 'sh_learn_gap', 'sh_learn_miss', 'sh_learn_event', 'sh_answer', 'sh_answer_tap'] as const;
 
 const made = new WeakSet<Sql>();
 export async function ensureSelfLearn(sql: Sql): Promise<void> {
@@ -64,8 +77,8 @@ export async function dropSelfLearn(sql: Sql, scope: string): Promise<void> {
 }
 
 /** What the app changed on its own, for the screen (newest first), and the person's undo. */
-export type LearnEvent = { kind: 'muted' | 'easier' | 'forecast_wider' | 'forecast_off' | 'word' | 'rollback' | 'stricter'; detail: string; at: number; undone: boolean };
-async function noteEvent(sql: Sql, scope: string, kind: LearnEvent['kind'], detail: string, at = Date.now()): Promise<boolean> {
+export type LearnEvent = { kind: 'muted' | 'easier' | 'forecast_wider' | 'forecast_off' | 'word' | 'rollback' | 'stricter' | 'careful'; detail: string; at: number; undone: boolean };
+export async function noteEvent(sql: Sql, scope: string, kind: LearnEvent['kind'], detail: string, at = Date.now()): Promise<boolean> {
   const had = await sql.all<{ at: number }>('SELECT at FROM sh_learn_event WHERE scope = ? AND kind = ? AND detail = ?', scope, kind, detail);
   if (had.length) return false;
   await sql.run('INSERT INTO sh_learn_event (scope, kind, detail, at) VALUES (?, ?, ?, ?)', scope, kind, detail, at);
@@ -368,4 +381,36 @@ export async function stricterLine(sql: Sql, scope: string, question: string): P
 export async function missCounts(sql: Sql, scope: string): Promise<{ kind: string; answers: number; misses: number }[]> {
   await ensureSelfLearn(sql);
   return sql.all('SELECT kind, answers, misses FROM sh_learn_miss WHERE scope = ? ORDER BY kind', scope);
+}
+
+// ---------- 10. answers they said were not right ----------
+
+/** A kind of question with at least this many "Not right" (or corrections) in 90 days, at this share, gets the careful rule. */
+export const CAREFUL = { minWrong: 3, share: 0.4, days: 90 };
+/** Per kind of question in the last 90 days: answers they said helped (or that led to a step they did) and ones they said were wrong. */
+export async function answerRates(sql: Sql, scope: string, now = Date.now()): Promise<Map<string, { good: number; wrong: number }>> {
+  await ensureSelfLearn(sql);
+  const rows = await sql.all<{ kind: string; good: number; wrong: number }>(
+    `SELECT kind,
+       SUM(CASE WHEN verdict = 'helpful' OR (verdict IS NULL AND acted_at IS NOT NULL) THEN 1 ELSE 0 END) AS good,
+       SUM(CASE WHEN verdict IN ('wrong', 'correction') THEN 1 ELSE 0 END) AS wrong
+     FROM sh_answer WHERE scope = ? AND COALESCE(verdict_at, acted_at, answer_at) >= ? GROUP BY kind`,
+    scope,
+    now - CAREFUL.days * DAY,
+  );
+  return new Map(rows.map((r) => [r.kind, { good: Number(r.good) || 0, wrong: Number(r.wrong) || 0 }]));
+}
+const isCareful = (r: { good: number; wrong: number } | undefined) => !!r && r.wrong >= CAREFUL.minWrong && r.wrong / (r.good + r.wrong) >= CAREFUL.share;
+/** After a rating: a kind that keeps being "Not right" is written down for the screen (once). True when it is on now. */
+export async function checkCareful(sql: Sql, scope: string, kind: string, now = Date.now()): Promise<boolean> {
+  const on = isCareful((await answerRates(sql, scope, now)).get(kind));
+  if (on) await noteEvent(sql, scope, 'careful', kind, now);
+  return on;
+}
+/** The stay-with-the-facts rule for a kind of question people keep saying was answered wrong; '' otherwise or after Undo. */
+export async function carefulLine(sql: Sql, scope: string, question: string, now = Date.now()): Promise<string> {
+  const kind = questionKind(question);
+  if (!isCareful((await answerRates(sql, scope, now)).get(kind))) return '';
+  if ((await undoneSet(sql, scope, 'careful')).has(kind)) return '';
+  return 'They said several past answers to questions like this one were not right. Answer only from the numbered facts; when the facts do not say, say so plainly and do not guess. If a fact may be out of date (a medicine they may have stopped), say how to fix it in their records.';
 }

@@ -140,6 +140,16 @@ export function conditionsOf(words: string[] = []): Set<CareCondition> {
   return out;
 }
 
+/**
+ * The setup choice "High blood sugar, prediabetes or diabetes" (and its es/ht words) doesn't say which one. When
+ * that is all they said about blood sugar, the reason reads "high blood sugar", not "prediabetes" or "diabetes".
+ */
+const VAGUE_SUGAR = /high blood sugar|azucar alta|sik wo/;
+export function vagueSugar(words: string[] = []): boolean {
+  const sugar = words.map(norm).filter((w) => VAGUE_SUGAR.test(w) || /diabet|dyabet/.test(w));
+  return sugar.length > 0 && sugar.every((w) => VAGUE_SUGAR.test(w));
+}
+
 export function medClassesOf(names: string[] = []): Set<MedClass> {
   const out = new Set<MedClass>();
   for (const n of names.map(norm)) {
@@ -203,7 +213,7 @@ function fitsWho(w: Who, rule: CareRule, p: CarePerson, conds: Set<CareCondition
   }
   if (w.sex && p.sex !== w.sex) return no;
   if (w.conditionsAny && !w.conditionsAny.some((c) => conds.has(c))) return no;
-  w.conditionsAny?.filter((c) => conds.has(c)).forEach((id) => reasons.push({ kind: 'condition', id }));
+  w.conditionsAny?.filter((c) => conds.has(c)).forEach((id) => reasons.push(id === 'diabetes' || id === 'prediabetes' ? { kind: 'condition', id, sugar: vagueSugar(p.conditions) || undefined } : { kind: 'condition', id }));
   if (w.conditionsNone?.some((c) => conds.has(c))) return no;
   if (w.medsAny && !w.medsAny.some((m) => meds.has(m))) return no;
   w.medsAny?.filter((m) => meds.has(m)).forEach((id) => reasons.push({ kind: 'medicine', id }));

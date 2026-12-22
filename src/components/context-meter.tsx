@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/calm';
@@ -6,6 +6,7 @@ import { Icon } from '@/components/calm';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
+import { aiDownloaded, aiReady, aiSupported, useAI } from '@/lib/ai';
 import { CLOUD_CONTEXT, CONTEXT_PARTS, phoneWindow, short, type ContextPart, type ContextUse } from '@/lib/ai-context';
 
 const LABEL: Record<ContextPart, 'voice.ctxInstructions' | 'voice.ctxProfile' | 'voice.ctxRecords' | 'voice.ctxConversation' | 'voice.ctxQuestion' | 'voice.ctxAnswer'> = {
@@ -51,6 +52,20 @@ export function ContextMeter({
 }) {
   const c = useTheme();
   const t = useT();
+  // "Knows your whole health record" is only true when the AI can answer: until then, say what works now.
+  const ai = useAI();
+  const [onPhone, setOnPhone] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    aiDownloaded()
+      .then((x) => live && setOnPhone(x))
+      .catch(() => live && setOnPhone(false));
+    return () => {
+      live = false;
+    };
+  }, [ai.status, ai.deviceModel]);
+  const aiOff = !aiReady(ai) && (ai.status === 'downloading' || ai.status === 'error' || ai.hold === 'memory' || onPhone === false || !aiSupported());
+  const line = aiOff ? t('voice.cxKnowsOff') : idle;
   const [open, setOpen] = useState(false);
   const [part, setPart] = useState<ContextPart | null>(null);
   const [showSummary, setShowSummary] = useState(false);
@@ -80,16 +95,16 @@ export function ContextMeter({
         <Pressable
           testID="ctx-toggle"
           accessibilityRole="button"
-          accessibilityLabel={`${idle}. ${t('voice.ctxTitle')}. ${label}`}
+          accessibilityLabel={`${line.replace(/\.$/, '')}. ${t('voice.ctxTitle')}. ${label}`}
           accessibilityHint={t('voice.ctxOpenLabel')}
           accessibilityState={{ expanded: open }}
           onPress={toggle}
           hitSlop={8}
           style={{ flex: 1, minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <Icon sf="gauge.with.dots.needle.33percent" size={13} color={full ? c.humanText : c.textSecondary} />
-          <Text numberOfLines={1} style={[Type.caption1, { color: c.textSecondary, flexShrink: 1 }]}>
-            <Text style={{ color: full ? c.humanText : c.text, fontWeight: use ? '700' : '600' }}>{use ? `${t('voice.ctxShort')} ${pct}%` : idle}</Text>
-            {use ? `  ·  ${idle}` : ''}
+          <Text numberOfLines={aiOff ? 2 : 1} style={[Type.caption1, { color: c.textSecondary, flexShrink: 1 }]}>
+            <Text style={{ color: full ? c.humanText : c.text, fontWeight: use ? '700' : '600' }}>{use ? `${t('voice.ctxShort')} ${pct}%` : line}</Text>
+            {use ? `  ·  ${line}` : ''}
           </Text>
           <Icon sf={open ? 'chevron.up' : 'chevron.down'} size={10} color={c.textSecondary} />
         </Pressable>

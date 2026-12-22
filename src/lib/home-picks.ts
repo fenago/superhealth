@@ -54,8 +54,13 @@ const VISITS = ['wellness_visit', 'check_up', 'colon_screening', 'mammogram', 'b
 /** Conditions that are a real reason for the tests and visits above. The model's other links are patterns, not reasons ("cholesterol, because you take alendronate"). */
 const REASON = /diabet|blood pressure|hypertens|cholesterol|lipid|kidney|heart|coronary|thyroid|an(a)?emia|liver|asthma|copd|osteopor/i;
 
-/** "Because …" in the person's language: only a reason a doctor would recognize, else "your records". */
+/**
+ * "Because …" in the person's language: only a reason a doctor would recognize, else "your records". With no
+ * reason at all (nothing saved yet, so nothing in the records pushed it), it says many adults need it instead,
+ * never "based on the records on this phone".
+ */
 export function pickWhy(because: Say[]): HomePick['why'] {
+  if (!because.length) return { key: 'home.pickWhyMany', vars: {} };
   for (const b of because) {
     const name = String(b.vars.name ?? '');
     if (b.key === 'learn.becauseListed' && REASON.test(name)) return { key: 'home.pickWhyListed', vars: { name } };

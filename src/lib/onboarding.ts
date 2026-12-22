@@ -155,8 +155,8 @@ export function startProgress(mem: ReturnType<typeof useMemory>, s: State, lang:
 
 /**
  * "Your first three steps": the guided plan shown at the end of the story and on Home until it's
- * done or put away. One step per promise, in this order: a video visit, blood work, cheaper
- * medicines. Each step opens the real flow; checking it off is the person's call (we can't see a
+ * done or put away. One step per promise: a video visit, blood work, cheaper medicines, with the
+ * person's own reason first (a medicine they named, else the need they picked; orderSteps in first-steps.tsx). Each step opens the real flow; checking it off is the person's call (we can't see a
  * visit or a lab draw), except medicine, which also checks itself when a saving is recorded.
  */
 export type FirstStepId = 'doctor' | 'labs' | 'medicine';

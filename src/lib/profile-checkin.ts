@@ -189,22 +189,36 @@ export function buildCandidates(i: CheckInInput): CheckQ[] {
   return q.sort((a, b) => a.priority - b.priority);
 }
 
+/** The check-in questions (ids) that ask what an item of the graph model's next-question head asks. */
+export const CHECKIN_QUESTION_ITEMS: { test: (id: string) => boolean; item: string }[] = [
+  { test: (id) => id === 'a1c', item: 'a1c_result' },
+  { test: (id) => id === 'insurance', item: 'coverage' },
+  { test: (id) => id === 'lastVisit', item: 'recent_visits' },
+  { test: (id) => id === 'newMeds' || id.startsWith('still:') || id.startsWith('dose:'), item: 'medicine_list' },
+  { test: (id) => id === 'newDx', item: 'condition_list' },
+];
+export const checkInItem = (id: string): string | null => CHECKIN_QUESTION_ITEMS.find((m) => m.test(id))?.item ?? null;
+/** Most priority points the model's boost can give one question (a gentle nudge among gaps, never ahead of something new). */
+export const MODEL_BOOST = 8;
+
 /** Days a gap question waits before it is asked again. */
 export const GAP_AGAIN_DAYS = 30;
 
 /**
  * 2 to 6 questions: everything new first (up to 6), then gaps and daily life to make a short set.
  * A question asked before waits its turn (fresh ones are never asked twice). Fewer than 2 worth
- * asking: none at all.
+ * asking: none at all. `boost`: the graph model's next-question scores per item (0..1, health-graph/learn.ts
+ * checkInBoost); a question it thinks would help moves up by at most MODEL_BOOST points, and breaks ties.
  */
-export function pickQuestions(cands: CheckQ[], asked: Record<string, number> = {}, now = Date.now(), max = 6): CheckQ[] {
+export function pickQuestions(cands: CheckQ[], asked: Record<string, number> = {}, now = Date.now(), max = 6, boost: Record<string, number> = {}): CheckQ[] {
   const ok = (c: CheckQ) => {
     const at = asked[c.id];
     if (!at) return true;
     if (c.fresh) return false;
     return now - at >= (c.again ?? GAP_AGAIN_DAYS) * 86_400_000;
   };
-  const open = cands.filter(ok).sort((a, b) => a.priority - b.priority);
+  const lift = (c: CheckQ) => (c.fresh ? 0 : Math.max(0, Math.min(1, boost[checkInItem(c.id) ?? ''] ?? 0)));
+  const open = cands.filter(ok).sort((a, b) => a.priority - MODEL_BOOST * lift(a) - (b.priority - MODEL_BOOST * lift(b)) || lift(b) - lift(a));
   const talk = open.find((c) => c.kind === 'talk');
   const fresh = open.filter((c) => c.fresh).slice(0, max);
   // A mix, not all typing: profile gaps and daily-life taps take turns.

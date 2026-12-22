@@ -92,6 +92,12 @@ export function LabPicksTop() {
   const sum = p.due.reduce((a, d) => a + d.price, 0);
   return (
     <View style={{ gap: 12 }} testID="lab-picks">
+      {/* Results in hand come first: someone holding a report wants it read, not another test to buy. */}
+      <GlassCard tint="accent" gap={10} testID="lab-explain-card">
+        <Text accessibilityRole="header" style={[Type.title3, { color: c.text }]}>{t('labpick.explainH')}</Text>
+        <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('labpick.explainSub')}</Text>
+        <GlassButton testID="lab-have-results" title={t('labpick.explainBtn')} icon="doc.text.viewfinder" size="lg" onPress={() => router.push('/tools/lab-photo')} />
+      </GlassCard>
       <View style={{ gap: 2 }}>
         <Text accessibilityRole="header" style={[Type.title2, { color: c.text }]}>{t('labpick.bigH')}</Text>
         <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('labpick.bigSub')}</Text>
@@ -114,7 +120,7 @@ export function LabPicksTop() {
         <Muted>{t('labpick.noneDue')}</Muted>
       ) : null}
       {read && !p.knows ? <GlassButton testID="lab-add-age" title={t('labpick.addAge')} icon="person.crop.circle.badge.plus" variant="glass" onPress={() => router.push('/build')} /> : null}
-      <GlassButton testID="lab-have-results" title={t('labpick.haveResults')} icon="camera" variant="glass" onPress={() => router.push('/tools/lab-photo')} />
+      <GlassButton testID="lab-have-results-photo" title={t('labpick.haveResults')} icon="camera" variant="glass" onPress={() => router.push('/tools/lab-photo')} />
       <Muted>{t('labpick.note', { date: dateText(labcorpFile().checked, lang) })}</Muted>
     </View>
   );

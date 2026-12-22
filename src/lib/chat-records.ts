@@ -49,13 +49,23 @@ export const friendlyDates = (text: string, lang: string) => text.replace(/\b(?:
 const list = (g: RecordsAnswer['groups'][number], t: T) => `**${t(TITLE[g.table] ?? 'voice.cxT_other')}**\n${pressures(g.items).map((i) => `- ${plain(bare(named(i.label)))}${i.suggested ? ` (${t('voice.cxUnsure')})` : ''}`).join('\n')}`;
 
 /** Under the AI's answer: the lists themselves, copied by the app, never by the AI. */
-export function recordsUnder(a: RecordsAnswer | null, tables: readonly string[], t: T): string {
+export function recordsUnder(raw: RecordsAnswer | null, tables: readonly string[], t: T): string {
+  const a = withoutInternal(raw);
   const groups = a?.groups.filter((g) => tables.includes(g.table)) ?? [];
   if (!groups.length) return '';
   return [...groups.map((g) => list(g, t)), a?.hidden ? t('voice.cxPrivateItems', { count: a.hidden }) : ''].filter(Boolean).join('\n\n');
 }
 
-export function recordsSay(a: RecordsAnswer | null, why: string, t: T): string {
+/**
+ * Rows the app keeps for itself, not health facts: what they came for at setup (profile-graph-rows.ts NEED_FACT,
+ * "Came for: lab tests") and the step goal. Never shown as an answer to a health question.
+ */
+export const isInternalRow = (label: string) => /^\s*(came for:|step goal:)/i.test(label);
+const withoutInternal = (a: RecordsAnswer | null): RecordsAnswer | null =>
+  a && { ...a, groups: a.groups.map((g) => ({ ...g, items: g.items.filter((i) => !isInternalRow(i.label)) })).filter((g) => g.items.length) };
+
+export function recordsSay(raw: RecordsAnswer | null, why: string, t: T): string {
+  const a = withoutInternal(raw);
   if (a?.other) return `${why}\n\n${t('voice.cxOther', { who: a.other })}`;
   if (!a?.groups.length) return `${why}\n\n${a?.hidden ? t('voice.cxPrivateItems', { count: a.hidden }) : t(a?.whole ? 'voice.cxEmptyRecord' : 'voice.cxNotFound')}`;
   const out = [why, t(a.whole ? 'voice.cxYourRecord' : 'voice.cxFromRecords')];

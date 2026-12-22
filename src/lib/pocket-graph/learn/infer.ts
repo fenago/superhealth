@@ -18,8 +18,8 @@ import { ensureLearn, dropLearn } from './ddl';
 import { buildInput, personIndex, dayNum, fold, jacc, lg, linkFacts, sameFacts, todayOf, type LearnGraph, type LNode, type ModelInput } from './features';
 import { encodeAll, lastLayer, updateEncode, type EncState } from './gnn';
 import { explainRow, type Credit } from './explain';
-import { headThreshold, linkLogits, poolOf, readHead, rerankScores, runHead, sameLogits, type HeadOut, type HeadRow } from './heads';
-import { applyLayer, decisionRows, fitSteps, labelsOf, loadLayers, saveLayers, type Example, type PersonalLayer, type PersonalOpts } from './personal';
+import { defaultOutputs, headThreshold, linkLogits, poolOf, readHead, rerankScores, runHead, sameLogits, type HeadOut, type HeadRow } from './heads';
+import { applyLayer, decisionRows, fitSteps, headKey, labelsOf, loadLayers, logAnswers, parseHeadKey, saveLayers, type Example, type Label, type LogAnswer, type PersonalLayer, type PersonalOpts } from './personal';
 import { readGraph } from './read';
 import { sigmoid, logit } from './tensor';
 import type { HeadSpec, LearnedSuggestion, PersonalState, Weights } from './types';
@@ -55,7 +55,23 @@ export type LearnerOpts = {
   saveLater?: (save: () => Promise<void>) => void;
   /** Used when the header sets no threshold (default 0.95: say nothing rather than guess). */
   defaultThreshold?: number;
+  /**
+   * A Yes / No in pg_learn_log about a graph-head suggestion (link, same, odd) that did not go through the decisions
+   * flow, as a label with the edge's stable keys; null: not a label. Default: a key shaped like headKey with the
+   * stable keys (`link|rel|a_key|b_key`, `same||a_key|b_key`).
+   */
+  logLabel?: (r: LogAnswer) => { head: 'link' | 'same' | 'odd'; rel: string; a_key: string; b_key: string } | null;
 };
+
+const GRAPH_HEADS = ['link', 'same', 'odd'] as const;
+/** The default logLabel: a headKey whose head is a graph head. */
+function defaultLogLabel(r: LogAnswer): { head: 'link' | 'same' | 'odd'; rel: string; a_key: string; b_key: string } | null {
+  const k = parseHeadKey(r.key);
+  if (!k || !(GRAPH_HEADS as readonly string[]).includes(k.head) || !k.a || !k.b) return null;
+  return { head: k.head as 'link' | 'same' | 'odd', rel: k.head === 'same' ? '' : k.item, a_key: k.a, b_key: k.b };
+}
+/** The first probability output of a head (the one a personal layer adjusts); null for heads that only give values. */
+const probOutput = (spec: HeadSpec): string | null => defaultOutputs(spec).find((o) => o.kind === 'logit')?.name ?? null;
 
 /** Head rows scored between two looks at the clock. */
 const HEAD_SLICE = 64;
@@ -501,6 +517,7 @@ export class GraphLearner {
       rs = slices(rs);
     }
     const layers = await this.layers(scope);
+    const pName = probOutput(spec);
     const ctx = { x, H, person, pool: (s.pool ??= poolOf(H, x.n, d)) };
     const out: (HeadOut & { node_id: string | null; b_id: string | null; personal: number | null })[] = [];
     const ps: number[] = []; // out's probabilities, when only the top ones are kept
@@ -510,8 +527,10 @@ export class GraphLearner {
       for (const r of batch.length ? readHead(spec, runHead(this.w, spec, ctx, batch)) : []) {
         const a = r.row.a ?? r.row.node ?? -1;
         const b = r.row.b ?? null;
-        const l = layers.get(`${name}|${r.item ?? ''}`);
-        const p = r.values.p;
+        // The item's own layer once it has enough answers, else the head's layer across its items.
+        const li = layers.get(`${name}|${r.item ?? ''}`);
+        const l = li?.active ? li : (layers.get(`${name}|*`) ?? li);
+        const p = pName ? r.values[pName] : undefined;
         const personal = typeof p === 'number' && l && a >= 0 ? applyLayer(l, p, GraphLearner.z(H, d, a, b), this.o.personal) : null;
         if (keep && typeof p === 'number' && !keep(personal ?? p, r.item)) continue;
         const row = { ...r, node_id: a >= 0 ? x.ids[a] : null, b_id: b != null ? x.ids[b] : null, personal };
@@ -583,7 +602,13 @@ export class GraphLearner {
     try {
       suggestedBy = await sql.all('SELECT a_key, rel, b_key FROM pg_suggestions WHERE scope = ? AND origin = ?', scope, `ai:${this.id}`);
     } catch {}
-    const labels = labelsOf(rows, { linkRels: this.w.header.vocab.link_rels ?? [], bulkWeight: this.o.personal?.bulkWeight, suggestedBy });
+    const labels: Label[] = labelsOf(rows, { linkRels: this.w.header.vocab.link_rels ?? [], bulkWeight: this.o.personal?.bulkWeight, suggestedBy });
+    // Answers given outside the decisions flow (an inbox "Not right" on a record the model linked, …), one each.
+    const parse = this.o.logLabel ?? defaultLogLabel;
+    for (const r of await logAnswers(sql, scope)) {
+      const k = parse(r);
+      if (k && (k.head === 'same' || (this.w.header.vocab.link_rels ?? []).includes(k.rel))) labels.push({ head: k.head, rel: k.head === 'same' ? '' : k.rel, a_key: k.a_key, b_key: k.b_key, y: r.kind === 'yes' ? 1 : 0, w: 1, seq: 0 });
+    }
     const byKey = new Map<string, number>();
     s.x.nodes.forEach((n, i) => {
       if (!byKey.has(n.key)) byKey.set(n.key, i);
@@ -627,8 +652,98 @@ export class GraphLearner {
       }
     }
     const seq = rows.reduce((m, r) => Math.max(m, r.seq), 0);
-    await saveLayers(sql, scope, this.id, fitted, seq);
-    this.personal.set(scope, new Map(fitted.map((l) => [`${l.head}|${l.rel}`, l])));
+    await saveLayers(sql, scope, this.id, fitted, seq, Date.now(), GRAPH_HEADS);
+    this.mergeLayers(scope, GRAPH_HEADS, fitted);
+    return state;
+  }
+
+  /** Swap one group of heads' layers in memory (the other group's stay). */
+  private mergeLayers(scope: string, heads: readonly string[], fitted: readonly PersonalLayer[]): void {
+    const m = new Map([...(this.personal.get(scope) ?? new Map<string, PersonalLayer>())].filter(([, l]) => !heads.includes(l.head)));
+    for (const l of fitted) m.set(`${l.head}|${l.rel}`, l);
+    this.personal.set(scope, m);
+  }
+
+  /**
+   * Refit the declared heads' personal layers from the person's Yes / No answers in pg_learn_log (score.ts noteLog)
+   * whose key is a headKey (`head|item|a|b`, node ids; an empty a is the person). The same small layer as the graph
+   * heads (calibration plus a logistic layer over the frozen node vectors, pulled toward the shipped head, at least
+   * `minAnswers` answers, raising by at most `cap`), per (head, item), plus one per head across its items
+   * (`head|*`) that applies while an item has too few answers of its own. Heads with no probability output are skipped.
+   * `rows` builds a head's rows the way the app scores them (its facts), as for evalHead; only answered rows are
+   * scored. Saved in pg_learn; evalHead applies them from the next call.
+   */
+  async adaptHeads(scope: string, rows?: (spec: HeadSpec, x: ModelInput, person: number) => HeadRow[] | Generator<HeadRow[]> | null): Promise<PersonalState> {
+    const sql = this.o.sql;
+    const state: PersonalState = { scope, learner: this.id, answers: 0, byHead: {} };
+    if (!sql || !this.w.heads.length) return state;
+    const answered = new Map<string, LogAnswer[]>();
+    for (const r of await logAnswers(sql, scope)) {
+      const k = parseHeadKey(r.key);
+      const spec = k && k.head === r.head ? this.head(k.head) : undefined;
+      if (!spec || !probOutput(spec)) continue;
+      (answered.get(spec.name) ?? answered.set(spec.name, []).get(spec.name)!).push(r);
+    }
+    const s = await this.ready(scope);
+    const d = this.w.header.cfg.d;
+    const me = s.x.ids[personIndex(s.x.nodes)] ?? '';
+    const norm = (k: { head: string; item: string; a: string; b: string }) => headKey(k.head, k.item || null, k.a || me, k.b || null);
+    const groups = new Map<string, Example[]>();
+    for (const [name, rs] of answered) {
+      const spec = this.head(name)!;
+      const pName = probOutput(spec)!;
+      const y = new Map<string, 0 | 1>();
+      const pairs = new Set<string>();
+      for (const r of rs) {
+        const k = parseHeadKey(r.key)!;
+        y.set(norm(k), r.kind === 'yes' ? 1 : 0);
+        pairs.add(`${k.a || me}|${k.b}`);
+      }
+      const wanted = (x: ModelInput, r: HeadRow) => {
+        const a = r.a ?? r.node;
+        return pairs.has(`${a != null && a >= 0 ? x.ids[a] : ''}|${r.b != null ? x.ids[r.b] : ''}`);
+      };
+      const out = await this.evalHead(scope, name, (x, person) => {
+        const base = rows?.(spec, x, person) ?? null;
+        if (!base) return null;
+        const list = Array.isArray(base) ? [base] : base;
+        return (function* () {
+          for (const batch of list) yield batch.filter((r) => wanted(x, r));
+        })();
+      });
+      for (const r of out) {
+        const p = r.values[pName];
+        const label = y.get(headKey(name, r.item, r.node_id, r.b_id));
+        const a = r.node_id != null ? s.x.idx.get(r.node_id) : undefined;
+        if (label == null || typeof p !== 'number' || a == null) continue;
+        const b = r.b_id != null ? (s.x.idx.get(r.b_id) ?? null) : null;
+        const ex: Example = { z: GraphLearner.z(s.H, d, a, b), l0: logit(p), y: label, w: 1 };
+        for (const key of [`${name}|${r.item ?? ''}`, ...(spec.items?.length ? [`${name}|*`] : [])]) (groups.get(key) ?? groups.set(key, []).get(key)!).push(ex);
+        const bh = (state.byHead[name] ??= { pos: 0, neg: 0 });
+        if (label) bh.pos++;
+        else bh.neg++;
+        state.answers++;
+      }
+    }
+    const fitted: PersonalLayer[] = [];
+    let last = Date.now();
+    for (const [k, ex] of groups) {
+      const at = k.lastIndexOf('|');
+      const fit = fitSteps(k.slice(0, at), k.slice(at + 1), ex, this.o.personal);
+      for (let r = fit.next(); ; r = fit.next()) {
+        if (r.done) {
+          fitted.push(r.value);
+          break;
+        }
+        if (this.o.tick && Date.now() - last >= (this.o.sliceMs ?? 5)) {
+          await this.o.tick();
+          last = Date.now();
+        }
+      }
+    }
+    const names = this.w.heads.map((h) => h.name);
+    await saveLayers(sql, scope, this.id, fitted, 0, Date.now(), names);
+    this.mergeLayers(scope, names, fitted);
     return state;
   }
 

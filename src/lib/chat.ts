@@ -34,6 +34,8 @@ import { addFacts, applyProfile } from '@/lib/memory';
 import { activeId } from '@/lib/people';
 import { track } from '@/lib/progress';
 import { detectRedFlags, type RedFlag } from '@/lib/red-flags';
+import { isSickNow, labFromSaved, labInQuestion, labPosition, medsForCost, paidAmount, rangeBlock } from '@/lib/offline-answer';
+import type { RangeRow } from '@/lib/record-tools';
 import { normalize } from '@/lib/rx';
 import type { WordRoute } from '@/lib/route-words';
 import { isLongAnswer } from '@/lib/tell';
@@ -128,7 +130,7 @@ let wantMed = false;
 let offer: ChatLink | null = null;
 /** Open a button's screen, or dial. The chat over a page closes first, so the screen is what you see. */
 export function openChatLink(l: ChatLink) {
-  if (l.tel) return void Linking.openURL(`tel:${l.tel}`).catch(() => {});
+  if (l.tel) return void Linking.openURL(l.tel.startsWith('tel:') ? l.tel : `tel:${l.tel}`).catch(() => {});
   if (!l.href) return;
   closeVoiceMode();
   router.push(l.href as never);
@@ -276,14 +278,20 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
         return void reply({ text: await resultsWords(person, o.lang), links: [openLink(t('voice.cxResults'), '/tools/lab-results')] });
       case 'cheaper': {
         let med = i.med;
+        // "My blood pressure pill costs $60": their own medicine for that (offline-answer.ts).
+        const fit = med ? null : medsForCost(said, meds);
+        const inferred = !med && fit?.length === 1;
+        if (inferred) med = fit![0];
         if (!med && meds.length === 1) med = meds[0];
         if (!med) {
           wantMed = true;
-          return void reply({ text: t(meds.length ? 'voice.cxWhichMed' : 'voice.cheaperAsk'), quick: meds.slice(0, 8) });
+          return void reply({ text: t(meds.length ? 'voice.cxWhichMed' : 'voice.cheaperAsk'), quick: (fit?.length ? fit : meds).slice(0, 8) });
         }
         set({ stage: t('voice.cheaperLooking', { med }) });
         const words = await priceWords(med, o.lang);
-        return void reply({ text: words, links: [openLink(t('voice.cxPrices'), `/tools/cheaper?q=${encodeURIComponent(med)}`)] });
+        const paid = paidAmount(said);
+        const text = [inferred ? t('voice.cxCostYours', { med }) : '', words, paid ? t('voice.cxCostPaid', { paid: `$${paid % 1 ? paid.toFixed(2) : paid}` }) : ''].filter(Boolean).join('\n\n');
+        return void reply({ text, links: [openLink(t('voice.cxPrices'), `/tools/cheaper?q=${encodeURIComponent(med)}`)] });
       }
       case 'callDoctor': {
         const doc = await doctorToCall(person);
@@ -361,7 +369,9 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
       if (!r.text.trim()) return void (await fromRecords(said, meds, t('voice.cxWhyEmpty'), false));
       const lists = state.useProfile && shown.length ? recordsUnder(await recordsAnswer(said, person).catch(() => null), shown, t) : '';
       if (!alive()) return;
-      let body = namesNsaid(r.text, said) ? `${r.text}\n\n${t('voice.cxNsaid')}` : r.text;
+      // Only the app's own range bars may say they come from the app's ranges: a model copying the mark loses it.
+      const text = r.text.replace(/"app-ranges"/g, '"model"');
+      let body = namesNsaid(text, said) ? `${text}\n\n${t('voice.cxNsaid')}` : text;
       // Their own allergy or side effect, said by the app itself above the answer, whatever the AI wrote.
       if (r.clash?.length) body = `${r.clash.map((c) => t(c.sideEffect ? 'voice.cxSideEffectClash' : 'voice.cxAllergyClash', { drug: c.drug, substance: c.substance, reaction: c.reaction ? ` (${c.reaction})` : '', family: c.family ? t('voice.cxSameFamily', { drug: c.drug, family: c.family }) : '' })).join('\n\n')}\n\n${body}`;
       // Numbers the answer cites that aren't in what it cites: said under the answer, the answer itself kept.
@@ -392,6 +402,8 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
 
   /** The AI can't answer now: what the records say, the reason, and what to tap. */
   async function fromRecords(q: string, mine: string[], why: string, off: boolean, again = true) {
+    // Day-one questions the app answers by itself, without the AI (offline-answer.ts).
+    if (await answeredByApp(q, mine, off)) return;
     const a = state.useProfile ? await recordsAnswer(q, person, aboutEarlier(q, history)).catch(() => null) : null;
     if (!alive()) return;
     const route = red.level ? null : offlineIntent(q, mine);
@@ -402,6 +414,69 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
       links: off ? [{ label: t('voice.cxTurnOn'), href: '/tools/ai-settings' }] : undefined,
       quick: off || !again ? undefined : [q],
     });
+  }
+
+  /** A red flag, a medicine's cost, a lab number or feeling sick now, answered in code. False: not one of these. */
+  async function answeredByApp(q: string, mine: string[], off: boolean): Promise<boolean> {
+    const answer = (m: Omit<Msg, 'role' | 'at' | 'by'>) => (reply(m), true);
+    if (red.level) return answer({ text: t(red.level === '988' ? 'voice.emergency988' : 'voice.emergency911') });
+    const turnOn: ChatLink[] = off ? [{ label: t('voice.cxTurnOn'), href: '/tools/ai-settings' }] : [];
+    const byApp = t('voice.cxByApp');
+    const cost = medsForCost(q, mine);
+    if (cost) {
+      if (cost.length > 1) {
+        wantMed = true;
+        return answer({ text: t('voice.cxWhichMed'), quick: cost });
+      }
+      if (!cost.length) return answer({ text: `${t('voice.cxCostNone')}\n\n${byApp}`, links: [openLink(t('voice.cxPrices'), '/tools/cheaper'), ...turnOn] });
+      const med = cost[0];
+      set({ stage: t('voice.cheaperLooking', { med }) });
+      const words = await priceWords(med, o.lang).catch(() => t('voice.cheaperOffline'));
+      if (!alive()) return true;
+      const paid = paidAmount(q);
+      const text = [t('voice.cxCostYours', { med }), words, paid ? t('voice.cxCostPaid', { paid: `$${paid % 1 ? paid.toFixed(2) : paid}` }) : '', byApp].filter(Boolean).join('\n\n');
+      return answer({ text, links: [openLink(t('voice.cxPrices'), `/tools/cheaper?q=${encodeURIComponent(med)}`), ...turnOn] });
+    }
+    const asked = labInQuestion(q);
+    const rows = state.useProfile ? await savedLabs(person) : [];
+    if (!alive()) return true;
+    const lab = asked ?? labFromSaved(q, rows);
+    if (lab) {
+      const s = labPosition(lab, rows);
+      const unit = lab.unit === '%' ? '%' : ` ${lab.unit}`;
+      const KEY = { above: 'voice.cxLabAbove', inside: 'voice.cxLabInside', below: 'voice.cxLabBelow' } as const;
+      const where = t(`${KEY[s.position]}${s.from === 'report' ? 'Report' : ''}` as MessageKey, { test: lab.test, value: `${lab.value}${unit}`, range: s.range });
+      const was = s.before ? `${s.before.value}${unit}${s.before.date ? ` (${s.before.date})` : ''}` : '';
+      const moved = s.before ? t(s.before.value < lab.value ? 'voice.cxLabUp' : s.before.value > lab.value ? 'voice.cxLabDown' : 'voice.cxLabSame', { was }) : '';
+      // The bar shows the usual range: drawn when it agrees with the words.
+      const usualPos = lab.value < lab.usual[0] ? 'below' : lab.value > lab.usual[1] ? 'above' : 'inside';
+      const bar = s.from === 'usual' || usualPos === s.position ? rangeBlock(s, t('voice.cxLabYour', { test: lab.test })) : '';
+      const text = [
+        where,
+        bar,
+        s.higherIsBetter && s.position === 'above' ? t('voice.cxLabHigherBetter') : '',
+        moved,
+        s.urgent ? t(`labs.u_${s.urgent.msg}` as MessageKey) : '',
+        t('voice.cxLabDoctor'),
+        byApp,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      const call: ChatLink[] = s.urgent?.level === 'now' ? [{ label: t('voice.cxCall911'), tel: '911' }] : [];
+      return answer({ text, links: [...call, openLink(t('voice.cxVideo'), '/doctor?tele=1'), openLink(t('voice.cxResults'), '/tools/lab-results'), ...turnOn] });
+    }
+    if (isSickNow(q, mine)) return answer({ text: `${t('voice.cxSickNow')}\n\n${byApp}`, links: [{ label: t('voice.cxWhereToGo'), href: '/tools/triage' }, ...turnOn] });
+    return false;
+  }
+}
+
+/** Their saved lab results, for the no-AI lab answer. Empty when they can't be read. */
+async function savedLabs(person: string): Promise<RangeRow[]> {
+  try {
+    const { labResults } = await import('@/lib/repo');
+    return ((await labResults.list(person)) ?? []) as RangeRow[];
+  } catch {
+    return [];
   }
 }
 

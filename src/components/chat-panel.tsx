@@ -4,6 +4,7 @@ import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollVie
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { AIAnswer, AIGate, FeatureChips } from '@/components/ai-ui';
+import { AnswerFeedback } from '@/components/answer-feedback';
 import { Icon } from '@/components/calm';
 import { LearnedChip } from '@/components/care-ui';
 import { CiteChips } from '@/components/cite-chips';
@@ -20,6 +21,7 @@ import { useT, type MessageKey } from '@/i18n';
 import { describeSuggestion } from '@/lib/agent';
 import { aiDownloaded, aiReady, aiSupported, cloudProvider, DEVICE_MODELS, startAI, useAI, usingCloud } from '@/lib/ai';
 import { warmAI } from '@/lib/ai-ask';
+import { noteChatCorrection, tapInAnswer, type RatedAnswer } from '@/lib/answer-feedback';
 import { answerMemory, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
 import { cloudAllows } from '@/lib/consent';
 import type { Cite } from '@/lib/graph';
@@ -66,8 +68,15 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
   const [perm, setPerm] = useState<SpeechPerm | null>(null);
   const [askedMic, setAskedMic] = useState(false);
 
+  const model = provider ?? ai.deviceModel ?? null;
   const send = (s: string, spoken = false) => {
     if (!s.trim()) return;
+    // "No, I stopped that" right after an answer: kept as a correction of that answer (answer-feedback.ts).
+    if (!asking) {
+      const prev = msgs[msgs.length - 1];
+      const q0 = msgs[msgs.length - 2];
+      noteChatCorrection({ person: chat.personId, said: s, prev, asked: q0?.role === 'me' ? q0.text : undefined, model });
+    }
     Keyboard.dismiss();
     setMenu(false);
     setText('');
@@ -204,7 +213,7 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
               {m.flag ? <RedFlagCard flag={m.flag} note={t('safety.rfAnswerBelow')} /> : null}
             </View>
           ) : (
-            <Answer key={i} m={m} asked={msgs[i - 1]} last={i === msgs.length - 1} personId={chat.personId} personName={person?.name ?? ''} onQuick={send} />
+            <Answer key={i} m={m} asked={msgs[i - 1]} last={i === msgs.length - 1} personId={chat.personId} personName={person?.name ?? ''} onQuick={send} model={model} useProfile={chat.useProfile} />
           ),
         )}
 
@@ -334,9 +343,11 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
 }
 
 /** One answer: the words, then what it came from, then what to tap. */
-function Answer({ m, asked, last, personId, personName, onQuick }: { m: Msg; asked?: Msg; last: boolean; personId: string; personName: string; onQuick: (s: string) => void }) {
+function Answer({ m, asked, last, personId, personName, onQuick, model, useProfile }: { m: Msg; asked?: Msg; last: boolean; personId: string; personName: string; onQuick: (s: string) => void; model: string | null; useProfile: boolean }) {
   const c = useTheme();
   const t = useT();
+  // What the feedback and the taps are kept with: the question, the answer, the records it cited, the model.
+  const rated: RatedAnswer | null = m.by === 'ai' && asked?.role === 'me' ? { person: personId, answerAt: m.at, question: asked.text, answer: m.text, refs: (m.cites ?? NO_CITES).map((x) => x.ref), model } : null;
   return (
     <View testID={last ? 'chat-last' : undefined} style={{ gap: 8 }}>
       {m.checked?.length ? (
@@ -360,6 +371,7 @@ function Answer({ m, asked, last, personId, personName, onQuick }: { m: Msg; ask
               accessibilityRole="button"
               onPress={() => {
                 press();
+                if (rated && l.href) tapInAnswer(rated, l.href);
                 openChatLink(l);
               }}
               style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: c.primary, opacity: pressed ? 0.75 : 1 })}>
@@ -376,7 +388,8 @@ function Answer({ m, asked, last, personId, personName, onQuick }: { m: Msg; ask
         </Card>
       ) : null}
       {m.by === 'ai' ? <AnswerGraphVisuals question={asked?.role === 'me' ? asked.text : ''} answer={m.text} cites={m.cites ?? NO_CITES} /> : null}
-      {m.actions?.length ? <FeatureChips features={m.actions} /> : null}
+      {m.actions?.length ? <FeatureChips features={m.actions} onOpen={rated ? (f) => tapInAnswer(rated, f.route, f.promise) : undefined} /> : null}
+      {rated ? <AnswerFeedback a={rated} useProfile={useProfile} /> : null}
       {last && m.quick?.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {m.quick.map((s) => (

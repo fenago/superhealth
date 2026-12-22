@@ -235,8 +235,11 @@ export async function answerNoticed(item: Pick<NoticedItem, 'table' | 'id' | 'ki
   if (!dbAvailable) return;
   const r = REPO[item.table];
   try {
-    if (answer === 'no') await r.reject(item.id);
-    else {
+    if (answer === 'no') {
+      await r.reject(item.id);
+      // The graph model learns too: a "Check these" link it suggested for this record counts as a No.
+      notRightToModel(item.table, item.id);
+    } else {
       if (typeof answer === 'object') {
         const t = answer.edit.trim().slice(0, 200);
         if (t) {
@@ -275,6 +278,16 @@ export async function answerNoticed(item: Pick<NoticedItem, 'table' | 'id' | 'ki
     const { refreshMemory } = await import('@/lib/memory');
     refreshMemory().catch(() => {});
   }
+}
+
+/** "Not right" → the graph model (health-graph/learn.ts notRightForModel), in the background; never blocks the answer. */
+function notRightToModel(table: NoticedTable, id: string) {
+  void (async () => {
+    const [row] = await db().getAllAsync<{ person_id: string }>(`SELECT person_id FROM ${table} WHERE id = ?`, id);
+    if (!row?.person_id) return;
+    const { notRightForModel } = await import('@/lib/health-graph/learn');
+    await notRightForModel(row.person_id, `${table}:${id}`);
+  })().catch(() => {});
 }
 
 /**

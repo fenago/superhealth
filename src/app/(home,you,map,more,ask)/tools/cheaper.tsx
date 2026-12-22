@@ -1,6 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, Text, View } from 'react-native';
+import { useHeaderHeight } from 'expo-router/react-navigation';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Keyboard, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AIAnswer } from '@/components/ai-ui';
 import { PriceCompare, type PriceItem } from '@/components/charts';
@@ -10,6 +12,7 @@ import { openLink } from '@/components/rich-text';
 import { ShareButton } from '@/components/share-button';
 import { Bullets, Field, Label, Links, langLine } from '@/components/tool-ui';
 import { Button, Card, Chip, Muted, Screen } from '@/components/ui';
+import { BottomTabInset } from '@/constants/theme';
 import { VaMedNote } from '@/components/va-note';
 import { WebPrice } from '@/components/web-price';
 import { useTheme } from '@/hooks/use-theme';
@@ -17,6 +20,7 @@ import { useT } from '@/i18n';
 import { aiReady, runAI, useAI } from '@/lib/ai';
 import { myMeds } from '@/lib/doses';
 import { success } from '@/lib/haptics';
+import { useFloatSpace } from '@/lib/float-buttons';
 import { useLang } from '@/lib/i18n';
 import { money, priceCard, setPriceStore, type PriceCard } from '@/lib/prices';
 import { costPlusTotal, STORE_LIST } from '@/lib/retail-prices';
@@ -35,13 +39,30 @@ const dollars = (s: string) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
+/** Scrolls a view up so it sits clear of the tab bar and the floating buttons (the price bars after a pick). */
+type ViewRef = React.ComponentRef<typeof View>;
+const ShowCtx = createContext<(v: ViewRef | null) => void>(() => {});
+
 /** One medicine: what it is, whether a generic exists (three states), and the Price Drop card. */
 function MedResult({ raw }: { raw: string }) {
   const c = useTheme();
   const t = useT();
   const accent = usePromise('medicine').accent;
+  const show = useContext(ShowCtx);
   const [pick, setPick] = useState<Product | undefined>();
   const [qty, setQty] = useState(30);
+  // After they tap a strength or a count, the price bars move into view once they have laid out.
+  const chart = useRef<ViewRef>(null);
+  const wantShow = useRef(false);
+  const choose = (f: () => void) => {
+    wantShow.current = true;
+    f();
+    setTimeout(() => {
+      if (!wantShow.current || !chart.current) return;
+      wantShow.current = false;
+      show(chart.current);
+    }, 450);
+  };
   const [payNow, setPayNow] = useState('');
   const [got, setGot] = useState('');
   const [win, setWin] = useState('');
@@ -68,6 +89,23 @@ function MedResult({ raw }: { raw: string }) {
   const norm = look?.key === lookKey ? look.norm : null;
   const gen = look?.key === lookKey ? (look.gen ?? null) : null;
 
+  // The fair cash range they saw on their plan (first strength, 30 pills), shown before a strength is picked and
+  // kept in view after, so picking a strength never hides the price they just read.
+  const first = norm?.ok ? (norm.med.chosen ?? norm.med.products[0]) : undefined;
+  const [preview, setPreview] = useState<{ id: string; low: number; high: number; qty: number } | null>(null);
+  useEffect(() => {
+    if (!first || !/tablet|capsule/i.test(first.form)) return;
+    let live = true;
+    priceCard(first, 30)
+      .then((p) => {
+        if (live && p.genericFair && !p.perVolume && !p.perPack) setPreview({ id: first.rxcui, ...p.genericFair, qty: p.qty });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [first]);
+
   const priceKey = pick ? `${pick.rxcui}#${qty}#${attempt}` : '';
   const [price, setPrice] = useState<{ key: string; card?: PriceCard; err?: boolean } | null>(null);
   useEffect(() => {
@@ -82,6 +120,13 @@ function MedResult({ raw }: { raw: string }) {
   }, [pick, qty, priceKey]);
   const card = price?.key === priceKey ? (price.card ?? null) : null;
   const priceErr = price?.key === priceKey && !!price.err;
+  // Their strength's own range once it has loaded; until then (and for a strength with none) the one they saw.
+  const fair =
+    card?.genericFair && !card.perVolume && !card.perPack && /tablet|capsule/i.test(card.product.form)
+      ? { ...card.genericFair, qty: card.qty }
+      : first && preview?.id === first.rxcui
+        ? preview
+        : null;
   // Real prices: Cost Plus (their official price list, live) and the bundled store list.
   const retail = useRetail(norm?.ok ? norm.med.ingredient : undefined, pick);
 
@@ -180,13 +225,18 @@ function MedResult({ raw }: { raw: string }) {
       {gen?.status === 'yes' && isNTI(med.ingredient) ? <Muted>{t('medicine.nti')}</Muted> : null}
       {/* Asked for a brand like Ozempic: that brand's own cash price comes first. */}
       <MakerPriceCard name={raw} />
+      {fair ? (
+        <Text testID="fair-top" style={{ color: c.text, fontSize: 16, lineHeight: 22, fontWeight: '700' }}>
+          {t('medicine.fairTop', { low: money(fair.low), high: money(fair.high), qty: fair.qty })}
+        </Text>
+      ) : null}
 
       {med.products.length > 1 ? (
         <View style={{ gap: 6 }}>
           <Label>{t('medicine.pickStrength')}</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {med.products.slice(0, 10).map((p) => (
-              <Chip key={p.rxcui} label={p.short} selected={pick?.rxcui === p.rxcui} onPress={() => setPick(p)} />
+              <Chip key={p.rxcui} label={p.short} selected={pick?.rxcui === p.rxcui} onPress={() => choose(() => setPick(p))} />
             ))}
           </View>
         </View>
@@ -197,7 +247,7 @@ function MedResult({ raw }: { raw: string }) {
           <Label>{t('medicine.howMany')}</Label>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {[30, 60, 90].map((n) => (
-              <Chip key={n} label={t('medicine.pills', { n })} selected={qty === n} onPress={() => setQty(n)} />
+              <Chip key={n} label={t('medicine.pills', { n })} selected={qty === n} onPress={() => choose(() => setQty(n))} />
             ))}
           </View>
         </View>
@@ -212,12 +262,21 @@ function MedResult({ raw }: { raw: string }) {
       ) : null}
 
       {pick && items.length ? (
-        <PriceCompare
-          title={!pill ? t('medicine.priceTitleOne', { name: `${ing} ${pick.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick.short}`, qty: n })}
-          items={items}
-          accent={accent}
-          testID="price-compare"
-        />
+        <View
+          ref={chart}
+          collapsable={false}
+          onLayout={() => {
+            if (!wantShow.current) return;
+            wantShow.current = false;
+            setTimeout(() => show(chart.current), 50);
+          }}>
+          <PriceCompare
+            title={!pill ? t('medicine.priceTitleOne', { name: `${ing} ${pick.short}`, item }) : t('medicine.priceTitle', { name: `${ing} ${pick.short}`, qty: n })}
+            items={items}
+            accent={accent}
+            testID="price-compare"
+          />
+        </View>
       ) : null}
       {pick && items.length ? (
         <ShareButton
@@ -307,6 +366,27 @@ export default function Cheaper() {
   const [err, setErr] = useState('');
   const [tips, setTips] = useState('');
 
+  // Keep the price bars clear of the tab bar and the floating chat button (they sit at the bottom right).
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const y = useRef(0);
+  const headerH = useHeaderHeight();
+  const insets = useSafeAreaInsets();
+  const fab = useFloatSpace();
+  const { height } = useWindowDimensions();
+  const show = useCallback(
+    (v: ViewRef | null) => {
+      v?.measureInWindow((_x, top, _w, h) => {
+        const floor = height - (insets.bottom + BottomTabInset + fab + 16);
+        const ceiling = headerH + 8;
+        if (!h || top + h <= floor) return;
+        // Bring its bottom above the buttons, but never push its top under the header.
+        const by = Math.min(top + h - floor, top - ceiling);
+        if (by > 0) scroll.current?.scrollTo({ y: y.current + by, animated: true });
+      });
+    },
+    [height, insets.bottom, fab, headerH],
+  );
+
   useFocusEffect(
     useCallback(() => {
       if (params.q) {
@@ -349,7 +429,13 @@ export default function Cheaper() {
   };
 
   return (
-    <Screen noTopInset>
+    <ShowCtx.Provider value={show}>
+    <Screen
+      noTopInset
+      scrollRef={scroll}
+      onScroll={(e) => {
+        y.current = e.nativeEvent.contentOffset.y;
+      }}>
       <Muted>{t('medicine.intro')}</Muted>
       <VaMedNote />
       <Card>
@@ -385,5 +471,6 @@ export default function Cheaper() {
       />
       <NextSteps id="cheaper" />
     </Screen>
+    </ShowCtx.Provider>
   );
 }

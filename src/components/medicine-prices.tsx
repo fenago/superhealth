@@ -11,6 +11,8 @@ import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT } from '@/i18n';
 import { isNight } from '@/lib/care-costs';
+import { localeOf } from '@/lib/format';
+import { useLang } from '@/lib/i18n';
 import { openMaps } from '@/lib/maps';
 import { usePeople } from '@/lib/people';
 import { loadPharmacy } from '@/lib/pharmacy';
@@ -147,7 +149,10 @@ export function storePriceFor(m: StoreMatch | null, qty: number, pill: boolean):
 export function StoreListBadge({ m }: { m: StoreMatch | null }) {
   const c = useTheme();
   const t = useT();
+  const { lang } = useLang();
   if (!m) return null;
+  // Said plainly ("Walmart's price list from March 2025"), not as a bare date code.
+  const listed = { store: STORE_LIST.store, date: new Date(`${STORE_LIST.effective}T12:00:00`).toLocaleDateString(localeOf(lang), { month: 'long', year: 'numeric' }) };
   const line = m.perInhaler
     ? t('medicine.listInhaler', { store: STORE_LIST.store, price: money(m.price30) })
     : t(m.price30 <= 4 ? 'medicine.list4' : 'medicine.listLow', {
@@ -159,11 +164,11 @@ export function StoreListBadge({ m }: { m: StoreMatch | null }) {
     <View
       testID="store-list-badge"
       accessible
-      accessibilityLabel={`${line}. ${m.strengthListed ? '' : t('medicine.listStrength')} ${t('medicine.listCheck', { date: STORE_LIST.effective })}`}
+      accessibilityLabel={`${line}. ${m.strengthListed ? '' : t('medicine.listStrength')} ${t('medicine.listCheck', listed)}`}
       style={{ gap: 3, padding: 10, borderRadius: 12, backgroundColor: c.goodBg }}>
       <Text style={{ color: c.good, fontWeight: '800', fontSize: 15 }}>{line}</Text>
       {!m.strengthListed ? <Text style={{ color: c.text, fontSize: 13.5, lineHeight: 19 }}>{t('medicine.listStrength')}</Text> : null}
-      <Text style={{ color: c.text, fontSize: 13, lineHeight: 18 }}>{t('medicine.listCheck', { date: STORE_LIST.effective })}</Text>
+      <Text style={{ color: c.text, fontSize: 13, lineHeight: 18 }}>{t('medicine.listCheck', listed)}</Text>
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { fmtMoney } from '@/lib/format';
 
 /** Wins and money saved, kept on the phone, so the app can celebrate real progress. Each win is one row (entries, kind 'win'). */
-export type Win = { t: number; text: string; saved?: number; emoji?: string };
+export type Win = { t: number; text: string; saved?: number; emoji?: string; /** Show the banner low, just above the tab bar (not saved). */ low?: boolean };
 const KEY = 'hsl-wins';
 const MAX = 300;
 let wins: Win[] = [];
@@ -34,9 +34,9 @@ export async function addWin(text: string, opts: { saved?: number; emoji?: strin
   setTimeout(() => require('@/lib/progress').checkBadges().catch(() => {}), 3600);
 }
 
-/** Confetti without saving anything. */
-export function celebrate(text: string, emoji = '🎉') {
-  celebrateHook?.({ t: Date.now(), text, emoji });
+/** Confetti without saving anything. `low`: show it just above the tab bar, clear of the screen's top (greeting, SOS). */
+export function celebrate(text: string, emoji = '🎉', opts: { low?: boolean } = {}) {
+  celebrateHook?.({ t: Date.now(), text, emoji, ...(opts.low ? { low: true } : {}) });
 }
 
 export async function removeWin(t: number) {

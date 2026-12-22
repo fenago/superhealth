@@ -125,6 +125,10 @@ export default function CheckIn() {
       const all = [...tapped, ...(found ?? []).filter((f) => f.on)];
       const n = all.length ? await saveFound(active, all, { source: 'interview', ref: 'checkin', label: t('care.ciTitle'), insurance: (name) => (name ? t('you.tellInsHas', { text: name }) : t('you.tellInsNone')) }) : 0;
       await finishCheckIn(active, questions.map((x) => x.id), t('care.ciNotifTitle'), t('care.ciNotifBody'));
+      // The graph model hears which of its kinds of question were answered and which were skipped (never waited for).
+      void import('@/lib/health-graph/learn')
+        .then((L) => L.checkInForModel(active, questions.map((x) => ({ id: x.id, answered: !!answers[x.id] }))))
+        .catch(() => {});
       const ok = remind ? await scheduleReminder(active, true, t('care.ciNotifTitle'), t('care.ciNotifBody')) : (await scheduleReminder(active, false, '', ''), true);
       setDone([n || Object.keys(answers).length ? t('care.ciSaved') : t('care.ciNothing'), ok ? '' : t('care.ciRemindOff')].filter(Boolean).join(' '));
     } finally {

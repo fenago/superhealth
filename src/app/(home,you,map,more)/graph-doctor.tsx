@@ -7,11 +7,13 @@ import { GlassButton, GlassCard } from '@/components/glass';
 import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n';
 import { backend } from '@/lib/graph-tools/backend';
 import { worstFirst } from '@/lib/graph-tools/core';
 import { applyFix, markSeen, runDoctor, type DoctorProgress } from '@/lib/graph-tools/doctor';
 import type { CheckOutcome, Finding } from '@/lib/graph-tools/types';
 import { openThing } from '@/lib/graph-ui/data';
+import { doctorRows, modelReady } from '@/lib/health-graph/learn';
 import type { GraphHealth } from '@/lib/graph/health';
 import { usePeople } from '@/lib/people';
 import { dbCareStatus } from '@/lib/repo/db-care';
@@ -114,6 +116,8 @@ export default function GraphDoctorScreen() {
 
         <GraphHealthCard health={health} care={care} />
 
+        {state === 'done' || state === 'stopped' ? <OddLinksCard person={active} onAnswer={show} /> : null}
+
         {(state === 'running' ? results : worstFirst(results)).map((o) => {
           const lines = o.findings.map((f) => [f, lineOf(o, f)] as const).filter(([, l]) => !!l);
           return (
@@ -142,6 +146,49 @@ export default function GraphDoctorScreen() {
       </Screen>
       <UndoToast toast={toast} onClose={() => show(null)} />
     </View>
+  );
+}
+
+type OddRow = NonNullable<Awaited<ReturnType<typeof doctorRows>>>[number];
+/**
+ * The graph model's "links that look unusual" (health-graph/learn.ts doctorRows, at most 3): Keep or Remove, each a
+ * decision the person can undo, and an answer the model learns from. Shown only when the model has something to say.
+ */
+function OddLinksCard({ person, onAnswer }: { person: string; onAnswer: ReturnType<typeof useUndoToast>['show'] }) {
+  const c = useTheme();
+  const t = useT();
+  const [rows, setRows] = useState<OddRow[]>([]);
+  useEffect(() => {
+    let live = true;
+    (async () => ((await modelReady(person)) ? doctorRows(person) : null))()
+      .then((r) => live && setRows(r ?? []))
+      .catch(() => live && setRows([]));
+    return () => {
+      live = false;
+    };
+  }, [person]);
+  if (!rows.length) return null;
+  const answer = async (r: OddRow, keep: boolean) => {
+    setRows((xs) => xs.filter((x) => x !== r));
+    const { id } = await backend.decide(person, keep ? r.keep : r.remove, 'person', r.origin);
+    onAnswer({ text: t(keep ? 'learn.oddKept' : 'learn.oddRemoved'), undo: () => void backend.undo(id).then(() => onAnswer({ text: t('learn.oddUndone') })) });
+  };
+  return (
+    <GlassCard gap={8} testID="doctor-odd">
+      <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+        {t('learn.oddTitle')}
+      </Text>
+      <Muted style={{ fontSize: 14 }}>{t('learn.oddIntro')}</Muted>
+      {rows.map((r, k) => (
+        <View key={`${r.edge.a}|${r.edge.rel}|${r.edge.b}`} style={{ gap: 6, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: c.line }}>
+          <Text style={{ color: c.text, fontSize: 15.5 }}>{t('learn.oddLine', { a: r.a, rel: r.edge.rel, b: r.b })}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <GlassButton testID={`doctor-odd-keep-${k}`} title={t('learn.oddKeep')} onPress={() => void answer(r, true)} />
+            <GlassButton testID={`doctor-odd-remove-${k}`} title={t('learn.oddRemove')} variant="glass" onPress={() => void answer(r, false)} />
+          </View>
+        </View>
+      ))}
+    </GlassCard>
   );
 }
 

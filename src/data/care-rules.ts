@@ -1574,7 +1574,8 @@ export const COST_NOTES: Record<CostNote, { text: Why; url?: string }> = {
 export type Reason =
   | { kind: 'age'; age: number }
   | { kind: 'sex-age'; sex: 'female' | 'male'; age: number }
-  | { kind: 'condition'; id: CareCondition }
+  /** `sugar`: they only said "high blood sugar, prediabetes or diabetes" (the setup choice), so say it that way. */
+  | { kind: 'condition'; id: CareCondition; sugar?: boolean }
   | { kind: 'medicine'; id: MedClass }
   | { kind: 'family'; id: FamilyFlag }
   | { kind: 'risk'; id: RiskFlag }
@@ -1632,6 +1633,7 @@ export function reasonText(r: Reason, lang: Lang): string {
     case 'sex-age':
       return L(r.sex === 'female' ? w(`You are a woman, ${r.age}.`, `Usted es mujer, de ${r.age} años.`, `Ou se fanm, ${r.age} an.`) : w(`You are a man, ${r.age}.`, `Usted es hombre, de ${r.age} años.`, `Ou se gason, ${r.age} an.`));
     case 'condition':
+      if (r.sugar) return L(w('You told us about high blood sugar.', 'Nos dijo que tiene el azúcar alta.', 'Ou te di nou ou gen sik wo.'));
       return L(w(`You told us about ${CONDITION_NAMES[r.id].en}.`, `Nos dijo que tiene ${CONDITION_NAMES[r.id].es}.`, `Ou te di nou ou gen ${CONDITION_NAMES[r.id].ht}.`));
     case 'medicine':
       return L(w(`You take ${MED_NAMES[r.id].en}.`, `Usted toma ${MED_NAMES[r.id].es}.`, `Ou pran ${MED_NAMES[r.id].ht}.`));

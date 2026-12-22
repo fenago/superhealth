@@ -15,6 +15,7 @@ import { CARE_COSTS } from '@/lib/care-costs';
 import { announce, success } from '@/lib/haptics';
 import { isAvailable as healthAvailable } from '@/lib/health-source';
 import { useMemory } from '@/lib/memory';
+import { useNeeds, type NeedId } from '@/lib/needs';
 import {
   checkStep,
   FIRST_STEPS,
@@ -39,8 +40,21 @@ import { celebrate, useWins } from '@/lib/wins';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** What the plan knows about the person. The story passes its fresh answers; Home reads the profile. */
-export type PlanFacts = { uninsured?: boolean; meds?: string; conds?: string[] };
+/** What the plan knows about the person. The story passes its fresh answers; Home reads the profile. `lead`: the step to put first. */
+export type PlanFacts = { uninsured?: boolean; meds?: string; conds?: string[]; lead?: FirstStepId };
+
+/** The reason a person came, as a plan step (bills has no step of its own). */
+const NEED_STEP: Partial<Record<NeedId, FirstStepId>> = { medicine: 'medicine', labs: 'labs', doctor: 'doctor', care: 'doctor', sick: 'doctor' };
+
+/**
+ * The person's own reason leads the plan (first-time audit: the medicine she typed was step 3 of 3).
+ * A medicine they named comes first; else the first reason they picked; else the usual order.
+ */
+export function orderSteps<T extends { id: FirstStepId }>(steps: T[], lead: FirstStepId | undefined, hasMed: boolean, needs: NeedId[]): T[] {
+  const first = lead ?? (hasMed ? 'medicine' : needs.map((n) => NEED_STEP[n]).find(Boolean));
+  if (!first) return steps;
+  return [...steps.filter((s) => s.id === first), ...steps.filter((s) => s.id !== first)];
+}
 
 function usePlanFacts(over: PlanFacts = {}) {
   const mem = useMemory();
@@ -153,8 +167,9 @@ export function FirstSteps({ facts: over, home }: { facts?: PlanFacts; home?: bo
   const plan = usePlan();
   const wins = useWins();
   const facts = usePlanFacts(over);
+  const needs = useNeeds();
   const aha = useMedAha(facts.firstMed);
-  const steps = buildSteps(t, facts, aha);
+  const steps = orderSteps(buildSteps(t, facts, aha), over?.lead, !!facts.firstMed, needs);
   const doneCount = FIRST_STEPS.filter((s) => plan.done[s]).length;
 
   useEffect(() => {

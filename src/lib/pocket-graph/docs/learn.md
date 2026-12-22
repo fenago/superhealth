@@ -2,7 +2,9 @@
 
 > Start with [playbook.md](playbook.md): the whole process for a new use case, from framing tasks to tuning after launch.
 
-Status: design, December 15, 2026. Optional package of pocket-graph. Nothing here is built yet.
+Status: built (design December 15, 2026; runtime and on-device learning December 2026). Optional package of
+pocket-graph. The TypeScript runtime lives in `learn/` (weights, tensor, features, gnn, heads, candidates, infer,
+personal, score, select, explain, baseline, ddl); §5 lists what learns on the device today.
 Examples use the made-up **field-notes** domain (people, places, plants, trips, notes, sightings) that the rest of
 pocket-graph uses. Synthetic data only.
 
@@ -190,9 +192,15 @@ CREATE TABLE IF NOT EXISTS pg_learn (       -- the personal layer: a cache, refi
 CREATE TABLE IF NOT EXISTS pg_learn_vec (   -- node vectors, keyed by the node's content hash
   scope TEXT NOT NULL, learner TEXT NOT NULL, node_id TEXT NOT NULL, h TEXT NOT NULL, v BLOB NOT NULL,
   PRIMARY KEY (scope, learner, node_id));
+CREATE TABLE IF NOT EXISTS pg_learn_log (   -- what was shown, and Yes / No to suggestions that are not decisions
+  scope TEXT NOT NULL, model TEXT NOT NULL, head TEXT NOT NULL, item TEXT NOT NULL DEFAULT '', key TEXT NOT NULL,
+  kind TEXT NOT NULL, at INTEGER NOT NULL,     -- 'shown' | 'yes' | 'no'; one row per (head, key, kind)
+  PRIMARY KEY (scope, head, key, kind));
 ```
 
-`dropScope` removes both. Both are caches: deleting them loses nothing that can't be rebuilt.
+`dropScope` removes all three. `pg_learn` and `pg_learn_vec` are caches: deleting them loses nothing that can't be
+rebuilt. `pg_learn_log` holds the answers to declared heads (the truth for their personal layers and the on-device
+scoreboard); `dropLearn(sql, scope, { log: true })` forgets it too.
 
 ## 4. The model (default recipe)
 
@@ -219,6 +227,22 @@ CREATE TABLE IF NOT EXISTS pg_learn_vec (   -- node vectors, keyed by the node's
 - **How:** `adapt(scope)` reads the scope's decisions, rebuilds the labels, and refits in well under a second. It
   runs after each decision batch, after an undo, and when a new model version loads.
 - **Reset:** `resetPersonal(scope)`.
+
+### 5b. What learns on the device today
+
+| Loop | Labels from | Fits | Applied in |
+|---|---|---|---|
+| Graph heads (`link`, `same`, `odd`) | `pg_decisions` (table above), plus Yes / No in `pg_learn_log` given outside the decisions flow (`LearnerOpts.logLabel`; default key `headKey('link', rel, a_key, b_key)`) | `adapt(scope)`: calibration + logistic layer per (head, rel) | `suggest` |
+| Declared heads (any head with a probability output) | Yes / No in `pg_learn_log` whose key is `headKey(head, item, a_id, b_id)` (node ids; an empty `a` is the person) | `adaptHeads(scope, rows?)`: the same layer per (head, item), plus one per head across items (`head|*`) used while an item has fewer than `minAnswers`; `rows` builds the head's rows with the app's facts, as for `evalHead`, and only answered rows are scored | `evalHead` (`personal` on each row) |
+| Scoreboard | `pg_learn_log` + decisions that name a head (`score.ts`) | counts per head and item | the app (show less, show sooner) |
+
+- The two refits own their rows in `pg_learn` (`saveLayers(..., replace)`), so refitting one never erases the other.
+- Heads that give only values (regressions, value-of-information rankings) have no logistic layer; their Yes / No
+  steer only the app's scoreboard rules.
+- A person-level head has one row per item, so its answers accumulate per item only as fast as the person answers
+  that item again; node and pair heads (one row per node or pair) reach `minAnswers` much sooner.
+- Same rules as the graph heads: at least `minAnswers` (8) weighted answers, L2 pull toward the shipped head, a
+  score may drop freely and rise by at most `cap` (0.1), and the app's gates run after it.
 
 ## 6. Privacy guarantees (stated in the README)
 
@@ -266,4 +290,7 @@ examples/field-notes/learn/  generator settings, learn.yaml, a trained example m
 - Gates: a plug-in that forbids a relation never sees it in `suggest`; hidden nodes never appear in any output.
 - Decisions: confirm, reject, undo, reset change the personal layer exactly as §5 says; replaying decisions twice is a
   no-op.
+- Declared heads (§5b): No answers lower and Yes answers raise (by at most `cap`) the answered rows after
+  `adaptHeads`; under `minAnswers` nothing changes; an undo removes the layer at the next refit; the graph heads'
+  refit keeps the declared heads' layers.
 - Budget: `refresh` at 1x and 30x of the field-notes generator, measured in the repo's benchmark.

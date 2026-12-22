@@ -34,13 +34,15 @@ import { forgetGraphReady, liveGraph } from '@/lib/graph-ui/use-graph';
 import { ensurePersonKb, kbSearch } from '@/lib/kb/phone';
 import { kbSources } from '@/lib/kb/answer';
 import type { KbResult } from '@/lib/kb/search';
+import type { Sql } from '@/lib/pocket-graph/core/sql';
 import { parseOrigin } from '@/lib/pocket-graph/core/model';
 import type { Ask } from '@/lib/pocket-graph/core/query';
 import { bestPerSource, docsMentioning, kbHitsForAi, keepFact, searchWords, SEARCH_PASSAGES } from '@/lib/search-pick';
 import { isSensitiveName } from '@/lib/sensitive';
 import { SKILLS } from '@/lib/skills';
 import { db, now, write } from '@/lib/repo/base';
-import { gapLine, learnedWords, noteAsk, repeatGaps, stricterLine, withLearnedWords } from '@/lib/health-graph/self-learn';
+import { carefulLine, gapLine, learnedWords, noteAsk, repeatGaps, stricterLine, withLearnedWords } from '@/lib/health-graph/self-learn';
+import { learnedOrder, readBoosts } from '@/lib/health-graph/answer-feedback';
 
 export type { Card } from '@/lib/health-graph/facts';
 
@@ -345,6 +347,21 @@ async function forAudience(kb: KbResult, o: { hide: boolean; notes: boolean; clo
 }
 
 /**
+ * The hits in the learned order (loop 10): the on-phone model's re-rank when it is ready (never waited for: 400 ms at
+ * most), then records cited in answers the person rated helpful (or acted on) up, and in "Not right" ones down.
+ * The re-rank head reads the words; it does not use a query vector yet (pocket-graph learn/infer.ts rerank), so none is made.
+ */
+async function learnedHits(sql: Sql, id: string, words: string, hits: KbResult['hits']): Promise<KbResult['hits']> {
+  const boosts = await readBoosts(sql, id).catch(() => null);
+  const ids = [...new Set(hits.map((h) => `r:${h.source}`))];
+  // Loaded only here: the model code stays out of Mac scripts that never re-rank.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { rerankSearch } = require('@/lib/health-graph/learn') as typeof import('@/lib/health-graph/learn');
+  const order = await Promise.race([rerankSearch(id, { vector: null, words }, ids).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 400))]);
+  return learnedOrder(hits, { order, boosts });
+}
+
+/**
  * Ask's context for one question (graph-db-v3.md §1d): the person's records the search found, with facts
  * worked out in code, a group summary for big-picture questions, reviewed background, and passages from
  * their documents, numbered once for citations ([n]) and chips.
@@ -375,6 +392,8 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
   let kb0 = await kbSearch(id, withLearnedWords(own, learned), { cloud: hide, k: 12 });
   // "What was it a year before?": the time words alone can narrow the search to nothing; the question it leans on finds the records.
   if (about && !kb0?.hits.length) kb0 = await kbSearch(id, about, { cloud: hide, k: 12 });
+  // Loop 10: what this person said about past answers (answer-feedback.ts) and the on-phone model's order re-rank the hits.
+  if (rt && benchSwitches.selfLearn && kb0 && kb0.hits.length > 1) kb0 = { ...kb0, hits: await learnedHits(rt.sql, id, own, kb0.hits).catch(() => kb0!.hits) };
   const visible = new Map<string, boolean>();
   const isVisible = async (nid: string) => {
     if (!visible.has(nid)) visible.set(nid, !!(rt && (await rt.query.node(nid, ask))));
@@ -414,6 +433,9 @@ export async function askContext(query: string, opts: { id?: string; screen?: st
     if (again.length) prompt = `${prompt}\n\n${gapLine(again)}`;
     const strict = covered ? await stricterLine(rt.sql, id, query).catch(() => '') : '';
     if (strict) prompt = `${strict}\n\n${prompt}`;
+    // Loop 10: a kind of question they keep saying was answered wrong gets a stay-with-the-facts rule.
+    const careful = await carefulLine(rt.sql, id, query).catch(() => '');
+    if (careful) prompt = `${careful}\n\n${prompt}`;
     await noteAsk(rt.sql, id, { question: query, missing: missingNow, found: covered ? (kb?.things?.[0]?.name ?? null) : null, sensitive: isSensitiveName }).catch(() => {});
   }
 

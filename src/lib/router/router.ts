@@ -63,8 +63,20 @@ export function loadRouter(): Model {
 
 export type RouteGuess = { id: string; p: number }[];
 
-/** Probabilities for every label, best first (top n). Empty for text with no words. */
-export function routerScores(text: string, n = 3): RouteGuess {
+/**
+ * The person's own small nudge per label (router/learn.ts: from which screen they opened after an answer, and the
+ * answers they marked "Not right"), added to the scores before the softmax. Bounded there (±ROUTER_BIAS_MAX); never
+ * for 'none' or 'red_flag', and the 911/988 rules still run first. Null: no nudge (tests, a new person).
+ */
+export const ROUTER_BIAS_MAX = 0.75;
+let biasOf: (() => ReadonlyMap<string, number> | null) | null = null;
+export function setRouterBiasSource(f: (() => ReadonlyMap<string, number> | null) | null): void {
+  biasOf = f;
+}
+const NEVER_BIASED = new Set(['none', 'red_flag']);
+
+/** Probabilities for every label, best first (top n). Empty for text with no words. `bias`: per-label nudges (default: the person's). */
+export function routerScores(text: string, n = 3, bias: ReadonlyMap<string, number> | null = safeBias()): RouteGuess {
   const m = loadRouter();
   const f = routerFeatures(text, m.buckets);
   if (!f.length) return [];
@@ -81,7 +93,9 @@ export function routerScores(text: string, n = 3): RouteGuess {
     let s = m.bo[c];
     const row = c * m.dim;
     for (let d = 0; d < m.dim; d++) s += m.wo[row + d] * v[d];
-    z[c] = s;
+    const label = ROUTER_LABELS[c];
+    const nudge = bias && !NEVER_BIASED.has(label) ? (bias.get(label) ?? 0) : 0;
+    z[c] = s + Math.max(-ROUTER_BIAS_MAX, Math.min(ROUTER_BIAS_MAX, Number.isFinite(nudge) ? nudge : 0));
     if (s > max) max = s;
   }
   let sum = 0;
@@ -90,6 +104,14 @@ export function routerScores(text: string, n = 3): RouteGuess {
     .map((p, c) => ({ id: ROUTER_LABELS[c], p: p / sum }))
     .sort((a, b) => b.p - a.p)
     .slice(0, n);
+}
+
+function safeBias(): ReadonlyMap<string, number> | null {
+  try {
+    return biasOf?.() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** At or above this the guess is "confident" (right 92% of the time on held-out set B). */

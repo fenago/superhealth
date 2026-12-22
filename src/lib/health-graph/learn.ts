@@ -24,11 +24,16 @@ import { GraphLearner } from '@/lib/pocket-graph/learn/infer';
 import { modelVersion, type HeadSpec, type LearnedSuggestion, type Weights } from '@/lib/pocket-graph/learn/types';
 import type { HeadRow } from '@/lib/pocket-graph/learn/heads';
 import { noteLog, readScoreboard, type HeadScore } from '@/lib/pocket-graph/learn/score';
+import { dropLearn } from '@/lib/pocket-graph/learn/ddl';
+import { headKey, type LogAnswer } from '@/lib/pocket-graph/learn/personal';
 import { HeadFacts, measureOf, type PersonInfo } from './learn-facts';
 import { effectFits, forecastFits, isSupply, labFits, questionFits, routineCondition, stepFits, tooSoon, usefulRange, type RulePerson } from './learn-rules';
 import { checkModel, pickModel, type ModelCandidate, type ModelRejection } from '@/lib/pocket-graph/learn/select';
+import { checkInItem } from '@/lib/profile-checkin';
+import { forgetRouterBias, startRouterLearning } from '@/lib/router/learn';
 import { isSensitiveName } from '@/lib/sensitive';
-import { checkForecasts, isMuted, learnEvents, loadTune, noteForecast, noteRollback, readModelRates, rollbackReason, rollbackRefused, thresholdFactor, topGaps, undoLearnEvent, type LearnEvent, type Tune } from './self-learn';
+import { checkForecasts, ensureSelfLearn, isMuted, learnEvents, loadTune, noteForecast, noteRollback, readModelRates, rollbackReason, rollbackRefused, thresholdFactor, topGaps, undoLearnEvent, type LearnEvent, type Tune } from './self-learn';
+import { feedbackCounts } from './answer-feedback';
 
 // ---------------------------------------------------------------- the model file and the database
 
@@ -278,9 +283,35 @@ export async function healthLearner(): Promise<GraphLearner | null> {
   const src = source ?? phoneSource();
   const sql = src.sql();
   if (!w || !sql) return null;
-  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, today: realToday, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', prior: healthPrior, allow: (s, x) => allowSuggestion(s, x), tick: src.tick, saveLater: src.saveLater });
+  if (!learner || learner.w !== w) learner = new GraphLearner(w, { sql, today: realToday, hide: hiddenFromModel, rels: ALLOWED_RELS, sharedKinds: SHARED_KINDS, idSystem: 'npi', prior: healthPrior, allow: (s, x) => allowSuggestion(s, x), logLabel: modelLogLabel, tick: src.tick, saveLater: src.saveLater });
   return learner;
 }
+
+/**
+ * A Yes / No in pg_learn_log about a "Check these" model row given outside the decisions flow (an inbox "Not right"
+ * on a record the model linked): the row's own key, `model:link:a|rel|b` or `model:same:a|b`, as a label.
+ */
+export function modelLogLabel(r: LogAnswer): { head: 'link' | 'same'; rel: string; a_key: string; b_key: string } | null {
+  const m = /^model:(link|same):(.+)$/.exec(r.key);
+  if (!m) return null;
+  const p = m[2].split('|');
+  if (m[1] === 'link' && p.length === 3 && p[0] && p[2]) return { head: 'link', rel: p[1], a_key: p[0], b_key: p[2] };
+  if (m[1] === 'same' && p.length === 2 && p[0] && p[1]) return { head: 'same', rel: '', a_key: p[0], b_key: p[1] };
+  return null;
+}
+
+// The question router's per-person nudge (router/learn.ts) reads the answer tables in the same on-phone database.
+startRouterLearning(
+  () => (source ?? phoneSource()).sql(),
+  () => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      return (require('@/lib/people') as typeof import('@/lib/people')).activeId();
+    } catch {
+      return null;
+    }
+  },
+);
 
 /** Today on this phone (local, like the dates records are saved with). Never the model file's own day: that is when it was trained. */
 export function realToday(): string {
@@ -345,7 +376,7 @@ export async function modelPass(personId: string, o: { answers?: boolean } = {})
     if (!l) return;
   }
   await l.refresh(personId);
-  if (o.answers) await l.adapt(personId);
+  if (o.answers) await adaptAll(l, personId);
   const items = await checkTheseItems(personId);
   if (learner !== l) return; // the model was switched meanwhile
   ready.set(personId, items ?? []);
@@ -373,11 +404,11 @@ export async function autoRollback(personId: string, current: string): Promise<b
 }
 
 /** What the app changed on its own for this person (self-learn.ts), newest first, and what they asked about that is not saved. */
-export async function selfLearnStatus(personId: string): Promise<{ events: LearnEvent[]; gaps: { term: string; asked: number }[] } | null> {
+export async function selfLearnStatus(personId: string): Promise<{ events: LearnEvent[]; gaps: { term: string; asked: number }[]; rated: { helpful: number; wrong: number; acted: number } | null } | null> {
   const sql = (source ?? phoneSource()).sql();
   if (!sql) return null;
-  const [events, gaps] = await Promise.all([learnEvents(sql, personId).catch(() => []), topGaps(sql, personId).catch(() => [])]);
-  return { events, gaps };
+  const [events, gaps, rated] = await Promise.all([learnEvents(sql, personId).catch(() => []), topGaps(sql, personId).catch(() => []), feedbackCounts(sql, personId).catch(() => null)]);
+  return { events, gaps, rated };
 }
 
 /** Undo one change the app made on its own: a switched-off suggestion or forecast shows again, a word is forgotten, a rolled-back model is back on. */
@@ -584,17 +615,111 @@ export async function rerankSearch(personId: string, q: { vector: Float32Array |
   return l.rerank(personId, q, ids, extra).catch(() => ids);
 }
 
-/** Refit the personal layer after answers (and after an undo). Null without a model. */
+/**
+ * Refit every personal layer: the graph heads from the decisions (and log answers on their rows), the prediction
+ * heads from the Yes / No on their suggestions (pg_learn_log), with the phone's own facts for each head's rows.
+ */
+async function adaptAll(l: GraphLearner, personId: string) {
+  const graph = await l.adapt(personId);
+  const info = await personInfo(personId);
+  const today = todayOf(l.w.header, { today: realToday() });
+  const heads = await l.adaptHeads(personId, (spec, x, person) => {
+    const f = new HeadFacts(x, person, info, today);
+    return spec.name === 'side_effect' ? effectRows(f) : (f.rows(spec) ?? []);
+  });
+  return { ...graph, answers: graph.answers + heads.answers, byHead: { ...graph.byHead, ...heads.byHead } };
+}
+
+/**
+ * Refit the personal layers now (after answers, after an undo). Null without a model. Normally the background pass
+ * does this (modelPassSoon with answers); this is for a screen or a test that needs it at once.
+ */
 export async function learnFromAnswers(personId: string) {
   const l = await healthLearner();
-  return l ? l.adapt(personId).catch(() => null) : null;
+  return l ? adaptAll(l, personId).catch(() => null) : null;
 }
-/** Settings → "Forget what the app learned from my answers" (decisions stay). */
+
+/**
+ * Settings → "Forget what the app learned" (graph side): the personal layers of every model version, the Yes / No
+ * and "shown" log, and the self-learning tables (learned words, repeated gaps, forecast checks, stricter rules, mutes,
+ * answer ratings). Kept: every record, every decision (the person's own fixes), and which model versions were rolled
+ * back. Works with or without a model file. False when there is no database.
+ */
 export async function forgetLearned(personId: string): Promise<boolean> {
-  const l = await healthLearner();
-  if (!l) return false;
-  await l.resetPersonal(personId);
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql) return false;
+  const l = await healthLearner().catch(() => null);
+  if (l) await l.resetPersonal(personId).catch(() => {});
+  await sql.run('DELETE FROM pg_learn WHERE scope = ?', personId).catch(() => {});
+  await dropLearn(sql, personId, { vectors: false, log: true });
+  await ensureSelfLearn(sql);
+  for (const t of ['sh_learn_forecast', 'sh_learn_word', 'sh_learn_gap', 'sh_learn_miss', 'sh_answer', 'sh_answer_tap']) await sql.run(`DELETE FROM ${t} WHERE scope = ?`, personId).catch(() => {});
+  await sql.run("DELETE FROM sh_learn_event WHERE scope = ? AND kind != 'rollback'", personId).catch(() => {});
+  ready.delete(personId);
+  forgetRouterBias(personId);
+  modelPassSoon(personId);
   return true;
+}
+
+/**
+ * The inbox's "Not right" on a record (noticed.ts): every "Check these" model row that linked that record, shown to
+ * this person, gets a No (like "Not mine" for the record), so the link head's personal layer learns from it at the
+ * next pass. `recordKey`: the graph record's key (`table:id`). Nothing else changes; returns how many rows.
+ */
+export async function notRightForModel(personId: string, recordKey: string): Promise<number> {
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql || !recordKey) return 0;
+  const rows = await sql
+    .all<{ model: string; head: string; item: string; key: string }>("SELECT model, head, item, key FROM pg_learn_log WHERE scope = ? AND kind = 'shown' AND head IN ('link', 'same') AND key LIKE 'model:%'", personId)
+    .catch(() => []);
+  const hit = rows.filter((r) => {
+    const k = modelLogLabel({ head: r.head, item: r.item, key: r.key, kind: 'no', at: 0 });
+    return !!k && (k.a_key === recordKey || k.b_key === recordKey);
+  });
+  if (!hit.length) return 0;
+  await noteLog(sql, personId, hit.map((r) => ({ model: r.model, head: r.head, item: r.item || null, key: r.key, kind: 'no' as const })));
+  modelPassSoon(personId, { answers: true });
+  return hit.length;
+}
+
+/**
+ * After a check-in: each question the next-question head could have asked counts as a Yes when answered and a No when
+ * skipped (pg_learn_log, head next_question, one key per item and day: `checkin:item:YYYY-MM-DD`, so skips on
+ * different days add up). The scoreboard then mutes a question this person keeps skipping (self-learn.ts, 3 No) or
+ * shows one they keep answering sooner. The head gives values, not a probability, so it has no logistic layer to
+ * refit; its Yes / No only steer these rules. Works without a model (the log waits for one).
+ */
+export async function checkInForModel(personId: string, asked: readonly { id: string; answered: boolean }[]): Promise<void> {
+  const sql = (source ?? phoneSource()).sql();
+  if (!sql) return;
+  const model = (await modelId().catch(() => null)) ?? MODEL_NAME;
+  const by = new Map<string, boolean>();
+  for (const q of asked) {
+    const item = checkInItem(q.id);
+    if (item) by.set(item, (by.get(item) ?? false) || q.answered);
+  }
+  if (!by.size) return;
+  await noteLog(sql, personId, [...by].map(([item, yes]) => ({ model, head: 'next_question', item, key: `checkin:${item}:${realToday()}`, kind: yes ? ('yes' as const) : ('no' as const) })));
+  modelPassSoon(personId, { answers: true });
+}
+
+/**
+ * How much the next-question head thinks each of its questions would help this person (0..1 per item, the best = 1),
+ * for a gentle boost in the check-in (profile-checkin.ts pickQuestions). Items this person keeps skipping are left out
+ * (the mute rule). Empty without a model, a finished pass or the head.
+ */
+export async function checkInBoost(personId: string): Promise<Record<string, number>> {
+  if (!source && !(await modelReady(personId))) return {};
+  const h = await runFor('nextQuestion', personId);
+  if (!h) return {};
+  const v = new Map<string, number>();
+  for (const r of h.rows) {
+    const x = valueOf(h.spec, r);
+    if (r.item && typeof x === 'number' && x > 0 && !blocked(h, r.item) && !isMuted(h.tune, h.name, r.item)) v.set(r.item, Math.max(v.get(r.item) ?? 0, x));
+  }
+  const top = Math.max(0, ...v.values());
+  if (!(top > 0)) return {};
+  return Object.fromEntries([...v].map(([k, x]) => [k, Math.round((x / top) * 100) / 100]));
 }
 
 // ---------------------------------------------------------------- the prediction heads
@@ -789,7 +914,8 @@ async function becauseFor(h: { l: GraphLearner; name: string; facts: HeadFacts }
     .filter((s) => !FORBIDDEN_WORDS.test(s.en));
 }
 
-const keyOf = (head: string, r: HeadRun) => `${head}|${r.item ?? ''}|${r.node_id ?? ''}|${r.b_id ?? ''}`;
+/** The engine's head key (personal.ts headKey), so a Yes / No on this row can teach the head's personal layer. */
+const keyOf = (head: string, r: HeadRun) => headKey(head, r.item, r.node_id, r.b_id);
 
 /** Stamp the rows a surface shows (model version, source, because) and note them as shown (the scoreboard). */
 async function stamp<T>(h: { l: GraphLearner; name: string; facts: HeadFacts; tune?: Tune | null }, personId: string, surface: Surface, rows: HeadRun[], make: (r: HeadRun) => T): Promise<(T & Stamped)[]> {

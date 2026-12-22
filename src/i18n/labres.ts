@@ -24,7 +24,7 @@ const en = {
   impUnreadable: 'We couldn’t open this file. Try screenshots of each page instead.',
   impNoneFound: 'We didn’t find any results. Try sharper photos: flat, in good light, one page per photo.',
   impFailed: 'Something went wrong while reading. Please try again.',
-  impPrivacy: 'Your report is read by the AI you chose in AI settings. With the free on-phone AI, it never leaves your phone.',
+  impPrivacy: 'Labcorp, Quest and MyChart reports are read on your phone, with no AI needed. Other reports are read by the AI you chose in AI settings. With the free on-phone AI, nothing leaves your phone.',
   impStartOver: 'Start over',
 
   // Review
@@ -240,7 +240,7 @@ const es: Partial<typeof en> = {
   impUnreadable: 'No pudimos abrir este archivo. Pruebe con capturas de cada página.',
   impNoneFound: 'No encontramos resultados. Pruebe fotos más nítidas: planas, con buena luz y una página por foto.',
   impFailed: 'Algo salió mal al leer. Inténtelo de nuevo.',
-  impPrivacy: 'Su informe lo lee la IA que eligió en Ajustes de IA. Con la IA gratis del teléfono, nunca sale de su teléfono.',
+  impPrivacy: 'Los informes de Labcorp, Quest y MyChart se leen en su teléfono, sin necesidad de IA. Los demás los lee la IA que eligió en Ajustes de IA. Con la IA gratis del teléfono, nada sale de su teléfono.',
   impStartOver: 'Empezar de nuevo',
   revTitle: 'Revise cada resultado',
   revIntro: 'Encontramos {count} resultados. Compárelos con su informe. Corrija lo que esté mal y borre lo que no sea un resultado.',
@@ -441,7 +441,7 @@ const ht: Partial<typeof en> = {
   impUnreadable: 'Nou pa t ka louvri fichye sa a. Eseye kapti ekran chak paj pito.',
   impNoneFound: 'Nou pa jwenn okenn rezilta. Eseye foto ki pi klè: plat, ak bon limyè, yon paj pou chak foto.',
   impFailed: 'Gen yon bagay ki pa mache pandan n ap li. Tanpri eseye ankò.',
-  impPrivacy: 'Se AI ou chwazi nan Paramèt AI ki li rapò ou. Ak AI gratis ki sou telefòn nan, li pa janm kite telefòn ou.',
+  impPrivacy: 'Telefòn ou li rapò Labcorp, Quest ak MyChart, san li pa bezwen AI. Lòt rapò yo, se AI ou chwazi nan Paramèt AI ki li yo. Ak AI gratis ki sou telefòn nan, anyen pa kite telefòn ou.',
   impStartOver: 'Rekòmanse',
   revTitle: 'Verifye chak rezilta',
   revIntro: 'Nou jwenn {count} rezilta. Konpare yo ak rapò ou. Korije sa ki pa bon, epi efase sa ki pa yon rezilta.',

@@ -43,7 +43,9 @@ export type StepEventName = 'shown' | 'opened' | 'done' | 'auto_done' | 'dismiss
 export const STEP_EVENTS: readonly StepEventName[] = ['shown', 'opened', 'done', 'auto_done', 'dismissed', 'not_for_me'];
 /** 'row': a quiet link on one medicine, result or reading (links.ts). */
 export type Surface = 'home' | 'row' | StepPromise;
-export type LogEntry = { id: string; stepId: string; promise: string; source: string; event: StepEventName; surface: string; sig: string; at: number };
+/** The step's numbers when the event was saved (step_log.features), for the person's own reweighting (rank.ts). */
+export type StepFeatures = { impact?: number; effort?: number; dollarsPerYear?: number; overdueDays?: number };
+export type LogEntry = { id: string; stepId: string; promise: string; source: string; event: StepEventName; surface: string; sig: string; at: number; features?: StepFeatures | null };
 
 export type StepFacts = {
   /** Today on this phone, YYYY-MM-DD. */

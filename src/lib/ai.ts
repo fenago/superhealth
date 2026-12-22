@@ -38,7 +38,7 @@ export type DeviceModel = { id: 'e2b' | 'e4b'; name: string; blurb: string; url:
 export const DEVICE_MODELS: DeviceModel[] = [
   {
     id: 'e2b',
-    name: 'Gemma 4 E2B',
+    name: 'Standard (3 GB)',
     blurb: phoneWords('Smaller and faster. Works on most iPhones.'),
     // Fine-tuned round 2 (docs/v2/on-device-model.md): Google's Gemma 4 E2B with our LoRA patch, full precision.
     url: 'https://huggingface.co/socrates73/superhealth-gemma-4-e2b/resolve/main/superhealth-gemma-4-e2b-r2.litertlm',
@@ -47,8 +47,8 @@ export const DEVICE_MODELS: DeviceModel[] = [
   },
   {
     id: 'e4b',
-    name: 'Gemma 4 E4B',
-    blurb: phoneWords('3.7 GB — best on newer Pro iPhones, Wi-Fi recommended'),
+    name: 'Larger (3.7 GB)',
+    blurb: phoneWords('Best on newer Pro iPhones. Use Wi-Fi to download it.'),
     url: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm',
     sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
     sizeGB: 3.7,

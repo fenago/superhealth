@@ -7,13 +7,15 @@ import { Muted, Screen } from '@/components/ui';
 import { Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
-import { modelScoreboard, modelStatus, revertToBundledModel, selfLearnStatus, undoSelfLearn } from '@/lib/health-graph/learn';
+import { forgetLearned, modelScoreboard, modelStatus, revertToBundledModel, selfLearnStatus, undoSelfLearn } from '@/lib/health-graph/learn';
+import { forgetStepLearning } from '@/lib/next-steps/log';
 import type { LearnEvent } from '@/lib/health-graph/self-learn';
 import type { HeadScore, Score } from '@/lib/pocket-graph/learn/score';
 import { usePeople } from '@/lib/people';
 
 const KNOWN_HEADS = new Set(['link', 'same', 'odd', 'missing_labs', 'lab_trajectory', 'next_care_step', 'er_visit_12m', 'early_risk_3y', 'medicine_savings', 'refill_gap', 'side_effect', 'cost_of_care', 'next_question', 'repeat_too_soon', 'oop_year', 'helped_reach_goal', 'where_to_go']);
 const plain = (s: string) => s.replace(/_/g, ' ');
+const Q_KINDS = new Set(['medicine', 'lab', 'reading', 'visit', 'money', 'other']);
 
 /**
  * "How well suggestions fit you": the on-phone scoreboard (pocket-graph/learn/score.ts). Per kind of suggestion and
@@ -25,7 +27,10 @@ export default function ModelScores() {
   const { active } = usePeople();
   const [rows, setRows] = useState<HeadScore[] | null>(null);
   const [status, setStatus] = useState<{ id: string | null; from: string | null; version: string | null } | null>(null);
-  const [self, setSelf] = useState<{ events: LearnEvent[]; gaps: { term: string; asked: number }[] } | null>(null);
+  const [self, setSelf] = useState<{ events: LearnEvent[]; gaps: { term: string; asked: number }[]; rated?: { helpful: number; wrong: number; acted: number } | null } | null>(null);
+
+  // "Forget what the app learned": a second tap to be sure, then what happened in words.
+  const [forget, setForget] = useState<'idle' | 'ask' | 'busy' | 'done' | 'fail'>('idle');
 
   const load = useCallback(() => {
     modelStatus()
@@ -64,6 +69,8 @@ export default function ModelScores() {
     }
     if (e.kind === 'forecast_wider' || e.kind === 'forecast_off') return plain(e.detail);
     if (e.kind === 'word') return e.detail.replace(' → ', ' = ');
+    // A kind of question (self-learn.ts questionKind), in their language.
+    if ((e.kind === 'stricter' || e.kind === 'careful') && Q_KINDS.has(e.detail)) return t(`learn.qkind_${e.detail}` as MessageKey);
     return e.detail;
   };
   const eventLine = (e: LearnEvent) => t(`learn.self_${e.kind}` as MessageKey, { what: eventWhat(e) });
@@ -107,6 +114,11 @@ export default function ModelScores() {
           </Text>
           <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('learn.selfIntro')}</Text>
           {!self.events.length ? <Text style={[Type.body, { color: c.text }]}>{t('learn.selfEmpty')}</Text> : null}
+          {self.rated && self.rated.helpful + self.rated.wrong + self.rated.acted > 0 ? (
+            <Text testID="scores-rated" style={[Type.footnote, { color: c.textSecondary }]}>
+              {t('learn.selfRated', { helpful: self.rated.helpful, wrong: self.rated.wrong, acted: self.rated.acted })}
+            </Text>
+          ) : null}
           {self.events.slice(0, 12).map((e) => (
             <View key={`${e.kind}|${e.detail}`} style={{ gap: 4, paddingTop: 8, borderTopWidth: 0.5, borderTopColor: c.line }}>
               <Text style={[Type.body, { color: e.undone ? c.textSecondary : c.text }]}>{eventLine(e)}</Text>
@@ -137,6 +149,42 @@ export default function ModelScores() {
           ) : null}
         </GlassCard>
       ) : null}
+      <GlassCard key="forget" gap={8} testID="scores-forget">
+        <Text accessibilityRole="header" style={[Type.headline, { color: c.text }]}>
+          {t('learn.forgetTitle')}
+        </Text>
+        <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('learn.forgetIntro')}</Text>
+        {forget === 'ask' || forget === 'busy' ? (
+          <View style={{ gap: 8 }}>
+            <Text accessibilityLiveRegion="polite" style={[Type.body, { color: c.text, fontWeight: '600' }]}>
+              {t('learn.forgetAsk')}
+            </Text>
+            <GlassButton
+              testID="scores-forget-yes"
+              title={t('learn.forgetYes')}
+              disabled={forget === 'busy'}
+              onPress={async () => {
+                setForget('busy');
+                const ok = await forgetLearned(active).catch(() => false);
+                await forgetStepLearning(active).catch(() => {});
+                setForget(ok ? 'done' : 'fail');
+                AccessibilityInfo.announceForAccessibility(t(ok ? 'learn.forgetDone' : 'learn.forgetFail'));
+                load();
+              }}
+            />
+            <GlassButton testID="scores-forget-keep" variant="glass" title={t('learn.forgetKeep')} onPress={() => setForget('idle')} />
+          </View>
+        ) : (
+          <>
+            {forget === 'done' || forget === 'fail' ? (
+              <Text accessibilityLiveRegion="polite" style={[Type.body, { color: forget === 'fail' ? c.danger : c.text }]}>
+                {t(forget === 'done' ? 'learn.forgetDone' : 'learn.forgetFail')}
+              </Text>
+            ) : null}
+            <GlassButton testID="scores-forget-go" variant="glass" title={t('learn.forgetGo')} onPress={() => setForget('ask')} />
+          </>
+        )}
+      </GlassCard>
       {status?.from && status.from !== 'app' ? (
         <GlassButton
           key="bundled"

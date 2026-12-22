@@ -23,7 +23,8 @@ export const todayLocal = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
-type Extras = { blood: BloodAnswer | null; lowMeds: { name: string; daysLeft: number }[]; kvPharmacy: Pharmacy | null; checkIn: CheckInState | null };
+/** questionBoost: the graph model's next-question scores per item (screen state, worked out from the graph). */
+type Extras = { blood: BloodAnswer | null; lowMeds: { name: string; daysLeft: number }[]; kvPharmacy: Pharmacy | null; checkIn: CheckInState | null; questionBoost?: Record<string, number> };
 const NO_EXTRAS: Extras = { blood: null, lowMeds: [], kvPharmacy: null, checkIn: null };
 
 async function loadExtras(personId: string): Promise<Extras> {
@@ -35,7 +36,20 @@ async function loadExtras(personId: string): Promise<Extras> {
   ]);
   // The refill tracker (tools/refills.tsx): this person's prescriptions with a fill day and supply.
   const lowMeds: Extras['lowMeds'] = refills.map((r) => ({ name: r.name, daysLeft: refillDaysLeft(r) }));
-  return { blood, lowMeds, kvPharmacy, checkIn };
+  return { blood, lowMeds, kvPharmacy, checkIn, questionBoost: questionBoost(personId) };
+}
+
+/**
+ * The graph model's view of which check-in questions would help most (health-graph/learn.ts checkInBoost): never
+ * waited for. The last answer is used and a fresh one is worked out behind, for the next time the screen loads.
+ */
+const boosts = new Map<string, Record<string, number>>();
+function questionBoost(personId: string): Record<string, number> {
+  import('@/lib/health-graph/learn')
+    .then((L) => L.checkInBoost(personId))
+    .then((b) => void boosts.set(personId, b))
+    .catch(() => {});
+  return boosts.get(personId) ?? {};
 }
 
 export type CareSummary = {
@@ -146,7 +160,7 @@ export function checkInInputFrom(d: YouData, x: Extras, today = todayLocal()): C
 export function summarize(d: YouData | null, x: Extras): CareSummary | null {
   if (!d) return null;
   const pharmacies = pharmaciesOf(d);
-  const qs = pickQuestions(buildCandidates(checkInInputFrom(d, x)), x.checkIn?.asked ?? {});
+  const qs = pickQuestions(buildCandidates(checkInInputFrom(d, x)), x.checkIn?.asked ?? {}, Date.now(), 6, x.questionBoost);
   return {
     doctors: careTeamOf(d),
     pharmacy: pharmacies[0] ?? null,

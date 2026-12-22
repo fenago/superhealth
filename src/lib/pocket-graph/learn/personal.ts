@@ -197,6 +197,35 @@ export function applyLayer(l: PersonalLayer | undefined, p0: number, z: Float32A
   return Math.min(sigmoid(s), p0 + cap);
 }
 
+// ---------- answers outside the decisions flow (pg_learn_log) ----------
+
+/**
+ * The key an app gives a declared head's suggestion in pg_learn_log (score.ts noteLog), so its Yes / No can be
+ * turned back into a training row: `head|item|a|b`, with a and b the node ids the row was about (empty for a
+ * person-level head: the person). An item or id never contains '|'.
+ */
+export const headKey = (head: string, item: string | null, a: string | null, b: string | null = null): string => `${head}|${item ?? ''}|${a ?? ''}|${b ?? ''}`;
+
+/** The parts of a headKey, or null when the key has another shape. */
+export function parseHeadKey(key: string): { head: string; item: string; a: string; b: string } | null {
+  const p = key.split('|');
+  if (p.length !== 4 || !p[0]) return null;
+  return { head: p[0], item: p[1], a: p[2], b: p[3] };
+}
+
+/** A Yes or No from pg_learn_log (the latest answer per key; an undo removed it). */
+export type LogAnswer = { head: string; item: string; key: string; kind: 'yes' | 'no'; at: number };
+
+/** The scope's Yes / No answers in pg_learn_log (all heads). Empty when the table is missing. */
+export async function logAnswers(sql: Sql, scope: string): Promise<LogAnswer[]> {
+  try {
+    await ensureLearn(sql);
+    return await sql.all<LogAnswer>("SELECT head, item, key, kind, at FROM pg_learn_log WHERE scope = ? AND kind IN ('yes', 'no') ORDER BY at", scope);
+  } catch {
+    return [];
+  }
+}
+
 // ---------- storage (pg_learn) ----------
 
 const toBlob = (l: PersonalLayer) => {
@@ -213,10 +242,16 @@ const fromBlob = (b: Uint8Array) => {
   return new Float32Array(c.buffer);
 };
 
-export async function saveLayers(sql: Sql, scope: string, learner: string, layers: readonly PersonalLayer[], decisionsSeq: number, now = Date.now()): Promise<void> {
+/**
+ * Save fitted layers. `replace`: only rows of these heads are replaced (the graph heads' refit and the declared
+ * heads' refit each own their rows); default every row of the learner.
+ */
+export async function saveLayers(sql: Sql, scope: string, learner: string, layers: readonly PersonalLayer[], decisionsSeq: number, now = Date.now(), replace?: readonly string[]): Promise<void> {
   await ensureLearn(sql);
   await sql.tx(async () => {
-    await sql.run('DELETE FROM pg_learn WHERE scope = ? AND learner = ?', scope, learner);
+    if (replace) {
+      for (const h of replace) await sql.run('DELETE FROM pg_learn WHERE scope = ? AND learner = ? AND head = ?', scope, learner, h);
+    } else await sql.run('DELETE FROM pg_learn WHERE scope = ? AND learner = ?', scope, learner);
     for (const l of layers)
       await sql.run('INSERT INTO pg_learn (scope, learner, head, rel, params, n_pos, n_neg, decisions_seq, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', scope, learner, l.head, l.rel, toBlob(l), l.n_pos, l.n_neg, decisionsSeq, now);
   });

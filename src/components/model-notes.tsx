@@ -170,3 +170,44 @@ export function NextQuestionCard() {
     </GlassCard>
   );
 }
+
+/** The early-risk items Home also names, as the words for what to ask about (home-picks.ts EARLY). */
+const EARLY_WORD: Record<string, MessageKey> = { diabetes: 'home.pickCheck_a1c', kidney_disease: 'home.pickCheck_kidney', high_blood_pressure: 'home.pickBp' };
+type AskLine = { id: string; key: MessageKey; vars: Record<string, string> };
+const askDoctor = async (p: string): Promise<AskLine[] | null> => {
+  const [early, effects, soonAgain] = await Promise.all([
+    L.earlyRiskNudges(p, { surface: 'screen' }).catch(() => null),
+    L.possibleSideEffects(p, { max: 2, surface: 'screen' }).catch(() => null),
+    L.repeatTooSoon(p, { surface: 'screen' }).catch(() => null),
+  ]);
+  const out: AskLine[] = [];
+  for (const e of early ?? []) if (EARLY_WORD[e.item]) out.push({ id: `early-${e.item}`, key: 'home.pickEarly', vars: { check: EARLY_WORD[e.item] } });
+  for (const x of effects ?? []) out.push({ id: `effect-${x.medicine}-${x.symptom}`, key: 'learn.askDocEffect', vars: { medicine: x.medicine, symptom: x.symptom } });
+  for (const x of (soonAgain ?? []).slice(0, 2)) out.push({ id: `soon-${x.node_id}`, key: 'learn.askDocSoon', vars: { test: x.test } });
+  return out.length ? out.slice(0, 5) : null;
+};
+/**
+ * Visit prep: a quiet list of questions the person's own records suggest asking (early-risk checks, a medicine that
+ * could be related to a symptom, a test repeated soon), each already behind the model's gates and plain rules.
+ * Questions to ask, never a diagnosis. Nothing at all when the model has nothing to say.
+ */
+export function AskDoctorNotes() {
+  const c = useTheme();
+  const t = useT();
+  const [lines] = useModel(askDoctor);
+  if (!lines?.length) return null;
+  return (
+    <GlassCard gap={6} padding={14} testID="ask-doctor-notes">
+      <Text accessibilityRole="header" style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>
+        {t('learn.askDocTitle')}
+      </Text>
+      <Text style={[Type.footnote, { color: c.textSecondary }]}>{t('learn.askDocIntro')}</Text>
+      {lines.map((l) => (
+        <Text key={l.id} style={[Type.body, { color: c.text }]}>
+          {'\u2022 '}
+          {t(l.key, l.key === 'home.pickEarly' ? { check: t(l.vars.check as MessageKey) } : l.vars)}
+        </Text>
+      ))}
+    </GlassCard>
+  );
+}

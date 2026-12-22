@@ -91,6 +91,14 @@ function medicineChecks(question: string, about: string | null | undefined): Che
   return out;
 }
 
+/**
+ * "What should I do next?", "what's next?", "what should I watch for?": the on-phone graph model's hints (graph_model_hints),
+ * which the small model almost never asks for itself. Quiet: with no model on the phone, nothing is said about it.
+ */
+const NEXT =
+  /\bwhat (should|do|can) i (do|work on|focus on|change)( (next|now|first|today|this (week|month)|about my health))?[?.! ]*$|\bwhat'?s next\b|\bwhat is next\b|\bnext steps?\b|\bwhat should i (watch|keep an eye on|look out for|ask (my doctor )?about)\b|\bque (debo|tengo que|puedo) hacer( ahora| primero| despues)?[?.! ]*$|\bque sigue\b|\bproximos? pasos?\b|\bque (debo )?vigilar\b|\bkisa (pou )?(m|mwen) (ta )?(dwe )?fe( kounye a| apre)?[?.! ]*$|\bki pwochen etap\b/;
+export const wantsNext = (question: string) => NEXT.test(plain(question)) && !/\b(my|mi|mis) (husband|wife|son|daughter|mom|mother|dad|father|esposo|esposa|hijo|hija|mama|papa)\b|\bif\b|\bsi\b/.test(plain(question));
+
 /** Everything the question clearly calls for, most telling first (at most 3). */
 export function checksFor(question: string, o: { about?: string | null; isTest?: (name: string) => boolean; spanish?: boolean } = {}): Check[] {
   const q = plain(question);
@@ -99,6 +107,7 @@ export function checksFor(question: string, o: { about?: string | null; isTest?:
   if (care) out.push(care);
   for (const r of RULES)
     if (r.re.test(q)) for (const name of r.tools) if (!out.some((x) => x.name === name)) out.push({ name, args: name === 'recommended_screenings' && o.spanish ? { spanish: true } : {} });
+  if (wantsNext(question) && !out.some((x) => x.name === 'graph_model_hints')) out.push({ name: 'graph_model_hints', args: {}, quiet: true });
   return out.slice(0, 3);
 }
 
@@ -158,6 +167,7 @@ const ALL_MAX = 5400;
 const WHAT: Record<string, string> = {
   get_steps: 'Steps', get_health_data: 'Health app', get_health_trends: 'This week and last week', get_weather: 'Weather and air', get_saved_readings: 'Saved readings', get_reminders: 'Reminders',
   check_coverage: 'Low-cost coverage', recommended_screenings: 'Recommended screenings and shots', find_care: 'Places near them', find_care_nearby: 'Map search', find_doctor: 'Licensed clinicians',
+  graph_model_hints: 'Patterns in their health graph',
   check_drug_recalls: 'FDA recalls', price_lookup: 'Medicine price', fair_price: 'Is the price fair', cheaper_in_family: 'Same-family medicines', find_in_records: 'In their records', check_result_range: 'Their result',
 };
 const what = (c: Check) => {
