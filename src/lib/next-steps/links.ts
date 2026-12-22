@@ -7,6 +7,7 @@ import { labKeyOrSlug } from '@/lib/lab-name';
 import { meaningKey, normFor, placeOf, urgentFor } from '@/lib/number-meaning';
 import { isSensitiveName } from '@/lib/sensitive';
 import { isSugarCondition, sugarMedKind } from '@/lib/sugar-foods';
+import { diabetesMed } from '@/lib/diabetes-words';
 import { vitalNumbers } from '@/lib/vital-numbers';
 import type { DoseSchedule } from '@/lib/dose-times';
 import type { YouRow } from '@/lib/you';
@@ -89,6 +90,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     if (f.prices.length > 1) out.push(L(s, 'safe', 'medicine', 1, 'checkmark.shield', 'safe', { route: '/tools/interactions' }));
     // A diabetes medicine: food for blood sugar (sugar-foods.ts; the keto part names this medicine when it matters).
     if (sugarMedKind(s.name)) out.push(L(s, 'food', 'medicine', 2, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
+    // A diabetes medicine: the Diabetes page, where its reminder and "Took it" live (diabetes.ts).
+    if (diabetesMed(s.name)) out.push(L(s, 'diabetes', 'medicine', 2, 'drop.fill', 'diabetesPage', { route: '/tools/diabetes' }, { step: step('care:diabetes') }));
     return out;
   }
 
@@ -112,6 +115,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     }
     // A high A1c or blood sugar: food that helps (sugar-foods.ts).
     if (out1 && /^(a1c|glu|glucose)$/i.test(s.test)) out.push(L(s, 'food', 'labs', 3, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
+    // An A1c: the Diabetes page (its trend, carb goal and checkups).
+    if (/^a1c$/i.test(s.test)) out.push(L(s, 'diabetes', 'labs', 2, 'drop.fill', 'diabetesPage', { route: '/tools/diabetes' }, { step: step('care:diabetes') }));
     return out;
   }
 
@@ -132,6 +137,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     if (off && s.newest && (age == null || age <= 90)) out.push(L(s, 'share', 'doctor', 3, 'stethoscope', 'share', { route: '/tools/doctor-report' }, { sig: s.date ?? '' }));
     if (/^weight$/i.test(s.name) && s.newest && !f.hasHeight) out.push(L(s, 'height', 'doctor', 3, 'plus.circle', 'height', { route: '/you/profile?edit=1' }, { gap: true }));
     if (s.fresh) out.push(L(s, 'all', 'doctor', 2, 'chart.line.uptrend.xyaxis', 'all', { route: '/you/vitals' }));
+    // A blood sugar reading: the Diabetes page (time in range, carbs today).
+    if (key === 'sugar') out.push(L(s, 'diabetes', 'doctor', 2, 'drop.fill', 'diabetesPage', { route: '/tools/diabetes' }, { step: step('care:diabetes') }));
     return out;
   }
 
@@ -147,6 +154,8 @@ export function linksFor(s: Subject, x: LinkContext): RowLink[] {
     // The start date asked as before (same id, so a rested ask stays rested), then food for blood sugar.
     if (!s.since) out.push({ ...L(s, 'since', 'doctor', 2, 'plus.circle', '', { ask: 'since' }, { gap: true }), id: `link:gap:${s.id}:since`, label: 'rowlink.since' });
     out.push(L(s, 'food', 'doctor', 2, 'leaf.fill', 'sugarFoods', { route: '/tools/sugar-foods' }));
+    // The Diabetes page: carb goal, reminders, numbers and signs, all in one place.
+    out.push(L(s, 'diabetes', 'doctor', 3, 'drop.fill', 'diabetesPage', { route: '/tools/diabetes' }, { step: step('care:diabetes') }));
     return out;
   }
   if (s.kind === 'contact') return s.phone ? [] : [L(s, 'phone', 'doctor', 3, 'plus.circle', 'phone', { route: `/you/doctor/${s.id}` }, { gap: true })];

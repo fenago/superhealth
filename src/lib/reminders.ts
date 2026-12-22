@@ -17,7 +17,16 @@ export type Reminder = {
   weekday?: number; // 1 = Sunday ... 7 = Saturday (Apple's numbering)
   date?: number; // for 'once', a timestamp
   notifId?: string;
+  /** The alert's second line. Default "Super Health reminder". Never a medicine's name or a health detail. */
+  body?: string;
+  /** What it is for, as an id ("med:<medication id>"), so a screen can find its own reminders. Never a name. */
+  ref?: string;
+  /** The screen a tap on the alert opens (components/shortcuts.tsx NotificationRouter). */
+  url?: string;
 };
+
+/** The alert's words and where a tap goes. */
+const content = (r: Reminder): Notifications.NotificationContentInput => ({ title: r.title, body: r.body ?? 'Super Health reminder', sound: true, ...(r.url ? { data: { url: r.url } } : {}) });
 
 const KEY = 'hsl-reminders';
 export const supported = Platform.OS !== 'web';
@@ -76,7 +85,7 @@ export async function addReminder(r: Omit<Reminder, 'id' | 'notifId'>): Promise<
   // Unique even when several are added in the same millisecond (one per dose time).
   const rem: Reminder = { ...r, id: `${Date.now()}${Math.random().toString(36).slice(2, 7)}` };
   rem.notifId = await Notifications.scheduleNotificationAsync({
-    content: { title: rem.title, body: 'Super Health reminder', sound: true },
+    content: content(rem),
     trigger: trigger(rem),
   });
   const list = [...(await loadReminders()), rem];
@@ -103,7 +112,7 @@ export async function rescheduleReminders(): Promise<boolean> {
   if (!(await askPermission())) return false;
   for (const r of list) {
     if (r.notifId) await Notifications.cancelScheduledNotificationAsync(r.notifId).catch(() => {});
-    r.notifId = await Notifications.scheduleNotificationAsync({ content: { title: r.title, body: 'Super Health reminder', sound: true }, trigger: trigger(r) });
+    r.notifId = await Notifications.scheduleNotificationAsync({ content: content(r), trigger: trigger(r) });
   }
   await store(list);
   return true;

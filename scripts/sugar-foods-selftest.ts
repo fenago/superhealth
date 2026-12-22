@@ -144,7 +144,7 @@ const row = (label: string, values: Record<string, string> = {}): YouRow => ({ i
 const dm = subjectOf(row('Type 2 diabetes'))!;
 ok(dm.kind === 'condition' && food(dm), 'a diabetes condition: food link');
 ok(linksFor(dm, ctx).some((l) => l.id === 'link:gap:c1:since'), 'a diabetes condition still asks when it started, under the same id');
-ok(subjectOf(row('Type 2 diabetes', { since: '2019' }))?.kind === 'condition' && linksFor(subjectOf(row('Type 2 diabetes', { since: '2019' }))!, ctx).length === 1, 'with a start date: only the food link');
+ok(subjectOf(row('Type 2 diabetes', { since: '2019' }))?.kind === 'condition' && linksFor(subjectOf(row('Type 2 diabetes', { since: '2019' }))!, ctx).map((l) => l.label).sort().join() === 'rowlink.diabetesPage,rowlink.sugarFoods', 'with a start date: only the food link and the Diabetes page');
 ok(subjectOf(row('Asthma'))?.kind === 'gap' && subjectOf(row('Asthma', { since: '2019' })) === null, 'other conditions unchanged');
 ok(isSugarCondition('Prediabetes') && isSugarCondition('anything', 'E11.9') && !isSugarCondition('Diabetes insipidus', 'E23.2'), 'conditions by word or code; diabetes insipidus is not about sugar');
 

@@ -7,11 +7,11 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-111 skills and 15 screens that stay as they are.
+112 skills and 15 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
-| Action skills | 35 |
+| Action skills | 36 |
 | Answer skills | 26 |
 | Camera skills | 9 |
 | Measurement skills | 33 |
@@ -57,6 +57,7 @@ Do something and write the result back. The person taps to confirm; letters and 
 | **requestlabs**: Request my lab results (drafts, never sends) | labs | doctor, lab, lab_report | order | yes | — |
 | **adddoctor**: Add my doctor | doctor | doctor | doctor | yes | find_doctor |
 | **foodlabel**: Check a food label | extra | person, condition, medicine, allergy, lab_result, vital, fact | fact | yes | — |
+| **diabetes**: Diabetes page | medicine | person, condition, medicine, lab_result, vital, series, fact, vaccine, procedure | fact, series | yes | — |
 | **health**: Connect Apple Health | foundation | person, series, vital | series, vital, lab_result, medicine, condition, allergy, vaccine, procedure | yes | get_health_trends |
 | **checkthese**: Check these | foundation | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result, visit_summary, document | medicine, supplement, condition, doctor, pharmacy, clinic, lab_result | yes | — |
 | **graphhistory**: Change history | foundation | document, visit_summary, medicine, condition, doctor, lab_result | medicine, condition, doctor, lab_result, document | yes | — |

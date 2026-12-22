@@ -22,7 +22,7 @@ import { describeSuggestion } from '@/lib/agent';
 import { aiDownloaded, aiReady, aiSupported, cloudProvider, DEVICE_MODELS, startAI, useAI, usingCloud } from '@/lib/ai';
 import { warmAI } from '@/lib/ai-ask';
 import { noteChatCorrection, tapInAnswer, type RatedAnswer } from '@/lib/answer-feedback';
-import { answerHomeTest, answerMemory, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
+import { answerHomeTest, answerMemory, answerPlan, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
 import { cloudAllows } from '@/lib/consent';
 import type { Cite } from '@/lib/graph';
 import { press } from '@/lib/haptics';
@@ -409,6 +409,18 @@ function Answer({ m, asked, last, personId, personName, onQuick, model, useProfi
       ) : m.homeSaved ? (
         <Text testID="hometest-saved" accessibilityLiveRegion="polite" style={{ color: m.homeSaved === 'fail' ? c.danger : c.textSecondary, fontSize: 13 }}>
           {t(m.homeSaved === 'yes' ? 'hometests.chatSaved' : m.homeSaved === 'no' ? 'hometests.chatNotSaved' : 'hometests.saveFail')}
+        </Text>
+      ) : null}
+      {m.plan && !m.planSaved ? (
+        <View testID="plan-card" style={{ gap: 8, padding: 14, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 1, borderColor: c.primary }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <GlassButton testID="plan-save" title={t('diabetes.chatPlanSave')} onPress={() => void answerPlan(m.at, true)} style={{ flex: 1 }} />
+            <GlassButton title={t('diabetes.chatPlanNo')} variant="glass" onPress={() => void answerPlan(m.at, false)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : m.planSaved ? (
+        <Text testID="plan-saved" accessibilityLiveRegion="polite" style={{ color: m.planSaved === 'fail' ? c.danger : c.textSecondary, fontSize: 13 }}>
+          {m.planSaved === 'yes' ? t('diabetes.chatPlanSaved', { plan: m.planText ?? '' }) : t(m.planSaved === 'no' ? 'diabetes.chatPlanNotSaved' : 'diabetes.chatPlanFail')}
         </Text>
       ) : null}
       {m.memory && !m.saved ? (

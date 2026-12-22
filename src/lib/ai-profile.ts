@@ -41,6 +41,8 @@ export type ProfileSnapshot = {
   teethEyes?: string;
   /** Partner, kids, pets, home, work, who they look after (life-basics.ts lifeLine). */
   life?: string;
+  /** The diabetes eating plan: carb goals and eating hours (diabetes-plan.ts planFact). */
+  eatingPlan?: string;
   /** Personal facts by category ("fear: scared of needles") and how to adapt answers to them. */
   personal?: string[];
   adapt?: string[];
@@ -80,6 +82,7 @@ export function formatProfile(p: ProfileSnapshot): string {
   if (p.body) lines.push(`- ${p.body}`);
   if (p.teethEyes) lines.push(`- ${p.teethEyes}`);
   if (p.life) lines.push(`- ${p.life}`);
+  if (p.eatingPlan) lines.push(`- ${p.eatingPlan} Use these numbers for food and carb answers.`);
   if (p.blood) lines.push(`- ${p.blood}`);
   row('About them', p.personal);
   row('Cares for', p.caresFor);
@@ -197,7 +200,7 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
         const v = lastVisit(d);
         if (v) snap.lastVisit = [v.date, v.doctor ? `with ${v.doctor}` : '', v.followUpOn ? `follow-up due ${v.followUpOn}` : ''].filter(Boolean).join(', ');
         const cats = new Set<string>();
-        snap.personal = d.loose.filter((r) => !/^(Partner|Child|Pet|Home|Work|Looks after): /.test(r.title)).slice(0, 12).map((r) => {
+        snap.personal = d.loose.filter((r) => !/^(Partner|Child|Pet|Home|Work|Looks after): /.test(r.title) && !/^Diabetes eating plan/.test(r.title)).slice(0, 12).map((r) => {
           const cat = r.values.category || 'other';
           cats.add(cat);
           return cat === 'other' ? r.title : `${cat}: ${r.title}`;
@@ -216,6 +219,13 @@ export async function loadProfileSnapshot(): Promise<ProfileSnapshot> {
       const { loadLife, lifeLine } = require('@/lib/life-basics') as typeof import('@/lib/life-basics');
       const life = lifeLine(await loadLife(p.id).catch(() => null));
       if (life) snap.life = life;
+      // The diabetes eating plan (the Diabetes page): one line, so food answers use their own carb goals.
+      if (dbAvailable) {
+        const { planFact, planFromFacts } = require('@/lib/diabetes-plan') as typeof import('@/lib/diabetes-plan');
+        const repo = require('@/lib/repo') as typeof import('@/lib/repo');
+        const plan = planFromFacts(await repo.looseFacts.list(p.id).catch(() => []));
+        if (plan) snap.eatingPlan = planFact(plan).text;
+      }
     } catch {}
     snap.money = by('money');
     snap.goals = by('goal');

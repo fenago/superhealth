@@ -75,5 +75,7 @@ export type StepFacts = {
   hasHeight?: boolean;
   age?: number;
   /** Teeth and eyes (dental-eye.ts): due or not, the last visit day, and the reason for a shorter time, in their language. */
+  /** The Diabetes page (diabetes.ts): diabetes or prediabetes in the record, a plan saved, diabetes medicines with no reminder. */
+  diabetes?: { has: boolean; planSaved: boolean; medsNoReminder: number };
   dentalEye?: { dentalDue: boolean; dentalLast?: string; eyeDue: boolean; eyeLast?: string; eyeBecause: string; tell: { med: string; key: string }[] };
 };

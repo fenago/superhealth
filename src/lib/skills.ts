@@ -143,6 +143,10 @@ const ACTION: Record<string, Def> = {
   // against allergies, medicines, conditions, labs, readings and saved preferences. Writes a food fact (looked at, or
   // "I ate this") only after the person's tap; an eaten food is linked to the sugar reading 1–3 hours after it.
   foodlabel: { reads: ['person', 'condition', 'medicine', 'allergy', 'lab_result', 'vital', 'fact'], writes: ['fact'] },
+  // The Diabetes page (diabetes.ts, diabetes-plan.ts): the eating plan (carb goals, total or net, eating hours) is one
+  // diabetes:plan fact, saved after the person taps Save (or Save in the chat); "Took it" logs a dose (a series point
+  // per medicine). Reads conditions, medicines, A1c and sugar readings, meals eaten, shots and procedures for checkups.
+  diabetes: { reads: ['person', 'condition', 'medicine', 'lab_result', 'vital', 'series', 'fact', 'vaccine', 'procedure'], writes: ['fact', 'series'] },
   // Devices and hospital records (Phase 6): watch, cuff, scale and meter readings become series points;
   // a hospital records file (FHIR) comes in as suggestions to confirm, with where each came from.
   health: { reads: ['person', 'series', 'vital'], writes: ['series', 'vital', 'lab_result', 'medicine', 'condition', 'allergy', 'vaccine', 'procedure'], tools: ['get_health_trends'] },

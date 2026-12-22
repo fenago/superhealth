@@ -4,6 +4,7 @@ import { latestWeight, loadBody } from '@/lib/body-basics';
 import { OUT_FLAG } from '@/lib/cues';
 import { dbAvailable } from '@/lib/db';
 import { loadDentalEye } from '@/lib/dental-eye-store';
+import { diabetesStepFacts } from '@/lib/diabetes';
 import type { Lang } from '@/lib/i18n';
 import { isUrgentPoint, recentEnough } from '@/lib/lab-analysis';
 import { labFacts, labPartName } from '@/lib/lab-facts';
@@ -55,6 +56,7 @@ export async function loadStepFacts(person: string, lang: Lang): Promise<LoadedF
   }
 
   const de = await loadDentalEye(person, you).catch(() => null);
+  const dm = await diabetesStepFacts(person, today).catch(() => undefined);
   const bp = readings.filter((r) => r.kind === 'bp' && r.sys).sort((a, b) => b.t - a.t)[0];
   const doctors = care.doctors;
   return {
@@ -93,6 +95,7 @@ export async function loadStepFacts(person: string, lang: Lang): Promise<LoadedF
           tell: de.tell.map((x) => ({ med: x.med, key: x.key })),
         }
       : undefined,
+    diabetes: dm,
     urgentNow: !!bp && Date.now() - bp.t < 7 * 86_400_000 && ((bp.sys ?? 0) >= 180 || (bp.dia ?? 0) >= 120),
   };
 }

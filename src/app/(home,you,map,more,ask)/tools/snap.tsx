@@ -5,13 +5,13 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { AIGate, pickPhoto, type Photo } from '@/components/ai-ui';
 import { IconBadge } from '@/components/feature-ui';
 import { FadeIn, GlassButton, GlassCard } from '@/components/glass';
-import { FoodLabelCard } from '@/components/food-label-card';
+import { FoodLabelCard, PlateAnswer } from '@/components/food-label-card';
 import { Markdown } from '@/components/markdown';
 import { Muted, Screen } from '@/components/ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { aiReady, parseJSON, runAI, useAI } from '@/lib/ai';
-import { aiPrompt, analyzeFood, labelFromAI, loadFoodPerson, looksLikePanel, mergeLabel, NO_ONE, parseLabelText, saveFoodScan, type FoodAnalysis, type FoodLabel, type FoodPerson } from '@/lib/food-label';
+import { aiPrompt, analyzeFood, labelFromAI, loadFoodPerson, looksLikePanel, mergeLabel, NO_ONE, parseLabelText, PLATE_TOP_ASK, plateTop, saveFoodScan, type FoodAnalysis, type FoodLabel, type FoodPerson } from '@/lib/food-label';
 import { aiLanguageName } from '@/lib/languages';
 import { useLang } from '@/lib/i18n';
 import { ocrAvailable, ocrImages } from '@/lib/ocr';
@@ -65,6 +65,8 @@ type Snap = {
     pulse?: number;
     mgdl?: number;
     items?: string[];
+    /** plate: the AI's rough guess of the grams of carbs on the whole plate. */
+    estCarbs?: number | string;
     /** eye_rx: "glasses" or "contacts", each eye as printed ("-2.25 -0.50 x 180"), the exam date. */
     rx_kind?: 'glasses' | 'contacts';
     right?: string;
@@ -156,7 +158,7 @@ const KIND: Record<Kind, { emoji: string; label: string; labelKey: MessageKey; n
     label: 'Plate of food',
     labelKey: 'toolsc.snapKindPlate',
     next: ['plate', 'chat'],
-    ask: 'Give friendly feedback on this plate for this person’s health and goals: what is great, a rough idea of portions, and one easy swap. No calorie shaming.',
+    ask: `${PLATE_TOP_ASK}\nThe details: friendly feedback on this plate for this person’s health and goals: what is great, a rough idea of portions and carbs, and one easy swap. No calorie shaming.`,
   },
   other: {
     emoji: '✨',
@@ -180,6 +182,7 @@ const READ_PROMPT = `Look at this photo. Decide what it is and read what matters
    dental (a dental receipt, statement, estimate or visit summary): "date" (YYYY-MM-DD of the visit), "office", "done" (the work listed, in a few words), "codes" (every CDT code printed, like "D1110")
    food_label (ANY packaged food or drink: a Nutrition Facts panel, an ingredients list, or the front of a package, even if only part shows): "food": {"name", "brand", "serving" (as printed, like "2 oz (56g)"), "servingG", "servingMl", "servings" (servings per container), "servingsAbout" (true if it says "about"), per serving: "calories", "fat", "satFat", "transFat", "cholesterol" (mg), "sodium" (mg), "carbs" (g), "fiber", "sugars", "addedSugars", "sugarAlcohols", "protein", "potassium" (mg), "phosphorus" (mg), "vitD", "calcium", "iron", "ingredients" (the whole list exactly as printed), "contains" (the allergen line after "Contains:"), "claims" (words like "no sugar added", "keto", "low sodium"), "frontOnly" (true when only the front of the package shows and no Nutrition Facts numbers)}
    menu, fridge, plate: "items": [up to 15 short names]
+   plate also: "estCarbs" (your rough guess of the total grams of carbs on the whole plate, one number)
  }}
 Pick food_label, not fridge or other, for a single packaged food or drink. Only include fields you can actually read. Numbers exactly as printed, never guessed: leave a number out if you can't see it.`;
 
@@ -262,6 +265,8 @@ export default function MagicSnap() {
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState<string[]>([]);
   const [food, setFood] = useState<{ label: FoodLabel; a: FoodAnalysis; person: FoodPerson; saved?: string } | null>(null);
+  /** A plate photo: who it is for and the AI's rough carbs, so the answer starts with the bottom line (PlateAnswer). */
+  const [plate, setPlate] = useState<{ person: FoodPerson; name: string; est?: number } | null>(null);
   const ai = useAI();
   const { lang } = useLang();
   const params = useLocalSearchParams<{ food?: string; devLabel?: string; devPerson?: string }>();
@@ -321,6 +326,7 @@ export default function MagicSnap() {
     setAnswer('');
     setChecked([]);
     setFood(null);
+    setPlate(null);
     setStage('reading');
   };
 
@@ -371,6 +377,18 @@ export default function MagicSnap() {
       setSnap(s);
       const done = await act(s);
       setDid(done);
+      // A plate: the bottom line first. With diabetes, a saved eating plan or fasting hours, the code judges the AI's rough carbs.
+      let plateLine = '';
+      if (s.type === 'plate') {
+        const today = todayLocal();
+        const who = await loadFoodPerson(activeId(), today).catch(() => NO_ONE(today, Date.now()));
+        const est = Number(s.data?.estCarbs);
+        const name = s.title ?? t('toolsc.snapKindPlate');
+        const pl = { person: who, name, est: Number.isFinite(est) && est >= 0 ? Math.round(est) : undefined };
+        setPlate(pl);
+        const top = plateTop(name, pl.est, who, t);
+        if (top) plateLine = `The app already judged this plate's carbs for them, in code (use the same verdict, unless something you see clashes with their allergies or medicines: then VERDICT: skip and say why): VERDICT: ${top.level}. ${translate(top.level === 'good' ? 'food.topGood' : top.level === 'small' ? 'food.topSmall' : 'food.topSkip', 'en')}. ${top.why} ${top.doThis}\n`;
+      }
       setStage('explaining');
       const mem = await memoryContext();
       const onTool = (st: SensorTool) => setChecked((x) => (x.includes(st.label) ? x : [...x, st.label]));
@@ -378,7 +396,7 @@ export default function MagicSnap() {
         [
           {
             type: 'text',
-            text: `${mem}\n\nThey just took a photo of a ${KIND[s.type].label.toLowerCase()}. Here is what was read from it:\n${JSON.stringify(s)}\n${done.length ? `The app already did this for them: ${done.map((x) => translate(x.key, 'en', x.vars)).join('; ')}.\n` : ''}\n${KIND[s.type].ask}\nUse their health memory. Check your functions (medicines, readings, coverage, location) when it helps. Keep it short, warm and practical.`,
+            text: `${mem}\n\nThey just took a photo of a ${KIND[s.type].label.toLowerCase()}. Here is what was read from it:\n${JSON.stringify(s)}\n${done.length ? `The app already did this for them: ${done.map((x) => translate(x.key, 'en', x.vars)).join('; ')}.\n` : ''}\n${plateLine}${KIND[s.type].ask}\nUse their health memory. Check your functions (medicines, readings, coverage, location) when it helps. Keep it short, warm and practical.`,
           },
         ],
         (so) => setAnswer(so),
@@ -440,8 +458,9 @@ export default function MagicSnap() {
             ) : null}
             {checked.length ? <Muted style={{ fontSize: 13 }}>{t('toolsc.snapChecked', { list: checked.join(' · ') })}</Muted> : null}
             {food ? <FoodLabelCard label={food.label} a={food.a} person={food.person} savedNote={food.saved} ai={answer} aiBusy={stage === 'explaining'} /> : null}
-            {!food && stage === 'explaining' && !answer ? <Muted>{t('toolsc.snapThinking')}</Muted> : null}
-            {!food && answer ? <Markdown text={answer} busy={stage === 'explaining'} /> : null}
+            {!food && !plate && stage === 'explaining' && !answer ? <Muted>{t('toolsc.snapThinking')}</Muted> : null}
+            {!food && plate && (answer || stage === 'explaining') ? <PlateAnswer text={answer} busy={stage === 'explaining'} person={plate.person} name={plate.name} estCarbs={plate.est} /> : null}
+            {!food && !plate && answer ? <Markdown text={answer} busy={stage === 'explaining'} /> : null}
             {stage === 'done' && !food ? (
               <View style={{ gap: 8 }}>
                 <Text style={[Type.subheadline, { color: c.text, fontWeight: '700' }]}>{t('toolsc.snapGoFurther')}</Text>

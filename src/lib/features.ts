@@ -323,6 +323,20 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     sf: 'leaf.fill',
   },
   {
+    id: 'diabetes',
+    route: '/tools/diabetes',
+    title: 'Diabetes page',
+    tagline: 'Carb goal, medicine reminders, your numbers and signs to watch.',
+    icon: '🩸',
+    what: 'Your diabetes in one place. Set your eating plan (standard, low carb, keto or your own numbers): carbs a day, a meal and a snack, total or net carbs, and eating hours if you fast. See today’s carbs against your goal, whether you are in your eating hours, and your last blood sugar. Set a reminder for each diabetes medicine, every day or once a week, and tap “Took it”. See your A1c over time and your time in range. Tap a sign to watch (waking at night to pee, numb toes, swollen feet, a foot sore, a low or DKA) to see what it can mean, what to do and how soon. Plain answers on fasting and sweeteners, easy swaps, and the checkups to keep up, marked done or maybe due from your record.',
+    source: 'American Diabetes Association Standards of Care (carb goals, checkups, time in range, the 15-15 rule), FDA safety notices on SGLT2 medicines and ketoacidosis. General information, not a diagnosis or a meal plan. It never tells you to stop or change a medicine.',
+    privacy: 'Read from your record on this phone. Your plan is saved in your health record on this phone. Reminder alerts say only “Time for your medicine”, never the medicine’s name.',
+    needs: 'Nothing. It knows more when your conditions, medicines, A1c and blood sugars are saved. Reminders need the app on your phone.',
+    group: 'care',
+    next: ['sugarfoods', 'labtests', 'meter'],
+    sf: 'drop.fill',
+  },
+  {
     id: 'foodlabel',
     route: '/tools/snap?food=1',
     title: 'Check a food label',
@@ -1650,6 +1664,9 @@ const META: Record<string, ToolMeta> = {
   menu: { promise: 'extra', tier: 'extra', order: 16 },
   // Food for high blood sugar (lib/sugar-foods.ts): reached from an A1c or sugar result, a diabetes condition or medicine.
   sugarfoods: { promise: 'extra', tier: 'extra', order: 14.5 },
+  // The Diabetes page (lib/diabetes.ts): carb goal, medicine reminders, numbers, signs and checkups. Reached from a
+  // diabetes condition, an A1c, blood sugar readings and diabetes medicines (next-steps/links.ts), Home's next step and the chat.
+  diabetes: { promise: 'medicine', tier: 'extra', order: 14.4 },
   // Food label check (lib/food-label.ts): Magic Snap's food label kind and typed label numbers in the chat.
   foodlabel: { promise: 'extra', tier: 'extra', order: 14.6 },
   swelling: { promise: 'extra', tier: 'extra', order: 17 },

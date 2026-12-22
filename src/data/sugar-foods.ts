@@ -62,17 +62,18 @@ export const KETO_MEDS: { family: 'insulin' | 'sulfonylurea' | 'sglt2'; names: s
     names: [
       'insulin', 'glargine', 'detemir', 'degludec', 'lispro', 'aspart', 'glulisine', 'nph', 'lantus', 'basaglar', 'toujeo', 'semglee', 'rezvoglar',
       'levemir', 'tresiba', 'humalog', 'admelog', 'lyumjev', 'novolog', 'fiasp', 'apidra', 'humulin', 'novolin', 'afrezza', 'xultophy', 'soliqua',
+      'myxredlin', 'kirsty', 'merilog', 'icodec', 'awiqli',
     ],
   },
   {
     family: 'sulfonylurea',
-    names: ['glipizide', 'glyburide', 'glimepiride', 'gliclazide', 'glucotrol', 'amaryl', 'diabeta', 'glynase', 'micronase', 'glucovance', 'repaglinide', 'nateglinide', 'prandin', 'starlix'],
+    names: ['glipizide', 'glyburide', 'glimepiride', 'gliclazide', 'glucotrol', 'amaryl', 'diabeta', 'glynase', 'micronase', 'glucovance', 'metaglip', 'duetact', 'repaglinide', 'nateglinide', 'prandin', 'prandimet', 'starlix'],
   },
   {
     family: 'sglt2',
     names: [
       'empagliflozin', 'dapagliflozin', 'canagliflozin', 'ertugliflozin', 'bexagliflozin', 'sotagliflozin', 'jardiance', 'farxiga', 'invokana', 'steglatro',
-      'brenzavvy', 'inpefa', 'synjardy', 'xigduo', 'invokamet', 'glyxambi', 'trijardy', 'qtern', 'steglujan', 'segluromet',
+      'brenzavvy', 'inpefa', 'synjardy', 'xigduo', 'invokamet', 'glyxambi', 'trijardy', 'qtern', 'qternmet', 'steglujan', 'segluromet',
     ],
   },
 ];

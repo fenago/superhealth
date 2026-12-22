@@ -47,6 +47,8 @@ import { getHomeTest } from '@/data/home-tests';
 import { ROW_LABEL, homeTestSaid, saidPicks, type HomeSaid } from '@/lib/home-test-results';
 import { saveHomeBody } from '@/lib/home-test-save';
 import { isSugarFoodQuestion, sugarAnswer, sugarSafety } from '@/lib/sugar-foods';
+import { carbGoalSaid, isDiabetesPageAsk } from '@/lib/diabetes-words';
+import type { DiabetesPlan } from '@/lib/diabetes-plan';
 import { analyzeFood, foodAnswer, isLabelQuestion, labelFromWords, loadFoodPerson, NO_ONE } from '@/lib/food-label';
 
 /** A button under an answer: opens a screen, or dials. Nothing opens or dials without a tap (or a "yes"). */
@@ -76,6 +78,11 @@ export type Msg = {
   homeSaved?: 'yes' | 'no' | 'fail';
   /** A private message (a sensitive home test result): never sent on to an AI as history. */
   private?: boolean;
+  /** A carb goal said in chat (diabetes-words.ts), offered to save to the Diabetes page: saved only after a tap. */
+  plan?: Partial<DiabetesPlan>;
+  /** The goal in their words, for the saved line. */
+  planText?: string;
+  planSaved?: 'yes' | 'no' | 'fail';
 };
 export type ChatState = {
   personId: string;
@@ -350,6 +357,15 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
     const small = smallTalk(said, [...history].reverse().find((m) => m.role === 'ai')?.text);
     if (small) return void reply({ text: t(small === 'hello' ? 'voice.cxHello' : small === 'ok' ? 'voice.cxOk' : 'voice.cxWelcome'), quick: small === 'hello' ? [t('voice.cxStart_whole'), t('voice.start_medicine'), t('voice.start_labs')] : undefined });
 
+    // The Diabetes page (diabetes.ts): "set my carb goal to 30 g a day" is offered to save (a tap saves it, with the caution
+    // for their own insulin, sulfonylurea or SGLT2 medicine); "my diabetes page", "carb goal", "remind me to take my
+    // insulin" open the page. After the 911/988 and low-sugar answers above.
+    if (!red.level) {
+      const goal = carbGoalSaid(said);
+      if (goal) return void (await offerPlan(goal, meds));
+      if (isDiabetesPageAsk(said)) return void reply({ text: t('diabetes.chatOpen'), links: [openLink(t('diabetes.chatBtn'), '/tools/diabetes')] });
+    }
+
     // Food for high blood sugar ("what can I eat with high sugar", "is keto ok", "are Quest bars ok"): the app's own guide
     // at once, the plate drawn, and the keto caution for their own medicine first (sugar-foods.ts). Works with the AI off.
     if (!red.level && isSugarFoodQuestion(said)) return void reply({ text: sugarAnswer(said, meds, t), links: [openLink(t('sugar.chatBtn'), '/tools/sugar-foods')] });
@@ -458,6 +474,26 @@ export async function sendChat(text: string, o: { lang: Lang; spoken?: boolean }
     reply({ text, links, homeTest: h.rows.length ? h : undefined, homeLab: t('hometests.homeLab'), private: h.sensitive || undefined });
   }
 
+  /** A carb goal from the chat: the plan it would save (merged with the saved one), its cautions, and Save / Not now. */
+  async function offerPlan(goal: Partial<DiabetesPlan>, meds: string[]) {
+    let base: DiabetesPlan | null = null;
+    try {
+      const { dbAvailable } = await import('@/lib/db');
+      if (dbAvailable) {
+        const repo = await import('@/lib/repo');
+        const { planFromFacts } = await import('@/lib/diabetes-plan');
+        base = planFromFacts(await repo.looseFacts.list(person));
+      }
+    } catch {}
+    if (!alive()) return;
+    const plan: Partial<DiabetesPlan> = { ...(base ?? { style: 'custom' }), ...goal };
+    const { cautionWords, planCautions, planNeedsAsk, planWords } = await import('@/lib/diabetes');
+    const words = planWords(goal, t);
+    const cautions = planCautions(plan, meds).map((c) => cautionWords(c, t));
+    const text = [t('diabetes.chatPlanQ', { plan: words }), ...cautions, cautions.length ? `${t('diabetes.noChange')} ${t('diabetes.cautionSave')}` : '', planNeedsAsk(plan) ? t('diabetes.cautionWho') : ''].filter(Boolean).join('\n\n');
+    reply({ text, plan, planText: words, links: [openLink(t('diabetes.chatBtn'), '/tools/diabetes')] });
+  }
+
   /** The AI can't answer now: what the records say, the reason, and what to tap. */
   async function fromRecords(q: string, mine: string[], why: string, off: boolean, again = true) {
     // Day-one questions the app answers by itself, without the AI (offline-answer.ts).
@@ -548,6 +584,25 @@ export async function answerHomeTest(at: number, yes: boolean) {
   if (!test) return mark('fail');
   const r = await saveHomeBody(state.personId, test, saidPicks(m.homeTest), m.homeLab ?? 'Home test').catch(() => null);
   mark(r?.ok ? 'yes' : 'fail');
+}
+
+/** Save (or not) a carb goal offered in chat to the Diabetes page. Nothing is saved without this tap. */
+export async function answerPlan(at: number, yes: boolean) {
+  const m = state.msgs.find((x) => x.at === at);
+  if (!m?.plan || m.planSaved) return;
+  const mark = (planSaved: Msg['planSaved']) => set({ msgs: state.msgs.map((x) => (x.at === at ? { ...x, planSaved } : x)) });
+  if (!yes) return mark('no');
+  try {
+    const { dbAvailable } = await import('@/lib/db');
+    if (!dbAvailable) return mark('fail');
+    const { saveDiabetesPlan } = await import('@/lib/diabetes-plan');
+    const d = new Date();
+    await saveDiabetesPlan(state.personId, m.plan, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    forgetProfileBlock();
+    mark('yes');
+  } catch {
+    mark('fail');
+  }
 }
 
 async function learn(person: string, said: string, answer: string, at: number) {

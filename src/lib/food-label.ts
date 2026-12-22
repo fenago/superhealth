@@ -21,6 +21,7 @@ import type { MessageKey, Vars } from '@/i18n';
 import * as D from '@/data/food-label';
 import { WAY_TEXT, WAYS, type Way } from '@/data/sugar-foods';
 import { ketoCautions, sugarMedKind, sugarWhy, wayFromFacts, type SugarCondition, type SugarLab } from '@/lib/sugar-foods';
+import { clockText, inEatingWindow, planFromFacts, STYLE_DEFAULTS, type EatingStyle } from '@/lib/diabetes-plan';
 
 type T = (key: MessageKey, vars?: Vars) => string;
 
@@ -393,9 +394,14 @@ export function mealPattern(pairs: readonly MealPair[], food: { name?: string; n
 /* ============================== the check ============================== */
 
 export type FoodBar = { label: string; value: number; note?: string };
+/** The bottom line, shown first (owner, Dec 2026: "a blob of information and nothing actionable"). */
+export type VerdictLevel = 'good' | 'small' | 'skip';
+export type BottomLine = { level: VerdictLevel; head: string; why: string; doThis: string };
 export type FoodAnalysis = {
   status: 'ok' | 'front' | 'empty' | 'misread';
   title: string;
+  /** Good choice / OK in a small amount / Skip this one, one line why (their numbers), one "Do this". */
+  top?: BottomLine;
   /** Red-edged card first: their allergy, a medicine that mixes with this food, PKU, sulfites with asthma. */
   alerts: string[];
   verdict: string;
@@ -511,10 +517,89 @@ function impossible(l: FoodLabel): string | null {
   return null;
 }
 
+/* ---------- the bottom line and amounts people think in ---------- */
+
+type Reason = { level: VerdictLevel | 'note'; why: string; do: string; carb?: boolean };
+/** "7 g carbs fits…" → "7 g carbs fits….": first letter up, a full stop at the end. */
+const sentence = (s: string) => {
+  const x = s.trim();
+  return x ? x[0].toUpperCase() + x.slice(1) + (/[.!?]$/.test(x) ? '' : '.') : x;
+};
+
+/** What kind of package, from the name, the serving line ("about 15 chips") and the ingredients. */
+export type ProductType = 'bag' | 'container' | 'plate' | 'unknown';
+const BAGGY = /\b(chips?|crisps|snacks?|crackers?|pretzels?|popcorn|nuts|almonds|peanuts|cashews|pistachios|trail mix|candy|candies|gumm(?:y|ies)|cookies?|jerky|puffs|pork rinds|tortilla chips|papitas|galletas|dulces|nueces|mani|cacahuates|chicharrones)\b/;
+const CONTAINERY = /\b(can|canned|tuna|soup|beans|box|cereal|bottle|juice|soda|drink|milk|carton|jar|yogurt|lata|caja|botella|jugo|leche|sopa|frijoles|atun|yogur|frasco)\b/;
+export function productType(l: FoodLabel, plate?: boolean): ProductType {
+  if (plate) return 'plate';
+  const s = fold(`${l.name ?? ''} ${l.brand ?? ''} ${l.serving ?? ''}`);
+  if (BAGGY.test(s)) return 'bag';
+  if (CONTAINERY.test(s) || l.servingMl != null || LIQUID.test(s)) return 'container';
+  return 'unknown';
+}
+type Holder = 'bag' | 'can' | 'bottle' | 'box' | 'pack' | 'plate';
+function containerOf(l: FoodLabel, kind: ProductType): Holder {
+  if (kind === 'plate') return 'plate';
+  if (kind === 'bag') return 'bag';
+  const s = fold(`${l.name ?? ''} ${l.brand ?? ''} ${l.serving ?? ''} ${l.ingredients ?? ''}`.slice(0, 200));
+  if (/\b(can|canned|tuna|soup|beans|lata|atun|sopa|frijoles)\b/.test(s)) return 'can';
+  if (l.servingMl != null || /\b(bottle|juice|soda|drink|botella|jugo|refresco)\b/.test(s)) return 'bottle';
+  if (/\b(box|cereal|crackers?|caja)\b/.test(s)) return 'box';
+  return 'pack';
+}
+const WHOLE_KEY: Record<Holder, MessageKey> = { bag: 'food.wholeBag', can: 'food.wholeCan', bottle: 'food.wholeBottle', box: 'food.wholeBox', pack: 'food.wholePack', plate: 'food.wholePlate' };
+const HALF_KEY: Record<Holder, MessageKey> = { bag: 'food.halfBag', can: 'food.halfCan', bottle: 'food.halfBottle', box: 'food.halfBox', pack: 'food.halfPack', plate: 'food.halfPlate' };
+
+/** One "I ate this" button: words people think in, and how many servings that is (fractions are fine). */
+export type Amount = { id: string; key: MessageKey; servings: number };
 /**
- * The whole check, in code, for this person. `t` gives the words in their language. Pure.
+ * The amounts to offer, by kind of package (owner: "I'm not gonna count the number of chips I had"). Bags: a few, a
+ * handful, half the bag, the whole bag. Cans, boxes, bottles: a little, about half, all of it. A plate: a few bites, half,
+ * all of it. "Half the bag" only when the bag holds more than one serving; no two buttons the same amount.
  */
-export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
+export function amountsFor(l: FoodLabel, kind: ProductType = productType(l)): Amount[] {
+  const S = l.servings && l.servings > 0 ? l.servings : undefined;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  let xs: Amount[];
+  if (kind === 'bag')
+    xs = [
+      { id: 'few', key: 'food.amtFew', servings: 0.5 },
+      { id: 'handful', key: 'food.amtHandful', servings: 1 },
+      ...(S && S > 1 ? [{ id: 'halfbag', key: 'food.amtHalfBag' as MessageKey, servings: round(S / 2) }] : []),
+      ...(S ? [{ id: 'all', key: 'food.amtWholeBag' as MessageKey, servings: S }] : []),
+    ];
+  else if (kind === 'container')
+    xs = [
+      { id: 'little', key: 'food.amtLittle', servings: 0.5 },
+      ...(S && S > 1 ? [{ id: 'half', key: 'food.amtAboutHalf' as MessageKey, servings: round(S / 2) }] : []),
+      { id: 'all', key: 'food.amtAll', servings: S ?? 1 },
+    ];
+  else if (kind === 'plate')
+    xs = [
+      { id: 'bites', key: 'food.amtBites', servings: 0.25 },
+      { id: 'half', key: 'food.amtHalf', servings: 0.5 },
+      { id: 'all', key: 'food.amtAll', servings: 1 },
+    ];
+  else
+    xs = [
+      { id: 'little', key: 'food.amtLittle', servings: 0.5 },
+      { id: 'one', key: 'food.amtOne', servings: 1 },
+      ...(S && S > 1 ? [{ id: 'all', key: 'food.amtAll' as MessageKey, servings: S }] : []),
+    ];
+  // A one-serving bag: "A handful" would be the same as "The whole bag".
+  return xs.filter((x) => !(x.id === 'handful' && S != null && S <= 1));
+}
+/** Carbs (and net carbs) for an amount, rounded, for the button. */
+export function amountCarbs(l: FoodLabel, servings: number): { carbs?: number; net?: number } {
+  const r = (v: number | undefined) => (v == null ? undefined : Math.round(v * servings));
+  return { carbs: r(l.carbs), net: r(netCarbs(l)) };
+}
+
+/**
+ * The whole check, in code, for this person. `t` gives the words in their language. Pure. `plate`: a plate photo with
+ * the AI's rough carbs as one "serving" (judged against a meal, never a snack).
+ */
+export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T, opts: { plate?: boolean } = {}): FoodAnalysis {
   const { on, names } = flagsOf(p);
   const name = l.name || t('food.thisFood');
   const title = [l.brand, l.name].filter(Boolean).join(' ') || t('food.labelTitle');
@@ -532,10 +617,23 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
   const links: { label: string; route: string }[] = [];
   const verdicts: string[] = [];
   const facts: string[] = [];
+  // The bottom line is built from these, worst first (see bottomLine below).
+  const reasons: Reason[] = [];
+  const because = (level: Reason['level'], w: string, d: string, carb?: boolean) => reasons.push({ level, why: w, do: d, ...(carb ? { carb } : {}) });
+  // Their saved eating plan (Diabetes page, lib/diabetes-plan.ts): carb goals, net or total, eating hours.
+  const plan = planFromFacts(p.facts);
+  const kind = productType(l, opts.plate);
+  const wholeWords = t(WHOLE_KEY[containerOf(l, kind)]);
+  const halfWords = t(HALF_KEY[containerOf(l, kind)]);
+  const mixes: { key: MessageKey; med: string }[] = [];
+  const hits = allergyHits(l, p.allergies, on.has('celiac'));
 
   // ---- Allergies first (even from a front-only photo or the ingredients alone).
-  for (const h of allergyHits(l, p.allergies, on.has('celiac')))
-    alerts.push(t(h.may ? 'food.allergyMay' : 'food.allergyHas', { allergen: t(`food.al_${h.allergen}` as MessageKey), saved: h.saved }));
+  for (const h of hits) {
+    const allergen = t(`food.al_${h.allergen}` as MessageKey);
+    alerts.push(t(h.may ? 'food.allergyMay' : 'food.allergyHas', { allergen, saved: h.saved }));
+    because('skip', t(h.may ? 'food.wAllergyMay' : 'food.wAllergy', { allergen }), t(h.may ? 'food.doAllergyMay' : 'food.doAllergy', { allergen }));
+  }
 
   // ---- Medicines that mix with this food (their own medicine names).
   const meds = p.meds.map((m) => ({ m, f: fold(m) }));
@@ -546,6 +644,7 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     const mine = medHit(medRe);
     if (!mine.length) return;
     alerts.push(t(key, { med: mine.join(', ') }));
+    mixes.push({ key, med: mine.join(', ') });
     interaction = true;
   };
   mix(D.GRAPEFRUIT, D.MEDS.grapefruit, 'food.mixGrapefruit');
@@ -561,21 +660,37 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
   const kUp = medHit(D.MEDS.potassiumUp);
   if (kSalt && (kUp.length || on.has('kidney'))) {
     alerts.push(t(kUp.length ? 'food.mixKSaltMed' : 'food.mixKSaltKidney', { med: kUp.join(', ') }));
+    mixes.push({ key: 'food.mixKSaltMed', med: kUp.join(', ') || (names.kidney ?? '') });
     interaction = true;
   }
   const pku = on.has('pku') && D.ADDITIVES.find((a) => a.id === 'aspartame')!.re.test(text);
-  if (pku) alerts.push(t('food.pkuAlert'));
+  if (pku) {
+    alerts.push(t('food.pkuAlert'));
+    because('skip', t('food.wPku'), t('food.doPku'));
+  }
   const sulfiteRe = D.ADDITIVES.find((a) => a.id === 'sulfite')!.re;
   const sulfitePersonal = sulfiteRe.test(text) && (on.has('asthma') || p.allergies.some((a) => D.ADDITIVE_ALLERGY.sulfite!.test(fold(a))));
-  if (sulfitePersonal) alerts.push(t('food.sulfiteAlert', { why: on.has('asthma') ? t('food.whyAsthma') : t('food.whySulfite') }));
+  if (sulfitePersonal) {
+    alerts.push(t('food.sulfiteAlert', { why: on.has('asthma') ? t('food.whyAsthma') : t('food.whySulfite') }));
+    because('skip', t('food.wSulfite'), t('food.doSulfite'));
+  }
 
-  // ---- Not a panel: say so plainly (allergy alerts above still stand).
+  // Medicines that mix with this food (even from a front-only photo): a strong one is "Skip this one"; vitamin K (keep it steady) and alcohol with care are "a small amount".
+  for (const m of mixes) {
+    if (m.key === 'food.mixVitaminK') because('small', t('food.wMixK', { med: m.med }), t('food.doMixK'));
+    else if (m.key === 'food.mixAlcoholCare') because('small', t('food.wMixAlc', { med: m.med }), t('food.doMix'));
+    else because('skip', t('food.wMix', { med: m.med }), t('food.doMix'));
+  }
+
+  // ---- Not a panel: say so plainly (allergy and medicine alerts above still stand).
   if (count === 0) {
     const status = l.frontOnly ? 'front' : 'empty';
-    return { ...empty, status, alerts, verdict: t(status === 'front' ? 'food.frontOnly' : 'food.noNumbers'), inside: insideFor(l, p, on, t, text), facts: `No Nutrition Facts numbers were read${l.frontOnly ? ' (front of the package only)' : ''}.` };
+    // No numbers, but an allergy, a medicine mix, PKU or sulfites is still a decisive "Skip this one".
+    const top = reasons.length ? bottomLine(on.size > 0) : undefined;
+    return { ...empty, status, top, alerts, verdict: t(status === 'front' ? 'food.frontOnly' : 'food.noNumbers'), inside: insideFor(l, p, on, t, text), facts: `No Nutrition Facts numbers were read${l.frontOnly ? ' (front of the package only)' : ''}.` };
   }
   const bad = impossible(l);
-  if (bad) return { ...empty, status: 'misread', alerts, verdict: t('food.misread', { what: bad }), facts: `The numbers look misread (${bad}).` };
+  if (bad) return { ...empty, status: 'misread', top: reasons.length ? bottomLine(on.size > 0) : undefined, alerts, verdict: t('food.misread', { what: bad }), facts: `The numbers look misread (${bad}).` };
 
   // ---- Sodium.
   const lowNa = on.has('bp') || on.has('hf') || on.has('kidney') || on.has('bpReading');
@@ -593,6 +708,19 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     if (lowNa) {
       verdicts.push(t('food.vSodium', { why: naWhy ?? '', pct: mine, limit: fmtN(naLimit), all: sv ? t('food.vSodiumAll', { sv: svWords, pct: pct(whole(l.sodium), naLimit) }) : '' }).replace(/\s+([.;])/g, '$1') + ' ' + t(`food.vSodiumAdvice${level}` as MessageKey));
     }
+    const wholePct = sv ? pct(whole(l.sodium), naLimit) : 0;
+    const wholeDv = sv ? pct(whole(l.sodium), D.DV.sodium) : 0;
+    const canned = /\b(canned|can|beans|tuna|soup|vegetables|corn|peas|frijoles|atun|lata|sopa)\b/.test(text);
+    const naDo = t(canned ? 'food.doNaCan' : 'food.doNa');
+    const naHalf = sv ? t('food.doNaHalf', { half: halfWords }) : naDo;
+    if (lowNa) {
+      if (mine >= 40) because('skip', t('food.wNa', { pct: mine, limit: fmtN(naLimit) }), naDo);
+      else if (mine >= 20) because('small', t('food.wNa', { pct: mine, limit: fmtN(naLimit) }), naHalf);
+      else if (sv && wholePct >= 30) because('note', t('food.wNaWhole', { whole: wholeWords, pct: wholePct, limit: fmtN(naLimit) }), naHalf);
+      else if (mine <= 5) because('good', t('food.wNaLow', { mg: fmtN(l.sodium) }), t('food.doNothing'));
+    } else if (dv >= 40) because('small', t('food.wNaDv', { pct: dv }), naHalf);
+    else if (sv && wholeDv >= 15) because('note', t('food.wNaWholeDv', { whole: wholeWords, pct: wholeDv }), naHalf);
+    else if (dv >= 15) because('note', t('food.wNaDv', { pct: dv }), naDo);
     if (dv >= 10) better.push(t('food.betterSodium'));
     if (dv >= 10 && /\b(canned|can|beans|tuna|vegetables|corn|peas|frijoles|atun|lata)\b/.test(text)) better.push(t('food.betterRinse'));
     const hidden = [...new Set((fold(l.ingredients ?? '').match(D.HIDDEN_SODIUM) ?? []).filter((w) => !/^(salt|sal|sea salt)$/.test(w)))].slice(0, 4);
@@ -602,7 +730,22 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
 
   // ---- Carbs and sugar (everyone gets the basics; diabetes gets the deep view below).
   const net = netCarbs(l);
-  const sugarOn = on.has('sugar');
+  // A saved eating plan counts as "sugar matters" too (they set it on the Diabetes page).
+  const sugarOn = on.has('sugar') || !!plan;
+  if (plan && !names.sugar) names.sugar = t('food.yourPlan');
+  // The carbs they count: total when their plan says total, else net (total minus fiber and part of sugar alcohols).
+  const counted = l.carbs == null ? undefined : plan && !plan.net ? l.carbs : (net ?? l.carbs);
+  const unit = t(plan ? (plan.net ? 'food.uNet' : 'food.uCarbs') : net != null && net !== l.carbs ? 'food.uNet' : 'food.uCarbs');
+  const way0 = wayFromFacts(p.facts);
+  const style: EatingStyle = plan?.style ?? (way0 === 'keto' ? 'keto' : way0 === 'lowcarb' ? 'lowcarb' : 'standard');
+  const isSnack = kind === 'bag' || (kind !== 'plate' && /\b(bar|snack|cookie|candy|merienda|galleta)\b/.test(text));
+  const oldGoal = savedCarbGoal([...p.facts.map((f) => f.text), ...(p.notes ?? [])]);
+  const planMeal = plan ? (plan.perMeal ?? STYLE_DEFAULTS[plan.style].perMeal) : undefined;
+  const planSnack = plan ? (plan.perSnack ?? STYLE_DEFAULTS[plan.style].perSnack) : undefined;
+  /** Their own carb limit for this food: the plan (snack or meal), else an older saved goal; null = none saved. */
+  const limitMine: { g: number; snack: boolean } | null = isSnack && planSnack != null ? { g: planSnack, snack: true } : planMeal != null ? { g: planMeal, snack: false } : oldGoal ? { g: oldGoal, snack: false } : null;
+  const limitGen = { g: (isSnack ? STYLE_DEFAULTS[style].perSnack : STYLE_DEFAULTS[style].perMeal) ?? (isSnack ? 15 : 45), snack: isSnack };
+  const fasting = inEatingWindow(plan, new Date(p.now)) === false;
   if (l.carbs != null) {
     facts.push(`Carbs ${l.carbs} g per serving, fiber ${l.fiber ?? '?'} g, net about ${net} g${sv ? `; whole container ${whole(l.carbs)} g carbs` : ''}.`);
     if (!sugarOn) details.push((l.fiber == null ? t('food.carbsNoFiber', { carbs: fmtN(l.carbs) }) : t('food.carbsBasic', { carbs: fmtN(l.carbs), fiber: fmtN(l.fiber), net: fmtN(net ?? l.carbs) })) + (sv ? ` ${t('food.carbsAll', { sv: svWords, carbs: fmtN(whole(l.carbs)) })}` : ''));
@@ -617,6 +760,10 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
   if (sugarNames.length && !sugarOn) details.push(t('food.sugarNames', { list: sugarNames.join(', ') }));
 
   if (sugarOn) diabetesView();
+  if (sugarOn && counted != null) carbReasons();
+  if (fasting) fastingCheck();
+  if (!sugarOn && l.addedSugars != null && l.addedSugars >= aha / 2)
+    because(l.addedSugars >= aha ? 'skip' : 'small', t('food.wAdded', { g: fmtN(l.addedSugars), pct: pct(l.addedSugars, aha), limit: aha }), t(l.addedSugars >= aha ? 'food.doAddedSkip' : 'food.doAdded'));
 
   // ---- Saturated fat, trans fat, cholesterol.
   const heartOn = on.has('chol') || on.has('heart');
@@ -628,6 +775,7 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     if (heartOn && dv >= D.HIGH_PCT) {
       verdicts.push(t('food.vSatFat', { why: names.chol ?? names.heart ?? '', g: fmtN(l.satFat), pct: pct(l.satFat, satLimit), limit: satLimit }));
       better.push(t('food.betterSatFat'));
+      because('small', t('food.wSat', { g: fmtN(l.satFat), pct: pct(l.satFat, satLimit), limit: satLimit }), t('food.doSat'));
     }
     facts.push(`Saturated fat ${l.satFat} g (${pct(l.satFat, satLimit)}% of ${satLimit} g).`);
   }
@@ -641,6 +789,7 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     if (kidney || kUp.length) {
       bars.push({ label: t('food.barPotassium', { mg: fmtN(l.potassium) }), value: dv });
       details.push(t(dv >= D.HIGH_PCT ? 'food.potassiumHigh' : 'food.potassium', { mg: fmtN(l.potassium), dv, why: kidney ? names.kidney ?? '' : kUp.join(', ') }));
+      if (dv >= D.HIGH_PCT && !kSalt) because('small', t('food.wPotassium', { mg: fmtN(l.potassium) }), t('food.doPotassium'));
       if (dv >= D.HIGH_PCT && kUp.length && !kSalt) {
         alerts.push(t('food.mixPotassiumHigh', { med: kUp.join(', '), mg: fmtN(l.potassium) }));
         interaction = true;
@@ -664,9 +813,12 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     details.push(t('food.fishGood', { list: good }));
     const careful = on.has('preg') || on.has('child');
     const who = on.has('preg') ? t('food.whoPreg') : t('food.whoChild');
-    if (D.FISH.avoid.test(text)) (careful ? alerts : details).push(t('food.mercuryAvoid', { who: careful ? who : t('food.whoAnyone') }));
-    else if (careful && D.FISH.good.test(text)) {
+    if (D.FISH.avoid.test(text)) {
+      (careful ? alerts : details).push(t('food.mercuryAvoid', { who: careful ? who : t('food.whoAnyone') }));
+      if (careful) because('skip', t('food.wMercury'), t('food.doMercury'));
+    } else if (careful && D.FISH.good.test(text)) {
       details.push(t('food.mercuryGood', { who }));
+      because('small', t('food.wMercuryWeek'), t('food.doMercuryWeek'));
       verdicts.push(t('food.vMercuryGood', { who }));
       better.push(t('food.betterLightTuna'));
     } else if (careful && D.FISH.tuna.test(text) && !D.FISH.best.test(text)) details.push(t('food.mercuryTunaUnsure', { who }));
@@ -692,7 +844,7 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
   // ---- The verdict: allergy first, then what matters most for them, else the plain numbers.
   const anyCondition = on.size > 0;
   let verdict: string;
-  const hasAllergy = alerts.length && allergyHits(l, p.allergies, on.has('celiac')).some((h) => !h.may);
+  const hasAllergy = alerts.length && hits.some((h) => !h.may);
   if (hasAllergy) verdict = t('food.vAllergy');
   else if (verdicts.length) verdict = verdicts.slice(0, 2).join(' ');
   else if (anyCondition) verdict = t('food.vFitsYou', { list: plainNumbers() });
@@ -702,10 +854,11 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
   if (sugarOn || (l.addedSugars ?? 0) >= 10) links.push({ label: t('food.linkSugar'), route: '/tools/sugar-foods' });
   if (interaction) links.push({ label: t('food.linkMeds'), route: '/tools/interactions' });
 
-  const counted = sugarOn ? net : undefined;
+  const top = bottomLine(anyCondition);
   return {
     status: 'ok',
     title,
+    top,
     alerts,
     verdict,
     bars,
@@ -718,13 +871,79 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     better: [...new Set(better)].slice(0, 3),
     links,
     invite: anyCondition || p.meds.length || p.allergies.length ? undefined : t('food.invite'),
-    facts: [`Food: ${title}${l.serving ? `, serving ${l.serving}` : ''}${sv ? `, ${sv} servings per container` : ''}.`, ...facts, `Verdict the app gave: ${verdict}`, ...alerts.map((a) => `Alert: ${a}`)].join(' '),
-    perServing: { carbs: l.carbs, net: counted ?? net, sodium: l.sodium },
+    facts: [
+      `Food: ${title}${l.serving ? `, serving ${l.serving}` : ''}${sv ? `, ${sv} servings per container` : ''}.`,
+      ...facts,
+      plan ? `Their saved eating plan: ${plan.style}${planMeal != null ? `, ${planMeal} g per meal` : ''}${planSnack != null ? `, ${planSnack} g per snack` : ''}${plan.perDay != null ? `, ${plan.perDay} g per day` : ''}${plan.net ? ' (net carbs)' : ''}${plan.windowStart ? `, eating hours ${clockText(plan.windowStart)}–${clockText(plan.windowEnd!)}` : ''}.` : '',
+      `Bottom line the app showed first: ${top.head}. ${top.why} Do this: ${top.doThis}`,
+      `Verdict the app gave: ${verdict}`,
+      ...alerts.map((a) => `Alert: ${a}`),
+    ]
+      .filter(Boolean)
+      .join(' '),
+    perServing: { carbs: l.carbs, net: sugarOn ? (counted ?? net) : net, sodium: l.sodium },
     servings: l.servings,
     seedOils: seeds,
   };
 
   /* ---------- helpers that read the variables above ---------- */
+
+  /** Worst reason first: Skip this one > OK in a small amount > a note > good. A note keeps "Good choice" but adds "but …". */
+  function bottomLine(anyCondition: boolean): BottomLine {
+    const rank = { skip: 3, small: 2, note: 1, good: 0 } as const;
+    const rs = [...reasons].sort((a, b) => rank[b.level] - rank[a.level]);
+    const first = rs[0];
+    const pos = rs.find((r) => r.level === 'good');
+    const level: VerdictLevel = first?.level === 'skip' || first?.level === 'small' ? first.level : 'good';
+    let w: string;
+    let d: string;
+    if (!first) {
+      w = t(anyCondition ? 'food.wNothing' : 'food.wNothingPlain', { list: plainNumbers() });
+      d = t('food.doNothing');
+    } else if (first.level === 'skip' || first.level === 'good' || (!pos && first.level === 'small')) {
+      w = first.why;
+      d = first.do;
+    } else {
+      // "7 g carbs fits your 30 g meal goal, but the whole can is 20% of your daily salt."
+      w = t('food.topBut', { a: pos ? pos.why : t('food.wServingOk'), b: first.why });
+      d = first.do;
+    }
+    // A "skip" for carbs or fasting must never stop someone treating a low (juice is the treatment).
+    const lowFirst = level === 'skip' && first?.carb ? ` ${t('food.lowFirst')}` : '';
+    return { level, head: t(level === 'good' ? 'food.topGood' : level === 'small' ? 'food.topSmall' : 'food.topSkip'), why: sentence(w), doThis: sentence(d) + lowFirst };
+  }
+
+  /** Carbs against their own plan (or a common goal), keto's 10 g line, and what is left of their day. */
+  function carbReasons() {
+    const c = counted!;
+    const lim = limitMine ?? limitGen;
+    const mine = !!limitMine;
+    const per = t(lim.snack ? 'food.perSnack' : 'food.perMeal');
+    const v = { c: fmtN(c), unit, g: lim.g, per, pct: lim.g > 0 ? pct(c, lim.g) : 100, half: fmtN(Math.round(c * 5) / 10) };
+    const r = lim.g > 0 ? c / lim.g : c > 0 ? 99 : 0;
+    if (style === 'keto' && c > 10) because('skip', t('food.wKeto', v), t('food.doKeto'), true);
+    else if (r <= 0.6) because('good', t(mine ? 'food.wCarbsFit' : 'food.wCarbsFitGen', v), t('food.doCarbsGood', v));
+    else if (r <= 1.2) because('small', t(mine ? 'food.wCarbsMost' : 'food.wCarbsMostGen', v), t('food.doCarbsSmall', v));
+    else because('skip', t(mine ? 'food.wCarbsOver' : 'food.wCarbsOverGen', v), t('food.doCarbsSkip', v), true);
+    if (plan?.perDay != null) {
+      const tot = dayTotals(p.facts, p.today);
+      const eaten = plan.net ? tot.net : tot.carbs;
+      const left = plan.perDay - eaten;
+      if (left <= 0) because('skip', t('food.wDayDone', { eaten, day: plan.perDay, unit }), t('food.doDayDone'), true);
+      else if (left - c < 0) because('small', t('food.wDayOver', { over: fmtN(c - left), day: plan.perDay }), t('food.doDayOver'));
+    }
+  }
+
+  /** Outside their eating hours: anything with calories or carbs breaks the fast; water, black coffee, plain tea don't. */
+  function fastingCheck() {
+    const from = clockText(plan!.windowStart!);
+    const to = clockText(plan!.windowEnd!);
+    const energy = (l.calories ?? 0) > 0 || (l.carbs ?? 0) > 0 || (l.protein ?? 0) > 0 || (l.fat ?? 0) > 0;
+    const what = [l.carbs != null && l.carbs > 0 ? `${fmtN(counted ?? l.carbs)} g ${unit}` : '', l.calories ? t('food.nCal', { n: l.calories }) : ''].filter(Boolean).join(', ');
+    const line = energy ? t('food.dFast', { from, to, what: what || t('food.someCal') }) : t('food.dFastOk', { from, to });
+    (sugarOn ? diabetes : details).unshift(line);
+    if (energy) because('skip', t('food.wFast', { from, to }), t('food.doFast', { from }), true);
+  }
 
   function plainNumbers(): string {
     return [
@@ -739,8 +958,16 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
 
   function carbBar(): FoodAnalysis['carbBar'] {
     if (!sugarOn || net == null) return undefined;
+    // Their saved plan first (meal or snack, net or total carbs), then an older saved goal, then their way of eating.
+    if (plan && limitMine && limitMine.g > 0) {
+      const c = counted ?? net;
+      const what = t(limitMine.snack ? 'food.budgetPlanSnack' : 'food.budgetPlanMeal', { g: limitMine.g, unit });
+      const bars: FoodBar[] = [{ label: t(plan.net ? 'food.barNetOne' : 'food.barCarbOne', { g: fmtN(c) }), value: pct(c, limitMine.g) }];
+      if (sv) bars.push({ label: t('food.barNetAll', { g: fmtN(whole(c)), sv: svWords }), value: pct(whole(c), limitMine.g) });
+      return { title: t('food.carbBarTitle', { what }), bars, note: t('food.budgetNotePlan') };
+    }
     const way = wayFromFacts(p.facts);
-    const goal = savedCarbGoal([...p.facts.map((f) => f.text), ...(p.notes ?? [])]);
+    const goal = oldGoal;
     const keto = way === 'keto';
     const budget = goal ?? (keto ? D.KETO_CARBS[0] : way === 'lowcarb' ? 30 : 45);
     const what = goal ? t('food.budgetGoal', { g: goal }) : keto ? t('food.budgetKeto') : way === 'lowcarb' ? t('food.budgetLowcarb') : t('food.budgetGeneral');
@@ -755,19 +982,27 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     const ingF = ing.map(fold);
     const way = wayFromFacts(p.facts);
     const keto = way === 'keto';
-    const goal = savedCarbGoal([...p.facts.map((f) => f.text), ...(p.notes ?? [])]);
+    const goal = oldGoal;
     // 1. Carbs first: per serving and per container, net, added, sugar alcohols.
     if (l.carbs != null) {
       const n = net ?? l.carbs;
       const level = n <= 10 ? 'Low' : n <= 30 ? 'Mid' : 'High';
       verdicts.unshift(
-        t('food.vCarbs', { why, carbs: fmtN(l.carbs), all: sv ? t('food.vCarbsAll', { carbs: fmtN(whole(l.carbs)) }) : '' }).replace(/\s+([,.;])/g, '$1') + ' ' + t(`food.vCarbs${level}` as MessageKey),
+        t('food.vCarbs', { why, carbs: fmtN(l.carbs), all: sv ? t('food.vCarbsAll', { carbs: fmtN(whole(l.carbs)) }) : '' }).replace(/\s+([,.;])/g, '$1') + (plan ? '' : ' ' + t(`food.vCarbs${level}` as MessageKey)),
       );
       diabetes.push(l.fiber == null && !l.sugarAlcohols ? t('food.dCarbsNoFiber', { carbs: fmtN(l.carbs) }) : t('food.dCarbs', { carbs: fmtN(l.carbs), fiber: fmtN(l.fiber ?? 0), net: fmtN(n) }));
       if (sv) diabetes.push(t('food.dCarbsAll', { sv: svWords, carbs: fmtN(whole(l.carbs)), net: fmtN(whole(n)) }));
       if ((l.sugarAlcohols ?? 0) > 0) diabetes.push(t('food.dSugarAlcohol', { g: fmtN(l.sugarAlcohols!) }));
-      // 2. The meal frame: their own number, their way of eating, or the general range.
-      if (goal) diabetes.push(t('food.dFrameGoal', { g: goal, pct: pct(n, goal) }));
+      // 2. The meal frame: their saved plan, their own number, their way of eating, or the general range.
+      if (plan && limitMine) {
+        const c = counted ?? n;
+        diabetes.push(t(limitMine.snack ? 'food.dFramePlanSnack' : 'food.dFramePlanMeal', { g: limitMine.g, unit, c: fmtN(c), pct: limitMine.g > 0 ? pct(c, limitMine.g) : 100 }));
+        if (plan.perDay != null) {
+          const tot = dayTotals(p.facts, p.today);
+          const eaten = plan.net ? tot.net : tot.carbs;
+          diabetes.push(t('food.dDay', { x: fmtN(c), y: plan.perDay, z: fmtN(Math.max(0, plan.perDay - eaten - c)), eaten }));
+        }
+      } else if (goal) diabetes.push(t('food.dFrameGoal', { g: goal, pct: pct(n, goal) }));
       else if (keto) diabetes.push(t('food.dFrameKeto', { net: fmtN(n), pct: pct(n, D.KETO_CARBS[0]) }));
       else if (way === 'lowcarb') diabetes.push(t('food.dFrameLowcarb', { net: fmtN(n) }));
       else diabetes.push(t('food.dFrame', { net: fmtN(n) }));
@@ -831,7 +1066,7 @@ export function analyzeFood(l: FoodLabel, p: FoodPerson, t: T): FoodAnalysis {
     // SGLT2: ketoacidosis even with normal sugar, with the warning signs (sugar.ketoSglt2 names them).
     for (const c of ketoCautions(p.meds)) if (c.kind === 'sglt2') diabetes.push(t('sugar.ketoSglt2', { med: c.med }));
     if (kinds.some((x) => x.k)) diabetes.push(t('food.dNoChange'));
-    if (!goal) diabetes.push(t('food.dAskNumber'));
+    if (!limitMine) diabetes.push(t('food.dAskNumber'));
     if ((net ?? 0) > 30) better.push(t('food.betterCarbs'));
   }
 }
@@ -892,12 +1127,20 @@ export function carbBlock(a: FoodAnalysis): string {
   if (!a.carbBar) return '';
   return '```chart\n' + JSON.stringify({ title: a.carbBar.title, unit: '%', bars: [...a.carbBar.bars, { label: '100%', value: 100 }], note: a.carbBar.note }) + '\n```';
 }
-/** The whole answer as markdown: alerts first, the verdict, the bars, the diabetes view, details, what's in it, better choices. */
+/** The mark for a verdict level, so it is never color alone. */
+export const VERDICT_MARK: Record<VerdictLevel, string> = { good: '✅', small: '🟡', skip: '⛔' };
+/** The bottom line as markdown: the verdict, one line why, one "Do this". */
+export function topText(top: BottomLine, t: T): string {
+  return `${VERDICT_MARK[top.level]} **${top.head}**\n\n${top.why}\n\n**${t('food.doLabel')}:** ${top.doThis}`;
+}
+/** The whole answer as markdown: the bottom line first, alerts, then the details (verdict, bars, diabetes view, details, what's in it, better choices). */
 export function foodAnswer(a: FoodAnalysis, t: T): string {
   const list = (title: string, xs: string[]) => (xs.length ? `**${title}**\n${xs.map((x) => `- ${x}`).join('\n')}` : '');
   return [
+    a.top ? topText(a.top, t) : '',
     a.alerts.map((x) => `⚠️ **${x}**`).join('\n\n'),
-    `**${a.verdict}**`,
+    a.top ? `**${t('food.seeDetails')}**` : '',
+    a.top ? a.verdict : `**${a.verdict}**`,
     barsBlock(a, t),
     a.diabetes.length ? list(t('food.diabetesTitle'), a.diabetes) : '',
     carbBlock(a),
@@ -913,7 +1156,66 @@ export function foodAnswer(a: FoodAnalysis, t: T): string {
 
 /** The instruction for the AI's few sentences on top: the code's findings are the facts. */
 export function aiPrompt(a: FoodAnalysis, lang: string): string {
-  return `The app already checked this food label against the person's record, in code. These are the facts; never contradict them or change a number:\n${a.facts}\n\nWrite 2 or 3 short sentences in ${lang} that add something useful for this person (a practical tip for the store or the meal, or how it fits their day). Start with the verdict in your own words. Do not repeat every number. No diagnosis, never say "safe" or "unsafe", never say to stop or change a medicine (say "ask your pharmacist or doctor"). No fear words.`;
+  return `The app already checked this food label against the person's record, in code. These are the facts; never contradict them or change a number:\n${a.facts}\n\nWrite 2 or 3 short sentences in ${lang} that add something useful for this person (a practical tip for the store or the meal, or how it fits their day). The app already shows the bottom line at the top${a.top ? ` ("${a.top.head}")` : ''}: never contradict it and do not repeat it. Do not repeat every number. No diagnosis, never say "safe" or "unsafe", never say to stop or change a medicine (say "ask your pharmacist or doctor"). No fear words.`;
+}
+
+/* ============================== a plate photo ============================== */
+
+/** The lines the AI starts a plate answer with, so the app can show the bottom line first. Labels stay in English. */
+export const PLATE_TOP_ASK = 'Start your answer with exactly these three lines, labels in English, the rest in their language:\nVERDICT: good | small | skip   (good = good choice, small = OK in a small amount, skip = skip this one)\nWHY: one short line, with a number if you can (like the rough carbs)\nDO: one concrete thing to do now (like "Eat the chicken and salad first, and leave half the rice")\nThen a blank line and the details.';
+
+/** Split the AI's plate answer into the bottom line and the rest. Works while it streams (half lines are hidden). */
+export function splitAiTop(text: string, t: T): { top?: BottomLine; rest: string } {
+  const lines = text.replace(/\r/g, '').split('\n');
+  let level: VerdictLevel | undefined;
+  let w = '';
+  let d = '';
+  const rest: string[] = [];
+  for (const [i, raw] of lines.entries()) {
+    const m = /^\s*\**\s*(VERDICT|WHY|DO)\s*\**\s*[:：]\s*\**\s*(.*)$/i.exec(raw);
+    if (!m) {
+      // The last line while streaming might be "VERD…": hide it until it is whole.
+      if (i === lines.length - 1 && /^\s*\**\s*(V|VE|VER|VERD|VERDI|VERDIC|VERDICT|W|WH|WHY|D|DO)\s*$/i.test(raw)) continue;
+      rest.push(raw);
+      continue;
+    }
+    const v = m[2].replace(/\*+$/, '').trim();
+    const k = m[1].toUpperCase();
+    if (k === 'VERDICT') {
+      const f = fold(v);
+      level = /^skip|\bskip\b|evite|evitar|sote/.test(f) ? 'skip' : /^small|\bsmall\b|\bok\b|poco|ti kras/.test(f) ? 'small' : /^good|\bgood\b|buena|bon/.test(f) ? 'good' : level;
+    } else if (k === 'WHY') w = v;
+    else d = v;
+  }
+  const out = rest.join('\n').replace(/^\s+/, '');
+  if (!level) return { rest: out };
+  return { top: { level, head: t(level === 'good' ? 'food.topGood' : level === 'small' ? 'food.topSmall' : 'food.topSkip'), why: w ? sentence(w) : '', doThis: d ? sentence(d) : '' }, rest: out };
+}
+
+const LEVEL_RANK: Record<VerdictLevel, number> = { good: 0, small: 1, skip: 2 };
+/**
+ * The worse of two bottom lines (a plate: the code's from the carbs, the AI's from what it sees, like an allergen or a
+ * medicine mix). "Good choice" from the carbs can never hide the AI's "Skip this one".
+ */
+export function worseTop(a: BottomLine | null | undefined, b: BottomLine | null | undefined): BottomLine | undefined {
+  if (!a) return b ?? undefined;
+  if (!b) return a;
+  return LEVEL_RANK[b.level] > LEVEL_RANK[a.level] ? b : a;
+}
+
+/**
+ * A plate photo for someone whose carbs matter (diabetes, or a saved eating plan) or who is fasting: the bottom line in
+ * code from the AI's rough carbs, judged against a meal. Null when the code has nothing decisive to add (then the AI's
+ * VERDICT line is used).
+ */
+export function plateTop(name: string, estCarbs: number | undefined, p: FoodPerson, t: T): BottomLine | null {
+  const plan = planFromFacts(p.facts);
+  const matters = flagsOf(p).on.has('sugar') || !!plan;
+  const fasting = inEatingWindow(plan, new Date(p.now)) === false;
+  if (!fasting && (!matters || estCarbs == null)) return null;
+  const l: FoodLabel = { name, carbs: estCarbs, servings: 1 };
+  if (fasting && estCarbs == null) l.calories = 1;
+  return analyzeFood(l, p, t, { plate: true }).top ?? null;
 }
 
 /* ============================== the graph (lazy database) ============================== */
@@ -951,11 +1253,12 @@ export async function saveFoodScan(pid: string, l: FoodLabel, a: FoodAnalysis, t
   return (row as { id?: string } | null)?.id ?? '';
 }
 
-export type Portion = 1 | 2 | 'all';
-export const portionServings = (p: Portion, servings?: number) => (p === 'all' ? (servings && servings > 0 ? servings : 1) : p);
+/** How much they ate: servings (fractions are fine: 0.5 is "a few", 0.25 "a few bites"), or 'all' of the container. */
+export type Portion = number | 'all';
+export const portionServings = (p: Portion, servings?: number) => (p === 'all' ? (servings && servings > 0 ? servings : 1) : p > 0 ? p : 1);
 
 /** "I ate this": a loose fact (food:ate) with the time and the numbers as tags, so a day can be summed and a later sugar reading linked. */
-export async function saveAte(pid: string, l: FoodLabel, a: FoodAnalysis, portion: Portion, at: number, today: string): Promise<{ id: string; servings: number; linked: number }> {
+export async function saveAte(pid: string, l: FoodLabel, a: Pick<FoodAnalysis, 'title'>, portion: Portion, at: number, today: string, what?: string): Promise<{ id: string; servings: number; linked: number }> {
   const repo = await repoOrThrow();
   const sv = portionServings(portion, l.servings);
   const x = (v: number | undefined) => (v == null ? undefined : Math.round(v * sv * 10) / 10);
@@ -964,7 +1267,7 @@ export async function saveAte(pid: string, l: FoodLabel, a: FoodAnalysis, portio
   const na = x(l.sodium);
   const time = new Date(at).toTimeString().slice(0, 5);
   const row = await repo.looseFacts.add(pid, {
-    text: `Ate ${portion === 'all' ? 'the whole container' : `${sv} serving${sv === 1 ? '' : 's'}`} of ${a.title} at ${time}: ${[carbs != null ? `carbs ${carbs} g` : '', net != null ? `net carbs ${net} g` : '', na != null ? `sodium ${na} mg` : ''].filter(Boolean).join(', ')}.`,
+    text: `Ate ${what ? `${what.toLowerCase()} (${sv} serving${sv === 1 ? '' : 's'})` : portion === 'all' ? 'the whole container' : `${sv} serving${sv === 1 ? '' : 's'}`} of ${a.title} at ${time}: ${[carbs != null ? `carbs ${carbs} g` : '', net != null ? `net carbs ${net} g` : '', na != null ? `sodium ${na} mg` : ''].filter(Boolean).join(', ')}.`,
     category: 'lifestyle',
     tags: JSON.stringify(['food:ate', `t=${at}`, `sv=${sv}`, `name=${(l.name ?? a.title).slice(0, 60)}`, ...(carbs != null ? [`carb=${carbs}`] : []), ...(net != null ? [`net=${net}`] : []), ...(na != null ? [`na=${na}`] : [])]),
     happened_on: today,
@@ -978,13 +1281,13 @@ export async function saveAte(pid: string, l: FoodLabel, a: FoodAnalysis, portio
 }
 
 /** Today's totals from "I ate this" records. */
-export function dayTotals(facts: readonly FoodFact[], day: string): { carbs: number; sodium: number; meals: number } {
+export function dayTotals(facts: readonly FoodFact[], day: string): { carbs: number; net: number; sodium: number; meals: number } {
   const meals = mealsFromFacts(facts).filter((m) => {
     const d = new Date(m.t);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return iso === day;
   });
-  return { carbs: Math.round(meals.reduce((s, m) => s + (m.carbs ?? 0), 0)), sodium: Math.round(meals.reduce((s, m) => s + (m.sodium ?? 0), 0)), meals: meals.length };
+  return { carbs: Math.round(meals.reduce((s, m) => s + (m.carbs ?? 0), 0)), net: Math.round(meals.reduce((s, m) => s + (m.net ?? m.carbs ?? 0), 0)), sodium: Math.round(meals.reduce((s, m) => s + (m.sodium ?? 0), 0)), meals: meals.length };
 }
 
 /** Link each meal to the sugar reading 1–3 hours after it in the graph ('mentions'), once. Returns how many were new. */

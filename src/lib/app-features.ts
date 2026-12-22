@@ -14,6 +14,7 @@ import { FEATURES, type Feature, type ToolPromise } from '@/lib/features';
 import { phoneWords } from '@/lib/platform-words';
 import { isSugarFoodQuestion } from '@/lib/sugar-foods';
 import { isLabelQuestion } from '@/lib/food-label';
+import { isDiabetesPageAsk } from '@/lib/diabetes-words';
 
 /** The three promises, plus Foundation (safety, you, settings) and Extra. Bills count under Doctor (cost of care). */
 export type Pillar = 'doctor' | 'medicine' | 'labs' | 'foundation' | 'extra';
@@ -97,6 +98,7 @@ const WHEN: Record<string, string> = {
   vision: 'wonders if their eyesight changed',
   plate: 'wants to know how a meal fits their health',
   sugarfoods: 'has high blood sugar, prediabetes, diabetes or a high A1c and asks what to eat: carbs, zero-sugar or low-sugar foods and snacks (Quest chips or bars), keto, Mediterranean eating, the plate method, or cheap foods that help',
+  diabetes: 'has diabetes or prediabetes and wants one place for it: a carb goal (a day, a meal, a snack, keto or low carb, net carbs), eating hours for fasting, reminders for insulin, Ozempic or another diabetes medicine, A1c and time in range, signs to watch (peeing at night, numb toes, swollen feet, foot sores) or the checkups to keep up',
   foodlabel: 'holds a packaged food or drink and wants to know if it is OK for them: the Nutrition Facts (sodium, carbs, sugar, fat), the ingredients, allergens, seed oils or additives',
   menu: 'eating out and wants dishes that fit their health',
   graph: 'wants to see how their health facts connect',
@@ -261,6 +263,7 @@ export function suggestFeatures(text: string, profile: SuggestProfile = {}): str
   if (R.technique.test(t)) add('technique');
   if (R.overall.test(t)) add('weekly');
   if (isSugarFoodQuestion(text)) add('sugarfoods');
+  if (isDiabetesPageAsk(text)) add('diabetes');
   if (isLabelQuestion(text)) add('foodlabel');
   if (R.skin.test(t)) add('skin');
   if (R.videoVisit.test(t)) add('vitalskit');

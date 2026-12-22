@@ -1,5 +1,6 @@
 import { CHEAP_MEDS, shortMed, type HomePick } from '@/lib/home-picks';
 import { isSensitiveName } from '@/lib/sensitive';
+import { needsSetup } from '@/lib/diabetes-words';
 import type { NextStep, StepFacts } from './types';
 
 /**
@@ -91,6 +92,11 @@ export function buildSteps(f: StepFacts): NextStep[] {
     for (const x of de.tell.filter((y) => y.key === 'tellBlood' || y.key === 'tellBone').slice(0, 1))
       out.push({ id: `care:tell:${x.key}`, promise: 'medicine', source: 'care', title: 'teeth.stepTell_t', why: 'teeth.stepTell_w', action: 'teeth.stepTell_a', vars: { med: shortMed(x.med) || x.med }, route: '/you/profile', impact: 1, effort: 1, cooldownDays: 365, sig: x.med });
   }
+  // Diabetes or prediabetes, and no eating plan yet or a diabetes medicine with no reminder: set up the Diabetes page.
+  // "Not now" rests it two weeks; "Not for me" for good (the sig never changes). Gone once it is filled in.
+  const dm = f.diabetes;
+  if (dm && needsSetup(dm))
+    out.push({ id: 'care:diabetes', promise: 'medicine', source: 'care', title: 'diabetes.step_t', why: 'diabetes.step_w', action: 'diabetes.step_a', vars: {}, route: '/tools/diabetes', impact: 3, effort: 1, cooldownDays: 14, sig: 'setup' });
   if (!f.hasPharmacy && f.hasMeds) out.push({ id: 'care:pharmacy', promise: 'medicine', source: 'care', title: 'nextstep.pharmacy_t', why: 'nextstep.pharmacy_w', action: 'nextstep.pharmacy_a', vars: {}, route: '/you/doctor-add?kind=pharmacy', impact: 1, effort: 1, cooldownDays: 60, sig: 'none' });
   if (!f.hasLabs) out.push({ id: 'care:labs', promise: 'labs', source: 'care', title: 'nextstep.pastLabs_t', why: 'nextstep.pastLabs_w', action: 'nextstep.pastLabs_a', vars: {}, route: '/you/request-labs', impact: 2, effort: 2, cooldownDays: 60, sig: 'none' });
   return out;
