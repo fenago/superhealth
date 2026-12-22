@@ -11,10 +11,10 @@ import { useT } from '@/i18n';
 import { press } from '@/lib/haptics';
 import { openVoiceMode, useVoicePrefs } from '@/lib/voice-mode';
 
-type CornerProps = { compact?: boolean; color?: string; style?: StyleProp<ViewStyle> };
+type CornerProps = { compact?: boolean; color?: string; style?: StyleProp<ViewStyle>; name?: string };
 
 /** One round button for the top-right corner. In a header (`compact`) the system draws the chrome; elsewhere it's a small glass circle. */
-function CornerButton({ compact, color, style, sf, testID, label, hint, onPress }: CornerProps & { sf: string; testID: string; label: string; hint: string; onPress: () => void }) {
+function CornerButton({ compact, color, style, sf, testID, label, hint, name, onPress }: CornerProps & { sf: string; testID: string; label: string; hint: string; onPress: () => void }) {
   const c = useTheme();
   return (
     <Pressable
@@ -33,7 +33,9 @@ function CornerButton({ compact, color, style, sf, testID, label, hint, onPress 
           minHeight: 44,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: compact ? 4 : 0,
+          gap: 2,
+          paddingHorizontal: compact ? 4 : name ? 10 : 0,
+          paddingVertical: name && !compact ? 5 : 0,
           borderRadius: Radius.pill,
           borderWidth: compact ? 0 : 1,
           borderColor: c.line,
@@ -43,6 +45,12 @@ function CornerButton({ compact, color, style, sf, testID, label, hint, onPress 
         style,
       ]}>
       <Icon sf={sf} size={19} color={color ?? c.accent} />
+      {/* Off the header, each button has its name under it (owner: icons alone didn't say what they do). */}
+      {name && !compact ? (
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: c.text, fontSize: 11, fontWeight: '600' }}>
+          {name}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -89,44 +97,39 @@ export function AddRecordButton(p: CornerProps) {
   );
 }
 
-/** The top-right corner of a screen without a header: add a record, Search my health, every tool, talk, Magic Snap, then "Emergency?". */
+/**
+ * The top bar of a screen without a header, the same four everywhere, with words: Add · Ask · Search · SOS.
+ * Snap and Body basics are inside Add; every tool is in Search and on Home.
+ */
 export function TopActions({ style }: { style?: StyleProp<ViewStyle> }) {
+  const t = useT();
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }, style]}>
-      <AddRecordButton />
-      <BodyButton />
-      <SearchButton />
-      <EverythingButton />
-      <TalkButton />
-      <SnapButton />
+      <AddRecordButton name={t('home.topAdd')} />
+      <TalkButton name={t('home.topAskWord')} />
+      <SearchButton name={t('home.topSearch')} />
       <EmergencyLink />
     </View>
   );
 }
 
 /**
- * How many header buttons fit and still leave the title room to be read: the back arrow and the
- * "Emergency?" link always stay; Talk goes first when the floating chat button is on (it opens the
- * same chat), then Everything, then Add. At font scale 1.3 on a 411 dp wide Android phone only Search and Snap stay
- * next to Emergency, so "Chat with…" and "Everything" are no longer cut to a few letters.
+ * The header's buttons: the same set as every top bar, Add · Ask · Search · SOS. The back arrow and SOS always stay.
+ * Ask is left out while the floating chat button is on (it opens the same chat: one way in per screen), and Add goes
+ * when the title needs the room (large text on a narrow phone).
  */
-export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean; all: boolean } {
-  // Room the title needs: about 10 characters of the 20-point title at this font scale (a longer title wraps
-  // to two lines and shrinks a little, see stack-options.ts).
+export function headerButtonsFor(width: number, fontScale: number, fab: boolean): { add: boolean; talk: boolean } {
   const title = 10 * 11 * Math.max(1, fontScale);
-  const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* Emergency */ - n * 44;
-  // Search and Snap always show. Then, as room allows: Everything (the grid of every tool, as on Home), then Add,
-  // then Talk (dropped first when the floating chat button is on, since that opens the same chat).
-  if (room(5) >= title) return { add: true, talk: true, all: true };
-  if (room(4) >= title) return { add: true, talk: false, all: true };
-  if (room(3) >= title) return { add: false, talk: false, all: true };
-  return { add: false, talk: false, all: false };
+  const room = (n: number) => width - 56 /* back */ - 24 /* margins */ - 56 /* SOS */ - n * 44;
+  const talk = !fab && room(3) >= title;
+  const add = room(talk ? 3 : 2) >= title;
+  return { add, talk };
 }
 
 /** The widest a header title can be next to the buttons (back arrow on the left, glass group on the right). */
 export function headerTitleWidth(width: number, fontScale: number, fab: boolean): number {
   const show = headerButtonsFor(width, fontScale, fab);
-  const n = 2 + [show.add, show.all, show.talk].filter(Boolean).length;
+  const n = 1 + [show.add, show.talk].filter(Boolean).length;
   return Math.max(84, width - 76 - 28 - (n * 46 + 52));
 }
 
@@ -157,10 +160,8 @@ export function HeaderActions() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       {show.add ? <AddRecordButton compact /> : null}
-      <SearchButton compact />
-      {show.all ? <EverythingButton compact /> : null}
       {show.talk ? <TalkButton compact /> : null}
-      <SnapButton compact />
+      <SearchButton compact />
       <EmergencyLink compact />
     </View>
   );

@@ -2,12 +2,13 @@ import { dbAvailable } from '@/lib/db';
 import { dueChecks, type DueCheck } from '@/lib/due-checks';
 import { listChecks } from '@/lib/list-checks';
 import AsyncStorage from '@/lib/store';
+import { QUIET_DAYS } from '@/lib/quiet';
 import { todayLocal } from '@/lib/use-care';
 
-/** "Not now" hides the card for three days (screen state, not health data). */
+/** "Not now" hides the card for two weeks, like every other ask (lib/quiet.ts; screen state, not health data). */
 const LATER = 'hsl-checks-later';
 const laterKey = (person: string) => `${LATER}-${person}`;
-export const checksLater = (person: string) => AsyncStorage.setItem(laterKey(person), String(Date.now() + 3 * 86_400_000));
+export const checksLater = (person: string) => AsyncStorage.setItem(laterKey(person), String(Date.now() + QUIET_DAYS * 86_400_000));
 
 /** The checks due for this person, read from their own record on this phone. */
 export async function loadDueChecks(person: string): Promise<DueCheck[]> {

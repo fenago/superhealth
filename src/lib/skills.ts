@@ -231,6 +231,8 @@ export const NOT_SKILLS = [
   'progress',
   'wrapped',
   'premiumsearch',
+  // A list of the measure skills below (lib/phone-checks.ts); each check is its own skill.
+  'phonechecks',
 ] as const;
 
 const KINDS: [SkillKind, Record<string, Def>][] = [

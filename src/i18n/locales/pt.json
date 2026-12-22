@@ -3311,5 +3311,17 @@
   "care.mapOpenNeeds": "{n} precisam de você",
   "care.mapOpenFull": "Abrir seu mapa de saúde",
   "care.bodyUnitsUs": "Pés e libras",
-  "care.bodyUnitsMetric": "Centímetros e quilos"
+  "care.bodyUnitsMetric": "Centímetros e quilos",
+  "care.yourRecord": "Seu registro",
+  "tools.n_phonechecks": "Testes com o celular",
+  "tools.g_phonechecks": "Verifique seu coração, respiração, movimento, olhos e mente com o celular.",
+  "tools.pcIntro": "Seu celular pode fazer estes testes com a câmera, o microfone ou o sensor de movimento. Toque em um para começar. Cada resultado é salvo com a data.",
+  "tools.pcNote": "Estes testes são estimativas para aprender, não um exame médico. Se algo preocupar você, fale com um médico.",
+  "tools.pcHeart": "Seu coração",
+  "tools.pcBreathing": "Sua respiração",
+  "tools.pcMovement": "Como você se move",
+  "tools.pcEyes": "Seus olhos",
+  "tools.pcMind": "Sua mente e seu humor",
+  "tools.pcOther": "Outros testes",
+  "tools.pcCount": "{n} testes"
 }

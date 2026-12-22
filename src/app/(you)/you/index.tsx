@@ -8,7 +8,7 @@ import { ActionPill, useFmtDate } from "@/components/care-ui";
 import { GlassButton, GlassCard } from "@/components/glass";
 import { NextQuestionCard } from "@/components/model-notes";
 import { PersonSwitcher } from "@/components/person-switcher";
-import { AtAGlance, NextSteps, recordSections, urgentCues } from "@/components/you-dashboard";
+import { AtAGlance, NextSteps, recordSections, RecordsSummary, urgentCues } from "@/components/you-dashboard";
 import GraphScreen from "@/app/(home,you,map,more,ask)/tools/graph";
 import {
   LearnedCard,
@@ -37,7 +37,8 @@ import { QUIET_KINDS, YOU_KINDS } from "@/lib/you";
 const isSection = (x: unknown): x is CareSectionId => typeof x === "string" && (CARE_SECTIONS as readonly string[]).includes(x);
 
 /**
- * My Care: whose care, search, what needs you, then the person's own order of sections (Arrange My Care,
+ * My Care: urgent cues pinned first, whose care, a short summary of the record (medicines, conditions, latest
+ * results, care team), then search, Body basics, Emergency, what needs you, then the person's own order of sections (Arrange My Care,
  * lib/my-care-layout.ts): Next step, Your basics (up front: height, weight, BMI, blood pressure, blood type),
  * Your care at a glance, the Health map, Tell me about you, the record in parts (last visit, medicines,
  * supplements, conditions and allergies, labs, documents, about you), the full record, links, control and
@@ -235,15 +236,18 @@ export default function YouScreen() {
         card
         top={
           <View key="who" style={{ gap: 12 }}>
+            {/* Pinned at the very top, never hidden or folded: urgent cues (red flags). */}
+            {care && urgent.length ? <NextSteps care={care} only="urgent" head={false} /> : null}
             <PersonSwitcher />
-            {/* Height, weight and the phone checks, one tap from the top: no scrolling to find them. */}
-            <GlassButton testID="you-basics-go" title={t("home.topBodyLabel")} icon="scalemass" onPress={() => router.push("/you/profile?edit=1" as never)} />
+            {/* Records first (audit B5): medicines, conditions, latest results and care team, before anything else. */}
+            {data && care ? <RecordsSummary data={data} care={care} /> : null}
           </View>
         }
         needs={
           <View key="top" style={{ gap: 12 }}>
-            {/* Pinned, never hidden or folded: urgent cues (red flags) and Emergency. */}
-            {care && urgent.length ? <NextSteps care={care} only="urgent" head={false} /> : null}
+            {/* Height, weight and the phone checks, right under the record summary. */}
+            <GlassButton testID="you-basics-go" title={t("home.topBodyLabel")} icon="scalemass" onPress={() => router.push("/you/profile?edit=1" as never)} />
+            {/* Emergency: never hidden or folded. */}
             <GlassCard padding={14} gap={0}>
               <LinkRow first testID="you-emergency" title={t("you.emergency")} sub={t("you.emergencySub")} onPress={() => router.push("/tools/emergency")} />
             </GlassCard>

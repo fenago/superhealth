@@ -3311,5 +3311,17 @@
   "care.mapOpenNeeds": "{n} vous attendent",
   "care.mapOpenFull": "Ouvrir votre carte santé",
   "care.bodyUnitsUs": "Pieds et livres",
-  "care.bodyUnitsMetric": "Centimètres et kilos"
+  "care.bodyUnitsMetric": "Centimètres et kilos",
+  "care.yourRecord": "Votre dossier",
+  "tools.n_phonechecks": "Tests avec le téléphone",
+  "tools.g_phonechecks": "Vérifiez votre cœur, votre respiration, vos mouvements, vos yeux et votre esprit avec votre téléphone.",
+  "tools.pcIntro": "Votre téléphone peut faire ces tests avec son appareil photo, son micro ou son capteur de mouvement. Touchez-en un pour commencer. Chaque résultat est enregistré avec la date.",
+  "tools.pcNote": "Ces tests sont des estimations pour apprendre, pas un examen médical. Si quelque chose vous inquiète, parlez à un médecin.",
+  "tools.pcHeart": "Votre cœur",
+  "tools.pcBreathing": "Votre respiration",
+  "tools.pcMovement": "Vos mouvements",
+  "tools.pcEyes": "Vos yeux",
+  "tools.pcMind": "Votre esprit et votre humeur",
+  "tools.pcOther": "Autres tests",
+  "tools.pcCount": "{n} tests"
 }

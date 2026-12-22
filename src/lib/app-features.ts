@@ -78,6 +78,7 @@ const WHEN: Record<string, string> = {
   history: 'wants to look back at what they logged',
   meter: 'has a blood pressure or blood sugar reading to save',
   steps: 'wants to walk more or see steps',
+  phonechecks: 'wants to see every check the phone can do (heart, breathing, movement, eyes, mind) in one list, or asks what the phone can measure',
   walktest: 'wants a 6-minute walk test for heart or lung fitness',
   outdoors: 'wants to track outdoor walking speed, time outside, how far they get from home (life-space), or daylight exposure',
   pulse: 'wants to check heart rate or heart rate variability (stress and recovery) with the camera; also gives rough camera estimates of blood oxygen and blood pressure that are not reliable',

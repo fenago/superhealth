@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionPill, CueCard, SectionHead, Sparkline, useFmtDate } from '@/components/care-ui';
 import { GlassCard } from '@/components/glass';
-import { Thumb } from '@/components/you-ui';
+import { LinkRow, Thumb, useRowTitle } from '@/components/you-ui';
 import { Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
@@ -173,6 +173,54 @@ export function AtAGlance({ data, care, head = true }: { data: YouData; care: Ca
           <Text style={{ color: c.link, fontWeight: '700' }}>{`${t('care.careTeam')} · ${team} ›`}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * My Care opens with this (audit B5, records first): the person's own record in four short lines, each with a
+ * count and a few names, one tap from its full list: medicines taking now, conditions, latest lab results and
+ * the care team. A line with nothing in it is left out; with nothing at all, one plain line and an Add button.
+ */
+export function RecordsSummary({ data, care }: { data: YouData; care: CareSummary }) {
+  const c = useTheme();
+  const t = useT();
+  const fmt = useFmtDate();
+  const rowTitle = useRowTitle();
+  const isSupp = (r: { values: Record<string, string> }) => r.values.kind === 'supplement' || r.values.kind === 'herbal';
+  const meds = data.meds.filter((r) => !r.values.stopped_on && !isSupp(r));
+  const tests = new Set(data.labs.map((r) => r.values.test_key || r.title)).size;
+  const lab = labTrends(data)[0];
+  const names = (xs: string[]) => xs.slice(0, 3).join(', ') + (xs.length > 3 ? '…' : '');
+  const lines = [
+    { id: 'meds', n: meds.length, title: t('you.k_meds'), sub: names(meds.map(rowTitle)), route: '/you/meds' },
+    { id: 'conditions', n: data.conditions.length, title: t('you.k_conditions'), sub: names(data.conditions.map(rowTitle)), route: '/you/conditions' },
+    {
+      id: 'labs',
+      n: tests,
+      title: t('you.k_labs'),
+      sub: lab ? [lab.name, [lab.last.values.value_text, lab.last.values.unit].filter(Boolean).join(' '), lab.last.values.observed_on ? fmt(lab.last.values.observed_on) : ''].filter(Boolean).join(' · ') : '',
+      route: '/tools/lab-results',
+    },
+    { id: 'contacts', n: care.doctors.length, title: t('you.k_contacts'), sub: names(care.doctors.map((d) => d.name)), route: '/you/contacts' },
+  ].filter((l) => l.n > 0);
+  return (
+    <View style={{ gap: 10 }} testID="you-summary">
+      <SectionHead title={t('care.yourRecord')} />
+      {lines.length ? (
+        <GlassCard padding={14} gap={0}>
+          {lines.map((l, i) => (
+            <LinkRow key={l.id} first={i === 0} testID={`you-sum-${l.id}`} title={l.title} badge={l.n} sub={l.sub} onPress={() => router.push(l.route as never)} />
+          ))}
+        </GlassCard>
+      ) : (
+        <GlassCard gap={10} padding={14} testID="you-summary-empty">
+          <Text style={[Type.subheadline, { color: c.textSecondary }]}>{t('you.none')}</Text>
+          <View style={{ flexDirection: 'row' }}>
+            <ActionPill primary testID="you-summary-add" label={t('care.addNew')} onPress={() => router.push('/you/tell' as never)} />
+          </View>
+        </GlassCard>
+      )}
     </View>
   );
 }

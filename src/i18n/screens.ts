@@ -315,6 +315,8 @@ const en = {
   setupFamilySub: "Help everyone you care for",
   setupReminder: "Set a reminder",
   setupReminderSub: "Medicines and checkups, on time",
+  setupPins: "Pin your favorite tools",
+  setupPinsSub: "They sit on Home, one tap away",
   setupNextA11y: "Next step: {title}",
   setupNextSubA11y: "Next step: {title}, {sub}",
   setupProgress: "Set up · {done} of {total} done",

@@ -24,6 +24,7 @@ import {
 } from "@/lib/features";
 import { pickRuns, useLang } from "@/lib/i18n";
 import { INTERVIEW_KEY } from "@/lib/memory";
+import { PHONE_CHECKS_ID, phoneChecks } from "@/lib/phone-checks";
 import { promiseName, promiseSubline, PROMISES } from "@/lib/promises";
 import AsyncStorage from "@/lib/store";
 
@@ -100,7 +101,15 @@ export default function Tools() {
       }),
     [t, lang],
   );
-  const extras = useMemo(() => moreTools(), []);
+  // The phone measurements fold into one "Phone checks" row that opens their own page (audit B4).
+  // Search below still finds each one by name.
+  const { extras, checkCount } = useMemo(() => {
+    const checks = new Set(phoneChecks().map((f) => f.id));
+    return {
+      extras: moreTools().filter((f) => !checks.has(f.id)),
+      checkCount: checks.size,
+    };
+  }, []);
 
   // Your own records first (no answering AI: words plus EmbeddingGemma on the phone).
   const health = useHealthSearch(q);
@@ -331,7 +340,11 @@ export default function Tools() {
             >
               <View style={{ gap: 8 }}>
                 {extras.map((f) => (
-                  <ToolRow key={f.id} f={f} />
+                  <ToolRow
+                    key={f.id}
+                    f={f}
+                    count={f.id === PHONE_CHECKS_ID ? checkCount : undefined}
+                  />
                 ))}
               </View>
             </Disclosure>
@@ -378,22 +391,30 @@ function SectionHead({
 }
 
 
-/** One line in "Advanced": icon, name, one-line description; tap for details and "Try it". */
-function ToolRow({ f }: { f: Feature }) {
+/**
+ * One line in "Advanced": icon, name, one-line description; tap for details and "Try it".
+ * The Phone checks row opens its page straight away and says how many checks it holds.
+ */
+function ToolRow({ f, count }: { f: Feature; count?: number }) {
   const t = useT();
   const { lang } = useLang();
   const name = toolName(f, lang);
   const tag = toolTagline(f, lang);
   const parent = f.mergedInto ? getFeature(f.mergedInto) : undefined;
   const part = parent ? t("tools.partOf", { name: toolName(parent, lang) }) : "";
+  const many = count ? t("tools.pcCount", { n: count }) : "";
   return (
     <PressableScale
       testID={`more-${f.id}`}
       accessibilityRole="button"
-      accessibilityLabel={[name, tag, part].filter(Boolean).join(". ")}
+      accessibilityLabel={[name, tag, many, part].filter(Boolean).join(". ")}
       accessibilityHint={t("tools.opens", { name })}
       haptic="selection"
-      onPress={() => router.push(`/feature/${f.id}` as never)}
+      onPress={() =>
+        router.push(
+          (f.id === PHONE_CHECKS_ID ? f.route : `/feature/${f.id}`) as never,
+        )
+      }
     >
       <Frost
         radius={18}
@@ -421,8 +442,10 @@ function ToolRow({ f }: { f: Feature }) {
           <Text style={{ color: OnScene.soft, fontSize: 13.5, lineHeight: 18 }}>
             {tag}
           </Text>
-          {part ? (
-            <Text style={{ color: OnScene.faint, fontSize: 12.5 }}>{part}</Text>
+          {many || part ? (
+            <Text style={{ color: OnScene.faint, fontSize: 12.5 }}>
+              {many || part}
+            </Text>
           ) : null}
         </View>
         <Icon sf="chevron.right" size={14} color={OnScene.soft} />

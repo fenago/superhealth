@@ -3289,5 +3289,17 @@
   "care.mapOpenNeeds": "{n} cần bạn",
   "care.mapOpenFull": "Mở bản đồ sức khỏe",
   "care.bodyUnitsUs": "Feet và pound",
-  "care.bodyUnitsMetric": "Centimét và kg"
+  "care.bodyUnitsMetric": "Centimét và kg",
+  "care.yourRecord": "Hồ sơ của bạn",
+  "tools.n_phonechecks": "Kiểm tra bằng điện thoại",
+  "tools.g_phonechecks": "Kiểm tra tim, hơi thở, cử động, mắt và tinh thần bằng điện thoại.",
+  "tools.pcIntro": "Điện thoại có thể làm các kiểm tra này bằng camera, micro hoặc cảm biến chuyển động. Chạm vào một mục để bắt đầu. Mỗi kết quả được lưu kèm ngày.",
+  "tools.pcNote": "Các kiểm tra này chỉ là ước tính để tham khảo, không phải xét nghiệm y tế. Nếu có điều gì làm bạn lo, hãy nói với bác sĩ.",
+  "tools.pcHeart": "Tim của bạn",
+  "tools.pcBreathing": "Hơi thở của bạn",
+  "tools.pcMovement": "Cách bạn cử động",
+  "tools.pcEyes": "Mắt của bạn",
+  "tools.pcMind": "Tinh thần và tâm trạng",
+  "tools.pcOther": "Kiểm tra khác",
+  "tools.pcCount": "{n} kiểm tra"
 }

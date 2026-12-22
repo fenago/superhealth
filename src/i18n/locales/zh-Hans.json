@@ -3288,5 +3288,17 @@
   "care.mapOpenNeeds": "{n} 项需要你处理",
   "care.mapOpenFull": "打开健康地图",
   "care.bodyUnitsUs": "英尺和磅",
-  "care.bodyUnitsMetric": "厘米和公斤"
+  "care.bodyUnitsMetric": "厘米和公斤",
+  "care.yourRecord": "你的记录",
+  "tools.n_phonechecks": "手机检查",
+  "tools.g_phonechecks": "用手机检查你的心脏、呼吸、活动、眼睛和精神状态。",
+  "tools.pcIntro": "你的手机可以用摄像头、麦克风或运动传感器做这些检查。点一项开始。每次结果都会连同日期保存。",
+  "tools.pcNote": "这些检查只是供参考的估计，不是医学检查。如果有让你担心的地方，请咨询医生。",
+  "tools.pcHeart": "心脏",
+  "tools.pcBreathing": "呼吸",
+  "tools.pcMovement": "活动",
+  "tools.pcEyes": "眼睛",
+  "tools.pcMind": "精神和情绪",
+  "tools.pcOther": "其他检查",
+  "tools.pcCount": "{n} 项检查"
 }

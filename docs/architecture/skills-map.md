@@ -7,7 +7,7 @@ Every feature the AI can use is a **skill**: what it reads from the person's hea
 New features ship as a skill. The Ask boxes, the mic on every page and chat pick the 1 to 3 skills
 a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt`).
 
-109 skills and 14 screens that stay as they are.
+109 skills and 15 screens that stay as they are.
 
 | Kind | Count |
 |---|---|
@@ -17,7 +17,7 @@ a question needs (`pickSkills`) and tell the model what each does (`skillsPrompt
 | Measurement skills | 33 |
 | Live sessions | 6 |
 | Screen settings | 2 |
-| Settings and displays (not skills) | 14 |
+| Settings and displays (not skills) | 15 |
 
 ## Action skills
 
@@ -180,7 +180,7 @@ Facts the model is told so it can say what it can and can't see. Only the person
 
 ## Settings and displays (not skills)
 
-lock, simple, motion, widgets, aisettings, persona, chat, ask, graph, headsup, sensors, progress, wrapped, premiumsearch. The Deep memory screen (graph) becomes the health map in Phase 7.
+lock, simple, motion, widgets, aisettings, persona, chat, ask, graph, headsup, sensors, progress, wrapped, premiumsearch, phonechecks. The Deep memory screen (graph) becomes the health map in Phase 7.
 
 ## Build order
 

@@ -15,6 +15,7 @@ import { startProgress, START_STEPS, usePlan, useStart, type StartStep } from '@
 import { usePeople } from '@/lib/people';
 import { usePins } from '@/lib/pins';
 import { snoozeCheckIn } from '@/lib/profile-checkin';
+import { quiet, useQuiet } from '@/lib/quiet';
 import { useCare } from '@/lib/use-care';
 
 const STEP_NAME: Record<StartStep, MessageKey> = {
@@ -26,12 +27,13 @@ const STEP_NAME: Record<StartStep, MessageKey> = {
   care: 'home.finishCare',
 };
 
-/** "Not now" hides the card for this visit (until the app is opened again). */
+/** "Not now" hides the card now and quiets profile asks everywhere for two weeks (lib/quiet.ts). */
 let finishHidden = false;
 const hideSubs = new Set<() => void>();
 const hideFinish = () => {
   finishHidden = true;
   hideSubs.forEach((f) => f());
+  quiet('profile').catch(() => {});
 };
 const useFinishHidden = () =>
   useSyncExternalStore(
@@ -53,7 +55,8 @@ export function FinishProfileCard() {
   const mem = useMemory();
   const start = useStart();
   const hidden = useFinishHidden();
-  if (hidden || !start.loaded || !mem.loaded) return null;
+  const quietNow = useQuiet('profile');
+  if (hidden || quietNow || !start.loaded || !mem.loaded) return null;
   const { done, missing } = startProgress(mem, start, lang);
   if (!missing.length) return null;
   const total = START_STEPS.length;
@@ -124,7 +127,8 @@ export function CheckInHomeCard() {
   const { active } = usePeople();
   const { care, reload } = useCare(active);
   const [later, setLater] = useState(false);
-  if (later || !start.loaded || !start.done || !mem.loaded || !care?.checkInDue || !care.questions.length) return null;
+  const quietNow = useQuiet('profile');
+  if (later || quietNow || !start.loaded || !start.done || !mem.loaded || !care?.checkInDue || !care.questions.length) return null;
   // The first profile comes first: this waits until "Finish your profile" is done.
   if (startProgress(mem, start, lang).missing.length) return null;
   return (
@@ -164,6 +168,7 @@ export function CheckInHomeCard() {
             haptic="selection"
             onPress={() => {
               setLater(true);
+              quiet('profile').catch(() => {});
               snoozeCheckIn(active).then(reload);
             }}
             style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>

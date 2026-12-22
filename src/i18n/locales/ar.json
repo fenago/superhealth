@@ -3291,5 +3291,17 @@
   "care.mapOpenNeeds": "{n} تحتاج إليك",
   "care.mapOpenFull": "افتح خريطتك الصحية",
   "care.bodyUnitsUs": "قدم ورطل",
-  "care.bodyUnitsMetric": "سنتيمتر وكيلوغرام"
+  "care.bodyUnitsMetric": "سنتيمتر وكيلوغرام",
+  "care.yourRecord": "سجلك",
+  "tools.n_phonechecks": "فحوصات بالهاتف",
+  "tools.g_phonechecks": "افحص قلبك وتنفسك وحركتك وعينيك وذهنك بهاتفك.",
+  "tools.pcIntro": "يستطيع هاتفك إجراء هذه الفحوصات بالكاميرا أو الميكروفون أو مستشعر الحركة. اضغط على أحدها للبدء. تُحفظ كل نتيجة مع التاريخ.",
+  "tools.pcNote": "هذه الفحوصات تقديرات للتعلّم، وليست فحصًا طبيًا. إذا كان هناك ما يقلقك، تحدّث مع طبيب.",
+  "tools.pcHeart": "قلبك",
+  "tools.pcBreathing": "تنفسك",
+  "tools.pcMovement": "حركتك",
+  "tools.pcEyes": "عيناك",
+  "tools.pcMind": "ذهنك ومزاجك",
+  "tools.pcOther": "فحوصات أخرى",
+  "tools.pcCount": "عدد الفحوصات: {n}"
 }

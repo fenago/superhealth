@@ -1512,6 +1512,19 @@ const RAW: Omit<Feature, keyof ToolMeta>[] = [
     group: 'app',
     sf: 'mic.circle',
   },
+  {
+    id: 'phonechecks',
+    route: '/tools/phone-checks',
+    title: 'Phone checks',
+    tagline: 'Check your heart, breathing, movement, eyes and mind with your phone.',
+    icon: '📱',
+    what: 'All the checks your phone can do in one place, grouped by what they look at: your heart, breathing, movement, eyes and mind, plus a few others. Tap one to start it. Each result is saved with the date, so you can see changes over weeks.',
+    source: 'Your phone’s camera, microphone, screen and motion sensors. Each check says how it works and what it can and can’t tell you.',
+    privacy: 'The checks run on your phone, and the results stay on it, in your health record.',
+    needs: 'Each check says what it needs. These are estimates for learning, not a medical test.',
+    group: 'body',
+    sf: 'iphone',
+  },
 ];
 
 /** Promise, tier and order for every feature. Anything missing here counts as an extra. */
@@ -1578,6 +1591,8 @@ const META: Record<string, ToolMeta> = {
   widgets: { promise: 'you', tier: 'setting' },
   handsfree: { promise: 'you', tier: 'setting' },
   // More tools
+  // One row for every phone measurement (lib/phone-checks.ts); it leads the Advanced list.
+  phonechecks: { promise: 'extra', tier: 'extra', order: -1 },
   progress: { promise: 'extra', tier: 'extra', order: 1 },
   weekly: { promise: 'you', tier: 'extra', order: 0 },
   week: { promise: 'extra', tier: 'extra', mergedInto: 'progress' },

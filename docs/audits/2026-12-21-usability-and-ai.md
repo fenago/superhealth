@@ -119,6 +119,14 @@ Lead with a plain summary: medicines, conditions, latest results, doctors. Setup
 Setup says "6 quick questions" but has eight steps, and the last is a long grid of tools to pin. Move Apple Health and pinning to after the first
 win. Show the plan first: today a pop-up and a "what it learns from" card push it down the page.
 
+### Done December 21 (B1 to B6)
+- **Home:** top bar Add · Search · SOS (with words); greeting; one ask box with mic; the three promises; one "Your next step" card. The other to-dos (profile, quick checks, check-in, first steps, Apple Health, heads-up, setup) fold under "More you can do", which starts open when there is no next step. Map highlight, the week, For you and Try this fold under "More ideas for you". Pinned tools and "More ways to help" stay.
+- **Ask once:** "Not now" on the profile, check-in, Apple Health or quick checks quiets that ask everywhere for two weeks (src/lib/quiet.ts).
+- **One way in:** the floating chat button stays off Home and Ask. Headers show Add · Search · SOS, plus Ask when the floating button is off. Screens without a header show Add · Ask · Search · SOS with words. Snap and Body basics are inside Add.
+- **My Care:** urgent cues, the person picker, then "Your record" (medicines, conditions, lab results, care team), then the rest.
+- **Phone checks:** one page grouping the 33 measurements by heart, breathing, movement, eyes, mind and other; one row in Tools; search still finds each.
+- **Setup:** 6 questions and the plan. Apple Health and pinning moved to after the first win (Home's setup checklist); the plan shows first.
+
 ### B7. The first AI answer shouldn't wait for 3 to 4 GB
 
 Ask already answers some questions without the model, which is a real strength. Lead with that: say "I can answer

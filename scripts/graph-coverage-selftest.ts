@@ -209,6 +209,7 @@ const KEYS: Record<string, [Kind, string]> = {
   'hsl-visits-graph': ['setting', 'one-time flag: visit summaries copied into visit_summaries'],
   'hsl-ambient-v1': ['setting', 'Outdoors/Daylight on-off switches, home as a ~150 m grid-cell center, and night cell counts used to find home (on-phone only; all daily results are vitals)'],
   'hsl-last-triage-graph': ['setting', 'one-time flag: last triage copied into loose_facts'],
+  'hsl-quiet-v1': ['setting', 'ask once: until when each kind of ask (profile, Apple Health, quick checks) stays quiet after Not now (screen state)'],
 };
 
 /** Writes whose key is a parameter (wrappers): the file, why that is fine, and the wrapper calls to resolve instead. */

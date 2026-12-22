@@ -80,8 +80,7 @@ const PICKABLE: Feature[] = [
 /**
  * "Let's make Super Health yours": the first-run story. One question per screen over the scene,
  * each with why it matters, always skippable. Ends on a reveal of what changed: a real price for
- * their medicine, what a doctor visit costs today, the lab test that fits, and the tools pinned to
- * Home. `?resume=1` (from Home's "Finish your profile") asks only what's still missing.
+ * their medicine, what a doctor visit costs today and the lab test that fits. `?resume=1` (from Home's "Finish your profile") asks only what's still missing.
  */
 export default function Start() {
   const t = useT();
@@ -90,15 +89,21 @@ export default function Start() {
   const mem = useMemory();
   const start = useStart();
   const savedNeeds = useNeeds();
-  const { resume } = useLocalSearchParams<{ resume?: string }>();
+  const { resume, extra } = useLocalSearchParams<{ resume?: string; extra?: string }>();
   // The screens are fixed when the story opens, so answering one doesn't reshuffle the rest.
   const health = useHealthLink();
-  // Apple Health comes right after the profile questions, while it's not connected (iPhone only).
+  // Setup is only the six questions, then the plan (audit B6, "shorter setup, faster win"). Apple Health /
+  // Health Connect and pinning tools come later, from Home's setup list. Their screens stay here and open
+  // with `?extra=health` and/or `?extra=features` (comma-separated), placed just before the plan.
   const [screens] = useState<Screen[]>(() => {
-    const hk: Screen[] = healthAvailable() && !health.linked ? ['health'] : [];
-    if (resume !== '1') return [...START_STEPS, ...hk, 'features', 'reveal'];
+    const want = String(extra ?? '').split(',');
+    const later: Screen[] = [
+      ...(want.includes('health') && healthAvailable() && !health.linked ? (['health'] as Screen[]) : []),
+      ...(want.includes('features') ? (['features'] as Screen[]) : []),
+    ];
+    if (resume !== '1') return [...START_STEPS, ...later, 'reveal'];
     const missing = startProgress(mem, start, lang).missing;
-    return [...(missing.length ? missing : START_STEPS), ...hk, 'reveal'];
+    return [...(missing.length ? missing : START_STEPS), ...later, 'reveal'];
   });
   const [i, setI] = useState(0);
   const s = screens[Math.min(i, screens.length - 1)];
@@ -287,7 +292,6 @@ export default function Start() {
             </PressableScale>
           ) : null}
 
-          {s === 'reveal' ? <LearnIntroCard /> : null}
           {s === 'reveal' ? (
             <Reveal ins={ins} medsText={meds.trim() || mem.form.meds} conds={conds.length ? conds.filter((c) => c !== 'none') : mem.form.on} pinned={pinned} onHome={leave} />
           ) : (
@@ -569,7 +573,8 @@ function Option({ label, sf, on, onPress, radio, testID }: { label: string; sf?:
  * The Disney moment: what changed because they answered, as "Your first three steps": a video
  * visit with its price, the blood tests that fit them with a cash price, and their own medicine
  * with a fair cash price (the "aha"). Each step opens the real flow and can be checked off; the
- * same plan stays on Home. Then what got pinned and, if connected, what Apple Health brought in.
+ * same plan stays on Home. Then what got pinned and, if connected, what Apple Health brought in (both only
+ * when opened with `?extra=`), the one-time "Learn about me" card, and the way out.
  * Every number comes from the app's own price tables or the federal NADAC list.
  */
 function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: string; conds: string[]; pinned: string[]; onHome: () => void }) {
@@ -577,18 +582,19 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
   const { lang } = useLang();
   const health = useHealthLink();
 
+  // Celebrate once, as they leave the plan (for Home, the interview or anywhere else): the banner sits at the
+  // top of the screen, so showing it when the plan opens covered the plan (audit B6). The plan comes first.
+  const tRef = useRef(t);
   useEffect(() => {
-    celebrate(t('onboarding.stCelebrate'), '✨');
-    // Celebrate once, when the reveal opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    tRef.current = t;
+  }, [t]);
+  useEffect(() => () => celebrate(tRef.current('onboarding.stCelebrate'), '✨'), []);
 
   const pinNames = pinned.map((id) => PICKABLE.find((f) => f.id === id)).flatMap((f) => (f ? [toolName(f, lang)] : []));
 
   return (
     <View style={{ gap: 14 }}>
-      {/* Room for the "Super Health is now yours" banner (drawn at the top of the screen) so it never covers the title. */}
-      <FadeIn index={0} style={{ gap: 8, marginTop: 112 }}>
+      <FadeIn index={0} style={{ gap: 8, marginTop: 8 }}>
         <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('onboarding.stRevealKicker')}</Text>
         <Text accessibilityRole="header" style={{ color: OnScene.text, fontSize: 32, lineHeight: 38, fontWeight: '300', letterSpacing: -0.3, ...sceneShadow }}>
           {t('onboarding.stRevealTitle')}
@@ -615,7 +621,11 @@ function Reveal({ ins, medsText, conds, pinned, onHome }: { ins: Ins; medsText: 
           </Frost>
         </FadeIn>
       ) : null}
-      <FadeIn index={4} style={{ gap: 10, marginTop: 6 }}>
+      {/* What "Learn about me" does: shown once per phone, under the plan so the plan is seen first. */}
+      <FadeIn index={4}>
+        <LearnIntroCard />
+      </FadeIn>
+      <FadeIn index={5} style={{ gap: 10, marginTop: 6 }}>
         <GlassButton testID="st-home" title={t('onboarding.stRevealHome')} size="lg" onPress={onHome} />
         <GlassButton testID="st-interview" title={t('onboarding.stRevealMore')} variant="glass" onPress={() => router.replace('/tools/interview' as never)} />
       </FadeIn>

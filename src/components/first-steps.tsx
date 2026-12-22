@@ -33,6 +33,7 @@ import {
 import { money, priceCard } from '@/lib/prices';
 import { PROMISES } from '@/lib/promises';
 import { normalize, splitMeds } from '@/lib/rx';
+import { quiet, useQuiet } from '@/lib/quiet';
 import AsyncStorage from '@/lib/store';
 import { celebrate, useWins } from '@/lib/wins';
 
@@ -358,6 +359,7 @@ export function HealthCard() {
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => Date.now());
   const available = healthAvailable();
+  const quietNow = useQuiet('health');
   const recent = hl.linked && hl.at > 0 && now - hl.at < WEEK;
   useEffect(() => {
     if (recent) refreshHealthLink().catch(() => {});
@@ -366,6 +368,7 @@ export function HealthCard() {
   }, []);
   if (!available || !hl.loaded || hl.skipped) return null;
   if (hl.linked && !recent) return null;
+  if (!hl.linked && quietNow) return null;
 
   if (hl.linked) {
     return (
@@ -417,7 +420,7 @@ export function HealthCard() {
             <Text style={{ color: '#14161F', fontSize: 16, fontWeight: '700' }}>{t('steps.hConnect')}</Text>
           </PressableScale>
           <View style={{ flex: 1 }} />
-          <PressableScale testID="health-later" accessibilityRole="button" hitSlop={6} haptic="selection" onPress={skipHealthCard} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+          <PressableScale testID="health-later" accessibilityRole="button" hitSlop={6} haptic="selection" onPress={() => { skipHealthCard(); quiet('health').catch(() => {}); }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
             <Text style={{ color: OnScene.soft, fontSize: 15, fontWeight: '600', ...sceneShadow }}>{t('steps.hNotNow')}</Text>
           </PressableScale>
         </View>

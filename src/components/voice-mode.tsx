@@ -28,7 +28,8 @@ export function VoiceModeHost() {
   const open = useVoiceOpen();
   const { fab } = useVoicePrefs();
   const path = usePathname();
-  const onAsk = path === '/ask' || path.startsWith('/ask/') || path.startsWith('/tools/chat');
+  // Home has its own ask box with a mic, so the floating chat button stays off it too: one way in per screen.
+  const onAsk = path === '/' || path === '/ask' || path.startsWith('/ask/') || path.startsWith('/tools/chat');
   const shown = useFloatShown();
   const { active } = usePeople();
   const { lang } = useLang();

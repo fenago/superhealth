@@ -3309,5 +3309,17 @@
   "care.mapOpenNeeds": "{n} ang kailangan ka",
   "care.mapOpenFull": "Buksan ang iyong health map",
   "care.bodyUnitsUs": "Talampakan at libra",
-  "care.bodyUnitsMetric": "Sentimetro at kilo"
+  "care.bodyUnitsMetric": "Sentimetro at kilo",
+  "care.yourRecord": "Ang iyong rekord",
+  "tools.n_phonechecks": "Mga check gamit ang phone",
+  "tools.g_phonechecks": "I-check ang puso, paghinga, paggalaw, mata at isip mo gamit ang phone.",
+  "tools.pcIntro": "Kaya ng phone mo ang mga check na ito gamit ang camera, mikropono o motion sensor. Pindutin ang isa para magsimula. Naka-save ang bawat resulta kasama ang petsa.",
+  "tools.pcNote": "Mga tantiya lang ang mga check na ito para matuto, hindi medical test. Kung may ikinababahala ka, kausapin ang doktor.",
+  "tools.pcHeart": "Ang puso mo",
+  "tools.pcBreathing": "Ang paghinga mo",
+  "tools.pcMovement": "Paano ka gumagalaw",
+  "tools.pcEyes": "Ang mga mata mo",
+  "tools.pcMind": "Ang isip at mood mo",
+  "tools.pcOther": "Iba pang check",
+  "tools.pcCount": "{n} check"
 }

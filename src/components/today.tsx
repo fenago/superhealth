@@ -25,6 +25,8 @@ import { usePeople } from '@/lib/people';
 import { loadReadings } from '@/lib/readings';
 import { describe, loadReminders } from '@/lib/reminders';
 import { fwd } from '@/lib/rtl';
+import { usePins } from '@/lib/pins';
+import { useQuiet } from '@/lib/quiet';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -178,6 +180,9 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
   const ai = useAI();
   const mem = useMemory();
   const { people } = usePeople();
+  const pins = usePins();
+  const quietProfile = useQuiet('profile');
+  const quietHealth = useQuiet('health');
   const [flags, setFlags] = useState({ interview: false, health: false, reminders: false });
 
   useEffect(() => {
@@ -195,9 +200,13 @@ export function SetupChecklist({ scene }: { scene?: boolean } = {}) {
     { id: 'family', title: t('screens.setupFamily'), sub: t('screens.setupFamilySub'), sf: 'person.3', emoji: '👨‍👩‍👧', done: people.length > 1, go: () => router.push('/build') },
     { id: 'reminders', title: t('screens.setupReminder'), sub: t('screens.setupReminderSub'), sf: 'bell.fill', emoji: '⏰', done: flags.reminders, go: () => router.push('/tools/reminders') },
   ];
+  // Pinning moved here from setup: after the first win, not before it.
+  steps.push({ id: 'pins', title: t('screens.setupPins'), sub: t('screens.setupPinsSub'), sf: 'pin.fill', emoji: '📌', done: pins.length > 0, go: () => router.push('/start?resume=1&extra=features' as never) });
   const done = steps.filter((s) => s.done).length;
-  if (done === steps.length) return null;
-  const s = steps.find((x) => !x.done)!;
+  // Ask once: a step the person said "Not now" to elsewhere waits its two weeks (lib/quiet.ts).
+  const skip = (id: string) => (quietProfile && (id === 'interview' || id === 'meds')) || (quietHealth && id === 'health');
+  const s = steps.find((x) => !x.done && !skip(x.id));
+  if (!s) return null;
 
   if (scene)
     return (
