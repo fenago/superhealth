@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { AIAnswer, AIGate, FeatureChips } from '@/components/ai-ui';
@@ -8,24 +8,26 @@ import { AnswerFeedback } from '@/components/answer-feedback';
 import { Icon } from '@/components/calm';
 import { LearnedChip } from '@/components/care-ui';
 import { CiteChips } from '@/components/cite-chips';
-import { ContextMeter } from '@/components/context-meter';
+import { ContextDetails, ContextToggle } from '@/components/context-meter';
 import { CopyTap } from '@/components/copy-tap';
 import { GlassButton } from '@/components/glass';
 import { AnswerGraphVisuals } from '@/components/graph-ui/answer-visuals';
 import { Markdown } from '@/components/markdown';
+import { ModelChoices, ModelToggle } from '@/components/model-picker';
 import { RedFlagCard } from '@/components/red-flag-card';
 import { Card, Chip, Muted } from '@/components/ui';
 import { Fonts, MaxContentWidth, Radius, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useT, type MessageKey } from '@/i18n';
 import { describeSuggestion } from '@/lib/agent';
-import { aiDownloaded, aiReady, aiSupported, cloudProvider, DEVICE_MODELS, startAI, useAI, usingCloud } from '@/lib/ai';
+import { aiDownloaded, aiReady, aiSupported, cloudProvider, startAI, useAI, usingCloud } from '@/lib/ai';
 import { warmAI } from '@/lib/ai-ask';
 import { noteChatCorrection, tapInAnswer, type RatedAnswer } from '@/lib/answer-feedback';
 import { answerHomeTest, answerMemory, answerPlan, compactChat, newChat, openChatLink, sendChat, setUseProfile, stopChat, useChat, type Msg } from '@/lib/chat';
 import { cloudAllows } from '@/lib/consent';
 import type { Cite } from '@/lib/graph';
 import { press } from '@/lib/haptics';
+import { useCloudLists, useModelNow } from '@/lib/model-now';
 import { useLang } from '@/lib/i18n';
 import { displayName, useMemory } from '@/lib/memory';
 import { usePeople } from '@/lib/people';
@@ -61,9 +63,30 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
   const sheetOpen = useVoiceOpen();
   const reduce = useReducedMotion();
   const provider = cloudProvider(ai);
+  // "Knows your whole health record" is only true when the AI can answer: until then, say what works now.
+  const [onPhone, setOnPhone] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    aiDownloaded()
+      .then((x) => live && setOnPhone(x))
+      .catch(() => live && setOnPhone(false));
+    return () => {
+      live = false;
+    };
+  }, [ai.status, ai.deviceModel]);
+  const aiOff = !ready && (ai.status === 'downloading' || ai.status === 'error' || ai.hold === 'memory' || onPhone === false || !aiSupported());
 
   const [text, setText] = useState('');
-  const [menu, setMenu] = useState(false);
+  /** What is open above the box: the menu, what the AI read, or the models. One at a time. */
+  const [panel, setPanel] = useState<'menu' | 'context' | 'model' | null>(null);
+  const toggle = (p: 'menu' | 'context' | 'model') => {
+    Keyboard.dismiss();
+    setPanel((x) => (x === p ? null : p));
+  };
+  const menu = panel === 'menu';
+  const lists = useCloudLists();
+  const now = useModelNow(lists);
+  const { height } = useWindowDimensions();
   const [keys, setKeys] = useState(false);
   const [perm, setPerm] = useState<SpeechPerm | null>(null);
   const [askedMic, setAskedMic] = useState(false);
@@ -78,7 +101,7 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
       noteChatCorrection({ person: chat.personId, said: s, prev, asked: q0?.role === 'me' ? q0.text : undefined, model });
     }
     Keyboard.dismiss();
-    setMenu(false);
+    setPanel(null);
     setText('');
     void sendChat(s, { lang, spoken });
   };
@@ -250,15 +273,35 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
               }}
             />
             {!muted ? <SwitchRow testID="chat-slow" label={t('voice.slowTitle')} value={slow} onChange={(on) => void setVoicePrefs({ slow: on })} /> : null}
-            <LinkRow testID="chat-engine" label={ready ? t('toolsa.chatUsing', { engine: provider ? ai.engine : t('toolsa.chatOnPhone', { model: DEVICE_MODELS.find((m) => m.id === ai.deviceModel)?.name ?? 'Gemma 4' }) }) : t('voice.cxTurnOn')} onPress={() => openChatLink({ label: '', href: '/tools/ai-settings' })} />
+            <LinkRow testID="chat-engine" label={ready ? t('toolsa.chatUsing', { engine: provider ? now.name : t('toolsa.chatOnPhone', { model: now.name }) }) : t('voice.cxTurnOn')} onPress={() => setPanel('model')} />
             <LinkRow testID="chat-persona" label={t('toolsa.chatPersonality', { name: persona.name })} onPress={() => openChatLink({ label: '', href: '/tools/persona' })} />
           </View>
         ) : null}
 
-        {/* One quiet line: what the AI reads, then New chat and the menu. */}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingHorizontal: 4 }}>
-          <View style={{ flex: 1 }}>
-            <ContextMeter use={chat.ctx} where={provider ?? 'phone'} idle={knows} canCompact={msgs.length - chat.from >= 2 && !asking} compacting={chat.compacting} summary={chat.summary} onCompact={() => void compactChat()} />
+        {panel === 'context' || panel === 'model' ? (
+          <ScrollView
+            testID="chat-peek"
+            keyboardShouldPersistTaps="handled"
+            style={{ maxHeight: height * 0.5, flexGrow: 0, borderRadius: Radius.card, backgroundColor: c.glassFill, borderWidth: 0.5, borderColor: c.glassStroke }}
+            contentContainerStyle={{ paddingHorizontal: 14 }}>
+            {panel === 'context' ? (
+              <ContextDetails use={chat.ctx} limit={now.window} model={now.name} knows={aiOff ? t('voice.cxKnowsOff') : knows} canCompact={msgs.length - chat.from >= 2 && !asking} compacting={chat.compacting} summary={chat.summary} onCompact={() => void compactChat()} />
+            ) : (
+              <ModelChoices lists={lists} locked={asking} onSettings={() => openChatLink({ label: '', href: '/tools/ai-settings' })} />
+            )}
+          </ScrollView>
+        ) : null}
+
+        {/* Before the first question, in a private chat, or with the AI off: what the AI knows or can do now. */}
+        {!panel && (aiOff || !msgs.length || !chat.useProfile) ? (
+          <Text testID="chat-knows" style={[Type.caption1, { color: c.textSecondary, fontWeight: '400', paddingHorizontal: 4 }]}>{aiOff ? t('voice.cxKnowsOff') : knows}</Text>
+        ) : null}
+
+        {/* One quiet line: how full the AI's window is, which model answers, then New chat and the menu. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 14 }}>
+            <ContextToggle use={chat.ctx} limit={now.window} open={panel === 'context'} onPress={() => toggle('context')} />
+            <ModelToggle name={now.name} open={panel === 'model'} onPress={() => toggle('model')} />
           </View>
           {msgs.length ? (
             <Pressable testID="chat-new" accessibilityRole="button" onPress={newChat} hitSlop={10} style={{ minHeight: 28, justifyContent: 'center' }}>
@@ -270,10 +313,7 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
             accessibilityRole="button"
             accessibilityLabel={t('voice.cxMenu')}
             accessibilityState={{ expanded: menu }}
-            onPress={() => {
-              Keyboard.dismiss();
-              setMenu((x) => !x);
-            }}
+            onPress={() => toggle('menu')}
             hitSlop={10}
             style={{ minHeight: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center' }}>
             <Icon sf={menu ? 'xmark' : 'ellipsis'} size={17} color={c.text} />
@@ -290,7 +330,7 @@ export function ChatPanel({ sheet, top = 0, bottom, q, talk }: { sheet?: boolean
               testID="chat-input"
               value={text}
               onChangeText={setText}
-              onFocus={() => setMenu(false)}
+              onFocus={() => setPanel(null)}
               placeholder={t('voice.askAnything')}
               placeholderTextColor={c.textSecondary}
               accessibilityLabel={t('voice.chatPlaceholder')}

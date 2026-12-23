@@ -596,8 +596,10 @@ export type RunOpts = {
   noSensitiveToCloud?: boolean;
   /** A shorter system prompt for Gemma on the phone (8,192 tokens). The chat passes chatSystemPhone; the full one goes to cloud models. */
   phoneSystem?: string;
-  /** Told the size of what is sent (letters): the instructions, the profile part of them, and where it goes (the context meter). */
-  onContext?: (c: { base: number; system: number; where: 'phone' | CloudProvider }) => void;
+  /** Told exactly what was sent: after trimming on the phone, after redaction for a cloud key (the context meter). */
+  onSent?: (c: { system: string; text: string; where: 'phone' | CloudProvider }) => void;
+  /** Told what a check brought back (a sensor, a price, a saved list), as the AI read it (the context meter). */
+  onLooked?: (text: string) => void;
   /**
    * What the pictures in this call are, for the photo check before a cloud key (photo-guard.ts):
    * 'document' (default: reports, bills, cards, labels), 'scene' (a meal, pill, skin, face, meter screen)
@@ -816,6 +818,14 @@ async function withProfile(system: string, opts: RunOpts): Promise<string> {
   return composeSystem(system, block, withheld);
 }
 
+/** Runs a tool for a cloud model (with the consent check) and tells the context meter what it brought back. */
+const toolRunner = (opts: RunOpts) => async (n: string, a: Record<string, unknown>) => {
+  const r = await runTool(n, a, true);
+  opts.onLooked?.(`${n}: ${JSON.stringify(r)}`);
+  return r;
+};
+const wordsOf = (ps: Part[]) => ps.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n\n');
+
 async function runAINow(parts: Part[], onToken?: (soFar: string) => void, history?: string, fullSystem: string = SYSTEM, opts: RunOpts = {}): Promise<string> {
   // Translating the app's interface words: nothing about the person is needed, and nothing leaves the phone.
   if (opts.device) return ask(parts, onToken, fullSystem, opts);
@@ -832,7 +842,6 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
   }
   const baseSystem = onPhoneNow && opts.phoneSystem ? opts.phoneSystem : fullSystem;
   const system = await withProfile(baseSystem, opts);
-  opts.onContext?.({ base: baseSystem.length, system: system.length, where: opts.cloudOnce?.provider ?? cloudProvider(state) ?? 'phone' });
   // One call to the person's own Google or Anthropic model, after their consent (the deeper lab analysis).
   if (opts.cloudOnce) {
     const { provider, model } = opts.cloudOnce;
@@ -869,6 +878,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
       const safe = await redactForCloud(parts);
+      opts.onSent?.({ system, text: wordsOf([...prior, ...safe]), where: cloudProvider(state) ?? 'google' });
       // Same tools as Claude (Ollama's Anthropic-compatible API); each runs on the phone with the consent
       // check, so only the kinds the person allowed for Ollama are offered or sent.
       const out = cleanAnswer(
@@ -876,7 +886,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
           state.engine,
           [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
           system,
-          opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+          opts.tools ? { run: toolRunner(opts), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
         ),
       );
       onToken?.(out);
@@ -893,6 +903,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
       const safe = await redactForCloud(parts);
+      opts.onSent?.({ system, text: wordsOf([...prior, ...safe]), where: cloudProvider(state) ?? 'google' });
       // Claude gets the same sensor and app tools as Gemini (tool use); each runs on the phone with the
       // consent check, so only the kinds the person allowed for Anthropic are offered or sent.
       const out = cleanAnswer(
@@ -900,7 +911,7 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
           state.engine,
           [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
           system,
-          opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+          opts.tools ? { run: toolRunner(opts), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
         ),
       );
       onToken?.(out);
@@ -917,11 +928,12 @@ async function runAINow(parts: Part[], onToken?: (soFar: string) => void, histor
     try {
       const prior = history ? [{ type: 'text' as const, text: `Conversation so far:\n${history}` }] : [];
       const safe = await redactForCloud(parts);
+      opts.onSent?.({ system, text: wordsOf([...prior, ...safe]), where: cloudProvider(state) ?? 'google' });
       const out = await askCloud(
         state.engine,
         [...prior, ...safe.map((p) => (p.type === 'image' ? { type: 'image' as const, base64: p.base64 ?? '' } : p))],
         system,
-        opts.tools ? { run: (n, a) => runTool(n, a, true), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
+        opts.tools ? { run: toolRunner(opts), onCall: (n) => { const t = toolByName(n); if (t) opts.onTool?.(t); } } : undefined,
         // Chat answers stream and start fast (low thinking); reading a document keeps full room and thinking.
         opts.longOutput ? { maxOutputTokens: 8192, temperature: 0 } : { quick: !opts.background && !opts.low },
         onToken ? (t) => onToken(cleanAnswer(t)) : undefined,
@@ -990,6 +1002,7 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
         if (t) opts.onTool?.(t);
       });
       checked = block;
+      if (block) opts.onLooked?.(block);
       // Then a few tools it may still ask for. Without a question (the daily brief), the prompt's own words pick them.
       const words = asked || parts.map((p) => (p.type === 'text' ? p.text.slice(-900) : '')).join(' ');
       offered = pickTools(words, { about: opts.about, done: checks.map((c) => c.name) }).flatMap((n) => toolByName(n) ?? []);
@@ -1051,6 +1064,7 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
         try {
           reply = await llm.execute(toNative(fitted.parts), stream(''));
           sent = fitted.system.length + fitted.parts.reduce((n, p) => n + (p.type === 'text' ? p.text.length : IMAGE_CHARS), 0) + reply.length;
+          opts.onSent?.({ system: fitted.system, text: wordsOf(fitted.parts), where: 'phone' });
           break;
         } catch (e: any) {
           if (specMode !== 'off' && !isTooLong(e) && !/CANCELLED/i.test(String(e?.code ?? e?.message))) {
@@ -1078,6 +1092,7 @@ export async function ask(parts: Part[], onToken?: (soFar: string) => void, syst
           return `Result of ${c.name}: ${JSON.stringify(await runTool(c.name, c.args)).slice(0, each)}`;
         }),
       );
+      opts.onLooked?.(results.join('\n'));
       const back = `${results.join('\n')}\nNow answer the person${opts.question ? `: "${opts.question.slice(0, 300)}"` : ''}. Use these results, and never write about tools.`;
       reply = await exec([{ type: 'text', text: back }], stream(''));
       sent += back.length + reply.length;

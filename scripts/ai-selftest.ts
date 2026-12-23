@@ -272,7 +272,7 @@ Next: Call your clinic today.`;
   check('no literal gemini-/gemma-/claude- model ids in src', hits.length === 0, hits);
   const ai = readFileSync('src/lib/ai.ts', 'utf8');
   check('one-time cloud call is generalized (cloudOnce, both providers)', /cloudOnce\?: \{ provider: CloudProvider; model: string \}/.test(ai) && !/cloudModel/.test(ai));
-  check('Anthropic chat gets the sensor tools', /askAnthropic\([\s\S]*runTool\(n, a, true\)/.test(ai));
+  check('Anthropic chat gets the sensor tools', /askAnthropic\([\s\S]*toolRunner\(opts\)/.test(ai));
   const an = readFileSync('src/lib/anthropic-ai.ts', 'utf8');
   check('Anthropic tool loop: tool_use → tool_result, at most 4 rounds', /tool_result/.test(an) && /MAX_TOOL_ROUNDS = 4/.test(an) && /anthropicTools\(\)/.test(an));
   const lab = readFileSync('src/lib/lab-analysis.ts', 'utf8');

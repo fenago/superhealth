@@ -21,7 +21,7 @@ import { Linking } from 'react-native';
 import { translate, type MessageKey, type Vars } from '@/i18n';
 import { aiDownloaded, aiReady, aiState, aiSupported, isAIStopped, startAI, stopAI, usingCloud } from '@/lib/ai';
 import { askAI, compactConversation } from '@/lib/ai-ask';
-import { tokens, type ContextUse } from '@/lib/ai-context';
+import { withConversation, type ContextUse } from '@/lib/ai-context';
 import type { Suggestion } from '@/lib/agent';
 import { forgetProfileBlock } from '@/lib/ai-profile';
 import { recordsSay, recordsUnder, friendlyDates } from '@/lib/chat-records';
@@ -194,7 +194,7 @@ export async function compactChat() {
     const sum = await compactConversation(msgs.slice(from).map((m) => ({ role: m.role, text: m.text })), summary);
     if (state.chatId !== chatId) return;
     const x = state.ctx;
-    set({ summary: sum, from: msgs.length, ctx: x ? { ...x, parts: { ...x.parts, conversation: tokens(sum) }, used: x.used - x.parts.conversation + tokens(sum) } : x });
+    set({ summary: sum, from: msgs.length, ctx: x ? withConversation(x, sum) : x });
   } finally {
     set({ compacting: false });
   }

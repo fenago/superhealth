@@ -54,7 +54,7 @@ export async function listModels(key: string): Promise<RawModel[]> {
     }
     const j = await res.json();
     for (const m of j.models ?? []) {
-      out.push({ id: String(m.name).replace(/^models\//, ''), name: m.displayName ?? String(m.name), methods: m.supportedGenerationMethods ?? [] });
+      out.push({ id: String(m.name).replace(/^models\//, ''), name: m.displayName ?? String(m.name), methods: m.supportedGenerationMethods ?? [], ...(m.inputTokenLimit > 0 ? { window: Number(m.inputTokenLimit) } : {}) });
     }
     if (!j.nextPageToken) break;
     token = String(j.nextPageToken);

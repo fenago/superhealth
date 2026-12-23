@@ -25,7 +25,7 @@
  */
 import { answerNotes } from '@/lib/answer-notes';
 import { aboutEarlier } from '@/lib/follow-up';
-import { contextUse, type ContextUse } from '@/lib/ai-context';
+import { contextUse, splitSent, type ContextUse, type Sent } from '@/lib/ai-context';
 import { routeQuestion, ROUTER_MIN_P, type Route } from '@/lib/router/router';
 import { mergeActions, suggestFeatures } from '@/lib/app-features';
 import { describeSuggestion, isLooping, parseReply, type Suggestion } from '@/lib/agent';
@@ -175,7 +175,8 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   // While the phone chat is open, Gemma already holds the earlier turns: send only the new question.
   const continued = (graph ? `${graph}\n\n` : '') + `Person: ${text}` + (skills ? `\n\n${skills}` : '') + (note ? `\n\n${note}` : '');
   const checked: string[] = [];
-  let sent: { base: number; system: number; where: ContextUse['where'] } | null = null;
+  let sent: Sent | null = null;
+  const looked: string[] = [];
   // Stuck saying the same lines? Stop it there and keep what it said once.
   let soFar = '';
   const stop = new AbortController();
@@ -202,7 +203,8 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
     // first, so it is never cut off for being slow: the person sees the counter and can press Stop.
     firstWordMs: input.firstWordMs ?? (cloudProvider(aiState()) ? 30_000 : undefined),
     phoneSystem: hubSystem(chatSystemPhone(lang), input.hub),
-    onContext: (c) => (sent = c),
+    onSent: (c) => (sent = c),
+    onLooked: (x) => looked.push(x),
     onTool: (tool) => {
       if (!checked.includes(tool.label)) {
         checked.push(tool.label);
@@ -249,13 +251,8 @@ export async function askAI(input: AskAIInput): Promise<AskAIResult> {
   }
   // My Care lights up what this answer read and cited.
   if (walked?.cites.length) setLastWalk({ person: activeId(), question: text, read: walked.cites.map((c) => c.ref), used: cites.map((c) => c.ref), at: Date.now() });
-  const s = sent as { base: number; system: number; where: ContextUse['where'] } | null;
-  const context = s
-    ? contextUse(
-        { instructions: s.base, profile: s.system - s.base, records: graph.length, conversation: convo.length, question: prompt.length - graph.length - convo.length, answer: out.length },
-        s.where,
-      )
-    : undefined;
+  const s = sent as Sent | null;
+  const context = s ? contextUse(splitSent(s, text, looked, out), s.where) : undefined;
   return { text: r.text, actions, memory: flag.level ? null : r.memory, flag, checked, cites, context, clash: walked?.clash, unsupported };
 }
 

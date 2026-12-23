@@ -51,7 +51,7 @@ export async function listAnthropicModels(key: string): Promise<RawModel[]> {
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw apiError(res.status, j?.error?.message);
     for (const m of j.data ?? []) {
-      if (/^claude-/.test(String(m?.id))) out.push({ id: String(m.id), name: String(m.display_name ?? m.id), createdAt: m.created_at });
+      if (/^claude-/.test(String(m?.id))) out.push({ id: String(m.id), name: String(m.display_name ?? m.id), createdAt: m.created_at, ...(m.max_input_tokens > 0 ? { window: Number(m.max_input_tokens) } : {}) });
     }
     if (!j.has_more || !j.last_id) break;
     after = String(j.last_id);

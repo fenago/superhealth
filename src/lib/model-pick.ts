@@ -20,9 +20,11 @@ export type RawModel = {
   /** Ollama: size in bytes (0 when Ollama doesn't say) and capabilities ("completion", "tools", "vision"…). */
   sizeBytes?: number;
   caps?: string[];
+  /** The most tokens it can read at once, when the API says. */
+  window?: number;
 };
 
-export type ModelChoice = { id: string; name: string; tier: Tier; stable: boolean };
+export type ModelChoice = { id: string; name: string; tier: Tier; stable: boolean; window?: number };
 export type Curated = {
   /** 3–4 picks, in tier order. */
   choices: ModelChoice[];
@@ -157,6 +159,7 @@ const toChoice = (provider: Provider, m: RawModel): ModelChoice => ({
   name: m.name?.trim() || m.id,
   tier: tierOf(provider, m.id),
   stable: !UNSTABLE.test(m.id),
+  ...(m.window ? { window: m.window } : {}),
 });
 
 /** Turn the API's raw list into a few clear choices plus the full filtered list. */
@@ -250,7 +253,7 @@ export function curateOllama(raw: RawModel[]): Curated {
     seen.add(r.id);
     list.push(r);
   }
-  const choice = (m: RawModel): ModelChoice => ({ id: m.id, name: m.name?.trim() || m.id.replace(/^ollama:/, ''), tier: ollamaTier(m), stable: !UNSTABLE.test(m.id) });
+  const choice = (m: RawModel): ModelChoice => ({ id: m.id, name: m.name?.trim() || m.id.replace(/^ollama:/, ''), tier: ollamaTier(m), stable: !UNSTABLE.test(m.id), ...(m.window ? { window: m.window } : {}) });
   const head = (t: Tier) => list.filter((m) => ollamaTier(m) === t).sort(ollamaRank)[0];
   const choices = (['best', 'balanced', 'fast', 'gemma'] as Tier[]).map(head).filter((m): m is RawModel => !!m).map(choice);
   const all = [...list]
